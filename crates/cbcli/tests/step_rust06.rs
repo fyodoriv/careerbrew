@@ -3,14 +3,16 @@
 //! Parity cases for the rust-06 native handlers: `"sync.export"`,
 //! `"sync.import"`, plus recovery checks for both historical backup writers.
 //!
-//! Each case builds a synthetic home with the Python CLI (`pair init` makes
-//! the pairing key), then compares the native binary and the console script
-//! with Python: stdout, exit code, data-root files and event rows. The
-//! bundle itself lies outside the data root, so one more test decrypts both
-//! sides' bundles with the pairing key and compares the plaintext bytes.
+//! The recorder compares stdout, exit codes, files and events with Python.
+//! The replay uses synthetic homes and checks native output against the
+//! saved answers, including the plaintext inside synthetic bundles.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use common::*;
+use oracle::{assert_same, prepare_setup};
+use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
 
@@ -99,8 +101,7 @@ fn sync_export_answers_an_unpaired_home_and_refuses_the_other_errors() {
     assert!(export(&float, &bundle(&float), true));
     let path = bundle(&float);
     let args = ["sync", "export", &path];
-    observe(&float, &args, &Side::Python);
-    let want = open_bundle(&float, &path);
+    let want = export_plaintext(&float, &args, &path);
     observe(&float, &args, &Side::Native);
     assert_eq!(open_bundle(&float, &path), want);
 }
@@ -117,23 +118,36 @@ fn sync_export_redacts_as_python() {
     assert!(export(&terms, &bundle(&terms), true));
 }
 
-/// Decrypts a bundle with the scenario's pairing key through the repo's
-/// Python (`cryptography` is a careerbrew dependency).
+/// Open a synthetic bundle with the pairing key installed in this home.
 fn open_bundle(home: &Home, path: &str) -> Vec<u8> {
-    let key = home.home.join(".config/careerbrew/pair.key");
-    let done = Command::new(repo().join(".venv/bin/python"))
-        .args([
-            "-c",
-            "import sys\nfrom cryptography.fernet import Fernet\nkey = open(sys.argv[1]).read().strip().encode()\nsys.stdout.buffer.write(Fernet(key).decrypt(open(sys.argv[2], 'rb').read()))",
-        ])
-        .arg(&key)
-        .arg(path)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .output()
-        .unwrap();
-    assert!(done.status.success(), "{done:?}");
-    done.stdout
+    let key = std::fs::read_to_string(home.home.join(".config/careerbrew/pair.key")).unwrap();
+    let canonical = key.trim().replace('+', "-").replace('/', "_");
+    careerbrew_vault::backup::decrypt_archive(&std::fs::read(path).unwrap(), &canonical).unwrap()
+}
+
+fn probe(
+    home: &Home,
+    args: &[&str],
+    extra: impl Into<Value>,
+    run: impl FnOnce() -> Value,
+) -> Value {
+    let key = format!("transfer/{}", oracle::next_case());
+    oracle::answer(&key, json!([oracle::start(home, args), extra.into()]), run)
+}
+
+fn python_answer(home: &Home, args: &[&str]) -> Observed {
+    oracle::observed(probe(home, args, Value::Null, || {
+        oracle::result(&observe(home, args, &Side::Python))
+    }))
+}
+
+fn export_plaintext(home: &Home, args: &[&str], path: &str) -> Vec<u8> {
+    let saved = probe(home, args, "bundle plaintext", || {
+        let got = observe(home, args, &Side::Python);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        json!(open_bundle(home, path))
+    });
+    serde_json::from_value(saved).unwrap()
 }
 
 #[test]
@@ -146,8 +160,7 @@ fn sync_export_bundle_plaintext_matches_python() {
     });
     let path = bundle(&home);
     let args = ["sync", "export", path.as_str()];
-    observe(&home, &args, &Side::Python);
-    let want = open_bundle(&home, &path);
+    let want = export_plaintext(&home, &args, &path);
     let native = observe(&home, &args, &Side::Native);
     assert_eq!(native.code, Some(0));
     let got = open_bundle(&home, &path);
@@ -165,7 +178,7 @@ fn sync_export_updates_a_link_target_without_replacing_the_link() {
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "sync-linked-bundle",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", SETTINGS)],
@@ -174,6 +187,8 @@ fn sync_export_updates_a_link_target_without_replacing_the_link() {
     let target = home.home.join("bundle-target.enc");
     std::fs::write(saved.join("bundle-target.enc"), "old bundle").unwrap();
     symlink("bundle-target.enc", saved.join("bundle.enc")).unwrap();
+    home.oracle_inputs
+        .extend([saved.join("bundle.enc"), saved.join("bundle-target.enc")]);
     let path = bundle(&home);
     let run = |side| {
         let got = observe(&home, &["sync", "export", &path], side);
@@ -184,9 +199,15 @@ fn sync_export_updates_a_link_target_without_replacing_the_link() {
         );
         let mode = std::fs::metadata(&target).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        (got, open_bundle(&home, target.to_str().unwrap()))
+        json!([
+            oracle::result(&got),
+            open_bundle(&home, target.to_str().unwrap())
+        ])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    let want = probe(&home, &["sync", "export", &path], "linked output", || {
+        run(&Side::Python)
+    });
+    assert_eq!(run(&Side::Native), want);
 
     let inside = home.data.join("must-stay-missing.enc");
     let saved_link = saved.join("bundle.enc");
@@ -225,9 +246,19 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
         let paired = join(&personal, side);
         let exported = observe_current(&personal, &["sync", "export", &path], side);
         assert_eq!(exported.code, Some(0), "{exported:?}");
-        (paired, exported, open_bundle(&personal, &path))
+        json!([
+            oracle::result(&paired),
+            oracle::result(&exported),
+            open_bundle(&personal, &path)
+        ])
     };
-    assert_eq!(export(&Side::Python), export(&Side::Native));
+    let expected = probe(
+        &personal,
+        &["sync", "export", &path],
+        json!(["pair", "join", key]),
+        || export(&Side::Python),
+    );
+    assert_eq!(export(&Side::Native), expected);
     let input = bundle(&corporate);
     let import = |side| {
         let paired = join(&corporate, side);
@@ -236,9 +267,15 @@ fn sync_uses_a_standard_base64_key_saved_by_pair_join() {
         assert_eq!(imported.code, Some(0), "{imported:?}");
         let settings = std::fs::read_to_string(corporate.data.join("settings.yaml")).unwrap();
         assert!(settings.contains("target_level: senior"), "{settings}");
-        (paired, imported)
+        json!([oracle::result(&paired), oracle::result(&imported)])
     };
-    assert_eq!(import(&Side::Native), import(&Side::Python));
+    let expected = probe(
+        &corporate,
+        &["sync", "import", &input],
+        json!(["pair", "join", key, open_bundle(&personal, &path)]),
+        || import(&Side::Python),
+    );
+    assert_eq!(import(&Side::Native), expected);
 }
 
 #[test]
@@ -258,15 +295,18 @@ fn sync_export_accepts_a_normalized_relative_bundle_path() {
         });
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(got.stdout.contains(file), "{got:?}");
-        (
-            got,
+        json!([
+            oracle::result(&got),
             open_bundle(
                 &home,
-                home.home.join("exports/bundle.enc").to_str().unwrap(),
-            ),
-        )
+                home.home.join("exports/bundle.enc").to_str().unwrap()
+            )
+        ])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    let want = probe(&home, &["sync", "export", file], "relative output", || {
+        run(&Side::Python)
+    });
+    assert_eq!(run(&Side::Native), want);
 }
 
 // Python checks the expanded path but writes with the original spelling.
@@ -292,12 +332,19 @@ fn sync_export_fixes_pythons_tilde_check_write_mismatch() {
     let observed = open_bundle(&home, &saved);
     assert!(!observed.is_empty());
     let absolute = ["sync", "export", saved.as_str()];
-    let wanted = observe(&home, &absolute, &Side::Python);
+    let saved = probe(&home, &absolute, "tilde expansion", || {
+        let want = observe(&home, &absolute, &Side::Python);
+        json!([oracle::result(&want), open_bundle(&home, &saved)])
+    });
+    let wanted = oracle::observed(saved[0].clone());
     assert_eq!(got.code, wanted.code);
     assert_eq!(got.files, wanted.files);
     assert_eq!(got.events, wanted.events);
-    assert_eq!(got.stdout, wanted.stdout.replace(&saved, "~/bundle.enc"));
-    assert_eq!(observed, open_bundle(&home, &saved));
+    assert_eq!(
+        got.stdout,
+        wanted.stdout.replace("<home>/bundle.enc", "~/bundle.enc")
+    );
+    assert_eq!(json!(observed), saved[1]);
 }
 
 /// The bundle's `at` is UTC, also for a pinned local time outside UTC.
@@ -315,28 +362,53 @@ fn sync_export_stamps_a_local_time_in_utc() {
         cmd.env("TZ", "Asia/Tokyo")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00");
     };
-    restore(&home);
-    observe_configured(&home, &args, &Side::Python, tokyo);
-    let want = open_bundle(&home, &path);
+    let want = probe(&home, &args, "Asia/Tokyo at 09:00", || {
+        restore(&home);
+        observe_configured(&home, &args, &Side::Python, tokyo);
+        json!(String::from_utf8(open_bundle(&home, &path)).unwrap())
+    });
     restore(&home);
     let native = observe_configured(&home, &args, &Side::Native, tokyo);
     assert_eq!(native.code, Some(0), "{}", native.stdout);
     let got = String::from_utf8(open_bundle(&home, &path)).unwrap();
     assert!(got.contains("2026-11-20T00:00:00+00:00"), "{got}");
-    assert_eq!(got, String::from_utf8(want).unwrap());
+    assert_eq!(got, want.as_str().unwrap());
 }
 
 /// The bundle of one paired home, from both sides, under `configure`.
 fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
     let path = bundle(home);
     let args = ["sync", "export", path.as_str()];
+    let mut cmd = Command::new(BIN);
+    configure(&mut cmd);
+    let inputs: Vec<_> = cmd
+        .get_envs()
+        .map(|(key, value)| {
+            (
+                key.to_str().unwrap(),
+                value.and_then(std::ffi::OsStr::to_str),
+            )
+        })
+        .collect();
+    let uses_wall_clock = inputs.contains(&("CAREERBREW_NOW", None));
     let run = |side| {
         restore(home);
         let got = observe_configured(home, &args, &side, configure);
         assert_eq!(got.code, Some(0), "{}", got.stdout);
-        String::from_utf8(open_bundle(home, &path)).unwrap()
+        let mut text = String::from_utf8(open_bundle(home, &path)).unwrap();
+        if uses_wall_clock {
+            let start = text.find("\"at\": \"").unwrap() + "\"at\": \"".len();
+            let end = start + text[start..].find('"').unwrap();
+            assert_eq!(end - start, 25, "{text}");
+            let stamp = chrono::DateTime::parse_from_rfc3339(&text[start..end]).unwrap();
+            assert!(text[start..end].ends_with("+00:00"), "{text}");
+            assert_eq!(stamp.offset().local_minus_utc(), 0);
+            text.replace_range(start..end, "<wall-clock>");
+        }
+        text
     };
-    (run(Side::Python), run(Side::Native))
+    let want = probe(home, &args, json!(inputs), || json!(run(Side::Python)));
+    (want.as_str().unwrap().to_owned(), run(Side::Native))
 }
 
 #[test]
@@ -366,15 +438,7 @@ fn sync_export_stamps_every_pin_form_as_python() {
     let (want, got) = both_bundles(&home, |cmd| {
         cmd.env_remove("CAREERBREW_NOW").env("TZ", "Asia/Tokyo");
     });
-    let at = |text: &str| {
-        let from = text.find("\"at\": \"").unwrap() + 7;
-        (
-            text[from + 25..].to_owned(),
-            text[from + 19..from + 25].to_owned(),
-        )
-    };
-    assert_eq!(at(&got), at(&want));
-    assert_eq!(at(&got).1, "+00:00");
+    assert_eq!(got, want);
 }
 
 #[test]
@@ -412,12 +476,16 @@ fn sync_export_with_another_zone_setting() {
         let mut payload: serde_json::Value =
             serde_json::from_slice(&open_bundle(&home, &path)).unwrap();
         let at = payload.as_object_mut().unwrap().remove("at").unwrap();
-        let stamp = chrono::DateTime::parse_from_rfc3339(at.as_str().unwrap()).unwrap();
+        let at = at.as_str().unwrap();
+        assert_eq!(at.len(), 25, "{at}");
+        assert!(at.ends_with("+00:00"), "{at}");
+        let stamp = chrono::DateTime::parse_from_rfc3339(at).unwrap();
         assert_eq!(stamp.offset().local_minus_utc(), 0);
         assert!((chrono::Utc::now().timestamp() - stamp.timestamp()).abs() < 10);
-        (outcome, payload)
+        json!([oracle::result(&outcome), payload])
     };
-    assert_eq!(live(Side::Native), live(Side::Python));
+    let want = probe(&home, &args, "wall clock removed", || live(Side::Python));
+    assert_eq!(live(Side::Native), want);
     restore(&home);
     let got = observe_configured(&home, &args, &Side::Native, |cmd| {
         cmd.env("CAREERBREW_NOW", "not a time");
@@ -443,7 +511,7 @@ fn sync_export_negative_controls() {
         files: &[],
     });
     let a = observe(&full, &["sync", "export", &bundle(&full)], &Side::Native);
-    let b = observe(&bare, &["sync", "export", &bundle(&bare)], &Side::Python);
+    let b = python_answer(&bare, &["sync", "export", &bundle(&bare)]);
     assert!(a.stdout.contains("items=2"), "{a:?}");
     assert!(b.stdout.contains("items=0"), "{b:?}");
     assert_ne!(a, b);
@@ -799,11 +867,7 @@ fn sync_import_negative_controls() {
     });
     let path = |home: &Home| home.data.join("in.cbsync").display().to_string();
     let a = observe(&full, &["sync", "import", &path(&full)], &Side::Native);
-    let b = observe(
-        &unknown,
-        &["sync", "import", &path(&unknown)],
-        &Side::Python,
-    );
+    let b = python_answer(&unknown, &["sync", "import", &path(&unknown)]);
     assert_eq!(
         a.stdout,
         "imported bundle from personal machine: 2 new record(s)\n"
@@ -834,11 +898,7 @@ fn sync_import_negative_controls() {
         .any(|line| line.starts_with("settings.yaml")));
     assert_eq!(
         after,
-        observe(
-            &refused,
-            &["sync", "import", &path(&refused)],
-            &Side::Python
-        )
+        python_answer(&refused, &["sync", "import", &path(&refused)])
     );
 }
 
@@ -846,6 +906,7 @@ fn sync_import_negative_controls() {
 
 #[test]
 fn backup_restore_reads_both_legacy_archive_writers() {
+    strict(NOW);
     let home = prepare_setup(&Setup {
         id: "legacy-archive",
         cli: &[],
@@ -866,24 +927,52 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         std::fs::set_permissions(home.data.join(file), std::fs::Permissions::from_mode(mode))
             .unwrap();
     }
-    let python_target = home.home.join("python-archives");
     let since_epoch = std::time::Duration::new(1_600_000_000, 125_000_000);
-    std::fs::File::open(home.data.join("work/note.txt"))
-        .unwrap()
-        .set_modified(std::time::UNIX_EPOCH + since_epoch)
-        .unwrap();
-    let mut python = Command::new(repo().join(".venv/bin/python"));
-    base(&mut python, &home);
-    let output = python
-        .env("CAREERBREW_BACKUP_DIRS", &python_target)
-        .args([
-            "-c",
-            "from tests.oracles.legacy_archive import create; print(create()[0])",
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let python_archive = String::from_utf8(output.stdout).unwrap();
+    for (file, _, _) in modes {
+        std::fs::File::open(home.data.join(file))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + since_epoch)
+            .unwrap();
+    }
+    let python_target = home.home.join("python-archives");
+    let raw = probe(
+        &home,
+        &["backup", "create"],
+        json!([modes, since_epoch.as_nanos().to_string()]),
+        || {
+            let mut python = Command::new(repo().join(".venv/bin/python"));
+            base(&mut python, &home);
+            let output = python
+                .env("CAREERBREW_BACKUP_DIRS", &python_target)
+                .args([
+                    "-c",
+                    "from tests.oracles.legacy_archive import create; print(create()[0])",
+                ])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let path = String::from_utf8(output.stdout).unwrap();
+            let key = careerbrew_vault::backup::load_key(&home.data, Path::new(&home.key), false)
+                .unwrap();
+            let sealed = std::fs::read(path.trim()).unwrap();
+            let mut raw = careerbrew_vault::backup::decrypt_archive(&sealed, &key).unwrap();
+            assert_eq!(&raw[..3], &[0x1f, 0x8b, 8]);
+            // The gzip writer uses wall time in its header. The tar entries keep
+            // their original modes, nanosecond times and content.
+            raw[4..8].fill(0);
+            json!(raw)
+        },
+    );
+    let raw: Vec<u8> = serde_json::from_value(raw).unwrap();
+    let archive = careerbrew_vault::synthetic_transfer::write_legacy_raw(
+        &raw,
+        &home.data,
+        Path::new(&home.key),
+        &[home.home.join("recorded-archives")],
+        "20261223T000000Z",
+    )
+    .unwrap()
+    .remove(0);
     let rust_archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
         &home.data,
         Path::new(&home.key),
@@ -894,7 +983,7 @@ fn backup_restore_reads_both_legacy_archive_writers() {
     // Archive recovery must work even when active settings are damaged.
     std::fs::write(home.data.join("settings.yaml"), "invalid: [").unwrap();
     for (label, archive) in [
-        ("python", Path::new(python_archive.trim())),
+        ("python", archive.as_path()),
         ("rust", rust_archives[0].as_path()),
     ] {
         let dest = home.home.join(label);
@@ -1081,9 +1170,9 @@ case " $* " in
   *" snapshots "*) printf '%s\n' '{snapshots}' ;;
   *" restore "*)
     for target do :; done
-    grep -q 'role: corporate' "${{target%/vault}}/publish/machine.yaml"
+    case "$(cat "${{target%/vault}}/publish/machine.yaml")" in *"role: corporate"*) ;; *) exit 1 ;; esac
     case " $* " in *" {job_id} "*) folder=jobs ;; *) folder=work ;; esac
-    mkdir -p "$target/$folder"
+    /bin/mkdir -p "$target/$folder"
     printf 'synthetic note\n' > "$target/$folder/note.txt"
     ;;
   *) exit 1 ;;
@@ -1156,7 +1245,7 @@ case " $* " in
   *" snapshots "*) printf '%s\n' '{snapshots}' ;;
   *" restore "*)
     for target do :; done
-    mkdir -p "$target/work"
+    /bin/mkdir -p "$target/work"
     printf 'synthetic note\n' > "$target/work/note.txt"
     ;;
   *) exit 1 ;;
@@ -1200,6 +1289,7 @@ fn backup_guards_match_the_python_entry_point() {
         ],
     });
     with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    home.unrecorded.push("CAREERBREW_NATIVE_BIN");
     restore(&home);
     let input = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
         &home.data,
@@ -1209,6 +1299,9 @@ fn backup_guards_match_the_python_entry_point() {
     )
     .unwrap()
     .remove(0);
+    // The archive filename includes a tar digest, which can vary with file metadata.
+    home.aliases
+        .insert(0, (input.display().to_string(), "<archive>"));
     let used = home.home.join("used");
     let unused = home.home.join("unused");
     let cloud = home.home.join("Dropbox/repository");
@@ -1218,6 +1311,7 @@ fn backup_guards_match_the_python_entry_point() {
     let live = home.home.parent().unwrap();
     let saved = home._dir.path().join("guards");
     copy_tree(live, &saved);
+    home.oracle_inputs.push(saved.join("home/used/note.txt"));
     let missing = home.home.join("missing.cbk");
     let invalid = [
         (
@@ -1266,24 +1360,29 @@ fn backup_guards_match_the_python_entry_point() {
             assert!(!unused.exists() && !cloud.exists() && !inside.exists());
             got
         };
-        assert_eq!(run(&Side::Native), run(&Side::Python));
+        let target = target.map(|path| portable(path.display().to_string(), &home.aliases));
+        let expected = probe(&home, &args, json!([line, target]), || {
+            oracle::result(&run(&Side::Python))
+        });
+        assert_eq!(oracle::result(&run(&Side::Native)), expected);
     }
+    let args = [
+        "backup",
+        "restore",
+        input.to_str().unwrap(),
+        unused.to_str().unwrap(),
+    ];
     let run = |side| {
         std::fs::remove_dir_all(live).unwrap();
         copy_tree(&saved, live);
-        let args = [
-            "backup",
-            "restore",
-            input.to_str().unwrap(),
-            unused.to_str().unwrap(),
-        ];
         let got = observe_configured(&home, &args, side, |_| {});
         assert_eq!(got.code, Some(0), "{got:?}");
         let role = std::fs::read(unused.join("machine.yaml")).unwrap();
         let note = std::fs::read(unused.join("work/note.txt")).unwrap();
         assert!(String::from_utf8_lossy(&role).contains("role: corporate"));
         assert_eq!(note, b"synthetic note\n");
-        (got, role, note)
+        json!([oracle::result(&got), role, note])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    let expected = probe(&home, &args, "20261223T000000Z", || run(&Side::Python));
+    assert_eq!(run(&Side::Native), expected);
 }

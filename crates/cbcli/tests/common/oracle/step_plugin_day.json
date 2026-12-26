@@ -1,0 +1,3493 @@
+{
+  "cases": {
+    "a_lock_entry_without_an_origin_stays_pythons_history#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "lock without origin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.history\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 50 48ce364dff6151a7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "error: 'origin'\n"
+      },
+      "served": false,
+      "start": "299b8f6c74c821a48ca8e6f412384d4b2e000be3e9834b11f89e0565a07a9ab6"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 step(s)\n"
+      },
+      "served": true,
+      "start": "3175466f2227726b6933a35edc95891024fa4ed5fd67af081d539c7d42ac0376"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [], \"steps\": []}\n"
+      },
+      "served": true,
+      "start": "2e3db6b48d03bbd76ab11863c90df198744f8a424a947d5fc91550eb45f0bb0e"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": false,
+      "start": "57752278624e73eea583589f85fb4623b8c1b5d5563edd9eebe9e5f48fdf19e5"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 b783dfd2bfaf0859",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 b783dfd2bfaf0859",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": false,
+      "start": "a55a593b5d1d13a7561772ea4c8ebd852fe2f0798772233893f76f79b18d985b"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#4": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "dff925ebb7eae058473fdad5ed9b1708a2fc7ff95aaf6b6efd75b5c27dadb0e1"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#5": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "436a242d2da378acd3e7319b59676824e75fcc1d6f249de41ab9093107d75a0b"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "346e1528034c9da13ae7784e4e6fef0297eb21ab2fa3e3aef9bb16df88935c64"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "fe3ade93dd2c559031425daf9fd5507b6f1eb68505b0f8e356f53546ba1b0a4a"
+    },
+    "a_personal_start_beside_a_teams_end_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (300 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "bec8821cdc4c4d5fb0582b5d9bcafb1539f4d1762d11c3614204b09c09658247"
+    },
+    "a_personal_start_beside_a_teams_end_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 300 free min, 240 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "88aab0329dc37f15f7dcc3efb54fd9ab48cd38f2dce271090d33abf2e6540f02"
+    },
+    "a_personal_start_beside_a_teams_end_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "9d764da9a0aa57da310f6e1d5f56b2057ef08a36a44a6e5f67b1379e48bddf4a"
+    },
+    "a_personal_start_beside_a_teams_end_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "8c04b881a3e2f169d1e04690a70f038a2090d90ef1e8558eb2c06947f10c1940"
+    },
+    "a_plugin_home_gets_pythons_answers#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 step(s)\n"
+      },
+      "served": true,
+      "start": "4454c38d241cecd4d18453cbed601a9cfdcc12677b5f504fe30e82134223f5aa"
+    },
+    "a_plugin_home_gets_pythons_answers#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [], \"steps\": []}\n"
+      },
+      "served": true,
+      "start": "7c144f05c60bab23cdf57dfc42acbcfdbabe5050f11fcfbf1c361fba0f3e20b1"
+    },
+    "a_plugin_home_gets_pythons_answers#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "38bafcaa8648f9eb5fc86e776e9c3bf4c3abc6b13ca8432659fbea6b1b65f879"
+    },
+    "a_plugin_home_gets_pythons_answers#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 895 ebc55cc78dc1b021",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 895 ebc55cc78dc1b021",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "page: <root>/live/records/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "ceb17b0ac5d63db5938c64f6eba6868d0cfc5ec42f9447fe217996155e24331f"
+    },
+    "a_plugin_home_gets_pythons_answers#4": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "2eb83d835d4f60c24778b2116849dde8824cd52452587bd87c658c1264818a2a"
+    },
+    "a_plugin_home_gets_pythons_answers#5": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "70397e29e306cecca7380d995cb36c8c99f23a96c872fa0a8c4a73b034ba90da"
+    },
+    "a_plugin_home_gets_pythons_answers#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "84fb9044ce502c8080232bd0441f0c573aef3ac8a083980ae1e6c3bba602f3b9"
+    },
+    "a_plugin_home_gets_pythons_answers#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "795bdf95970715e01538c93dfd3c29a2395957e00db3e89046e680e36891ed94"
+    },
+    "a_plugin_outlook_source_is_planned_as_python_does#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin outlook source",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 401",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 94 477f38d7ffca921c",
+          "plugins/demo/sources.yaml 39 83c81301f1603c0d",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "a4adcb3f3f65956c0d7638aac32c6cedda3a32d42d4224cef6fef4dd3f5e0404"
+    },
+    "a_plugin_outlook_source_is_planned_as_python_does#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin outlook source",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 0;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 401",
+          "mail.yaml 721",
+          "out/reports/day-plan-20261203-100000.html 4691 cf4291a142c55dc2",
+          "out/reports/day-plan-20261203-100000.json 924 57192125f8f7d53f",
+          "out/reports/latest.html 4691 cf4291a142c55dc2",
+          "out/reports/latest.json 924 57192125f8f7d53f",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 94 477f38d7ffca921c",
+          "plugins/demo/sources.yaml 39 83c81301f1603c0d",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "page: <root>/live/records/out/reports/day-plan-20261203-100000.html\nday-plan: blocked: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 1 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1db60896d699ae08345a3de5eff8452ddb34422cdb84d165f489359030fa05a6"
+    },
+    "a_plugin_outlook_source_is_planned_as_python_does#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "plugin outlook source",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 401",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 94 477f38d7ffca921c",
+          "plugins/demo/sources.yaml 39 83c81301f1603c0d",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": false,
+      "start": "7728a54a9775f93118810c5b15b7fdbf827c59ed52e48c5b04ebb9bcc9487991"
+    },
+    "a_plugin_outlook_source_is_planned_as_python_does#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "plugin outlook source",
+      "python": {
+        "code": 2,
+        "events": [
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "error\": \"secreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 401",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 94 477f38d7ffca921c",
+          "plugins/demo/sources.yaml 39 83c81301f1603c0d",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": false,
+      "start": "b267c633e83e7462dfe53d0b8c8c507f27cabf2a31b6235ae69bba2c43160c29"
+    },
+    "a_plugin_work_step_is_labelled_as_python_does#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "plugin work step",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/work-history.json 253",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 75 9ff745966b7a7d6f",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "  other step 1             1 run(s): 0 done, 0 blocked, 1 failed\n  other step 2             1 run(s): 1 done, 0 blocked, 0 failed, median 2 min\n  2026-12-02  2 step(s): 1 done, 0 blocked, 1 failed, 2 min of steps\nwork day history 2026-11-27 to 2026-12-03: 1 day(s), 2 step(s); fails most: other step 1 (1)\n"
+      },
+      "served": true,
+      "start": "0dc108ed8c5dc9d70a9b8028a20768dcc994f5a3a5c02bbc3eb0769ca454126f"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 step(s)\n"
+      },
+      "served": true,
+      "start": "9e304e7bd776dc32e7f524b56494b7a9483ac064a6384fd5828f0f24a941ef7b"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [], \"steps\": []}\n"
+      },
+      "served": true,
+      "start": "60f4d67fd625f78ebe0e72fdb667b855b5dc0736fa0e0e9c7bc5762e0e087d44"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "next: 450 min free and [REDACTED] fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "a079e760b910512da497ef17bbc33e9900f62cf9797f91bcacac0e19087a4d05"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 899 4ceba5089eb7e301",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 899 4ceba5089eb7e301",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "page: <root>/live/records/out/reports/day-plan-20261203-100000.html\nday-plan: ok: [REDACTED] 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "e08ea3b15c52bf5f08e507233d27ec85da883cde1a9e4772c4bfb0a098accedf"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#4": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the [REDACTED] update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "f3ea7df5cb6a5894129e918517baf173f61612155fd1852a4276013a64b6f0cf"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#5": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "905b1fcd756bc7ceb99452cdf9f7628b01c21f6336507d225527e8f7b45f09f3"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "not [REDACTED]: add --yes to post it to [REDACTED] (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "84817faed37d60b5fed51f49573cf4925d4e6c08bbd4592c447792d632e83e80"
+    },
+    "a_plugins_own_terms_are_redacted_as_python_does#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 28 31ebce95dd3f1bc2",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=[REDACTED]%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "2ee5e17076edd0a4c88defe4e87ac49944af9875f0e1d52cccbbe01c2eed57c6"
+    },
+    "a_replaced_ladder_plans_and_grades_as_python_does#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "replaced ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 53 fe8146429d86b372",
+          "plugins/demo/ladders/generic-swe.yaml 3796 51aa5a6a28bcbb34",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "de117082abcc9b79d327497404b4b045926212d1ee9fc5d73b623b7093396360"
+    },
+    "a_replaced_ladder_plans_and_grades_as_python_does#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "replaced ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 53 fe8146429d86b372",
+          "plugins/demo/ladders/generic-swe.yaml 3796 51aa5a6a28bcbb34",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "110fe065d9af81b0ef1e6472a20f26a98fca288957ffa652217c5e5f8fdc75ca"
+    },
+    "a_replaced_ladder_plans_and_grades_as_python_does#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "replaced ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 53 fe8146429d86b372",
+          "plugins/demo/ladders/generic-swe.yaml 3796 51aa5a6a28bcbb34",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "1997fedc6bdbe6a9075529f0c139861e8ae5fe3be161442f56c181cc48d0770a"
+    },
+    "a_task_home_with_a_plugin_is_planned_natively#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "task home with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "4ff7e32d4f5f0a80a53c4696b2a550d6bb902956d7d6718e6928692222728a03"
+    },
+    "a_task_home_with_a_plugin_is_planned_natively#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "task home with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "c02f2dd8755a4991d1d130a6062bd085aa347d8b165951ec3a493445305cf2f2"
+    },
+    "a_task_home_with_a_plugin_is_planned_natively#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "task home with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "4a276021bd2aef176244dd2d524f0a756826dd0826e2d3e8c3b08a18604b793b"
+    },
+    "a_task_home_with_a_plugin_is_planned_natively#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "task home with a plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "6f4967e1710778b8f93fce2e1ac11a0e465b3622493ac3ee79d9303b306dab03"
+    },
+    "a_team_email_preview_uses_the_saved_draft_and_settings#0": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "a saved team PM draft becomes a mailto link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 2;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-2026-12-03.md 34 0c299c3786ec85a1",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 100 f160b1da7c6539b7",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 91 c41d46ae3c3bd7f3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "mailto:owner%40example.com?subject=Team%20update%202026-12-03&body=Today%3A%0A-%20Shipped%20a%20synthetic%20fix.%0A\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "16c344162ea4814d18154fa1773e816c47ed2bc9fa2aac7219bfe52151211290"
+    },
+    "a_team_email_preview_uses_the_saved_draft_and_settings#1": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "a saved team PM draft becomes a mailto link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 2;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-2026-12-03.md 34 0c299c3786ec85a1",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 100 f160b1da7c6539b7",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 91 c41d46ae3c3bd7f3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "mailto:owner%40example.com?subject=Team%20update%202026-12-03&body=Today%3A%0A-%20Shipped%20a%20synthetic%20fix.%0A\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "dc2aad8c9beff798111f842dde605a939ac7279d49b6445b57cd2bbdad3ebb15"
+    },
+    "a_team_plan_for_another_date_matches_python#0": {
+      "args": [
+        "day",
+        "plan",
+        "--date",
+        "2026-12-02"
+      ],
+      "label": "a dated plan with team hours and a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-02.json 407 eef35d903533cba7",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-02: 0 meeting(s), 570 free min, 456 focus min, estimates x1.0\n  08:00-09:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "21e5f112ac7874deaf236e059a9613178df8f994782a9556f6b992ae5a7731eb"
+    },
+    "a_team_plan_for_another_date_matches_python#1": {
+      "args": [
+        "day",
+        "plan",
+        "--date",
+        "2026-12-03"
+      ],
+      "label": "a dated plan with team hours and a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "99e2064af56d7b06794e90f8fe776ea800532655b30f1a39fb4f2393e86db14d"
+    },
+    "a_team_plan_for_another_date_matches_python#2": {
+      "args": [
+        "day",
+        "plan",
+        "--date",
+        "2026-12-04"
+      ],
+      "label": "a dated plan with team hours and a task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-04.json 407 880b9eb57677d13d",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-04: 0 meeting(s), 570 free min, 456 focus min, estimates x1.0\n  08:00-09:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "df5b8f09e3ae1c7dcdb2ee4d94e0fa0620166e55e31f059433fc271a63ab9b35"
+    },
+    "a_team_using_the_builtin_ladder_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "ladder: generic-swe",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 0f327c7d9abf4505",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "ef5efc370b24f7bd4e3d192392c554bd1c092316f62ea70c6241a2d200144584"
+    },
+    "a_team_using_the_builtin_ladder_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "ladder: generic-swe",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 0f327c7d9abf4505",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "b51011020a34ce7a9a4a2ca0ba8ec6b724b3caf117410bad8fd10fb23183c8c1"
+    },
+    "a_team_using_the_builtin_ladder_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "ladder: generic-swe",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 0f327c7d9abf4505",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "db77d3c07b58a37476077530c48a9bfa2da501a2b1ad203401b310b28740035e"
+    },
+    "a_team_using_the_builtin_ladder_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "ladder: generic-swe",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 0f327c7d9abf4505",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "5c7b92ec78aa616aa32294d1205ec3ccd7d7aad5e48fad47ac59f6afd482b47f"
+    },
+    "a_teams_project_priority_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "project_priority: ['alpha=*task*']",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: project alpha (priority 1 of 1); impact 3\n"
+      },
+      "served": true,
+      "start": "b39878aaf85cd5604d9282f1badc91e79dd9ebbe812780e112ad4de178800879"
+    },
+    "a_teams_project_priority_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "project_priority: ['alpha=*task*']",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (project alpha (priority 1 of 1); impact 3)\n"
+      },
+      "served": true,
+      "start": "ca61ac52b4ee4a5f898337a240fdc6265bc4457984c5447bf3ab7fc0c5b7740b"
+    },
+    "a_teams_project_priority_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "project_priority: ['alpha=*task*']",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+          "day/pm-shown-2026-12-03.json 86 75bad7ff7124ae3c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "36606484033638eaa57717658f5a29e72f4fbaf179b76ff02a57d9c9d034b60c"
+    },
+    "a_teams_project_priority_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "project_priority: ['alpha=*task*']",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+          "day/pm-shown-2026-12-03.json 86 75bad7ff7124ae3c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e0e58ce32e2480d5e37ce06be30500bca7ef252d03897f078bef78b94b37d57e"
+    },
+    "a_teams_work_days_stay_pythons_history#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "team work days",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 step(s)\n"
+      },
+      "served": false,
+      "start": "1bbc2ea5ccd134dfa4ce81f4285d24e221d66e27a3cecd08cde41688ef2af90a"
+    },
+    "a_teams_work_end_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (300 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "100e689cff23dc336a16fe69561619da5c0511653c9fcaff7b9fde097f0c906e"
+    },
+    "a_teams_work_end_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 300 free min, 240 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "32891f1a9d0f2837de1765fe1ee73ee4d093d5a75ec8fbc77ab93919a5f5f6cb"
+    },
+    "a_teams_work_end_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "f0fad8a2dfe4294ca93aead787a37b54a1057c396d959e237be049cda188ef28"
+    },
+    "a_teams_work_end_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 116b21bf07ccbb44",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "f892dcad208eaf8f2ff211adb6fb0fb36fd81a865f9a8ff452385ac841a10b9a"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "ac2250e7cf1b7fde7df954ee2e99a5cc61c515e8292c176b77354c649683d138"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "1e699d4801e54dd0daaee95a33c8ed86ec909273bea5bed6f6ad1b7466adba17"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 8bd61d3562b27035",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "next: 300 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "de7700b38166ce75ddee08070ce178668fb34567ca7531eda008b3a2958c5840"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 8bd61d3562b27035",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 300 free min, 240 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "68167363cfef79bc869d75e01f60c18862d1867351756bd7a2d7b5d5f7fa66c4"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#4": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 204 e85c9e9db6dd0bb8",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "06340462ce4974382d2b8b970d3d2bdcf5680c15d9e3424d7c90b41ff1d3435e"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#5": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 204 e85c9e9db6dd0bb8",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "plan for 2026-12-05: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "d99474aacc0a3c42954ed7841aca22354d43e59235b7acc2cc235a671ee4bd80"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#6": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "67c0537c27289561ebe8d36af7c129c55cd02bdcaa5696c7d87a6ea5b8e7b978"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#7": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "a23c67912987c702f27ce02ee174696e4d4d9df7a459b5c779c8510db13f7771"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#8": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 8bd61d3562b27035",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c"
+        ],
+        "stdout": "next: 300 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "2bc122a92dd88e9773813996088da7cb0acb2a6f1ea1752ce65fbfa9432a96ed"
+    },
+    "a_teams_work_hours_match_python_in_an_empty_home#9": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_end: '15:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 8bd61d3562b27035",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 e13f885965d65acd",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 64 131a16b2f2845f3c"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 300 free min, 240 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "238c140d33230ef3a4e331f8a60b51b49374b0144592f9c5e8e8f307dcb48308"
+    },
+    "a_teams_work_plan_uses_inherited_project_priority#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "team work plan",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 107 133903d5c1364e00",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 9.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "f2113f7d8b4d4815366ccf4fd4dd038c1105d213b29461bb38c0da9b59311e6d"
+    },
+    "a_teams_work_plan_uses_inherited_project_priority#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "personal project priority overrides the team",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 107 133903d5c1364e00",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 65 3cf250e0f36dd6f6",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 6.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "59da4e9e2b55dc1ef3e1453423937598130747d8565c4b2f267d51079ebe29d2"
+    },
+    "a_teams_work_start_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "8e536e9370c8909a2009c6e570e1ff609ef51f632c4b40dcd6ac4612944c9f33"
+    },
+    "a_teams_work_start_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "7362d882db28e6e96fe5c4a76a9853b0abe2934d2a11606008fe868e0ae10e37"
+    },
+    "a_teams_work_start_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "ea94df81ec362094e47e442ac7a70cc5b10a41aee67182659f2dd802d1794007"
+    },
+    "a_teams_work_start_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "work_start: '08:00'",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 2bf5d79ea9dee56a",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "5ad34e056920da333aec2bae8964f6d1ff7441d23391e572da6823a2a67acf21"
+    },
+    "a_teams_wrap_hold_matches_python_and_is_saved#0": {
+      "args": [
+        "day",
+        "wrap",
+        "--hold"
+      ],
+      "label": "plugin wrap hold",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"control\";by_clock\": false;event\": \"workday.end\";status\": \"held\";v\": \"0.1.0\";",
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/work-2026-12-03.json 297",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 140 a5918dc7cff8f8ad",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "wrap-up: held; automatic wrap-up and clock ending are paused. Resume with careerbrew day wrap --at HH:MM, or explicitly end now with careerbrew day end.\n"
+      },
+      "served": true,
+      "start": "a89c2e7b7e36cabcc9b96d84089360b6afcb85756073bcd79d177709fc067dc7"
+    },
+    "a_teams_wrap_time_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/suggestions.jsonl 48 01b47ed22c87328c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "9e0eb2792d3867d2049ca68ea1d886e6937a33f139dc63bceddcd47448013063"
+    },
+    "a_teams_wrap_time_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "c57bac45c7fdf87afdc3da9573dc83c2225a04e17d11d9c9586daeab351596e0"
+    },
+    "a_teams_wrap_time_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "b2f765d28b1907390700431bf8010b49f99ef10ddd9d21484846e3bce7490926"
+    },
+    "a_teams_wrap_time_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "work_wrap_minutes: 90",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 407 a2e3961779203c99",
+          "day/pm-shown-2026-12-03.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 d7fd08e86f2a9e69",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "a65938db37311faee5145b75adb872aa32d3a433ca57d9ef1d427262c828fae5"
+    },
+    "a_weekend_team_matches_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 407 cca0b9212f965d5f",
+          "day/suggestions.jsonl 48 0d95a6ed5d3d002a",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "next: Work on p-a now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": true,
+      "start": "dec46d43a9ce52ad02bf486191a2641455bad134db31e300ee08a5023c3825ce"
+    },
+    "a_weekend_team_matches_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 407 cca0b9212f965d5f",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan for 2026-12-05: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  p-a  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": true,
+      "start": "a9dc893a728b9d5f7bc56417d39326f098a345624ab3878738b065ff54effd1b"
+    },
+    "a_weekend_team_matches_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/log-2026-12-05.md 326 b4ab2aca62daac58",
+          "day/plan-2026-12-05.json 407 cca0b9212f965d5f",
+          "day/pm-shown-2026-12-05.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "8ceb8d6e3c34e2323c91268f0fc3ee6540c999b7b022b74b48693c65f918a3c1"
+    },
+    "a_weekend_team_matches_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "work_days: [5, 6]",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/log-2026-12-05.md 326 b4ab2aca62daac58",
+          "day/plan-2026-12-05.json 407 cca0b9212f965d5f",
+          "day/pm-shown-2026-12-05.json 86 cea3cccb31b2d5d0",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 89 75b1f93cbad90f32",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e309f9078b66f13f28e95af0d507bfc4b2c591b989a8cbcc50dff4a96b29a638"
+    },
+    "a_work_plan_uses_the_team_target_and_business_policy#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "the team promotion target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 91 fb691439274fcc2c",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 6.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "5f3c96dfc8b5aea74af9f0ef935f52cd4caa1390a7328e1ccbbf627f079c83ac"
+    },
+    "a_work_plan_uses_the_team_target_and_business_policy#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "the explicit business grant shows work plan titles",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 6.0 promo+0.0 est 1h  Synthetic task\n"
+      },
+      "served": true,
+      "start": "42f1fb86e92b23c6a7517c122c10b4d7a8576bebf91906fa4af6fd9c4ed87499"
+    },
+    "an_escaped_outlook_source_is_read_like_python#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "escaped outlook",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 238 7304b3ae37c82015",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 61 cb56b6e40296cc76",
+          "plugins/demo/s.yaml 61 26d2158c0279d78b",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "0f01d3fdbfb46f42477ca2e1d8c774ce416a98179c1915cf39bdc791fe530be0"
+    },
+    "an_escaped_outlook_source_is_read_like_python#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "escaped outlook",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 0;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 238 7304b3ae37c82015",
+          "out/reports/day-plan-20261203-100000.html 4698 82d8d4e1d5af034e",
+          "out/reports/day-plan-20261203-100000.json 928 9238f341d697fb09",
+          "out/reports/latest.html 4698 82d8d4e1d5af034e",
+          "out/reports/latest.json 928 9238f341d697fb09",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 61 cb56b6e40296cc76",
+          "plugins/demo/s.yaml 61 26d2158c0279d78b",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: blocked: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 1 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "3dbb5c09ec3c8158a89e1049399275a0e4cd51f764cfa0a08a4c39f7d5bcd04a"
+    },
+    "an_escaped_outlook_source_is_read_like_python#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "escaped outlook",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 238 7304b3ae37c82015",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 61 cb56b6e40296cc76",
+          "plugins/demo/s.yaml 61 26d2158c0279d78b",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": false,
+      "start": "b0256000ed52bef5bb8861478eddbef20daa85af516d666ec2f9bddfe81662bd"
+    },
+    "an_escaped_outlook_source_is_read_like_python#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "escaped outlook",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "error\": \"missingsecreterror\";event\": \"calendar.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 316 2abf450775f1dc35",
+          "day/plan-2026-12-03.json 238 7304b3ae37c82015",
+          "day/pm-shown-2026-12-03.json 72 a05f93dc807f8490",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 61 cb56b6e40296cc76",
+          "plugins/demo/s.yaml 61 26d2158c0279d78b",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": false,
+      "start": "3ad82a1f9e8dbce6528f8a771e9beeb55a54fa838fa5da85712997f314c3ea42"
+    },
+    "an_unclosed_priority_bracket_matches_a_literal_bracket#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "unclosed bracket from a team priority",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 107 10925d6af1ee5f23",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 58 fdb6c1b41d302225"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 10.0 promo+1.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "3795ed4397ae71eb74a7f18dc5508df787cba0cbece8d4ef4e39d7e58c96698f"
+    },
+    "an_unclosed_priority_bracket_matches_a_literal_bracket#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "unranked control",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 981f6a461eb07eac",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/tasks.yaml 58 fdb6c1b41d302225"
+        ],
+        "stdout": "plan: 1h of 6h\n- p-a score 7.0 promo+1.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "0070c073ab04890f5e285b0fd2c47ab75b611f9792d70fcef31d3bf9b5109306"
+    },
+    "grading_with_inherited_project_priorities_matches_pythons_grade_events#0": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json",
+        "--record"
+      ],
+      "label": "grade an inherited project priority through the full day log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 326 0743c61436ce4496",
+          "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+          "day/pm-shown-2026-12-03.json 86 75bad7ff7124ae3c",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/projects.yaml 47 bca7f96d2bb3b8dd",
+          "work/tasks.yaml 57 bd261b4ca17331d1"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "2c179dd460a6a54a0d4723648913d917e2d94fd2c4d22374ba0ceecd02aaceb7"
+    },
+    "plugin_terms_are_redacted_as_python_does#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 [REDACTED](s)\n"
+      },
+      "served": true,
+      "start": "e6de6ffbfdebdfe7c973f36ac29b30ea11f6058d9240308ab1c98cbd8f69f6ed"
+    },
+    "plugin_terms_are_redacted_as_python_does#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [], \"steps\": []}\n"
+      },
+      "served": true,
+      "start": "2fa90578d37e0f2f9395a0635c2697ce760149b67298f778fc84028f40ab3366"
+    },
+    "plugin_terms_are_redacted_as_python_does#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "next: 450 min free and [REDACTED] fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "73d62e26085d926748936db4367661fbd0ec38bec36f088951a0f8d03788f48d"
+    },
+    "plugin_terms_are_redacted_as_python_does#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 899 4ceba5089eb7e301",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 899 4ceba5089eb7e301",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "page: <root>/live/records/out/reports/day-plan-20261203-100000.html\nday-plan: ok: [REDACTED] 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "79c9fd9acea940b808d0551794499a8abd54018fa8cf067968948ac6818f167f"
+    },
+    "plugin_terms_are_redacted_as_python_does#4": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "[REDACTED] generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "e456ba54f63ad109cce1f3770722d6d29b4ad57ad76dbfe072986e50ec851173"
+    },
+    "plugin_terms_are_redacted_as_python_does#5": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "304e9ba54e64ba32dc4cb084d5fc6468e050425b7e5a81f0d1f52352f5e2cf1c"
+    },
+    "plugin_terms_are_redacted_as_python_does#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "846eef1a17f28f811fc02b8453fd312ae44d224ec98fe01156f047c2a3a4fcfc"
+    },
+    "plugin_terms_are_redacted_as_python_does#7": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "plugin home with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=[REDACTED]%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "a3b2a0af508b13ebc1292dbfc602e7c6ec7361898c9eb269449908cd5dd933e6"
+    },
+    "recorded_work_days_are_shown_as_python_does#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "plugin home with history",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/work-history.json 253",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "  other [REDACTED] 1             1 run(s): 0 done, 0 blocked, 1 failed\n  other [REDACTED] 2             1 run(s): 1 done, 0 blocked, 0 failed, median 2 min\n  2026-12-02  2 [REDACTED](s): 1 done, 0 blocked, 1 failed, 2 min of [REDACTED]s\nwork day history 2026-11-27 to 2026-12-03: 1 day(s), 2 [REDACTED](s); fails most: other [REDACTED] 1 (1)\n"
+      },
+      "served": true,
+      "start": "504a7f0de2f92702bfe2f4d7f70baebc770a5d316983242a04938da0e5f9db2c"
+    },
+    "recorded_work_days_are_shown_as_python_does#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "plugin home with history",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/work-history.json 253",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 125",
+          "settings.yaml 209",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [{\"day\": \"2026-12-02\", \"steps\": 2, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"seconds\": 95}], \"steps\": [{\"step\": \"other step 1\", \"runs\": 1, \"done\": 0, \"blocked\": 0, \"failed\": 1, \"seconds\": 5, \"median\": null}, {\"step\": \"other step 2\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 90, \"median\": 90}]}\n"
+      },
+      "served": true,
+      "start": "2e58eb08af91e6e1f40430d30d9142171be10de77435ecdc68d0824aaaaa0ad9"
+    },
+    "run_pages_off_plans_as_python_does#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin home, run pages off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 125",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "10dc10f41bd13c10800780979bb50728d14ca551493b916d6c691eff18095275"
+    },
+    "run_pages_off_plans_as_python_does#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin home, run pages off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "day/plan-2026-12-03.json 361",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 125",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n"
+      },
+      "served": true,
+      "start": "9eb3c6a325c8f44eccb3761f4bd62af73bfa78364ee74a1a9539bef13460e6df"
+    },
+    "run_pages_off_plans_as_python_does#2": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "plugin home, run pages off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 125",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "8d8854e7a90c96b80d6f98d62dcebdfc87f04b09d35443c4bb6dc8d246dfc2fa"
+    },
+    "run_pages_off_plans_as_python_does#3": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "plugin home, run pages off",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "day/log-2026-12-03.md 509",
+          "day/plan-2026-12-03.json 361",
+          "day/pm-shown-2026-12-03.json 189",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 125",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "e189f4e89b7d7ece525e38af0446612dc646311059eff1ca72cc329b07ee4cff"
+    },
+    "standup_uses_the_teams_saved_window#0": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "team standup time",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2268 7950b250eb350204",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 972a261ead90f5d4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 44 a8d6021173e290c4"
+        ],
+        "stdout": "standup since Wed Dec 02, 08:30 (America/New_York), until Thu Dec 03, 10:00; compares against the Wed Dec 02 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "8ed9b0faf466ec903023bf64b73c1bed37be52cf1676fbb71707aebc6bb2e78c"
+    },
+    "standup_uses_the_teams_saved_window#1": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "personal standup time",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2268 6b32d2bdf14c1144",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 93 972a261ead90f5d4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 66 81641f1068cb1f9a"
+        ],
+        "stdout": "standup since Wed Dec 02, 09:15 (America/New_York), until Thu Dec 03, 10:00; compares against the Wed Dec 02 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "d26ced2997ca20995bc681b4f3c0a9d27cb8fb9824304d66c4c9034f40483d8d"
+    },
+    "terminal/a_teams_project_priority_matches_python#4": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "next"
+          ],
+          "the next task title on an owner's terminal with a team"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+            "day/plan-2026-12-03.json 440 169ac10c2e2483cb",
+            "day/suggestions.jsonl 48 01b47ed22c87328c",
+            "plugins.lock.json 73 76bb7f649d0636b7",
+            "plugins/demo/careerbrew-plugin.yaml 106 00a6caa9a45c2ebe",
+            "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+            "settings.yaml 44 a8d6021173e290c4",
+            "work/tasks.yaml 57 bd261b4ca17331d1"
+          ],
+          "stdout": "next: Work on p-a now (450 min free). — Synthetic task\nwhy: project alpha (priority 1 of 1); impact 3\n"
+        }
+      },
+      "start": "8f2709224c0117d89c71cb0299c1ff66404ea2fe5376f3134d8d660121a36a11"
+    },
+    "wrap_with_a_business_grant_matches_python#0": {
+      "args": [
+        "day",
+        "wrap",
+        "--json"
+      ],
+      "label": "team wrap with an explicit business grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 129 b565434b707ca0ca",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "{\"at\": \"2026-12-03T14:30-05:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-12-03T15:00-05:00\"}\n"
+      },
+      "served": true,
+      "start": "756cf7e94767347c8960a2d77697d19415aaa56232b55d9e7b043763b0dd2535"
+    },
+    "wrap_with_a_business_grant_matches_python#1": {
+      "args": [
+        "day",
+        "wrap",
+        "--hold"
+      ],
+      "label": "team wrap with an explicit business grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"control\";by_clock\": false;event\": \"workday.end\";status\": \"held\";v\": \"0.1.0\";",
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+          "day/work-2026-12-03.json 156 c0652474bb3960a1",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 129 b565434b707ca0ca",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "wrap-up: held; automatic wrap-up and clock ending are paused. Resume with careerbrew day wrap --at HH:MM, or explicitly end now with careerbrew day end.\n"
+      },
+      "served": true,
+      "start": "1984125c154283dbc3d750d0ab2ac91161812acc5da4b3124be5a6a83fc8e86e"
+    },
+    "wrap_with_a_business_grant_matches_python#2": {
+      "args": [
+        "day",
+        "wrap",
+        "--at",
+        "16:30"
+      ],
+      "label": "team wrap with an explicit business grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"control\";by_clock\": false;event\": \"workday.end\";status\": \"moved\";v\": \"0.1.0\";",
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-12-03.json.lock 0 cbf29ce484222325",
+          "day/work-2026-12-03.json 162 0a170b4bad3d0612",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 129 b565434b707ca0ca",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "wrap-up: 16:30; end 17:00. Explicit careerbrew day end ends now, including while held.\n"
+      },
+      "served": true,
+      "start": "24823ca3c5d2139a046c91744b09b480b24243c8a30b8e45fb6c0b539f356f70"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -1,0 +1,3404 @@
+{
+  "cases": {
+    "a_granted_remote_business_route_is_served#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "granted remote route",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 15 792977e1bf551cc3",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 135 bb3ea9b7b376b88e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "a15156ce7647136c2535799268528a5112e8b8dccd2b3625de44881bd6f424e0"
+    },
+    "a_term_with_a_line_break_redacts_as_python#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "line-break term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "profile.yaml 50 fe6c929dcf9d0bfe",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "project priority, [REDACTED] (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. parsers          *parser*                         1 open task, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "781ad1215939bf6d8f641c9ee7e56c8f748c79faade6dedaad71c7958e0b91ec"
+    },
+    "control/impact_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 187 0f114ab27c2388b1",
+          "work/tasks.yaml 741 1caffd0558c37f53"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "start": "558a9319faad2750b7c84e64a38a4568d8b8e4c4a44d8ab1a44be03fd2455383"
+    },
+    "control/priority_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 5f655850731def3e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\n  3. parsers          *parser*                         1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "start": "fff7d97de7c41b7427718d523b17e9b6ac710daa29be381182bfd3d9b110a046"
+    },
+    "control/review_ask_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: nope (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "start": "62d5cad2090cdb9db587a83c64e9a598bb457582bd92623e90b9670e6e35edf1"
+    },
+    "control/task_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 311 1c5f540bfcd1e772"
+        ],
+        "stdout": "t001: impact 5, urgency 3, 1.0h (the plan and the ranks use it now)\n"
+      },
+      "start": "2ac1ecad1df11859cf26e1eec641e94954ea6948164a3e3ebec600abe36848b8"
+    },
+    "feed/local-promise": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"connector.feed\";items\": 1;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"slack\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+            "action\": \"track\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.feed.pull\";new\": 1;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 26 18420f561acccad8",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 54 1257390e5bf29a91",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 475 be4ac4a1c3b59a74",
+            "work/feed/feed-cycle.json 250 acf5d22bef24b95b",
+            "work/feed/originals.jsonl 254 42de34eba763cd0d"
+          ],
+          "stdout": "pulled 1 source(s): 1 new, 0 updated, 0 error(s)\n"
+        },
+        {
+          "projects": {
+            "promise-410a7c5f": {
+              "created_at": "2026-12-22T14:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "2026-12-21",
+                "event": "slack:D1:1797904800.000001",
+                "made_at": "2026-12-22T02:00:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Send the draft today"
+            }
+          }
+        }
+      ],
+      "start": "81d2d3402eacc9d1cb3bf5a5c6c37f819373f925dce87fa5e7761bbffdb921ab"
+    },
+    "feed/mixed": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.feed\";items\": 7;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 7;pruned\": 0;source_kind\": \"outlook\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 11;sources\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 160 c36e537a7e65fcb1",
+          "plugins/example-plugin/sources.yaml 92 53bcaa1e07a35b54",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 59 0c2c470f620c7e56",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 5967 2283a47c73c73936",
+          "work/feed/feed-cycle.json 524 38b1960955e7afdc",
+          "work/feed/originals.jsonl 5034 35232a1633c7151d"
+        ],
+        "stdout": "pulled 2 source(s): 11 new, 0 updated, 0 error(s)\n"
+      },
+      "start": "e5e94a8e53f553996964c0f7b12244569b8cb381812bc4e4b94ad89f7061c258"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "page",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 4;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 56 bd73efbac402489f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2429 6b9b16e0d87d2896",
+          "work/feed/feed-cycle.json 316 6e55d73e231a8895",
+          "work/feed/originals.jsonl 1795 bda7d761c19950c6"
+        ],
+        "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "00a7267051699bf7a0f1cf037076f85fd89999bb3cd9c470ce4a370d5c97aeff"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#1": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "default searches",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 0;event\": \"work.feed.replies\";skipped\": 0;status\": \"ok\";story\": \"us-78\";v\": \"0.1.0\";",
+          "event\": \"connector.feed\";items\": 5;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 5;pruned\": 0;source_kind\": \"slack\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 5;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 72 fa792ab3e7d39c90",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2939 5f3f6a25fe1d7f09",
+          "work/feed/feed-cycle.json 405 f7801d0a49958896",
+          "work/feed/originals.jsonl 1985 abbfb69a3086d31d"
+        ],
+        "stdout": "pulled 1 source(s): 5 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "5a91c8a59ac49175fa91f422111f4b1bfc37311b8cbe5492e0872f2c271e5699"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#2": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "chat",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 0;event\": \"work.feed.replies\";skipped\": 0;status\": \"ok\";story\": \"us-78\";v\": \"0.1.0\";",
+          "event\": \"connector.feed\";items\": 5;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 5;pruned\": 0;source_kind\": \"slack\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 5;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 52 e83d01a4cbc5893e",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2939 5f3f6a25fe1d7f09",
+          "work/feed/feed-cycle.json 405 f7801d0a49958896",
+          "work/feed/originals.jsonl 1985 abbfb69a3086d31d"
+        ],
+        "stdout": "pulled 1 source(s): 5 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "09b9ede99d89c58fa82367b0bdef650334f3ef36c83b0ed09382a03a1fda36ac"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#3": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "outlook",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 7;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 7;pruned\": 0;source_kind\": \"outlook\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 7;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 54 f19fa0f9f7c3e56f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 3659 2199cb2adcb94091",
+          "work/feed/feed-cycle.json 369 4c837828b6143188",
+          "work/feed/originals.jsonl 3213 40cf6849faf220c8"
+        ],
+        "stdout": "pulled 1 source(s): 7 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "2076f5d5b72ca1389fa0697fe4eccfeee1620546eac62a3d6deb4f60b9ccd52d"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#4": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "granted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 4;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 74 8978491197c30da2",
+          "work/connectors.yaml 56 bd73efbac402489f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2429 6b9b16e0d87d2896",
+          "work/feed/feed-cycle.json 316 6e55d73e231a8895",
+          "work/feed/originals.jsonl 1702 44d27b02346649f2"
+        ],
+        "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "d73ef78ed3ca82db5bf23bb2718433e9ef8794865340815d8b47eccd8e93f7b1"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#5": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "denied",
+      "python": {
+        "code": 1,
+        "events": [
+          "error\": \"connectorerror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 127 d32db20a245d8fd5",
+          "plugins/example-plugin/terms.txt 10 987898175250699e",
+          "work/connectors.yaml 56 bd73efbac402489f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 109 6f1af3d7048edcf8",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  [REDACTED]: connector [REDACTED] is not allowed by plugin policy (allowed: [])\n"
+      },
+      "served": true,
+      "start": "bbe4e6a54ca8d14d7500b55713b7c7da6549c67e8077e8871a61feffe32fb885"
+    },
+    "feed_pull_keeps_stored_rows_and_obeys_the_connector_policy#6": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "revoked",
+      "python": {
+        "code": 1,
+        "events": [
+          "error\": \"connectorerror\";event\": \"work.feed.error\";source_kind\": \"slack\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 52 e83d01a4cbc5893e",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 109 6f1af3d7048edcf8",
+          "work/feed/feed-cycle.json 41 e6b12eb370db7089"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  slack: slack error: token_revoked (fix: a user token with search:read)\n"
+      },
+      "served": true,
+      "start": "c2ab53d62379718316b6e04d759a5ded571b149ba16029c79c32bc899f343b42"
+    },
+    "feed_pull_reads_a_plugin_outlook_device_source_like_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "plugin Outlook device feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 7;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 7;pruned\": 0;source_kind\": \"outlook\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 7;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 149 705260022584b288",
+          "plugins/example-plugin/sources.yaml 92 53bcaa1e07a35b54",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 3658 71e10c50b0036fcc",
+          "work/feed/feed-cycle.json 369 4c837828b6143188",
+          "work/feed/originals.jsonl 3332 028a87ae162b1fb0"
+        ],
+        "stdout": "pulled 1 source(s): 7 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "1614a302d346fa0ffabf681f47a59804d3a828eae724decc0e368eb0d9484373"
+    },
+    "linkedin_with_agent_access_prints_the_scrubbed_draft#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "agent access",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 0;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 ead6108b7af34ea5",
+          "out/linkedin.md 23 28f8f654e288bc39",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 74 35e0406db8bae5d0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LinkedIn block: 0 bullet(s), 22/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n\nFocused on delivery.\n\n\n"
+      },
+      "served": true,
+      "start": "2c99d9ee2b1639d6817a74490f89577c83e2699cb08fbb086ff3c0179c5b78f8"
+    },
+    "plugin_ladder_defers_and_a_plugin_without_github_says_so#0": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/test/repo/pull/1"
+      ],
+      "label": "plugin sources without GitHub",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 99 f85c550c5570766f",
+          "plugins/example-plugin/inputs.yaml 12 fd2d907f303b13ff",
+          "plugins/example-plugin/ladder.yaml 9 1386990646d1e0a5"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "40415e3b69c65439500da48d50a435d50fc65ab0f93b9db1d5c937c4ae1f12cc"
+    },
+    "plugin_ladder_defers_and_a_plugin_without_github_says_so#1": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/test/repo/pull/1",
+        "--check",
+        "-"
+      ],
+      "label": "plugin sources without GitHub",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 99 f85c550c5570766f",
+          "plugins/example-plugin/inputs.yaml 12 fd2d907f303b13ff",
+          "plugins/example-plugin/ladder.yaml 9 1386990646d1e0a5"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "96240510d6d5d07af55f3faf09d221e306cda0ae7eeea252142e74816dc88405"
+    },
+    "plugin_ladder_defers_and_a_plugin_without_github_says_so#2": {
+      "args": [
+        "work",
+        "review-ask",
+        "bad link"
+      ],
+      "label": "plugin sources without GitHub",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 99 f85c550c5570766f",
+          "plugins/example-plugin/inputs.yaml 12 fd2d907f303b13ff",
+          "plugins/example-plugin/ladder.yaml 9 1386990646d1e0a5"
+        ],
+        "stdout": "error: not a pull request link: bad link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "716e8189a48fd399c838d4b4f1d27da18de46e9d6a19a5992737f9bcb7e8105a"
+    },
+    "plugin_ladder_is_used_for_promotion_validation#0": {
+      "args": [
+        "work",
+        "promo",
+        "--ladder",
+        "demo-steps",
+        "--level",
+        "invalid"
+      ],
+      "label": "plugin ladder level",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 103 421da2badfe1d268",
+          "plugins/example-plugin/careerbrew-plugin.yaml 108 d705272874992737",
+          "plugins/example-plugin/ladder.yaml 155 b28d089f7afb7f2c"
+        ],
+        "stdout": "error: level invalid not in ['senior']\n"
+      },
+      "served": true,
+      "start": "05da05bc0151ccb03d5710d72e029997c77f1348028a3187e29b3708f1d9a981"
+    },
+    "plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics#0": {
+      "args": [
+        "work",
+        "linkedin"
+      ],
+      "label": "metrics hidden",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 f2174f8b7ea93e56",
+          "out/linkedin.md 47 ea6fbc672a67795b",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 141 145dc2a90ef54ee7",
+          "plugins/example-plugin/sources.yaml 12 fd2d907f303b13ff",
+          "work/evidence.jsonl 116 06fdcc2db5da5b9b"
+        ],
+        "stdout": "LinkedIn block: 1 bullet(s), 44/2000 chars, public metrics removed by policy\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n"
+      },
+      "served": true,
+      "start": "f97fedf07e3f4ee1115f08364dafd35ce45e14f91a48c348b8a647f241f7fe4b"
+    },
+    "plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics#1": {
+      "args": [
+        "work",
+        "linkedin",
+        "--role",
+        "Engineer on 3 teams"
+      ],
+      "label": "metrics hidden",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 f2174f8b7ea93e56",
+          "out/linkedin.md 57 4a5085484094f67a",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 141 145dc2a90ef54ee7",
+          "plugins/example-plugin/sources.yaml 12 fd2d907f303b13ff",
+          "work/evidence.jsonl 116 06fdcc2db5da5b9b"
+        ],
+        "stdout": "LinkedIn block: 1 bullet(s), 54/2000 chars, public metrics removed by policy\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n"
+      },
+      "served": true,
+      "start": "3530389cb14806f7266b6415e655122c73682fe72b079b52720e5b4ee4b93e94"
+    },
+    "plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics#2": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "hidden evidence metrics",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 f2174f8b7ea93e56",
+          "out/linkedin.md 47 ea6fbc672a67795b",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 141 145dc2a90ef54ee7",
+          "plugins/example-plugin/sources.yaml 12 fd2d907f303b13ff",
+          "work/evidence.jsonl 116 06fdcc2db5da5b9b"
+        ],
+        "stdout": "LinkedIn block: 1 bullet(s), 44/2000 chars, public metrics removed by policy\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n\nFocused on impact.\n\n• Reduced response time.\n"
+      },
+      "served": true,
+      "start": "4c0e0fb808eaf400291c0746509d44c411247ae2960494d6dc682274cbc6c38a"
+    },
+    "plugin_terms_hide_words_in_the_feed_hint_and_draft_summary#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "connectors",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 148 b0cae9e291031ee2",
+          "plugins/example-plugin/terms.txt 26 410d984ed8faf931",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no feed [REDACTED]: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "e36ca4c84ce06546e599cbc4e4f98a820ebd5881b92c7c8310db99c40563e886"
+    },
+    "plugin_terms_hide_words_in_the_feed_hint_and_draft_summary#1": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "public metrics",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 0;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 ead6108b7af34ea5",
+          "out/linkedin.md 23 28f8f654e288bc39",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 148 b0cae9e291031ee2",
+          "plugins/example-plugin/terms.txt 26 410d984ed8faf931",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LinkedIn block: 0 bullet(s), 22/2000 chars, [REDACTED] kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true,
+      "start": "00a78fc833451cc960b2b35a4bb0b20b88659235ad2aecbad8810cecfac44206"
+    },
+    "promo_refuses_a_remote_business_route_before_connecting#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "promotion skips all routes with models off",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 15 792977e1bf551cc3",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 d54361a59be2abdf",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "c5515a83a2e280bae3583c1dff6698ba64aa58d8ce772223cdf8ecf91292b3de"
+    },
+    "promotion_and_review_policy_redact_their_reports#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "overall coverage",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 127 94cf5a71702dafb3",
+          "plugins/example-plugin/terms.txt 31 5b4c7779ea32b101",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "7129c6d6758bf6b7ab9dd32101d0f8015bbe608376399f2b22a3665253481a3a"
+    },
+    "promotion_and_review_policy_redact_their_reports#1": {
+      "args": [
+        "work",
+        "promo",
+        "--show"
+      ],
+      "label": "overall coverage",
+      "python": {
+        "code": 3,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 127 94cf5a71702dafb3",
+          "plugins/example-plugin/terms.txt 31 5b4c7779ea32b101",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\nrefusing --show: stdout is not a terminal and no [REDACTED] allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "58e0ff7a3e7a26bf65e2d528e55d2b7368ef5e9587ebd512ec0079777daa7aee"
+    },
+    "promotion_and_review_policy_redact_their_reports#2": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/test/repo/pull/1"
+      ],
+      "label": "plugin policy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 127 94cf5a71702dafb3",
+          "plugins/example-plugin/terms.txt 31 5b4c7779ea32b101",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: github is not in the [REDACTED] allowed_connectors (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "3626bd917f151ddbf863e5de458611002eb88bd6e4a6f8f70e362b285517f0c4"
+    },
+    "promotion_and_review_policy_redact_their_reports#3": {
+      "args": [
+        "work",
+        "review-ask",
+        "bad link"
+      ],
+      "label": "parse before policy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 127 94cf5a71702dafb3",
+          "plugins/example-plugin/terms.txt 31 5b4c7779ea32b101",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: not a pull request link: bad link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "b3e43a42507b7923442c24d110636fda82e7815ff38b6c59be60d0d9404704c0"
+    },
+    "promotion_rejects_an_unknown_unicode_level_like_python#0": {
+      "args": [
+        "work",
+        "promo",
+        "--level",
+        "未定"
+      ],
+      "label": "unknown Unicode promotion level",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: level 未定 not in ['mid', 'senior', 'staff']\n"
+      },
+      "served": true,
+      "start": "839b68ac1d5d2e5b853f1093201c752ca427044ff0f51b087a84f5da79ff87df"
+    },
+    "python_priority_globs_count_matching_tasks#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "double-star",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 37 3e55abab435713db",
+          "work/tasks.yaml 48 c1f1235a4069d471"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             alpha**beta                      1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "4c5f21fc16a7b8afe1df3f5f6a4a572d87247ad611580b83a87420afef6b3504"
+    },
+    "python_priority_globs_count_matching_tasks#1": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "range",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 32 e1b6d518d94ca7a2",
+          "work/tasks.yaml 48 c1f1235a4069d471"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [a-c]*                           1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "ced9f368796b0590fef9236392e379bfc3acbf79cdc199c2cde20c31020a22ca"
+    },
+    "python_priority_globs_count_matching_tasks#2": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "negated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 33 610f239fd11eac01",
+          "work/tasks.yaml 48 c1f1235a4069d471"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [!b-d]*                          1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "2344dab3f06109a2a94077b8f5a53063b68ca6e743d51c159ae03708ee1e8d72"
+    },
+    "python_priority_globs_count_matching_tasks#3": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "reversed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 32 b406efd4d06dc6bb",
+          "work/tasks.yaml 48 c1f1235a4069d471"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [z-a]*                           0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "f52e7e18d2365c8102edd0972fc633b923a4fa27163bc35e9474a570c09ffa25"
+    },
+    "python_priority_globs_count_matching_tasks#4": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "unclosed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 33 f33f88b2c5bd174c",
+          "work/tasks.yaml 48 c1f1235a4069d471"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [alpha*                          0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "2d5d1f90df08ae2d6587010a7802105130e7b36683af23377d52f3d6d4151cfc"
+    },
+    "unicode_priority_patterns_match_python_when_written_read_and_removed#0": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "acme",
+        "--match",
+        "ré*"
+      ],
+      "label": "write a Unicode priority pattern",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 30 2ba495d4e9dd6a8f",
+          "work/tasks.yaml 44 2fc05a57148e37fb"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             ré*                              1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "b285cba912e0f6a9898d2136d3e9235c34f9725ae3f0b19a7c58ee5651d5f584"
+    },
+    "unicode_priority_patterns_match_python_when_written_read_and_removed#1": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "read a Unicode priority pattern",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 30 2ba495d4e9dd6a8f",
+          "work/tasks.yaml 44 2fc05a57148e37fb"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             ré*                              1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "264f21b4df107d0658ffc61cb7065a1873f70d9ae47606405c301eb192388d3d"
+    },
+    "unicode_priority_patterns_match_python_when_written_read_and_removed#2": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "acme"
+      ],
+      "label": "remove a Unicode priority pattern",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";event\": \"work.priority\";projects\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 3 c735ad1983dc7ddd",
+          "work/tasks.yaml 44 2fc05a57148e37fb"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nno project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "fd173278bc04f495d7fade3c94532ccc0d796ecd2184f21de10ed2ced4802396"
+    },
+    "work_commands_match_python_in_a_plugin_home#0": {
+      "args": [
+        "work",
+        "task-set",
+        "t001",
+        "--impact",
+        "2"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 445 3335265c545a498c"
+        ],
+        "stdout": "t001: impact 2, urgency 3, 1.0h (the plan and the ranks use it now)\n"
+      },
+      "served": true,
+      "start": "3c3dd738d2c3abf3903532df2e97c0330f52461989dcb841ca3bf44bd9df2cf6"
+    },
+    "work_commands_match_python_in_a_plugin_home#1": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 f03f6d63acc93f8a",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 515 fe83004a0dd806a5"
+        ],
+        "stdout": "done t001 (1.0h vs 1.0h planned)\n"
+      },
+      "served": true,
+      "start": "5dfcf2f40626eccd0b87f6f9c9c7d27248ed7ff67870e2f34b7b7c63d0d7d317"
+    },
+    "work_commands_match_python_in_a_plugin_home#2": {
+      "args": [
+        "work",
+        "impact",
+        "t002",
+        "--who",
+        "ops"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 477 7e296ed9222a2146"
+        ],
+        "stdout": "t002: expected impact set (who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "1a5e22896b6a761121816da8881800d56aa6dc0a7ee85fb04b74f6e4ef90e65b"
+    },
+    "work_commands_match_python_in_a_plugin_home#3": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "no project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "9034e2f801be854aeac60ede87effcf78afb2edbf01b6d5c7c36d503c0fc95aa"
+    },
+    "work_commands_match_python_in_a_plugin_home#4": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "parser",
+        "--match",
+        "*parser*"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "settings.yaml 36 1b6123eb89b65ecd",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. [REDACTED]           *[REDACTED]*                         1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "15eeb3a9f518e0cbf7dd01b86bde101bef4252c5e8c031575a73e747a61d6bd6"
+    },
+    "work_commands_match_python_in_a_plugin_home#5": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "terms only",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "87d1de2cc9e86ec3c44e52b39f85abf9a2453d7c4e0ebba0b27cbc5efcf14cbd"
+    },
+    "work_commands_match_python_in_a_plugin_home#6": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/7"
+      ],
+      "label": "plugin with no connector",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 7 0d59cc64efc2d6b0",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "51c2f3ab5140246453237bc27f9b38c1cc23f9b61334095d0a267f2a25ce7728"
+    },
+    "work_commands_redact_as_python#0": {
+      "args": [
+        "work",
+        "task-set",
+        "t001",
+        "--impact",
+        "2"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 311 c90665d406deec9f"
+        ],
+        "stdout": "t001: impact 2, [REDACTED] 3, 1.0h (the plan and the ranks use it now)\n"
+      },
+      "served": true,
+      "start": "a59c97b4d2d73916fdd203158a9a501fca7db7093365bb7c79ec9cc3f1561e9a"
+    },
+    "work_commands_redact_as_python#1": {
+      "args": [
+        "work",
+        "task-set",
+        "t009",
+        "--impact",
+        "2"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task-set\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 311 e50f3dc880471b98"
+        ],
+        "stdout": "error: '[REDACTED] task t009 (see `careerbrew work plan`)'\n"
+      },
+      "served": true,
+      "start": "afb7e3e3b10666532ca321b1d8af1c46dd7bcbb2dcf2e980b93a6e3f7559dec3"
+    },
+    "work_commands_redact_as_python#2": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 f03f6d63acc93f8a",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 381 d91e138b7231363a"
+        ],
+        "stdout": "done t001 (1.0h vs 1.0h [REDACTED])\n"
+      },
+      "served": true,
+      "start": "899a5c0bad7f37b4be1a5427d502ad504311e1066657d6c2ce17c1f8537b124e"
+    },
+    "work_commands_redact_as_python#3": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--who",
+        "ops"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 343 0d3642e8dde7e351"
+        ],
+        "stdout": "t003: [REDACTED] set (who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "79478a2668f190405db762836895597ff1084196be50e80305df5635ba66e588"
+    },
+    "work_commands_redact_as_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/tasks.yaml 311 e50f3dc880471b98"
+        ],
+        "stdout": "no feed [REDACTED]s: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "7abda78f68a82f427bcb7c7cbf450ad8c3de4b21468f9858221afeddd2382621"
+    },
+    "work_commands_redact_as_python#5": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/7"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/tasks.yaml 311 e50f3dc880471b98"
+        ],
+        "stdout": "error: no github [REDACTED] (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "0a4c77d5d0c93db2236a5b8a0d777280834fe97aff9e1bf93ad40348fb1de264"
+    },
+    "work_commands_redact_as_python#6": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "work/tasks.yaml 311 e50f3dc880471b98"
+        ],
+        "stdout": "no [REDACTED] priority yet: careerbrew work priority set <[REDACTED]> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "245fc202ce7607a69252d625123d02d6867d4459e04bb827c5102d9e5f533e7c"
+    },
+    "work_commands_redact_as_python#7": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "acme",
+        "--match",
+        "*acme*"
+      ],
+      "label": "work terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "profile.yaml 14 ded9c3259993e46f",
+          "sensitive-terms.txt 50 c702497bf39572fb",
+          "settings.yaml 32 9358cc0dcef08825",
+          "work/tasks.yaml 311 e50f3dc880471b98"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\n[REDACTED] priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             *acme*                           0 open tasks, 0 items today\nchange it: careerbrew work priority set <[REDACTED]> --rank <n> [--match <glob> ...], or careerbrew work priority remove <[REDACTED]>\n"
+      },
+      "served": true,
+      "start": "25f51f605ad4d158f646ec2482ea18177bdbe404b4a660c9c7459910173e18d9"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "after init",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "7958c61b29ca38cea3d47c8b41f0431fd6ccdf73ea7708cc6a2b8bfe7c67ba5e"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#1": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link"
+      ],
+      "label": "after init",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "error: not a pull request link: not a link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "1b540639f044abf3fb2b972f10b20b159ff6d19affc73b5fc8cd2100a2d26fd9"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#2": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "feed-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "c681c710bb0358cce95c16e52c877e85417475499185bdc1294958c0a25d7713"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#3": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link"
+      ],
+      "label": "feed-terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "error: not a pull request link: not a link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "50d839fa4c2a4ecb896a7d95a360129086ceb3c726fb9152dfcb94f142a0dea9"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#4": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "feed-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "5274a98c749ef4ea1a8f21c5e6d251882ef1f4ff084e47e7972a1e1125a84885"
+    },
+    "work_feed_and_review_ask_match_python_in_an_initialized_home#5": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link"
+      ],
+      "label": "feed-sealed",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: not a pull request link: not a link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "5d360612682afda8ae5e53a394f9eb4b2e0745e9c3415257e2d4e05231f28d37"
+    },
+    "work_feed_pull_matches_python_with_a_null_or_empty_map#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "feed-pull-null",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.feed\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/sources.yaml 14 dc8a3e65329e1034"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "a71320a5910350eecb7644f025637e6504df6d5c21971761cf7115ccac35da50"
+    },
+    "work_feed_pull_matches_python_with_a_null_or_empty_map#1": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "feed-pull-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/sources.yaml 12 ea1df07e9509383f"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": false,
+      "start": "f127d7847aee9b41f9a7f7197c14619fc59a717124669bbfdc3aa33ed835f153"
+    },
+    "work_feed_pull_matches_python_with_no_sources#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work.feed.pull: no sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "ca7e76ae7190f851fd5308500d94e99737c22c70a7bd05767fa05e5d2a99d543"
+    },
+    "work_feed_pull_matches_python_with_no_sources#1": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work.feed.pull: no sources, default home",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "6b6bfd2e095bfb2e4ee5663e19771b7436ce31583ce6d86f1364fe82b6f875c5"
+    },
+    "work_feed_pull_matches_python_with_no_sources#2": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work.feed.pull: empty sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/sources.yaml 12 fd2d907f303b13ff"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "36c4f510ae23e0d098ddf4d0c82e40e04c15bd1ceafddfcbc8e937172ec44a0e"
+    },
+    "work_feed_pull_matches_python_with_no_sources#3": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work.feed.pull: a source with no feed reader",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/sources.yaml 43 e6f7fc078db44b22"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "116a9095b7c44b4e2c0d2f171f714212aa70601b0063f8380788f1b0e5c412f5"
+    },
+    "work_feed_pull_matches_python_with_no_sources#4": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "work.feed.pull: empty connectors",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "no feed connectors: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull\n"
+      },
+      "served": true,
+      "start": "e9f4bbf079769b3f3e50265e1ae2efc852d4d471c55ca2e4f7f87a7617ee30f1"
+    },
+    "work_impact_matches_python#0": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--expect",
+        "  fewer   bugs ",
+        "--who",
+        "the users",
+        "--metric",
+        "bug count"
+      ],
+      "label": "expect, who, metric",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 740 5573c5a8358d9696"
+        ],
+        "stdout": "t001: expected impact set (hypothesis, metric, who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "4868aa9f7b8801e4e1f5044d7acfe50cd73ee4e2f368f831c317959afee4ee11"
+    },
+    "work_impact_matches_python#1": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--who",
+        "ops"
+      ],
+      "label": "who only",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 685 8fd2e7d5c26c7b8e"
+        ],
+        "stdout": "t003: expected impact set (who); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "e09e00f447a397173cd4e43f984e28d6436748c359bd060a895ebff60ce49c0d"
+    },
+    "work_impact_matches_python#10": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--evidence",
+        "  "
+      ],
+      "label": "nothing to record: blank link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/tasks.yaml 653 6fdf9285e785a08b"
+        ],
+        "stdout": "error: nothing to record: pass --expect, --who, --metric, --result, or --evidence (breaks US-87)\n"
+      },
+      "served": true,
+      "start": "0cbd1fc4b994f77e6e185b631930d92c0c97612f7221417ca4365e715119ee53"
+    },
+    "work_impact_matches_python#11": {
+      "args": [
+        "work",
+        "impact",
+        "t009",
+        "--who",
+        "ops"
+      ],
+      "label": "unknown task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 653 6fdf9285e785a08b"
+        ],
+        "stdout": "error: unknown task t009 (see `careerbrew work plan`) (breaks US-87)\n"
+      },
+      "served": true,
+      "start": "0d950587944f527404d28e6f267e2130b362a6847600c97170ce2ba830d45594"
+    },
+    "work_impact_matches_python#12": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "faster",
+        "--evidence",
+        "https://example.com/q"
+      ],
+      "label": "a zone setting and an existing evidence file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 21 d38e53ee787bf8af",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 354 bdd4b13ae50c807b",
+          "work/tasks.yaml 769 27ba3ebba8f96e7a"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 1 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "edc48fa3db24931aacd1f97b138118e17b9f91101fff7d3ef5f1a00c80a430ef"
+    },
+    "work_impact_matches_python#13": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--evidence",
+        "https://example.com/b"
+      ],
+      "label": "stored duplicate links collapse",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 154 851bea793134a8bd"
+        ],
+        "stdout": "t001: expected impact not set (none); measured not yet, 2 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "7300c8dbaa419bcdc21d06be3c69a28e728103ab736300f5cb08d29ca67dcc1e"
+    },
+    "work_impact_matches_python#2": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "bugs  down 40%",
+        "--evidence",
+        "https://example.com/pr/1",
+        "--evidence",
+        " https://example.com/dash ",
+        "--evidence",
+        "https://example.com/pr/1",
+        "--evidence",
+        "  "
+      ],
+      "label": "result with links, deduped",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 264 1013f11f25bd3d56",
+          "work/tasks.yaml 810 9f02dcd753f3cb6d"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 2 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "add95fd4f1f05a97aca9c0bc9913885587ca58bf778e923bd4c64213e5dd2d7e"
+    },
+    "work_impact_matches_python#3": {
+      "args": [
+        "work",
+        "impact",
+        "t002",
+        "--result",
+        "pages down",
+        "--evidence",
+        "https://example.com/h",
+        "--evidence",
+        "https://example.com/i",
+        "--evidence",
+        "https://example.com/a"
+      ],
+      "label": "merged links, capped at 8",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 427 5965095423bd4471",
+          "work/tasks.yaml 674 5b4b707d4e94d817"
+        ],
+        "stdout": "t002: expected impact set (hypothesis, who); measured yes, 8 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "b04b81d81472268ca523fd884d46639cb078bcb15d9cbda11a94fbcf0cadc355"
+    },
+    "work_impact_matches_python#4": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--result",
+        "unclear",
+        "--not-sure"
+      ],
+      "label": "not sure",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 179 d83547bf82e2657a",
+          "work/tasks.yaml 757 4ac17892db14d58d"
+        ],
+        "stdout": "t003: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "6805fd12d2d2f13c5db8174a2bfc5fea842a3d96a80f56089e2644f23a9c3c0c"
+    },
+    "work_impact_matches_python#5": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--result",
+        "Not sure: maybe",
+        "--not-sure"
+      ],
+      "label": "not sure, prefix kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 177 6f89a3c274dfe932",
+          "work/tasks.yaml 755 91ad38047b1f67e5"
+        ],
+        "stdout": "t003: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "62f38894b26bab73b2cbeecf0eec57bbeb63af4df302556c56180414d08602ea"
+    },
+    "work_impact_matches_python#6": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--result",
+        "   "
+      ],
+      "label": "a blank result",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 162 d011588d8ac3953a",
+          "work/tasks.yaml 740 f1ebf1ea0b95c359"
+        ],
+        "stdout": "t003: expected impact not set (none); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "903303b1ac966a9e582aa160d88f4f96b217ecd3c92fc6be7f3fc8f5b1f3febb"
+    },
+    "work_impact_matches_python#7": {
+      "args": [
+        "work",
+        "impact",
+        "t002",
+        "--evidence",
+        "https://example.com/z"
+      ],
+      "label": "evidence only",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 681 5f52bd66e978aef5"
+        ],
+        "stdout": "t002: expected impact set (hypothesis, who); measured yes, 8 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "ba86c9adb40e609a5ceeae86c23604eec7ca269e0431ea07d9b7c8d8f2e4c780"
+    },
+    "work_impact_matches_python#8": {
+      "args": [
+        "work",
+        "impact",
+        "t003",
+        "--expect",
+        "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+      ],
+      "label": "the 300-character cut",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 1009 631690c6d5dee878"
+        ],
+        "stdout": "t003: expected impact set (hypothesis); measured not yet, 0 evidence link(s)\n"
+      },
+      "served": true,
+      "start": "9dcc9e447a284bd43a26faf550f839dbaf28456c7d78eff9c96167d9a4d459a5"
+    },
+    "work_impact_matches_python#9": {
+      "args": [
+        "work",
+        "impact",
+        "t001"
+      ],
+      "label": "nothing to record",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/tasks.yaml 653 6fdf9285e785a08b"
+        ],
+        "stdout": "error: nothing to record: pass --expect, --who, --metric, --result, or --evidence (breaks US-87)\n"
+      },
+      "served": true,
+      "start": "9273302877fbdc4ed94838a18e98d7427ab67dbb68b77a29dd058ef7f439f522"
+    },
+    "work_impact_refuses_what_it_does_not_port#0": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "ok"
+      ],
+      "label": "impact-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337",
+          "work/tasks.yaml 1085"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "6704f366ff9355f4382f4bfd5bc1ae6fb807e057540dc088164115e5ba436e40"
+    },
+    "work_impact_refuses_what_it_does_not_port#1": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "Synthetic Person approved"
+      ],
+      "label": "work.impact: redacted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 209 863d13afaa54ef20",
+          "work/tasks.yaml 763 9cfa749d388a871e"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "3360a650f736ef68f99853d5ff3d9e131b6f04758926faec581aff7c2a8275cd"
+    },
+    "work_impact_refuses_what_it_does_not_port#2": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "ok"
+      ],
+      "label": "work.impact: refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 53 4b5f39850b4f7fcc"
+        ],
+        "stdout": "error: dictionary update sequence element #0 has length 1; 2 is required (breaks US-87)\n"
+      },
+      "served": false,
+      "start": "bb52e735c1353684b117109b8140ceec73347dbd40c533d85bd4538bc90a8415"
+    },
+    "work_impact_refuses_what_it_does_not_port#3": {
+      "args": [
+        "work",
+        "impact",
+        "t001",
+        "--result",
+        "café"
+      ],
+      "label": "work.impact: non-ASCII text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"impact\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.impact\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 193 5867e0ca2502d78c",
+          "work/tasks.yaml 743 d75105a260e48173"
+        ],
+        "stdout": "t001: expected impact not set (none); measured yes, 0 evidence link(s)\nthe daily update and promo evidence use the result now\n"
+      },
+      "served": true,
+      "start": "90297427395ed769064ebc9c6bf72fd772aa3443e007309f53eb0478e86d15da"
+    },
+    "work_priority_reads_and_overrides_a_plugin_priority_default#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 109 51346a0f9f8e4289",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. parsers          parsers                          0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "d79aff8a79652b71eeca1b3074e56173806a9be9d65af73c0203d2fb2bdd990d"
+    },
+    "work_priority_reads_and_overrides_a_plugin_priority_default#1": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes",
+        "--rank",
+        "1"
+      ],
+      "label": "plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 109 51346a0f9f8e4289",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6",
+          "settings.yaml 36 ff53b7dbbbb9ac74",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. parsers          parsers                          0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "c9bd31eb8db0ac33dd16c4e6166e4e7f06af0768f8aafeef45330ef928f29846"
+    },
+    "work_priority_reads_and_overrides_a_plugin_priority_default#2": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "parsers"
+      ],
+      "label": "plugin default",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";event\": \"work.priority\";projects\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 109 51346a0f9f8e4289",
+          "plugins/example-plugin/teams.yaml 11 73d8d295606d29b6",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. parsers          parsers                          0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "2b0ff5080306e95a21dc817047e8763350b03371940a71777763f701f64d8eab"
+    },
+    "work_priority_refuses_what_it_does_not_port#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "priority-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "12782761cdd7d961eea26285a55f5efe20cc25b3ae9988d69c43f17311ffadf8"
+    },
+    "work_priority_refuses_what_it_does_not_port#1": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work.priority.show: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/projects.yaml 13 3f4111d55bc19a6d"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "373211f2b57045ccf9f12be1c55970a59cc8cee4e4c1d328e40e0d4f52fda3d2"
+    },
+    "work_priority_refuses_what_it_does_not_port#2": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "zeta"
+      ],
+      "label": "work.priority.set: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 79 380c6759db31e909",
+          "work/projects.yaml 13 3f4111d55bc19a6d"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\n  4. zeta             zeta                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "58a6618b2d99e29a7064644eb74d52a064cabe66d7d6714c4bf9589dc38df765"
+    },
+    "work_priority_refuses_what_it_does_not_port#3": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work.priority.show: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "cb7ecb36173d4b663d5e5221898bddd0811e5727c33ca5c0416c285bc32c4d75"
+    },
+    "work_priority_refuses_what_it_does_not_port#4": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "zeta"
+      ],
+      "label": "work.priority.set: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 0 cbf29ce484222325",
+          "settings.yaml 79 380c6759db31e909"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\n  4. zeta             zeta                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "a121e2e99b0a81d8896e98683c19a18b990e6a6a8bb6dea771d10cfe5d13b3d8"
+    },
+    "work_priority_refuses_what_it_does_not_port#5": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work.priority.show: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 41 c8b5153f97c7922b"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "4781cb1614b8ed187b5a2f884e1fc7e438262d4af9cdd5d06fb11fc26d420f5d"
+    },
+    "work_priority_refuses_what_it_does_not_port#6": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "zeta"
+      ],
+      "label": "work.priority.set: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 79 380c6759db31e909",
+          "work/tasks.yaml 41 c8b5153f97c7922b"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\n  4. zeta             zeta                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "62170eff52315a26fc69122d4cb01a4c8c32eef3c99a6b5445c3ede76eea06dc"
+    },
+    "work_priority_refuses_what_it_does_not_port#7": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "bracket glob",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 31 98fa1fa1b9ef7c9a",
+          "work/tasks.yaml 48 91f7748ec5199cb0"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [ab]*                            1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "4d4276a70bf95ff02208912e985f7656efb281440e5c85a2aa13f187fb9d56a4"
+    },
+    "work_priority_refuses_what_it_does_not_port#8": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "zeta"
+      ],
+      "label": "bracket glob",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 38 9b398df3bcc8b205",
+          "work/tasks.yaml 48 91f7748ec5199cb0"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             [ab]*                            1 open task, 0 items today\n  2. zeta             zeta                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "6aad7d09b0aa17bdb0d1bf1c8ed8d26fad0c5959b092c4f466b3b4d70b1b9082"
+    },
+    "work_priority_refuses_what_it_does_not_port#9": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "notes"
+      ],
+      "label": "work.priority.remove: populated",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 64 c63b734a9261ccc6",
+          "work/projects.yaml 13 3f4111d55bc19a6d"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                0 open tasks, 0 items today\n  2. parsers          *parser*                         0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "3688191f03a17805b51a690bc9badaf617092d8559a569d4dd815cffc8088813"
+    },
+    "work_priority_remove_matches_python#0": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "parsers"
+      ],
+      "label": "remove one",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 53 cb0923937f0cb8df",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "3276f704004c2514b72761ee2ddb61dd9297c9085857e835fbfdb78e9378142c"
+    },
+    "work_priority_remove_matches_python#1": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "acme"
+      ],
+      "label": "remove the last one",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";event\": \"work.priority\";projects\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nno project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "454cd8f47e0738da503d0c9dc93475fa0cf967c1d083043fd7eab63379b5a2be"
+    },
+    "work_priority_remove_matches_python#2": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "nope"
+      ],
+      "label": "unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: unknown project nope in project_priority (have: billing, parsers, notes)\n"
+      },
+      "served": true,
+      "start": "ae7248a16ed996a19052f9174c070f90966ed58de959469fd961ef27321c16cb"
+    },
+    "work_priority_remove_matches_python#3": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "nope"
+      ],
+      "label": "unknown, none yet",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: unknown project nope in project_priority (have: none yet)\n"
+      },
+      "served": true,
+      "start": "be847280f08e9d56a1dc89bd60ae50989a36db01f0f0f07a098c97d085da2d67"
+    },
+    "work_priority_set_matches_python#0": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "acme"
+      ],
+      "label": "first project",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 25 a3797da039ab0a36"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             acme                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "bbd81104ef631e4ebb65db1e0af47a54d5851e4c6c21b17b587102f65dcab54d"
+    },
+    "work_priority_set_matches_python#1": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "acme",
+        "--match",
+        "*acme*"
+      ],
+      "label": "first project with a glob",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 32 9358cc0dcef08825"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. acme             *acme*                           0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "a64b6d6a957451d8b15c993924149db454aa914cf6658a44058b10e2f6d91729"
+    },
+    "work_priority_set_matches_python#10": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "p",
+        "--match",
+        "x=y"
+      ],
+      "label": "a glob with =",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: project_priority: project p: a pattern has no spaces or '=' and at most 80 characters\n"
+      },
+      "served": true,
+      "start": "14b8c6027ea2648b1dac9e31935252821a1d4e369f4dccaac2f7baa798c59877"
+    },
+    "work_priority_set_matches_python#11": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "a,notes"
+      ],
+      "label": "a comma that lists notes twice",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: project_priority: project notes is listed twice; each project has one rank\n"
+      },
+      "served": true,
+      "start": "201dac66b08aa209175684d2860bcbd81660d45c10b161bd178fdb82d0368e0e"
+    },
+    "work_priority_set_matches_python#2": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "tools",
+        "--rank",
+        "2"
+      ],
+      "label": "new project at rank 2",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 80 0d13542357290280",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. tools            tools                            0 open tasks, 0 items today\n  3. parsers          *parser*                         1 open task, 0 items today\n  4. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "5d65aea492b6f2d53bdb344660b5f459dd28fe38bc9c80c0bd772add25b4b7a6"
+    },
+    "work_priority_set_matches_python#3": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes",
+        "--rank",
+        "1"
+      ],
+      "label": "move to the top",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 ad1f79592443a9f6",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  3. parsers          *parser*                         1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "649750466b820ced0694731d54fc68e082561f93decf42f55402780cba9cb88a"
+    },
+    "work_priority_set_matches_python#4": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "parsers",
+        "--rank",
+        "9"
+      ],
+      "label": "rank past the end",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 5f655850731def3e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\n  3. parsers          *parser*                         1 open task, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "11f6c402e526eee315b1ba9153e21ffd195ae3a37c0805b75a083859b2498cdd"
+    },
+    "work_priority_set_matches_python#5": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "billing",
+        "--match",
+        "*pay*",
+        "--match",
+        "*Invoice*"
+      ],
+      "label": "new globs keep the rank",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 71 11399298d915b4a2",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *pay*, *Invoice*                 1 open task, 0 items today\n  2. parsers          *parser*                         1 open task, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "e236439d2c08a6ddf6e3e0d320b4a9fa6cb3d91431a04684557956eda2d03e52"
+    },
+    "work_priority_set_matches_python#6": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "tools",
+        "--match",
+        "a*",
+        "b*",
+        "--rank",
+        "2",
+        "--match",
+        "c*"
+      ],
+      "label": "grouped and repeated globs in order",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 89 d479ac43f4fb285b",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. tools            a*, b*, c*                       0 open tasks, 0 items today\n  3. parsers          *parser*                         1 open task, 0 items today\n  4. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "5bce281c66bf38f57de014df120ac7958202aa0e0793aef74972b09b9f51175e"
+    },
+    "work_priority_set_matches_python#7": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "tools"
+      ],
+      "label": "new project last",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 80 d4973e6fec929168",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. parsers          *parser*                         1 open task, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\n  4. tools            tools                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "6753ac0646eb692f390eddcc18455f672fb1225ccadb76cc9492c857174e383b"
+    },
+    "work_priority_set_matches_python#8": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes",
+        "--rank",
+        "0"
+      ],
+      "label": "rank 0",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: rank starts at 1 (the top project)\n"
+      },
+      "served": true,
+      "start": "abe69e0b13b673d52785c6a9a6bfd72216912a0a8f6d6b26c68c822f8ec612b7"
+    },
+    "work_priority_set_matches_python#9": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "Bad"
+      ],
+      "label": "upper-case name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.priority\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "error: project_priority: project 'Bad': use lowercase letters, digits, and dashes (max 40), for example tools=*/repo-a|*/repo-b\n"
+      },
+      "served": true,
+      "start": "3c2e64b32da888597d8dfce34754f05fef39f7babd0e1d5a3bdb0943d125ae66"
+    },
+    "work_priority_show_matches_python#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work.priority.show: none yet",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "no project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n"
+      },
+      "served": true,
+      "start": "f8186c3b98f90bb1176fea4a24e6aa40de1dd27657c86c0e30852b4ec5e34bc0"
+    },
+    "work_priority_show_matches_python#1": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "work.priority.show: ranked, with open task counts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 72 390ed9222832c84e",
+          "work/tasks.yaml 445 6d3b169e79156143"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. billing          *invoice*, *bill?                2 open tasks, 0 items today\n  2. parsers          *parser*                         1 open task, 0 items today\n  3. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true,
+      "start": "f9eec26f76433024fdbb59dace4fbcff3b2d9791b0cfb849c6970a4679cf7c00"
+    },
+    "work_review_ask_matches_python_without_a_connector#0": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/7"
+      ],
+      "label": "no github connector",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "ca039299922887fdc196f0a3f76d61d491710f1198d14e29d28964dbac32532c"
+    },
+    "work_review_ask_matches_python_without_a_connector#1": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/7",
+        "--reviewer",
+        "pat"
+      ],
+      "label": "with a reviewer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "f2fe3ab72a0d22598bf3ca0c33606252d9fde14c3d3769590a4ef45966be274c"
+    },
+    "work_review_ask_matches_python_without_a_connector#10": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link",
+        "--check",
+        "/nonexistent/draft.txt"
+      ],
+      "label": "work.review-ask: --check refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/nonexistent/draft.txt' (breaks US-90)\n"
+      },
+      "served": false,
+      "start": "56606dfb3eb3d45e6c9b1f53fdc8d6d79f0b9aa8ae4a99ce9042858d549a6cba"
+    },
+    "work_review_ask_matches_python_without_a_connector#11": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link"
+      ],
+      "label": "work.review-ask: empty sources",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/sources.yaml 12 fd2d907f303b13ff"
+        ],
+        "stdout": "error: not a pull request link: not a link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "19cfd3337832f07755b337b301c43c1c97fcafd1502c4af5de0659e3a20edb92"
+    },
+    "work_review_ask_matches_python_without_a_connector#12": {
+      "args": [
+        "work",
+        "review-ask",
+        "café"
+      ],
+      "label": "work.review-ask: non-ASCII link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: café (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "1c6253cb89b2139756017cc231e5c1cd0117a964e3c952e48ddbbbed37b16396"
+    },
+    "work_review_ask_matches_python_without_a_connector#2": {
+      "args": [
+        "work",
+        "review-ask",
+        "http://example.com/a.b/c_d/pull/12/files"
+      ],
+      "label": "prefix match",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "a4607cb7f18be84b75188ca796d27af9d0a13cef09acdad98392dd768e90b8b3"
+    },
+    "work_review_ask_matches_python_without_a_connector#3": {
+      "args": [
+        "work",
+        "review-ask",
+        "not a link"
+      ],
+      "label": "not a link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: not a link (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "c6f5a3638fd165c411d6b50593a273b5f9a592537b8bc7dd144123846de3502c"
+    },
+    "work_review_ask_matches_python_without_a_connector#4": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pulls/7"
+      ],
+      "label": "wrong path",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: https://example.com/acme/shop/pulls/7 (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "83a8b49c0d593dc13ea7e0c7f4d6e90fbb0ebd4336cef27614a9950fce459bee"
+    },
+    "work_review_ask_matches_python_without_a_connector#5": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/x"
+      ],
+      "label": "no number",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: https://example.com/acme/shop/pull/x (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "9d8646ea89397116cd31e147f50397f273d102a627087a4bc83d6dbb92e0adce"
+    },
+    "work_review_ask_matches_python_without_a_connector#6": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/ac+me/shop/pull/7"
+      ],
+      "label": "bad owner",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: https://example.com/ac+me/shop/pull/7 (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "924bc56c20fc8ef45395547f29374b793714014494a2a4858e0b0d8fe1070e44"
+    },
+    "work_review_ask_matches_python_without_a_connector#7": {
+      "args": [
+        "work",
+        "review-ask",
+        "https://example.com/acme/shop/pull/7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "label": "long link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "04be56a8d01bd60607548921422103cede78e678ae30bb2c95daef0520b9e190"
+    },
+    "work_review_ask_matches_python_without_a_connector#8": {
+      "args": [
+        "work",
+        "review-ask",
+        "xttps://example.com/acme/shop/pull/7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "label": "long bad link is cut at 80",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: not a pull request link: xttps://example.com/acme/shop/pull/7/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (fix: pass https://<host>/<owner>/<repo>/pull/<number>) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "bfa33b2cf9d24b34ee32004e39c88f4d2477a00d4398a7081cdd1abbb1e61045"
+    },
+    "work_review_ask_matches_python_without_a_connector#9": {
+      "args": [
+        "work",
+        "review-ask",
+        " https://example.com/acme/shop/pull/7 "
+      ],
+      "label": "spaces around",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.review-ask\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no github connector (fix: careerbrew connect github) (breaks US-90)\n"
+      },
+      "served": true,
+      "start": "168711dcff62a9f816d44b6d41d57811cd8f320e617ebad31da22b306ef6a1b9"
+    },
+    "work_task_commands_refuse_what_they_do_not_port#0": {
+      "args": [
+        "work",
+        "task-set",
+        "t001",
+        "--impact",
+        "2"
+      ],
+      "label": "work-tasks-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 509"
+        ],
+        "stdout": "t001: impact 2, urgency 3, 1.0h (the plan and the ranks use it now)\n"
+      },
+      "served": true,
+      "start": "719795ca4a8a89ed8588a3acd8192f9290f152e5a742bec695100d9a8c985e26"
+    },
+    "work_task_commands_refuse_what_they_do_not_port#1": {
+      "args": [
+        "work",
+        "task-set",
+        "t001",
+        "--impact",
+        "2"
+      ],
+      "label": "work.task-set: refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 30 113edf2a18da3242"
+        ],
+        "stdout": "error: 'urgency'\n"
+      },
+      "served": false,
+      "start": "2534cbfd36225330d2ca1426d2bd34983910ab105d6f7fe49aaf4afc4c684335"
+    },
+    "work_task_commands_refuse_what_they_do_not_port#2": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1"
+      ],
+      "label": "work.done: refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.done\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 f03f6d63acc93f8a",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 100 9ccf478491c9ba65"
+        ],
+        "stdout": "error: 'estimate_h'\n"
+      },
+      "served": false,
+      "start": "093d6d6198f17c74636a32b9e95f5862d8cf8f81edab40d9ae8646eb5448388c"
+    },
+    "work_task_commands_refuse_what_they_do_not_port#3": {
+      "args": [
+        "work",
+        "task-set",
+        "t001",
+        "--impact",
+        "2"
+      ],
+      "label": "work.task-set: refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "action\": \"regrade\";event\": \"work.task\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.task-set\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 84 fd642097cc80a50b"
+        ],
+        "stdout": "error: 'urgency'\n"
+      },
+      "served": false,
+      "start": "f550e40e1f2ac521c070fda0d7a08ed2643f233054e4abd3e128658cafeada07"
+    },
+    "work_task_commands_refuse_what_they_do_not_port#4": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1"
+      ],
+      "label": "work.done: refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.done\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 f03f6d63acc93f8a",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 154 e76fe6b2198325dc"
+        ],
+        "stdout": "error: 'estimate_h'\n"
+      },
+      "served": false,
+      "start": "c3df3d752f3b37b7999550689c921b577c7320bf7078c7d0e3c32f92df54a74c"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

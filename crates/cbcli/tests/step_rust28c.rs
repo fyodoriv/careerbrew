@@ -8,10 +8,24 @@
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
+#[path = "common/day_home.rs"]
+mod day_tools;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "python_need/used.rs"]
 mod used;
 
 use common::*;
+use oracle::{assert_same, compare_live};
+use terminal::assert_same_tty;
+
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    native_checkout(&mut home);
+    home
+}
 
 const FORMS: &[&[&str]] = &[
     &["work", "focus"],
@@ -39,13 +53,22 @@ fn served_everywhere(id: &'static str, cli: &'static [&'static [&'static str]]) 
 /// native beside the records of other features.
 fn the_used_home_is_served() {
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "used-day",
         cli: &[&["init"]],
         files: &[],
     });
     used::fill(&home);
     keep(&home);
+    home.oracle_inputs.extend(
+        [
+            "sample.ics",
+            "sample",
+            "sample-repo/deploy.py",
+            "sample-repo/tests/test_deploy.py",
+        ]
+        .map(|name| home._dir.path().join("snap/home").join(name)),
+    );
     for args in FORMS {
         assert!(assert_same(&home, args, true, "used-day"));
     }
@@ -355,7 +378,10 @@ fn damaged_send_marks_stop_before_the_day_log_is_saved() {
             cli: &[],
             files,
         });
-        for side in [Side::Native, Side::Console] {
+        for side in [Side::Native, Side::Console]
+            .into_iter()
+            .take(if oracle::recording() { 2 } else { 1 })
+        {
             let got = observe(&home, &["day", "send", "--yes", "--again"], &side);
             assert_eq!(got.code, Some(2), "{got:?}");
             assert!(got.stdout.contains("restore it from a good backup"));
@@ -373,7 +399,10 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
         cli: &[],
         files: &[(SHOWN, "{")],
     });
-    for side in [Side::Native, Side::Console] {
+    for side in [Side::Native, Side::Console]
+        .into_iter()
+        .take(if oracle::recording() { 2 } else { 1 })
+    {
         let seen = observe(&home, &["day", "send", "--via", "email"], &side);
         assert_eq!(seen.code, Some(2), "{seen:?}");
         assert!(seen.stdout.contains("restore it from a good backup"));
@@ -401,7 +430,10 @@ fn send_stops_before_writing_when_a_lock_is_blocked() {
         ),
         ("day/.pm-sent-2026-11-30.lock", &["day", "send", "--yes"]),
     ] {
-        for side in [Side::Native, Side::Console] {
+        for side in [Side::Native, Side::Console]
+            .into_iter()
+            .take(if oracle::recording() { 2 } else { 1 })
+        {
             restore(&home);
             std::fs::create_dir(home.data.join(lock)).unwrap();
             let mut before = Vec::new();
@@ -503,6 +535,8 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
             );
         }
     });
+    home.aliases
+        .push((address.to_string(), "<calendar-server>"));
     with_env(
         &mut home,
         "SYNTHETIC_ICS",
@@ -515,7 +549,15 @@ fn a_remote_calendar_with_extra_dates_matches_python() {
         &["day", "pm-grade", "--json"],
         &["day", "send", "--via", "email"],
     ] {
-        let (want, _) = compare_live(&home, args, true, "remote calendar with an extra date");
+        let inputs = serde_json::json!([oracle::start(&home, args), lines]);
+        let key = format!("calendar/{}", oracle::next_case());
+        let reply = oracle::answer(&key, inputs, || {
+            oracle::result(
+                &common::compare_live(&home, args, true, "remote calendar with an extra date").0,
+            )
+        });
+        let want = observe(&home, args, &Side::Native);
+        assert_eq!(oracle::result(&want), reply);
         if args[1] == "plan" {
             assert!(want.stdout.contains(": 1 meeting(s),"), "{want:?}");
         }
@@ -543,6 +585,14 @@ fn day_home(id: &'static str, rel: &'static str, text: &'static str) -> Home {
 }
 
 const DAY: &[&str] = &["next", "plan", "log", "end"];
+
+fn assert_recorded_named_stop(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let key = format!("named-stop/{}", oracle::next_case());
+    let python = oracle::answer(&key, oracle::start(home, args), || {
+        oracle::result(&observe(home, args, &Side::Python))
+    });
+    assert_named_stop(home, args, code, rel, label, oracle::observed(python));
+}
 
 /// Python stops on each of these files, so the command names the file and
 /// writes nothing (#1995).
@@ -623,9 +673,48 @@ fn day_commands_name_a_file_python_stops_on() {
         for command in commands {
             let args = ["day", command];
             let code = if *command == "log" { 1 } else { 2 };
-            assert_stopped_on_a_file(&home, &args, code, rel, id);
+            assert_recorded_named_stop(&home, &args, code, rel, id);
         }
     }
+}
+
+fn day_end_receipt(home: &Home, mut out: Observed) -> serde_json::Value {
+    let path = "day/work-2026-11-30.json";
+    let work = std::fs::read_to_string(home.data.join(path)).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&work).unwrap();
+    let updated = parsed["end"]["pm"]["updated_at"].as_str().unwrap();
+    let stamp = chrono::DateTime::parse_from_str(updated, "%Y-%m-%dT%H:%M%:z").unwrap();
+    assert_eq!(stamp.offset().local_minus_utc(), 0, "{updated}");
+    assert!(
+        (chrono::Utc::now().timestamp() - stamp.timestamp()).abs() < 120,
+        "{updated}"
+    );
+    let saved = format!("\"updated_at\": \"{updated}\"");
+    assert_eq!(work.matches(&saved).count(), 1);
+    let bytes = work.replace(&saved, "\"updated_at\": \"<mtime>\"");
+    let entry = out
+        .files
+        .iter_mut()
+        .find(|entry| entry.starts_with("day/work-2026-11-30.json "))
+        .unwrap();
+    *entry = file_line(path, portable(bytes, &home.aliases).as_bytes());
+    oracle::result(&out)
+}
+
+fn assert_day_end(home: &Home, label: &str) {
+    let args = ["day", "end"];
+    let seen = |side| day_end_receipt(home, observe(home, &args, &side));
+    let key = format!("end/{}", oracle::next_case());
+    let expected = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, &args), label]),
+        || {
+            let python = seen(Side::Python);
+            assert_eq!(seen(Side::Console), python, "{label}");
+            python
+        },
+    );
+    assert_eq!(seen(Side::Native), expected, "{label}");
 }
 
 /// Shapes the app does not write that Python reads: the same answer here.
@@ -660,7 +749,11 @@ fn day_commands_read_odd_files_as_python_does() {
     ] {
         let home = day_home(id, rel, text);
         for command in commands {
-            assert!(assert_same(&home, &["day", command], true, id));
+            if *command == "end" {
+                assert_day_end(&home, id);
+            } else {
+                assert!(assert_same(&home, &["day", command], true, id));
+            }
         }
     }
 }
@@ -720,7 +813,8 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
         ("queue-empty-text", "goals.yaml", "queue: \"\"\n"),
         ("queue-empty-map", "goals.yaml", "queue: {}\n"),
     ] {
-        let home = day_home(id, rel, text);
+        let mut home = day_home(id, rel, text);
+        day_tools::day_tools(&mut home);
         assert!(assert_same(&home, &["day", "run", "--json"], true, id));
     }
     for (id, text) in [
@@ -730,7 +824,7 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
     ] {
         let home = day_home(id, "goals.yaml", text);
         for command in ["run", "start"] {
-            assert_stopped_on_a_file(&home, &["day", command], 2, "goals.yaml", id);
+            assert_recorded_named_stop(&home, &["day", command], 2, "goals.yaml", id);
         }
     }
 }
@@ -865,7 +959,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     a_line_separator_splits_graded_lines();
     a_home_with_tasks_is_served_for_work_focus();
     strict("2026-11-30T10:00:00");
-    let sources = common::prepare_setup(&Setup {
+    let sources = prepare_setup(&Setup {
         id: "focus-stale-source-order",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"), ("work/tasks.yaml", TASKS), (
@@ -886,7 +980,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         )],
     });
     for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&sources, args, true, "stale source warnings");
+        let (want, _) = compare_live(&sources, args, true, "stale source warnings");
         let lines = want.stdout.lines().collect::<Vec<_>>();
         assert!(lines[0].contains("first.md (never checked"));
         assert!(lines[1].contains("next.md (never checked"));
@@ -1280,7 +1374,7 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
         "CAREERBREW_EXTRA_KNOWLEDGE",
         "/nonexistent-synthetic",
     );
-    assert_refused_tty(&home, &["day", "pm-grade"], "extra knowledge");
+    native_tty_refusal(&home, &["day", "pm-grade"], "extra knowledge");
 
     // The selected team's level applies to the base ladder in both views.
     let home = prepare_setup(&Setup {
@@ -1386,7 +1480,7 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
 /// A ref can hold a line break inside a private term, and inside the host of
 /// a sign-in link, which Python then reads as a reference.
 fn a_term_split_by_a_line_break_stays_hidden() {
-    let home = common::prepare_setup(&Setup {
+    let home = prepare_setup(&Setup {
         id: "focus-stale-split-term",
         cli: &[],
         files: &[
@@ -1401,7 +1495,7 @@ fn a_term_split_by_a_line_break_stays_hidden() {
         ],
     });
     for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&home, args, true, "a split term in a stale note");
+        let (want, _) = oracle::compare_live(&home, args, true, "a split term in a stale note");
         assert!(
             want.stdout.contains("stale: alpha memory"),
             "{}",

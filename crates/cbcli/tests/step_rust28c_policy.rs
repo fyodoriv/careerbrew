@@ -1,8 +1,14 @@
 //! rust-28c native handlers (policy half): parity with the Python CLI in
 //! synthetic homes for "connect" and "plugin.new".
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 
 const NOW: &str = "2026-11-30T09:00:00";
 
@@ -48,6 +54,7 @@ fn connect_with_references_and_enterprise_guidance_matches_python() {
     strict(NOW);
     let mut h = home();
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
+    h.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -167,6 +174,7 @@ fn fixture_home(files: &'static [(&'static str, &'static str)]) -> Home {
         files,
     });
     let fixtures = repo().join("tests/fixtures/http").display().to_string();
+    h.oracle_inputs.push(std::path::PathBuf::from(&fixtures));
     with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", &fixtures);
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
@@ -413,7 +421,11 @@ fn outlook_collection_reports_a_denied_device_connector_like_python() {
         ],
     });
     let args = ["work", "collect"];
-    let (out, _) = compare_live(&h, &args, true, "outlook denied by plugin");
+    let answer = oracle::answer("outlook/denied", oracle::start(&h, &args), || {
+        oracle::result(&common::compare_live(&h, &args, true, "outlook denied by plugin").0)
+    });
+    let out = observe(&h, &args, &Side::Native);
+    assert_eq!(oracle::result(&out), answer);
     assert!(out
         .stdout
         .contains("connector outlook is not allowed by plugin policy"));
@@ -453,7 +465,7 @@ fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
             r#"if [ "$1" = "-i" ]; then
     cat > "$CAREERBREW_HOME/work/synthetic-refresh.txt"
 else
-    touch "$CAREERBREW_HOME/work/synthetic-token-read"
+    /usr/bin/touch "$CAREERBREW_HOME/work/synthetic-token-read"
     exit 1
 fi"#,
         )],
@@ -484,6 +496,13 @@ fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
     let origin = TcpListener::bind("127.0.0.1:0").unwrap();
     let direct_port = direct.local_addr().unwrap().port();
     let proxied = origin.local_addr().unwrap();
+    home.aliases.extend([
+        (proxied.to_string(), "<proxy-origin>"),
+        (format!("localhost:{direct_port}"), "<direct-origin>"),
+        (https.local_addr().unwrap().to_string(), "<https-proxy>"),
+        (http.local_addr().unwrap().to_string(), "<http-proxy>"),
+    ]);
+    let runs = if oracle::recording() { 3 } else { 1 };
     std::fs::write(
         home._dir.path().join("snap/data/mail.yaml"),
         format!(
@@ -513,7 +532,7 @@ fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
         std::thread::spawn(move || {
             let deadline = Instant::now() + Duration::from_secs(30);
             let mut requests = Vec::new();
-            while requests.len() < 3 && Instant::now() < deadline {
+            while requests.len() < runs && Instant::now() < deadline {
                 match listener.accept() {
                     Ok((mut peer, _)) => {
                         // An accepted socket can inherit the listener's nonblocking mode.
@@ -554,7 +573,7 @@ fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
     assert!(!out.stdout.contains("account error forward"));
     assert!(!out.stdout.contains("account error bypass"));
     let requests = tunnel.join().unwrap();
-    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert_eq!(requests.len(), runs, "{requests:?}");
     for request in requests {
         assert!(request.starts_with("CONNECT mail.example.invalid:443 HTTP/"));
         assert!(request
@@ -572,7 +591,7 @@ fn graph_mail_selects_the_same_proxy_as_python_when_both_are_set() {
             "GET /v1.0/me/mailFolders/inbox/messages?".to_owned(),
         ),
     ] {
-        assert_eq!(requests.len(), 3, "{requests:?}");
+        assert_eq!(requests.len(), runs, "{requests:?}");
         for request in requests {
             assert!(request.starts_with(&prefix), "{request}");
             assert!(request
@@ -615,6 +634,7 @@ fn connector_policy_refuses_before_resolving_or_writing() {
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token");
     let fixtures = h._dir.path().join("fixtures");
     std::fs::create_dir(&fixtures).unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -686,6 +706,7 @@ fn plugin_outlook_mail_on_a_corporate_machine_matches_python() {
         r#"{"value":[{"id":"mail-demo","subject":"Synthetic interview invitation","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -722,6 +743,7 @@ fn configured_graph_mail_read_matches_python() {
         r#"{"value":[{"id":"mail-demo","subject":"Synthetic greeting","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",
@@ -748,6 +770,9 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
     });
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    home.aliases
+        .push((format!("port: {port},"), "port: <imap>,"));
+    let runs = if oracle::recording() { 3 } else { 1 };
     let mail = format!(
         "accounts:\n- {{kind: imap, name: demo-imap, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SYNTHETIC_IMAP', password: 'env:SYNTHETIC_IMAP'}}\n- {{kind: graph, name: demo-graph, token: 'env:SYNTHETIC_GRAPH'}}\n"
     );
@@ -761,6 +786,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
         r#"{"value":[{"id":"graph-demo","subject":"Synthetic notice","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
     )
     .unwrap();
+    home.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -768,7 +794,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
     );
     listener.set_nonblocking(true).unwrap();
     let server = std::thread::spawn(move || {
-        for _ in 0..3 {
+        for _ in 0..runs {
             let deadline = Instant::now() + Duration::from_secs(10);
             let mut stream = loop {
                 match listener.accept() {
@@ -874,12 +900,12 @@ fn plugin_command_collection_requires_and_obeys_execution_permission() {
                 ),
                 (
                     "plugins/demo/sources.yaml",
-                    "sources: [{kind: command, run: 'sh ./source.sh'}]\n",
+                    "sources: [{kind: command, run: '/bin/sh ./source.sh'}]\n",
                 ),
                 (
                     "plugins/demo/source.sh",
                     concat!(
-                        r#"touch "$CAREERBREW_HOME/work/command-ran""#,
+                        r#"/usr/bin/touch "$CAREERBREW_HOME/work/command-ran""#,
                         "\n",
                         r#"printf '%s
 ' '{"id":"e1","title":"Synthetic result","at":"2026-11-29T10:00:00Z","tags":["quality"]}'"#,
@@ -932,6 +958,7 @@ fn outlook_device_sign_in_on_a_terminal_matches_python() {
         r#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","expires_in":3600}"#,
     )
     .unwrap();
+    home.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -944,7 +971,7 @@ fn outlook_device_sign_in_on_a_terminal_matches_python() {
             r#"test "$1" = "-i" || exit 1
            read -r command
            case "$command" in
-               *careerbrew.outlook.refresh*synthetic-refresh*) touch "$CAREERBREW_HOME/keychain-wrote-fixture" ;;
+               *careerbrew.outlook.refresh*synthetic-refresh*) /usr/bin/touch "$CAREERBREW_HOME/keychain-wrote-fixture" ;;
                *) exit 1 ;;
            esac"#,
         )],
@@ -984,11 +1011,11 @@ fn configured_outlook_refresh_and_collection_match_python() {
     );
 }
 
+const PROXY_TOKEN: &str = r#"{"access_token":"synthetic-access","expires_in":3600}"#;
+const PROXY_CALENDAR: &str = r#"{"value":[{"id":"proxy-meeting-demo","subject":"Synthetic meeting","start":{"dateTime":"2026-11-29T10:00:00Z"},"isOrganizer":true}]}"#;
+
 #[test]
 fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
-    use std::io::{BufRead, BufReader};
-    use std::process::{Command, Stdio};
-
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "outlook-collection-https-proxy",
@@ -1006,25 +1033,12 @@ fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
     // must complete a token POST and an authorized calendar GET.
     let proxy_dir = home._dir.path().join("outlook-proxy");
     std::fs::create_dir(&proxy_dir).unwrap();
-    let mut proxy = Command::new(common::repo().join(".venv/bin/python"))
-        .args(["-u", "-c", OUTLOOK_PROXY])
-        .current_dir(&proxy_dir)
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut address = String::new();
-    BufReader::new(proxy.stdout.take().unwrap())
-        .read_line(&mut address)
-        .unwrap();
-    assert!(
-        address.trim().parse::<std::net::SocketAddr>().is_ok(),
-        "{address:?}"
-    );
-    with_env(
-        &mut home,
-        "https_proxy",
-        &format!("http://{}", address.trim()),
-    );
+    let (address, proxy) = outlook_proxy(&proxy_dir);
+    home.aliases.push((address.clone(), "<outlook-proxy>"));
+    home.oracle_inputs
+        .extend(["ca.cnf", "server.ext"].map(|name| proxy_dir.join(name)));
+    home.fixture = serde_json::json!([home.fixture, PROXY_TOKEN, PROXY_CALENDAR]).to_string();
+    with_env(&mut home, "https_proxy", &format!("http://{address}"));
     with_env(&mut home, "no_proxy", "other.example.invalid");
     with_env(
         &mut home,
@@ -1038,85 +1052,194 @@ fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
         true,
         "Outlook collection via an accepting HTTPS proxy",
     );
-    assert!(proxy.wait().unwrap().success());
+    proxy.join().unwrap();
     assert_eq!(want.code, Some(0), "{want:?}");
     let saved = std::fs::read_to_string(home.data.join("work/evidence.jsonl")).unwrap();
     assert!(saved.contains("proxy-meeting-demo"));
     assert!(!saved.contains("synthetic-access"));
 }
 
-const OUTLOOK_PROXY: &str = r#"
-import json
-import socket
-import ssl
-import subprocess
-from pathlib import Path
+fn outlook_proxy_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 
-def openssl(*args):
-    subprocess.run(["openssl", *args], check=True, timeout=15,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    let openssl = |args: &[&str]| {
+        let out = std::process::Command::new("/usr/bin/openssl")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    // Own settings: the system's may already mark a CA, and an old openssl
+    // then writes `basicConstraints` twice, which rustls refuses (#1934).
+    std::fs::write(
+        dir.join("ca.cnf"),
+        "[req]\ndistinguished_name=name\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n",
+    )
+    .unwrap();
+    openssl(&[
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=Careerbrew Test CA",
+        "-config",
+        "ca.cnf",
+        "-extensions",
+        "ca",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+    ]);
+    openssl(&[
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        "server.key",
+        "-out",
+        "server.csr",
+    ]);
+    std::fs::write(
+        dir.join("server.ext"),
+        "subjectAltName=DNS:graph.microsoft.com,DNS:login.microsoftonline.com\nextendedKeyUsage=serverAuth\n",
+    )
+    .unwrap();
+    openssl(&[
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "2",
+        "-extfile",
+        "server.ext",
+        "-out",
+        "server.pem",
+    ]);
+    let cert = CertificateDer::from_pem_file(dir.join("server.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap();
+    std::sync::Arc::new(
+        rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], key)
+            .unwrap(),
+    )
+}
 
-openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-        "-subj", "/CN=Synthetic Outlook Proxy CA", "-keyout", "ca.key",
-        "-out", "ca.pem", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
-openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
-        "-subj", "/CN=graph.microsoft.com", "-keyout", "server.key",
-        "-out", "server.csr")
-Path("server.ext").write_text(
-    "subjectAltName=DNS:graph.microsoft.com,DNS:login.microsoftonline.com\n"
-    "authorityKeyIdentifier=keyid\n",
-    encoding="ascii",
-)
-openssl("x509", "-req", "-in", "server.csr", "-CA", "ca.pem", "-CAkey",
-        "ca.key", "-CAcreateserial", "-days", "1", "-extfile", "server.ext",
-        "-out", "server.pem")
-tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-tls.load_cert_chain("server.pem", "server.key")
+fn outlook_proxy(dir: &std::path::Path) -> (String, std::thread::JoinHandle<()>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
 
-def headers(reader):
-    rows = {}
-    while (line := reader.readline()) not in (b"", b"\r\n"):
-        name, value = line.strip().split(b":", 1)
-        rows[name.lower()] = value.strip()
-    return rows
+    fn request(reader: &mut impl BufRead) -> (String, std::collections::BTreeMap<String, String>) {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let mut headers = std::collections::BTreeMap::new();
+        loop {
+            let mut row = String::new();
+            if reader.read_line(&mut row).unwrap() == 0 || row == "\r\n" {
+                break;
+            }
+            let (name, value) = row.split_once(':').unwrap();
+            headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+        }
+        (line, headers)
+    }
 
-with socket.create_server(("127.0.0.1", 0)) as listener:
-    listener.settimeout(20)
-    print(f"127.0.0.1:{listener.getsockname()[1]}", flush=True)
-    hosts = [b"login.microsoftonline.com:443", b"graph.microsoft.com:443"]
-    for host in hosts * 3:
-        sock, _ = listener.accept()
-        with sock:
-            sock.settimeout(10)
-            with sock.makefile("rb") as reader:
-                assert reader.readline().split()[:2] == [b"CONNECT", host]
-                headers(reader)
-            sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            with tls.wrap_socket(sock, server_side=True) as stream:
-                with stream.makefile("rb") as reader:
-                    method, path, _ = reader.readline().split()
-                    fields = headers(reader)
-                    body = reader.read(int(fields.get(b"content-length", b"0")))
-                if not path.startswith(b"/"):
-                    expected_prefix = b"https://" + host.removesuffix(b":443")
-                    assert path.startswith(expected_prefix + b"/")
-                    path = path.removeprefix(expected_prefix)
-                if host == hosts[0]:
-                    assert method == b"POST" and path.endswith(b"/token")
-                    assert b"refresh_token=synthetic-refresh-value" in body
-                    response = {"access_token": "synthetic-access", "expires_in": 3600}
-                else:
-                    assert method == b"GET" and path.startswith(b"/v1.0/me/calendarView?")
-                    assert fields[b"authorization"] == b"Bearer synthetic-access"
-                    response = {"value": [{
-                        "id": "proxy-meeting-demo", "subject": "Synthetic meeting",
-                        "start": {"dateTime": "2026-11-29T10:00:00Z"},
-                        "isOrganizer": True,
-                    }]}
-                body = json.dumps(response).encode("ascii")
-                stream.sendall(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
-                               "Connection: close\r\n\r\n".encode("ascii") + body)
-"#;
+    let tls = outlook_proxy_tls(dir);
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let count = if oracle::recording() { 3 } else { 1 };
+    let thread = std::thread::spawn(move || {
+        for _ in 0..count {
+            for host in ["login.microsoftonline.com", "graph.microsoft.com"] {
+                let deadline = Instant::now() + Duration::from_secs(20);
+                let mut socket = loop {
+                    match listener.accept() {
+                        Ok((socket, _)) => break socket,
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::WouldBlock
+                                && Instant::now() < deadline =>
+                        {
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(error) => panic!("proxy accept: {error}"),
+                    }
+                };
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(10)))
+                    .unwrap();
+                let (line, _) = request(&mut BufReader::new(&mut socket));
+                assert!(
+                    line.starts_with(&format!("CONNECT {host}:443 HTTP/")),
+                    "{line}"
+                );
+                socket
+                    .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    .unwrap();
+                let mut stream = rustls::StreamOwned::new(
+                    rustls::ServerConnection::new(tls.clone()).unwrap(),
+                    socket,
+                );
+                let mut reader = BufReader::new(&mut stream);
+                let (line, headers) = request(&mut reader);
+                let mut words = line.split_whitespace();
+                let method = words.next().unwrap();
+                let path = words.next().unwrap();
+                let prefix = format!("https://{host}");
+                let path = path.strip_prefix(&prefix).unwrap_or(path);
+                let response = if host == "login.microsoftonline.com" {
+                    assert!(method == "POST" && path.ends_with("/token"), "{line}");
+                    let mut body = vec![0; headers["content-length"].parse().unwrap()];
+                    reader.read_exact(&mut body).unwrap();
+                    assert!(String::from_utf8(body)
+                        .unwrap()
+                        .contains("refresh_token=synthetic-refresh-value"));
+                    PROXY_TOKEN
+                } else {
+                    assert!(
+                        method == "GET" && path.starts_with("/v1.0/me/calendarView?"),
+                        "{line}"
+                    );
+                    assert_eq!(headers["authorization"], "Bearer synthetic-access");
+                    PROXY_CALENDAR
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                    response.len()
+                )
+                .unwrap();
+                stream.conn.send_close_notify();
+                stream.flush().unwrap();
+            }
+        }
+    });
+    (address, thread)
+}
 
 #[test]
 fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
@@ -1142,7 +1265,7 @@ fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
                 -i)
                     read -r command
                     case "$command" in
-                        *" -w synthetic-rotated") touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
+                        *" -w synthetic-rotated") /usr/bin/touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
                         *) exit 1 ;;
                     esac
                     ;;
@@ -1173,6 +1296,7 @@ fn compare_outlook_collection(h: &mut Home, refresh_reply: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+    h.oracle_inputs.push(fixtures.clone());
     with_env(h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
     let (want, _) = compare_live(h, &["work", "collect"], true, "existing Outlook sign-in");
     assert_eq!(want.code, Some(0));
@@ -1209,6 +1333,7 @@ fn configured_jmap_mail_read_matches_python() {
         r#"{"methodResponses":[["Mailbox/query",{"ids":["inbox-demo"]},"0"],["Email/query",{"ids":["mail-demo"],"position":0,"total":1},"0"],["Email/get",{"list":[{"id":"mail-demo","subject":"Synthetic greeting","receivedAt":"2026-11-29T10:00:00Z","from":[{"email":"sam@example.com"}]}]},"1"]]}"#,
     )
     .unwrap();
+    h.oracle_inputs.push(fixtures.clone());
     with_env(
         &mut h,
         "CAREERBREW_HTTP_FIXTURES",

@@ -1,0 +1,2207 @@
+{
+  "cases": {
+    "config_edits_preserve_a_saved_decimal#0": {
+      "args": [
+        "config",
+        "set",
+        "work_start",
+        "09:00"
+      ],
+      "label": "preserve saved decimal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 39 284bda73b43e3cd9"
+        ],
+        "stdout": "work_start = 09:00 (saved to settings.yaml)\n"
+      },
+      "served": true,
+      "start": "ef92c19b1c163dbbe9fa0de05ff1e19500b0aead8dbd9390b21a9bf1956df8a7"
+    },
+    "config_edits_preserve_a_saved_decimal#1": {
+      "args": [
+        "config",
+        "unset",
+        "work_start"
+      ],
+      "label": "preserve saved decimal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 21 f52dc37275344eea"
+        ],
+        "stdout": "work_start back to its default\n"
+      },
+      "served": true,
+      "start": "fd72a2a14d5fb34eefb05458e94c5f0756956055b56f2a9947ee7dec3dddadbf"
+    },
+    "config_edits_preserve_a_saved_decimal#2": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "preserve saved decimal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 63 e1e93857a488fecd"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true,
+      "start": "aa2ab4a0bb1dee57ff594535485b75ca6f7ab4f2309452c000d1ac775ffffd02"
+    },
+    "sync_export_answers_an_unpaired_home_and_refuses_the_other_errors#0": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 74 6e9e8e790fabc8f0"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true,
+      "start": "605dfd172ffdc1ede8b5b2b811fd9a67e01c0880fe4a1f285f050696d2c5735d"
+    },
+    "sync_export_answers_an_unpaired_home_and_refuses_the_other_errors#1": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "error: corporate data stays on the corporate machine: sync export is personal → corporate only\n"
+      },
+      "served": true,
+      "start": "e9f76d2b6e0592519445fd460b1c2333c096fb2e0210e589ac5aed4fcf6ce0cf"
+    },
+    "sync_export_answers_an_unpaired_home_and_refuses_the_other_errors#2": {
+      "args": [
+        "sync",
+        "export",
+        "<root>/live/data/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 74 6e9e8e790fabc8f0"
+        ],
+        "stdout": "error: sync bundle must be outside the data folder\n"
+      },
+      "served": true,
+      "start": "6b3897e1b9732c359fe7527be0344ee75e60ea1f7e09335edf46a3ad1c67d367"
+    },
+    "sync_export_answers_an_unpaired_home_and_refuses_the_other_errors#3": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 8850cc3af96b9d70"
+        ],
+        "stdout": "exported from personal machine: level=settings items=1 -> <home>/bundle.enc\n"
+      },
+      "served": true,
+      "start": "c8fc9b48dca961e734637646ff1d5220ea05a41ddd580e0a57e0fbe8348ef7c1"
+    },
+    "sync_export_matches_python_in_a_paired_home#0": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 74 6e9e8e790fabc8f0"
+        ],
+        "stdout": "exported from personal machine: level=settings items=2 -> <home>/bundle.enc\n"
+      },
+      "served": true,
+      "start": "8d1e883f6ca23c14d3d9652df9afcd0ff28bc9a000cfb1950ee8c73f613e6362"
+    },
+    "sync_export_matches_python_with_no_settings#0": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "exported from personal machine: level=settings items=0 -> <home>/bundle.enc\n"
+      },
+      "served": true,
+      "start": "52ed44910af8005516071e58dda6a7486ae9eed3468b7f03c06e8b81fafa4d31"
+    },
+    "sync_export_reads_sealed_settings#0": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 189"
+        ],
+        "stdout": "exported from personal machine: level=settings items=2 -> <home>/bundle.enc\n"
+      },
+      "served": true,
+      "start": "94fc71f3f53176ac461d18773efa4ac7d9f8133a285e75fea1e28992e84f9e65"
+    },
+    "sync_export_redacts_as_python#0": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 18 c0d277101e9f6454"
+        ],
+        "stdout": "exported from [REDACTED] machine: level=[REDACTED] items=0 -> <home>/bundle.enc\n"
+      },
+      "served": true,
+      "start": "853bac729df20d744f3e50fb4d30af8beeb35a055d2a138b6101895d3511aa9c"
+    },
+    "sync_export_updates_a_link_target_without_replacing_the_link#1": {
+      "args": [
+        "sync",
+        "export",
+        "<home>/bundle.enc"
+      ],
+      "label": "sync.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 74 6e9e8e790fabc8f0"
+        ],
+        "stdout": "error: sync bundle must be outside the data folder\n"
+      },
+      "served": true,
+      "start": "8844c13f17ee2ca55fd9817de8c9326646d506b3a965077060dff4e64b3451c8"
+    },
+    "sync_import_checks_levels_in_a_weighted_ladder#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "ladders/.weighted.yaml 159 41b3f9799eb83cf7",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 45 8a759b21947f433b"
+        ],
+        "stdout": "imported bundle from personal machine: 1 new record(s)\n"
+      },
+      "served": true,
+      "start": "52c3599e562e3b3a3bed18b95bb50c1825444cc436770a7cc5bdd980e018851e"
+    },
+    "sync_import_counts_ignored_settings#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "imported bundle from personal machine: 0 new record(s)\nignored 2 setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+      },
+      "served": true,
+      "start": "cd3f0bbadb05d5f46e89a4013fd540d18667e30389d07417ac0c33d6b556e701"
+    },
+    "sync_import_counts_ignored_settings#1": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 20 9998f1be33313d53"
+        ],
+        "stdout": "imported bundle from personal machine: 1 new record(s)\n"
+      },
+      "served": true,
+      "start": "80d0e623bb4ed536c85068b7995bcd69891679337748e42b7206aafa3ea0854a"
+    },
+    "sync_import_counts_ignored_settings#2": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 332",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "imported bundle from personal machine: 0 new record(s)\nignored 2 setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+      },
+      "served": true,
+      "start": "b890307b8a8ecf6ca2adaf307dd16213de2d9684cbe50d2e813a282e822fe5f7"
+    },
+    "sync_import_counts_ignored_settings#3": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 204",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "imported bundle from personal machine: 0 new record(s)\n"
+      },
+      "served": true,
+      "start": "a3d338739ea4cd934a607b2afddbb17fa5a1876cb5958ae06f0842fdf375dfc2"
+    },
+    "sync_import_keeps_other_settings_in_order#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 62 9b27f30921cc537f"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "2518e783ab3269974cd7bd266cc6138dd063860f32328a3ac8e2d9b9405d3b7a"
+    },
+    "sync_import_keeps_other_settings_in_order#1": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 50 9b38189a4cd4d763"
+        ],
+        "stdout": "imported bundle from personal machine: 1 new record(s)\nignored 1 setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+      },
+      "served": true,
+      "start": "e3f2747063d6296032faf05c3935b6092950849f8d08d6355879068c0809cb62"
+    },
+    "sync_import_keeps_other_settings_in_order#2": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145",
+          "settings.yaml 169"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "a043480d6399201502331aef744231e205db4da4f46bcfadc8deb230438bac76"
+    },
+    "sync_import_keeps_other_settings_in_order#3": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 25 66b2f7652d0503fd"
+        ],
+        "stdout": "imported bundle from personal machine: 0 new record(s)\nignored 1 setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+      },
+      "served": true,
+      "start": "a95e8683695d8a7226d7182b6d8e6004920d5fbf06fc2756c988046e7daf0cfa"
+    },
+    "sync_import_matches_python_on_a_paired_corporate_machine#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145",
+          "sensitive-terms.txt 17 44dee2a5a279cf31",
+          "settings.yaml 145"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new [REDACTED](s)\n"
+      },
+      "served": true,
+      "start": "11119f8d5822c7f335ea955a70cee285e6984d1545f17e47f46675ad8cbcb3ee"
+    },
+    "sync_import_matches_python_on_a_paired_corporate_machine#1": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145",
+          "settings.yaml 145"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "76ea0e80e2b7d15e63277a6c874c2323675d3f164e9266dfa34c9aeff4def44d"
+    },
+    "sync_import_matches_python_on_a_paired_corporate_machine#2": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 41 dec395c97022c4be"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "ef9d463f39e03779a7a26906b9cb90f57366d1f3f1ee0ec6b229fe165c0b64f5"
+    },
+    "sync_import_matches_python_on_a_paired_corporate_machine#3": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 271",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 41 dec395c97022c4be"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "e040c1c3a408b7b64dc9bd40ebadbdb1cc409a999e708b0ef469bb38bd5846e6"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "error: bundle comes from another corporate machine; sync runs between a corporate and a personal machine\n"
+      },
+      "served": true,
+      "start": "0570535b6e65f94ecc02ba581fde5dc9e6d953d33ce7f0e5534e7c30775c93a6"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#1": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "error: refusing personal data on a corporate machine\n"
+      },
+      "served": true,
+      "start": "5cbc899d82dcdfa36a5edbba6a7c9d25b97955ff2270e688d86f20eb96b1945a"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#2": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 164",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "error: bundle does not decrypt (wrong pairing key, or the file changed)\n"
+      },
+      "served": true,
+      "start": "f1da6a9ef95e6614742a219b8704a0d54231f8a4c74e17e5e48ab41430c6f964"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#3": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "error: bundle does not decrypt (wrong pairing key, or the file changed)\n"
+      },
+      "served": true,
+      "start": "dd435a65974874b0e2043cbb65948a16c802ec208d21317bd242b7d5404a002b"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#4": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 55 e3bb701683319b15"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "fb9bee00faac136b8eb4db470d14eec3710d4a7ca59eccea17c2be51e1407a41"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#5": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 54 2c3e6dbcbce2c66e"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "cb4d9ae3e30882a1543ba55b73af16b3cb0486fc5512b9cf209d17a4f6387479"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#6": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "ladders/readme.txt 10 e3a9b307e58c3ab6",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 41 dec395c97022c4be"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true,
+      "start": "15d4832ecc21445c998d1dfa40d62d9846fe2f141c51526e3c7e2afea6e48440"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#7": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268"
+        ],
+        "stdout": "error: bundle comes from another personal machine; sync runs between a corporate and a personal machine\n"
+      },
+      "served": true,
+      "start": "038d470263b350ba37d0637092ee1035e14456899a9c6a7f3a6bb7667450f018"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#8": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import unpaired",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true,
+      "start": "992bc0264fc689a29a74c9f4fbefbdc603b827d35cb47da07e91e104b756ce34"
+    },
+    "sync_import_preserves_used_settings_and_reports_denied_bundles#9": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/missing.cbsync"
+      ],
+      "label": "sync.import unpaired, no file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true,
+      "start": "36e78f313a25b77337024f44b77c2ba92b626fd6898ebd9e1e73b27503b526a5"
+    },
+    "sync_import_reads_a_ladder_in_a_plugin_resource_directory#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b",
+          "plugins.lock.json 100 b90a91dd2c4c6440",
+          "plugins/ladder-plugin/careerbrew-plugin.yaml 62 c11cf6b18f49e6bd",
+          "plugins/ladder-plugin/ladders/engineering/criteria.yaml 159 41b3f9799eb83cf7",
+          "settings.yaml 45 8a759b21947f433b"
+        ],
+        "stdout": "imported bundle from personal machine: 1 new record(s)\n"
+      },
+      "served": true,
+      "start": "26c0120c01cb58c66ff894dce6748e4fd00ea8a3d7841c107651c6da095578b8"
+    },
+    "sync_import_reads_a_ladder_with_a_recursive_plugin_pattern#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "sync.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 228",
+          "machine.yaml 33 fc6b73858cace75b",
+          "plugins.lock.json 100 b90a91dd2c4c6440",
+          "plugins/ladder-plugin/careerbrew-plugin.yaml 82 b0fc221f4fb3b6d0",
+          "plugins/ladder-plugin/ladders/engineering/criteria1.yaml 159 41b3f9799eb83cf7",
+          "settings.yaml 45 8a759b21947f433b"
+        ],
+        "stdout": "imported bundle from personal machine: 1 new record(s)\n"
+      },
+      "served": true,
+      "start": "14ee9f1af5b8d462b43cd781fc018eb139d0780acde7dc90c60503693f7a797a"
+    },
+    "transfer/backup_guards_match_the_python_entry_point#0": {
+      "answer": {
+        "code": 2,
+        "events": [],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08",
+          "work/note.txt 15 79de93a670e4364a"
+        ],
+        "stdout": "error: configure a repository outside the vault that does not contain it\n"
+      },
+      "start": "a263fffdada5f1b778794ab5309ed302370a6b45445c73429cb4e8c073a10c98"
+    },
+    "transfer/backup_guards_match_the_python_entry_point#1": {
+      "answer": {
+        "code": 2,
+        "events": [],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08",
+          "work/note.txt 15 79de93a670e4364a"
+        ],
+        "stdout": "error: backup target is in a cloud-synced folder; configure a local repository on a corporate machine\n"
+      },
+      "start": "191fb2539ecf227d01759d54139837fb9b001c5d7a37fde0fcedd0c20d3b4d1d"
+    },
+    "transfer/backup_guards_match_the_python_entry_point#2": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"backup.restore\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08",
+          "work/note.txt 15 79de93a670e4364a"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<home>/missing.cbk'\n"
+      },
+      "start": "4f5a2fc708b1476236e9c2949aa02e37c3a3b8ede9cb9b34a5919be171e8b07c"
+    },
+    "transfer/backup_guards_match_the_python_entry_point#3": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08",
+          "work/note.txt 15 79de93a670e4364a"
+        ],
+        "stdout": "error: restore destination already exists and contains files; choose an empty folder\n"
+      },
+      "start": "dc45cf7de84fce276252052d26c066810e2c2ddd0fafcafb4609d1f5e39231fc"
+    },
+    "transfer/backup_guards_match_the_python_entry_point#4": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"backup.restore\";files\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"backup.restore\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "machine.yaml 16 e1724df6f39d0a08",
+            "work/note.txt 15 79de93a670e4364a"
+          ],
+          "stdout": "restored 1 file(s) to <home>/unused\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n"
+        },
+        [
+          114,
+          111,
+          108,
+          101,
+          58,
+          32,
+          99,
+          111,
+          114,
+          112,
+          111,
+          114,
+          97,
+          116,
+          101,
+          10
+        ],
+        [
+          115,
+          121,
+          110,
+          116,
+          104,
+          101,
+          116,
+          105,
+          99,
+          32,
+          110,
+          111,
+          116,
+          101,
+          10
+        ]
+      ],
+      "start": "eae427da101f8d81ab42ffeb3217ab06d0c609c381e6fd33359c9c022547d3bc"
+    },
+    "transfer/backup_restore_reads_both_legacy_archive_writers#0": {
+      "answer": [
+        31,
+        139,
+        8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        255,
+        237,
+        216,
+        223,
+        106,
+        131,
+        48,
+        24,
+        5,
+        240,
+        92,
+        247,
+        41,
+        242,
+        2,
+        139,
+        249,
+        98,
+        254,
+        92,
+        13,
+        118,
+        217,
+        203,
+        190,
+        66,
+        208,
+        176,
+        150,
+        181,
+        17,
+        98,
+        202,
+        244,
+        237,
+        87,
+        113,
+        43,
+        101,
+        208,
+        142,
+        93,
+        40,
+        108,
+        57,
+        191,
+        155,
+        136,
+        94,
+        8,
+        242,
+        29,
+        79,
+        84,
+        84,
+        162,
+        122,
+        217,
+        249,
+        97,
+        27,
+        124,
+        27,
+        18,
+        91,
+        132,
+        156,
+        221,
+        91,
+        165,
+        172,
+        111,
+        142,
+        167,
+        243,
+        36,
+        149,
+        180,
+        140,
+        15,
+        108,
+        5,
+        231,
+        62,
+        251,
+        116,
+        185,
+        61,
+        43,
+        147,
+        210,
+        252,
+        148,
+        15,
+        167,
+        240,
+        76,
+        246,
+        235,
+        249,
+        11,
+        82,
+        102,
+        195,
+        160,
+        8,
+        239,
+        93,
+        122,
+        171,
+        98,
+        151,
+        131,
+        200,
+        67,
+        102,
+        203,
+        229,
+        223,
+        57,
+        51,
+        173,
+        228,
+        12,
+        221,
+        174,
+        215,
+        252,
+        83,
+        237,
+        148,
+        211,
+        244,
+        153,
+        255,
+        90,
+        73,
+        205,
+        184,
+        92,
+        51,
+        255,
+        233,
+        28,
+        227,
+        163,
+        23,
+        224,
+        79,
+        215,
+        255,
+        168,
+        126,
+        140,
+        121,
+        31,
+        242,
+        161,
+        225,
+        199,
+        240,
+        234,
+        155,
+        145,
+        167,
+        208,
+        116,
+        169,
+        69,
+        254,
+        11,
+        33,
+        208,
+        255,
+        232,
+        127,
+        244,
+        127,
+        217,
+        253,
+        159,
+        46,
+        225,
+        127,
+        234,
+        226,
+        113,
+        92,
+        102,
+        19,
+        48,
+        13,
+        149,
+        158,
+        243,
+        126,
+        167,
+        255,
+        235,
+        111,
+        253,
+        175,
+        137,
+        12,
+        250,
+        127,
+        221,
+        254,
+        191,
+        14,
+        1,
+        182,
+        0,
+        232,
+        127,
+        244,
+        63,
+        250,
+        31,
+        74,
+        233,
+        255,
+        126,
+        239,
+        83,
+        104,
+        23,
+        251,
+        3,
+        48,
+        13,
+        149,
+        181,
+        246,
+        55,
+        223,
+        255,
+        6,
+        223,
+        255,
+        107,
+        247,
+        255,
+        60,
+        4,
+        40,
+        127,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        128,
+        255,
+        229,
+        3,
+        219,
+        53,
+        63,
+        159,
+        0,
+        40,
+        0,
+        0
+      ],
+      "start": "b5a41c29355c2210853d5fbba36620d8663386b0952fc7257c0d8a0f6e7d1e5c"
+    },
+    "transfer/sync_export_accepts_a_normalized_relative_bundle_path#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 74 6e9e8e790fabc8f0"
+          ],
+          "stdout": "exported from personal machine: level=settings items=2 -> ./exports//./bundle.enc\n"
+        },
+        [
+          123,
+          34,
+          102,
+          114,
+          111,
+          109,
+          34,
+          58,
+          32,
+          34,
+          112,
+          101,
+          114,
+          115,
+          111,
+          110,
+          97,
+          108,
+          34,
+          44,
+          32,
+          34,
+          97,
+          116,
+          34,
+          58,
+          32,
+          34,
+          50,
+          48,
+          50,
+          54,
+          45,
+          49,
+          49,
+          45,
+          50,
+          48,
+          84,
+          48,
+          57,
+          58,
+          48,
+          48,
+          58,
+          48,
+          48,
+          43,
+          48,
+          48,
+          58,
+          48,
+          48,
+          34,
+          44,
+          32,
+          34,
+          112,
+          97,
+          121,
+          108,
+          111,
+          97,
+          100,
+          34,
+          58,
+          32,
+          123,
+          34,
+          115,
+          101,
+          116,
+          116,
+          105,
+          110,
+          103,
+          115,
+          34,
+          58,
+          32,
+          123,
+          34,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          58,
+          32,
+          34,
+          115,
+          121,
+          110,
+          116,
+          104,
+          101,
+          116,
+          105,
+          99,
+          45,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          44,
+          32,
+          34,
+          116,
+          97,
+          114,
+          103,
+          101,
+          116,
+          95,
+          108,
+          101,
+          118,
+          101,
+          108,
+          34,
+          58,
+          32,
+          52,
+          125,
+          125,
+          125
+        ]
+      ],
+      "start": "b77d17b7bb624da20e0f75a4d1c9645bdcd125c0508bd100795f45484b6a156e"
+    },
+    "transfer/sync_export_answers_an_unpaired_home_and_refuses_the_other_errors#4": {
+      "answer": [
+        123,
+        34,
+        102,
+        114,
+        111,
+        109,
+        34,
+        58,
+        32,
+        34,
+        112,
+        101,
+        114,
+        115,
+        111,
+        110,
+        97,
+        108,
+        34,
+        44,
+        32,
+        34,
+        97,
+        116,
+        34,
+        58,
+        32,
+        34,
+        50,
+        48,
+        50,
+        54,
+        45,
+        49,
+        49,
+        45,
+        50,
+        48,
+        84,
+        48,
+        57,
+        58,
+        48,
+        48,
+        58,
+        48,
+        48,
+        43,
+        48,
+        48,
+        58,
+        48,
+        48,
+        34,
+        44,
+        32,
+        34,
+        112,
+        97,
+        121,
+        108,
+        111,
+        97,
+        100,
+        34,
+        58,
+        32,
+        123,
+        34,
+        115,
+        101,
+        116,
+        116,
+        105,
+        110,
+        103,
+        115,
+        34,
+        58,
+        32,
+        123,
+        34,
+        116,
+        97,
+        114,
+        103,
+        101,
+        116,
+        95,
+        108,
+        101,
+        118,
+        101,
+        108,
+        34,
+        58,
+        32,
+        50,
+        46,
+        53,
+        125,
+        125,
+        125
+      ],
+      "start": "30e8154f93425e2a2d19a74014b81c2e87b4636c0a471f263bdfd73ff857b113"
+    },
+    "transfer/sync_export_bundle_plaintext_matches_python#0": {
+      "answer": [
+        123,
+        34,
+        102,
+        114,
+        111,
+        109,
+        34,
+        58,
+        32,
+        34,
+        112,
+        101,
+        114,
+        115,
+        111,
+        110,
+        97,
+        108,
+        34,
+        44,
+        32,
+        34,
+        97,
+        116,
+        34,
+        58,
+        32,
+        34,
+        50,
+        48,
+        50,
+        54,
+        45,
+        49,
+        49,
+        45,
+        50,
+        48,
+        84,
+        48,
+        57,
+        58,
+        48,
+        48,
+        58,
+        48,
+        48,
+        43,
+        48,
+        48,
+        58,
+        48,
+        48,
+        34,
+        44,
+        32,
+        34,
+        112,
+        97,
+        121,
+        108,
+        111,
+        97,
+        100,
+        34,
+        58,
+        32,
+        123,
+        34,
+        115,
+        101,
+        116,
+        116,
+        105,
+        110,
+        103,
+        115,
+        34,
+        58,
+        32,
+        123,
+        34,
+        108,
+        97,
+        100,
+        100,
+        101,
+        114,
+        34,
+        58,
+        32,
+        34,
+        115,
+        121,
+        110,
+        116,
+        104,
+        101,
+        116,
+        105,
+        99,
+        45,
+        108,
+        97,
+        100,
+        100,
+        101,
+        114,
+        34,
+        44,
+        32,
+        34,
+        116,
+        97,
+        114,
+        103,
+        101,
+        116,
+        95,
+        108,
+        101,
+        118,
+        101,
+        108,
+        34,
+        58,
+        32,
+        52,
+        125,
+        125,
+        125
+      ],
+      "start": "e40821656dbc1aedff7ffa951fcf5d749b6884b340a95772dd40c346d6e75f45"
+    },
+    "transfer/sync_export_fixes_pythons_tilde_check_write_mismatch#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 74 6e9e8e790fabc8f0"
+          ],
+          "stdout": "exported from personal machine: level=settings items=2 -> <home>/bundle.enc\n"
+        },
+        [
+          123,
+          34,
+          102,
+          114,
+          111,
+          109,
+          34,
+          58,
+          32,
+          34,
+          112,
+          101,
+          114,
+          115,
+          111,
+          110,
+          97,
+          108,
+          34,
+          44,
+          32,
+          34,
+          97,
+          116,
+          34,
+          58,
+          32,
+          34,
+          50,
+          48,
+          50,
+          54,
+          45,
+          49,
+          49,
+          45,
+          50,
+          48,
+          84,
+          48,
+          57,
+          58,
+          48,
+          48,
+          58,
+          48,
+          48,
+          43,
+          48,
+          48,
+          58,
+          48,
+          48,
+          34,
+          44,
+          32,
+          34,
+          112,
+          97,
+          121,
+          108,
+          111,
+          97,
+          100,
+          34,
+          58,
+          32,
+          123,
+          34,
+          115,
+          101,
+          116,
+          116,
+          105,
+          110,
+          103,
+          115,
+          34,
+          58,
+          32,
+          123,
+          34,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          58,
+          32,
+          34,
+          115,
+          121,
+          110,
+          116,
+          104,
+          101,
+          116,
+          105,
+          99,
+          45,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          44,
+          32,
+          34,
+          116,
+          97,
+          114,
+          103,
+          101,
+          116,
+          95,
+          108,
+          101,
+          118,
+          101,
+          108,
+          34,
+          58,
+          32,
+          52,
+          125,
+          125,
+          125
+        ]
+      ],
+      "start": "3109cae7c4a6b018ceb003a78dee95826c0f10fb9cdf6491535f62d2e5467f24"
+    },
+    "transfer/sync_export_negative_controls#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "exported from personal machine: level=settings items=0 -> <home>/bundle.enc\n"
+      },
+      "start": "18fb458d5e64c48ea465a02b7ed5f7dcd0b8b47cd49fd6299658ad089cede708"
+    },
+    "transfer/sync_export_stamps_a_local_time_in_utc#0": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T00:00:00+00:00\", \"payload\": {\"settings\": {\"ladder\": \"synthetic-ladder\", \"target_level\": 4}}}",
+      "start": "cb8d71da5d23a74782af2e5df8f685ec0c4b6d9d95d0dcb78a8b8492978f3589"
+    },
+    "transfer/sync_export_stamps_every_pin_form_as_python#0": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T09:00:00+00:00\", \"payload\": {\"settings\": {\"ladder\": \"synthetic-ladder\", \"target_level\": 4}}}",
+      "start": "abe02873ef05661aa2cb7dacc890351607e2815672c9c3071fd697be4d3f73d3"
+    },
+    "transfer/sync_export_stamps_every_pin_form_as_python#1": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T14:00:00+00:00\", \"payload\": {\"settings\": {\"ladder\": \"synthetic-ladder\", \"target_level\": 4}}}",
+      "start": "f7f93dc0b299708d761a6d203eb4c699424f738df217022525f221f67f8e0973"
+    },
+    "transfer/sync_export_stamps_every_pin_form_as_python#2": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T09:00:00+00:00\", \"payload\": {\"settings\": {\"ladder\": \"synthetic-ladder\", \"target_level\": 4}}}",
+      "start": "a58269bb40382287580968b235bd500d8702aca14668cad7052b996a659e8e10"
+    },
+    "transfer/sync_export_stamps_every_pin_form_as_python#3": {
+      "answer": "{\"from\": \"personal\", \"at\": \"<wall-clock>\", \"payload\": {\"settings\": {\"ladder\": \"synthetic-ladder\", \"target_level\": 4}}}",
+      "start": "accaf81d7b2ee81f8a76b61795318022accb4bbe3d864437ef314f06d4578e6f"
+    },
+    "transfer/sync_export_updates_a_link_target_without_replacing_the_link#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 74 6e9e8e790fabc8f0"
+          ],
+          "stdout": "exported from personal machine: level=settings items=2 -> <home>/bundle.enc\n"
+        },
+        [
+          123,
+          34,
+          102,
+          114,
+          111,
+          109,
+          34,
+          58,
+          32,
+          34,
+          112,
+          101,
+          114,
+          115,
+          111,
+          110,
+          97,
+          108,
+          34,
+          44,
+          32,
+          34,
+          97,
+          116,
+          34,
+          58,
+          32,
+          34,
+          50,
+          48,
+          50,
+          54,
+          45,
+          49,
+          49,
+          45,
+          50,
+          48,
+          84,
+          48,
+          57,
+          58,
+          48,
+          48,
+          58,
+          48,
+          48,
+          43,
+          48,
+          48,
+          58,
+          48,
+          48,
+          34,
+          44,
+          32,
+          34,
+          112,
+          97,
+          121,
+          108,
+          111,
+          97,
+          100,
+          34,
+          58,
+          32,
+          123,
+          34,
+          115,
+          101,
+          116,
+          116,
+          105,
+          110,
+          103,
+          115,
+          34,
+          58,
+          32,
+          123,
+          34,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          58,
+          32,
+          34,
+          115,
+          121,
+          110,
+          116,
+          104,
+          101,
+          116,
+          105,
+          99,
+          45,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          44,
+          32,
+          34,
+          116,
+          97,
+          114,
+          103,
+          101,
+          116,
+          95,
+          108,
+          101,
+          118,
+          101,
+          108,
+          34,
+          58,
+          32,
+          52,
+          125,
+          125,
+          125
+        ]
+      ],
+      "start": "1086ee1f69d814f35d5e6350ec30dbcae0f4833f2b8900a14a9be42c5c8a5d97"
+    },
+    "transfer/sync_export_with_another_zone_setting#0": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T09:00:00+00:00\", \"payload\": {\"settings\": {}}}",
+      "start": "729ba20a102c2de32e138395e1fda912dcc89b4a1ee669db0be249bb6276a103"
+    },
+    "transfer/sync_export_with_another_zone_setting#1": {
+      "answer": "{\"from\": \"personal\", \"at\": \"2026-11-20T00:00:00+00:00\", \"payload\": {\"settings\": {}}}",
+      "start": "64c376a6ac0be1cac716705f773921025b8d254bd508d6857e39c421cb354174"
+    },
+    "transfer/sync_export_with_another_zone_setting#2": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 21 d38e53ee787bf8af"
+          ],
+          "stdout": "exported from personal machine: level=settings items=0 -> <home>/bundle.enc\n"
+        },
+        {
+          "from": "personal",
+          "payload": {
+            "settings": {}
+          }
+        }
+      ],
+      "start": "ffb9d6c28cda529d66676ce76479bc59848723888368386b29346c2deedcf517"
+    },
+    "transfer/sync_import_negative_controls#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "imported bundle from personal machine: 0 new record(s)\nignored 2 setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+      },
+      "start": "f4fcfc10e781f225dd60f0d7e3274219ddeedb18d32363fc3cb4e358ae6abac9"
+    },
+    "transfer/sync_import_negative_controls#1": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "error: bundle does not decrypt (wrong pairing key, or the file changed)\n"
+      },
+      "start": "3337b738fef7a784ffbb5bf32ace70eb13c57ef7fc41790d9c1b5a6f49d06403"
+    },
+    "transfer/sync_uses_a_standard_base64_key_saved_by_pair_join#0": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 41 dec395c97022c4be"
+          ],
+          "stdout": "paired\n"
+        },
+        {
+          "code": 0,
+          "events": [
+            "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+            "event\": \"sync.export\";source_kind\": \"personal\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 41 dec395c97022c4be"
+          ],
+          "stdout": "exported from personal machine: level=settings items=2 -> <home>/bundle.enc\n"
+        },
+        [
+          123,
+          34,
+          102,
+          114,
+          111,
+          109,
+          34,
+          58,
+          32,
+          34,
+          112,
+          101,
+          114,
+          115,
+          111,
+          110,
+          97,
+          108,
+          34,
+          44,
+          32,
+          34,
+          97,
+          116,
+          34,
+          58,
+          32,
+          34,
+          50,
+          48,
+          50,
+          54,
+          45,
+          49,
+          49,
+          45,
+          50,
+          48,
+          84,
+          48,
+          57,
+          58,
+          48,
+          48,
+          58,
+          48,
+          48,
+          43,
+          48,
+          48,
+          58,
+          48,
+          48,
+          34,
+          44,
+          32,
+          34,
+          112,
+          97,
+          121,
+          108,
+          111,
+          97,
+          100,
+          34,
+          58,
+          32,
+          123,
+          34,
+          115,
+          101,
+          116,
+          116,
+          105,
+          110,
+          103,
+          115,
+          34,
+          58,
+          32,
+          123,
+          34,
+          108,
+          97,
+          100,
+          100,
+          101,
+          114,
+          34,
+          58,
+          32,
+          34,
+          103,
+          101,
+          110,
+          101,
+          114,
+          105,
+          99,
+          45,
+          115,
+          119,
+          101,
+          34,
+          44,
+          32,
+          34,
+          116,
+          97,
+          114,
+          103,
+          101,
+          116,
+          95,
+          108,
+          101,
+          118,
+          101,
+          108,
+          34,
+          58,
+          32,
+          34,
+          115,
+          101,
+          110,
+          105,
+          111,
+          114,
+          34,
+          125,
+          125,
+          125
+        ]
+      ],
+      "start": "142fe7a6441169086873c431543f24dee292b56cd2ed7ea9362caa6820fa32c7"
+    },
+    "transfer/sync_uses_a_standard_base64_key_saved_by_pair_join#1": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 33 fc6b73858cace75b"
+          ],
+          "stdout": "paired\n"
+        },
+        {
+          "code": 0,
+          "events": [
+            "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+            "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 33 fc6b73858cace75b",
+            "settings.yaml 41 dec395c97022c4be"
+          ],
+          "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+        }
+      ],
+      "start": "9ccfc4ecbf4d1b3df5770e1e910645e83c3e530d5deb0d06690f700b59cf0286"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

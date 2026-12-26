@@ -190,14 +190,12 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
         })
         .collect();
     let snap = home._dir.path().join("snap");
+    let live = home.home.parent().unwrap();
+    let data = snap.join(home.data.strip_prefix(live).unwrap());
+    let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
     let mut inputs = json!([
         normalize(&home.fixture),
-        snapshot(
-            &snap.join("data"),
-            &snap.join("home/backup.key"),
-            normalize,
-            mask
-        ),
+        snapshot(&data, &key, normalize, mask),
         env,
         portable_args(home, args)
     ]);

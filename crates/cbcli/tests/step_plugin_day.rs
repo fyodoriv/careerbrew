@@ -4,9 +4,14 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
-use common::{assert_same, strict, Home};
+use common::{strict, Home};
+use oracle::assert_same;
 use std::{fs, path::Path};
 
 const NOW: &str = "2026-12-03T10:00:00";
@@ -21,7 +26,13 @@ const HISTORY: &str = r#"{"days": {"2026-12-02": {"demo-step": {"status": "faile
 fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -> Home {
     strict(NOW);
     std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
-    let h = home::snapshot(true);
+    let mut h = home::snapshot(true);
+    common::with_env(&mut h, "TZ", ZONE);
+    h.aliases.push((h.home.display().to_string(), "<home>"));
+    h.aliases.push((
+        h._dir.path().canonicalize().unwrap().display().to_string(),
+        "<root>",
+    ));
     let snap = h.data.parent().unwrap().with_file_name("snap");
     let root = snap.join("records");
     // A refusal is checked for no events, so start with no earlier rows.
@@ -40,6 +51,15 @@ fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -
     );
     let keys = |create| key_for_data(&root, &key, create);
     let store = Store::new(&root, true, &keys);
+    // The census setup verifies the real synthetic tag before installing it.
+    // Keep the saved provenance fields stable across two fresh recordings.
+    let lock = root.join("plugins.lock.json");
+    let mut value: serde_json::Value =
+        serde_json::from_str(&store.read_text(&lock, None, false).unwrap().unwrap()).unwrap();
+    let entry = &mut value["plugins"]["demo"];
+    entry["tag_oid"] = "0123456789abcdef0123456789abcdef01234567".into();
+    entry["signer_fingerprint"] = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
+    store.write_text(&lock, &value.to_string()).unwrap();
     for (name, body) in data {
         let target = root.join(name);
         fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -83,7 +103,7 @@ fn a_plugins_own_terms_are_redacted_as_python_does() {
     let terms = "plan for\nnothing\nsent\nSlack\n";
     let h = plugin_home("", &[("terms.txt", terms)], &[]);
     for args in READS {
-        let (want, _) = common::compare_live(&h, args, true, "plugin terms");
+        let (want, _) = oracle::compare_live(&h, args, true, "plugin terms");
         if args[1] == "send" {
             assert!(want.stdout.contains("[REDACTED]"), "{args:?}");
         }
@@ -123,12 +143,13 @@ const TEAMS: (&str, &str) = ("plugins/demo/teams.yaml", "example: {}\n");
 /// A plaintext home that holds only `files`.
 fn written_home(files: &[(&str, &str)]) -> Home {
     strict(NOW);
-    let h = common::prepare_setup(&common::Setup {
+    let mut h = oracle::prepare_setup(&common::Setup {
         id: "plugin-day-written",
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    common::with_env(&mut h, "TZ", ZONE);
+    common::native_checkout(&mut h);
     for (name, body) in files {
         let path = h._dir.path().join("snap/data").join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -163,8 +184,9 @@ fn a_missing_selected_team_uses_pythons_defaults() {
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
         if matches!(args[1], "history" | "pm-grade" | "send") {
-            assert_same(&h, args, true, "saved team is missing");
+            oracle::assert_same(&h, args, true, "saved team is missing");
         } else {
+            oracle::require_refusal(&h, args, "saved team is missing");
             common::assert_refused_unwritten(&h, args, "saved team is missing");
         }
     }
@@ -346,7 +368,7 @@ fn a_plugin_work_step_is_labelled_as_python_does() {
         &[],
         &[("day/work-history.json", HISTORY)],
     );
-    assert_same(&h, &["day", "history"], true, "plugin work step");
+    oracle::assert_same(&h, &["day", "history"], true, "plugin work step");
 }
 
 /// `day next` and `day plan` read the plugin's Outlook source natively. The
@@ -464,7 +486,7 @@ fn a_team_plan_for_another_date_matches_python() {
 fn a_teams_project_priority_matches_python() {
     team_matches("project_priority: ['alpha=*task*']", "");
     let home = team_home("project_priority: ['alpha=*task*']", "", true);
-    common::assert_same_tty(
+    terminal::assert_same_tty(
         &home,
         &["day", "next"],
         "the next task title on an owner's terminal with a team",
@@ -482,7 +504,7 @@ fn a_team_email_preview_uses_the_saved_draft_and_settings() {
     fs::create_dir_all(draft.parent().unwrap()).unwrap();
     fs::write(draft, "Today:\n- Shipped a synthetic fix.\n").unwrap();
     for args in [&["day", "send", "--via", "email"][..], &["day", "send"][..]] {
-        let (want, _) = common::compare_live(
+        let (want, _) = oracle::compare_live(
             &home,
             args,
             true,
@@ -501,10 +523,10 @@ fn a_team_email_preview_uses_the_saved_draft_and_settings() {
 fn standup_uses_the_teams_saved_window() {
     let home = team_home("standup_time: '08:30'", "", false);
     let args = &["work", "standup"];
-    let (want, _) = common::compare_live(&home, args, true, "team standup time");
+    let (want, _) = oracle::compare_live(&home, args, true, "team standup time");
     assert!(want.stdout.contains("08:30"), "{want:?}");
     let personal = team_home("standup_time: '08:30'", "standup_time: '09:15'\n", false);
-    let (want, _) = common::compare_live(&personal, args, true, "personal standup time");
+    let (want, _) = oracle::compare_live(&personal, args, true, "personal standup time");
     assert!(want.stdout.contains("09:15"), "{want:?}");
 }
 
@@ -532,7 +554,7 @@ fn a_work_plan_uses_the_team_target_and_business_policy() {
 
     let manifest = format!("{HEAD}policy:\n  agent_may_read_business: true\n");
     let grant = written_home(&[LOCK, (MANIFEST, &manifest), SETTINGS, TASKS]);
-    let (expected, _) = common::compare_live(
+    let (expected, _) = oracle::compare_live(
         &grant,
         &["work", "plan"],
         true,
@@ -546,7 +568,7 @@ fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
     let home = team_home("project_priority: ['alpha=*[draft']", "", true);
     let path = home._dir.path().join("snap/data/work/tasks.yaml");
     fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
-    let (expected, _) = common::compare_live(
+    let (expected, _) = oracle::compare_live(
         &home,
         &["work", "plan"],
         true,
@@ -555,7 +577,7 @@ fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
     let control = team_home("project_priority: []", "", true);
     let path = control._dir.path().join("snap/data/work/tasks.yaml");
     fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
-    let unranked = common::observe(&control, &["work", "plan"], &common::Side::Python);
+    let (unranked, _) = oracle::compare_live(&control, &["work", "plan"], true, "unranked control");
     assert_ne!(
         expected.stdout, unranked.stdout,
         "the pattern must add a bonus"
@@ -567,7 +589,7 @@ fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
     let home = team_home("project_priority: ['alpha=*task*']", "", true);
     let projects = home._dir.path().join("snap/data/work/projects.yaml");
     fs::write(projects, "projects: {alpha: {tasks: [p-a], sources: []}}\n").unwrap();
-    let (expected, _) = common::compare_live(
+    let (expected, _) = oracle::compare_live(
         &home,
         &["day", "pm-grade", "--json", "--record"],
         true,

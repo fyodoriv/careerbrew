@@ -1,0 +1,1933 @@
+{
+  "cases": {
+    "configured_graph_mail_read_matches_python#0": {
+      "args": [
+        "mail",
+        "scan"
+      ],
+      "label": "configured Graph mailbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"mail.fetch\";messages\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"mail.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "mail.yaml 67 d7be442be3fbba8a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=1\n"
+      },
+      "served": true,
+      "start": "f719692ca7e5e3a8cc5a4c0fc3f54594ba39ce00087be89259857492e3e7531a"
+    },
+    "configured_imap_and_graph_read_only_mail_matches_python#0": {
+      "args": [
+        "mail",
+        "scan"
+      ],
+      "label": "mixed IMAP and Graph mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"mail.fetch\";messages\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"mail.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/.inbox.jsonl.lock 0 cbf29ce484222325",
+          "jobs/inbox.jsonl 144 cb3c137b14a453c1",
+          "mail.yaml 214 526d9b7ce4350b72",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "mail: 2 message(s) from 2 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=1, other=1\n1 interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>\n"
+      },
+      "served": true,
+      "start": "cba5667d83c96cef8b58dd8494bb0458e0296d7cd07e06d9fd7dbeb1a214d049"
+    },
+    "configured_jmap_mail_read_matches_python#0": {
+      "args": [
+        "mail",
+        "scan"
+      ],
+      "label": "configured JMAP mailbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"mail.fetch\";messages\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"mail.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "mail.yaml 66 38decbdb72c52568",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=1\n"
+      },
+      "served": true,
+      "start": "f01a4aec5be960bbf7ea566cc76e584b356fa6b17fa66c37fea8b4537d382663"
+    },
+    "configured_outlook_refresh_and_collection_match_python#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "existing Outlook sign-in",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 1;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 100 c277d94c5b699763",
+          "work/evidence.jsonl 222 6105bace4e961dbd"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "a39de43021613ef69b037da4c009fda23d0eea0571c94a30c9dcbcea4b18e4f1"
+    },
+    "configured_outlook_refresh_persists_the_rotated_token_like_python#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "existing Outlook sign-in",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 1;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 105 e07baf9934b22a82",
+          "work/evidence.jsonl 222 6105bace4e961dbd",
+          "work/rotated-fixture 0 cbf29ce484222325"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "dd1a2ea9241de69b4f55702899c7ca02bfface14a0e1eb8f1fefa25569a528bb"
+    },
+    "connect_from_a_pipe_matches_python#0": {
+      "args": [
+        "connect",
+        "jira"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nmissing --base-url (fix: rerun with it, e.g. --base-url https://your-site.atlassian.net)\n"
+      },
+      "served": true,
+      "start": "062264003d4338429b3aef76330fdc9729cc467fef96d57d2cc7850bb6fa410a"
+    },
+    "connect_from_a_pipe_matches_python#1": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://jira.example.com"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nmissing --email (fix: rerun with it, e.g. --email you@example.com)\n"
+      },
+      "served": true,
+      "start": "4bff8cc351b9a5939711c124a88c617f0c193f57952880a1743bd562317de7e6"
+    },
+    "connect_from_a_pipe_matches_python#2": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://jira.example.com",
+        "--email",
+        "a@example.com"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "7e620a2d32a003b15612a1d996cb8670cd76e3018e96de2f9994e87cf56eb035"
+    },
+    "connect_from_a_pipe_matches_python#3": {
+      "args": [
+        "connect",
+        "github"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nmissing --user (fix: rerun with it, e.g. --user your-login)\n"
+      },
+      "served": true,
+      "start": "a536efaadfc12ae9760cc17a717102e0dc48aeef13888eb8a11fba30c68f8272"
+    },
+    "connect_from_a_pipe_matches_python#4": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "16743bc47425e7a3aba500b85586364b77ff6d89b10a32ad2d535f5645d83df2"
+    },
+    "connect_from_a_pipe_matches_python#5": {
+      "args": [
+        "connect",
+        "slack"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "c5e429046195e2ee8885873ac17ab0cbb1e4e8a8c64ab197d71b47e44093f7b5"
+    },
+    "connect_from_a_pipe_matches_python#6": {
+      "args": [
+        "connect",
+        "gdocs",
+        "--no-verify"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a gdocs token: the place your admin names (use only a token from the OAuth client your admin approved)\n   It looks like ya29..... Scope: drive.metadata.readonly.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "dd64c091cbe75d521d2da0e32004eac1680ffa5f9034191344900405ec64230e"
+    },
+    "connect_from_a_pipe_matches_python#7": {
+      "args": [
+        "connect",
+        "zoom",
+        "--days",
+        "3"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a zoom token: https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)\n   It looks like a JWT-like access token. Scope: meeting:read.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "9934b0567efbafb15217ca11eb64cc6d32ce82ec8da63a21378485e7e937bc49"
+    },
+    "connect_from_a_pipe_matches_python#8": {
+      "args": [
+        "connect",
+        "pagerduty"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a pagerduty token: https://<your-subdomain>.pagerduty.com/users (My Profile > User Settings > Create API User Token)\n   It looks like a 20-character user API token (an account-wide token cannot answer /users/me). Scope: a user token; careerbrew only reads /users/me, incidents assigned to you, and your own log entries.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "c844d468277542c56913dc7a0b55432ceb63f12a5575a865871a74a600d78b47"
+    },
+    "connect_from_a_pipe_matches_python#9": {
+      "args": [
+        "connect",
+        "outlook",
+        "--paste"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a outlook token: the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)\n   It looks like a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks). Scope: delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "4b3a4020972ed2083d8f4bde9848543e093b45af7437b8edc027ee500f521c8a"
+    },
+    "connect_with_an_env_reference_matches_python#0": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://jira.example.com/",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 114 ca1c255d48bd8b9c"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "67e8d013d18d8ae4e437f335d722f226f677b7c2b8f5f64046ff223420674eae"
+    },
+    "connect_with_an_env_reference_matches_python#1": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://scoped.atlassian.example.com",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 141 96627deb0df9902f"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: scoped token works through the API gateway; base_url set to it\nconnector jira saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "6567150443e927c3b5048c3b3f307722df1af212994420463c183f5f037d180a"
+    },
+    "connect_with_an_env_reference_matches_python#10": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://bad.atlassian.example.com",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 120 cc3107a415885dbd"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  jira rejected the token on /rest/api/3/myself (fix: check the email is your Atlassian login, create a new token at https://id.atlassian.com/manage-profile/security/api-tokens, and paste it whole)\n"
+      },
+      "served": true,
+      "start": "88de9fe404ef1dd7e0c9a36988a139cca7880725bdd7682826dc696008cbfd4c"
+    },
+    "connect_with_an_env_reference_matches_python#11": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 182 6f0e08a9ff8be8ee"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "6e11fe56dcd054c7f8cc5d9b2c621f7c76d333c3d38a60fc0459a55897bec743"
+    },
+    "connect_with_an_env_reference_matches_python#12": {
+      "args": [
+        "connect",
+        "outlook",
+        "--paste",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 165 61c2f3361a8aabfc"
+        ],
+        "stdout": "1. Create a outlook token: the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)\n   It looks like a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks). Scope: delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic.\nok    outlook: token works on Microsoft Graph /me\nconnector outlook saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "edf474a1c59dc0d8cb2efa612f582bd67b7fd2116dd022c0ced82b2839492d07"
+    },
+    "connect_with_an_env_reference_matches_python#13": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 126 0cbb1fb5a8433600"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "8b5619ad3f611b0ab714ddbc99dede8e605c620c33120928d47a7001bcc04d78"
+    },
+    "connect_with_an_env_reference_matches_python#14": {
+      "args": [
+        "connect",
+        "zoom",
+        "--days",
+        "3",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 172 32e53a61ffaf90ac"
+        ],
+        "stdout": "1. Create a zoom token: https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)\n   It looks like a JWT-like access token. Scope: meeting:read.\nok    zoom: no check endpoint; the first `careerbrew work collect` tests it\nconnector zoom saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "858a6a867e641334b918fe86cf2367ebcd98657a95b40df560a6df0bc0edd9f7"
+    },
+    "connect_with_an_env_reference_matches_python#15": {
+      "args": [
+        "connect",
+        "gdocs",
+        "--ref",
+        "env:SYNTHETIC_TOKEN",
+        "--no-verify"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 163 26d6ae355a200a99"
+        ],
+        "stdout": "1. Create a gdocs token: the place your admin names (use only a token from the OAuth client your admin approved)\n   It looks like ya29..... Scope: drive.metadata.readonly.\nconnector gdocs saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "e663708f3f7b2ec0b2dce0b71543e1175e531cafff858f6f5bbaf8a8f6e437dd"
+    },
+    "connect_with_an_env_reference_matches_python#2": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://bad.atlassian.example.com",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  jira rejected the token on /rest/api/3/myself (fix: check the email is your Atlassian login, create a new token at https://id.atlassian.com/manage-profile/security/api-tokens, and paste it whole)\n"
+      },
+      "served": true,
+      "start": "8370311fb2ce519ab5abce8402e70d117d8abb392907b88cf6e1cfcb26e53592"
+    },
+    "connect_with_an_env_reference_matches_python#3": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 74 ea74bca00656997a"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "3feb6cb92c7a0f761fabb0f285bfeb2bdfbb2745ad47eceaeee4fc7070a843dd"
+    },
+    "connect_with_an_env_reference_matches_python#4": {
+      "args": [
+        "connect",
+        "outlook",
+        "--paste",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 57 248f72c30cba5888"
+        ],
+        "stdout": "1. Create a outlook token: the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)\n   It looks like a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks). Scope: delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic.\nok    outlook: token works on Microsoft Graph /me\nconnector outlook saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "b47e919934da7d17309e5339cd234815f039b0bc5eb1dac616a6fe32b01d728a"
+    },
+    "connect_with_an_env_reference_matches_python#5": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 55 3d503828635d2273"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "8b5d1bf09d03b1d40864e2bdf15b581921c8f5977f0e719dac812c6c01c4c76f"
+    },
+    "connect_with_an_env_reference_matches_python#6": {
+      "args": [
+        "connect",
+        "zoom",
+        "--days",
+        "3",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 64 db97fbaa4265e480"
+        ],
+        "stdout": "1. Create a zoom token: https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)\n   It looks like a JWT-like access token. Scope: meeting:read.\nok    zoom: no check endpoint; the first `careerbrew work collect` tests it\nconnector zoom saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "b043a3f13cc7ecf3132dced518d067ee527e96c9c4ad60f1167ee9154e0477cc"
+    },
+    "connect_with_an_env_reference_matches_python#7": {
+      "args": [
+        "connect",
+        "gdocs",
+        "--ref",
+        "env:SYNTHETIC_TOKEN",
+        "--no-verify"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 55 9c32841f6f887b2d"
+        ],
+        "stdout": "1. Create a gdocs token: the place your admin names (use only a token from the OAuth client your admin approved)\n   It looks like ya29..... Scope: drive.metadata.readonly.\nconnector gdocs saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "59e63679c816bc6fe5f47245ad80c41c467eeadd9ed7b5830f5bdfc4a8ad5f37"
+    },
+    "connect_with_an_env_reference_matches_python#8": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://jira.example.com/",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 151 c57f366ab8d096eb"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: token works on the site URL\nconnector jira saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "e2c3d19184e227f473f74101ed3e64e7e7ca28aa349436a5006035b4f202a1cb"
+    },
+    "connect_with_an_env_reference_matches_python#9": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://scoped.atlassian.example.com",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "connect",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 178 1644c1b3f750e89a"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nok    jira: scoped token works through the API gateway; base_url set to it\nconnector jira saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "574e476d395691a616d6c9f5f127805d8272831f4bea81f75c5bba248edf671b"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#0": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic",
+        "--ref",
+        "keychain:careerbrew.github"
+      ],
+      "label": "secret reference and guidance",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 81 7f32d7b7fe99317d"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference keychain (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "9675b5d15950d6bff05ad38f4475624ff236d94867e20dee2edd81abe686f8b5"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#1": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic",
+        "--ref",
+        "op://vault/item/field"
+      ],
+      "label": "secret reference and guidance",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 76 59ff25c6d3aa11ba"
+        ],
+        "stdout": "1. Create a github token: https://github.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nok    github: token works for me\nconnector github saved with secret reference op (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "7ae6d052ba4cb0b6289bd460120867f278bb33d7ff589265c786eef0a0e375f9"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#2": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_UNSET"
+      ],
+      "label": "secret reference and guidance",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "command\": \"connect\";error\": \"missingsecreterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nerror: secret env reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n"
+      },
+      "served": true,
+      "start": "e8bd906ab035d4052d7f7b8a6845e5bc72cd32d91026d1979c7b40d6fc623445"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#3": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "secret reference and guidance",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 55 3d503828635d2273"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nok    slack: no check endpoint; the first `careerbrew work collect` tests it\nconnector slack saved with secret reference env (no token stored in files)\n"
+      },
+      "served": true,
+      "start": "b9a0684ac06d83dd0d455cde863264f2f4a45e59947b5cfbb361aee7ce751b3a"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#4": {
+      "args": [
+        "connect",
+        "github",
+        "--user",
+        "synthetic",
+        "--api",
+        "https://github.example.com/api/v3"
+      ],
+      "label": "secret reference and guidance",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. Create a github token: https://github.example.com/settings/personal-access-tokens/new\n   It looks like github_pat_... or ghp_.... Scope: read-only: Pull requests, Metadata.\nrefusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "f69702559f47f8c8b436e66eb1c5af46437efd7149d7e8f1cbda209ca0724214"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#5": {
+      "args": [
+        "connect",
+        "outlook"
+      ],
+      "label": "missing device client ID",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "outlook sign-in needs your company's approved app registration (its client ID). Fix: careerbrew config set outlook_client_id <client-id> (a company plugin can set connector_defaults.outlook.client_id).\nA manual token instead: careerbrew connect outlook --paste (only a token your admin issued or allows; it expires after about an hour).\n"
+      },
+      "served": true,
+      "start": "1ea49ea38c778960fb7c2ff8539296f32a8a0812402dfaa8678aef3b1ee804ac"
+    },
+    "connect_with_references_and_enterprise_guidance_matches_python#6": {
+      "args": [
+        "connect",
+        "outlook",
+        "--client-id",
+        "demo-client"
+      ],
+      "label": "device sign-in from a pipe",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal\n"
+      },
+      "served": true,
+      "start": "cf1ff183cec3d796caf67be9d70a474bb2113bdf8b2c2890760f1299561c2de0"
+    },
+    "connector_guide_and_plugin_error_with_terms#0": {
+      "args": [
+        "connect",
+        "jira"
+      ],
+      "label": "redacted connector guide or plugin error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 46 b90a129eb4b97c23"
+        ],
+        "stdout": "1. Create a [REDACTED] [REDACTED]: https://id.atlassian.com/manage-profile/security/api-[REDACTED]s\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access [REDACTED] (Data Center). Scope: read:[REDACTED]-work and read:[REDACTED]-user (a scoped [REDACTED] works only through https://api.atlassian.com/ex/[REDACTED]/<cloudId>; careerbrew finds it).\nmissing --base-url (fix: rerun with it, e.g. --base-url https://your-site.atlassian.net)\n"
+      },
+      "served": true,
+      "start": "49e4209a5ddb6c20320c66dbfd24f672baef395b732f0c721c0151997c7f9b17"
+    },
+    "connector_guide_and_plugin_error_with_terms#1": {
+      "args": [
+        "connect",
+        "slack"
+      ],
+      "label": "redacted connector guide or plugin error",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 46 b90a129eb4b97c23"
+        ],
+        "stdout": "1. Create a slack [REDACTED]: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nrefusing to read a [REDACTED] from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n"
+      },
+      "served": true,
+      "start": "71dd12364e278a133359ba1320b14e525a99a893c1e2b99cef1a9f4cc7c90abe"
+    },
+    "connector_guide_and_plugin_error_with_terms#2": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_TOKEN",
+        "--no-verify"
+      ],
+      "label": "redacted connector guide or plugin error",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 46 b90a129eb4b97c23",
+          "work/connectors.yaml 55 3d503828635d2273"
+        ],
+        "stdout": "1. Create a slack [REDACTED]: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nconnector slack saved with secret reference env (no [REDACTED] stored in files)\n"
+      },
+      "served": true,
+      "start": "306626f25642379f77d7a4df726b01d1ff995087cf172b4ae78a2d86b197c759"
+    },
+    "connector_guide_and_plugin_error_with_terms#3": {
+      "args": [
+        "plugin",
+        "new",
+        "Example Co",
+        "--dir",
+        "<home>/plugins-new",
+        "--connect",
+        "nope",
+        "--no-prompt"
+      ],
+      "label": "redacted connector guide or plugin error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 46 b90a129eb4b97c23"
+        ],
+        "stdout": "error: [REDACTED] ['[REDACTED]']; choose from ['github', '[REDACTED]', 'slack', 'gdocs', 'zoom', 'outlook', 'pagerduty']\n"
+      },
+      "served": true,
+      "start": "bcf15694701fba88aad275e2cf9d48623a52043772252bc31a74daa33dc81288"
+    },
+    "connector_policy_refuses_before_resolving_or_writing#0": {
+      "args": [
+        "connect",
+        "github"
+      ],
+      "label": "connector github is not allowed by plugin policy",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 526 11187a4013a02a35",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6"
+        ],
+        "stdout": "connector github is not allowed by plugin policy (allowed: ['jira', 'slack'])\n"
+      },
+      "served": true,
+      "start": "c01cb4eee0a4485a38fb10b5d4ff5068e8be921d4c3d4232092d506593af1344"
+    },
+    "connector_policy_refuses_before_resolving_or_writing#1": {
+      "args": [
+        "connect",
+        "slack",
+        "--ref",
+        "keychain:synthetic"
+      ],
+      "label": "secret backend keychain is not allowed by plugin policy",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"connect\";error\": \"secreterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 526 11187a4013a02a35",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6"
+        ],
+        "stdout": "1. Create a slack token: https://api.slack.com/apps (your app > OAuth & Permissions)\n   It looks like xoxp-.... Scope: search:read, plus chat:write to send the PM update.\nerror: secret backend keychain is not allowed by plugin policy (allowed: ['env'])\n"
+      },
+      "served": true,
+      "start": "c7f6c685602d24c2b14b58b33c3f3c22711e8977b8bff5ad24a6e72e9e2e3b6d"
+    },
+    "connector_policy_refuses_before_resolving_or_writing#2": {
+      "args": [
+        "connect",
+        "jira",
+        "--base-url",
+        "https://outside.example.com",
+        "--email",
+        "a@example.com",
+        "--ref",
+        "env:SYNTHETIC_TOKEN"
+      ],
+      "label": "host outside.example.com is not in the plugin policy allowed_hosts",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"connect\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 526 11187a4013a02a35",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6"
+        ],
+        "stdout": "1. Create a jira token: https://id.atlassian.com/manage-profile/security/api-tokens\n   It looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center). Scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it).\nFAIL  host outside.example.com is not in the plugin policy allowed_hosts (fix: for a host the plugin's owner approved, add it to the plugin's allowed_hosts, then careerbrew plugin refresh)\n"
+      },
+      "served": true,
+      "start": "ce659b50450ae8d8f2fd6ae707ffe9411192daa8ec21a52dc555766d3172265d"
+    },
+    "graph_mail_selects_the_same_proxy_as_python_when_both_are_set#0": {
+      "args": [
+        "mail",
+        "scan"
+      ],
+      "label": "scheme-specific proxies",
+      "python": {
+        "code": 0,
+        "events": [
+          "error\": \"urlerror\";event\": \"mail.error\";source_kind\": \"graph\";v\": \"0.1.0\";",
+          "event\": \"mail.fetch\";messages\": 0;status\": \"partial\";v\": \"0.1.0\";",
+          "command\": \"mail.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "mail.yaml 301 5e0af2053079c036"
+        ],
+        "stdout": "mail: 0 message(s) from 3 account(s) in 7 day(s) (partial scan): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n  account error secure: URLError\n"
+      },
+      "served": true,
+      "start": "f32f4f99afeb4496dba09bc1427a7681ac18b3ebc32ec31827ea41be9a324671"
+    },
+    "outlook/denied": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"outlook\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 526 11187a4013a02a35",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6",
+          "settings.yaml 35 ab5d1227bfe0d7e2",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 100 c5a21bea5249af68"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error outlook: connector outlook is not allowed by plugin policy (allowed: ['jira', 'slack'])\n"
+      },
+      "start": "ff605698141d2dbfadeaac3d94360a8de2196b82367d59e95fdb3df9b8635eeb"
+    },
+    "outlook_collection_refreshes_and_fetches_through_an_https_proxy#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "Outlook collection via an accepting HTTPS proxy",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 1;source_kind\": \"outlook\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 100 c277d94c5b699763",
+          "work/evidence.jsonl 228 d480794105f949a4"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "292918658a69b8805d77cbdf72e41d83135a28185a73b7e19d213151888be457"
+    },
+    "plugin/collect-denied-device-outlook": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "98b563f77ec37fef73f7f279e22cde0a907ec342464c89b208751a3a46303dde"
+    },
+    "plugin/connect-plugin-policy": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "4fd1530a1f7a16a8fe535ee1c334d4a7bcc2ae5a4a6448b35426d358cd7da14f"
+    },
+    "plugin_command_collection_requires_and_obeys_execution_permission#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "plugin command execution policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 93 3e6af6961fe413d3",
+          "plugins/demo/careerbrew-plugin.yaml 67 f00b6cf874d14f35",
+          "plugins/demo/source.sh 152 aa8cd049ff9b17f5",
+          "plugins/demo/sources.yaml 55 7577eeda95724782",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/command-ran 0 cbf29ce484222325",
+          "work/evidence.jsonl 188 6c8b6c3c0634a8af",
+          "work/fixture.txt 9 46e2e222bd702378"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "1dfa456244b7fee956d80c4033bfbb40b25202c1d5fe4aa136c007d2a347ea44"
+    },
+    "plugin_command_collection_requires_and_obeys_execution_permission#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "plugin command execution policy",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"command\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 94 92637e0295ad614a",
+          "plugins/demo/careerbrew-plugin.yaml 67 f00b6cf874d14f35",
+          "plugins/demo/source.sh 152 aa8cd049ff9b17f5",
+          "plugins/demo/sources.yaml 55 7577eeda95724782",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/fixture.txt 9 46e2e222bd702378"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error command: command sources from plugin:demo need `careerbrew plugin add <src> --allow-exec`\n"
+      },
+      "served": true,
+      "start": "e13fc5b9040585920bf4712740a3c69f32eab9baa598e2600a2e161cce0bfafb"
+    },
+    "plugin_new_creates_the_plugin_like_python#0": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 488 5832b0a761e94373",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 466 ef7c6d7cc775bc13",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 52 76d1f3123712b29b",
+          "work/connectors.yaml 58 6a2f43fb01940a7c"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: none; policy: local model only, no export off this machine, agents may not read business data\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "2955332fd854ca956aa694ec84f121482bd4fc87d954f43133eb61ae27c16845"
+    },
+    "plugin_new_creates_the_plugin_like_python#1": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--connect",
+        "jira,github",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 488 871d19df524228ab",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 818 7ee58527c28333e8",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 52 76d1f3123712b29b",
+          "work/connectors.yaml 216 d07c0839fefac55f"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: jira, github; policy: local model only, no export off this machine, agents may not read business data\n  jira: create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center)), then run: careerbrew secret set careerbrew.p-ba7420.jira\n  github: create a token at https://github.com/settings/personal-access-tokens/new (it looks like github_pat_... or ghp_...), then run: careerbrew secret set careerbrew.p-ba7420.github\n  jira also needs your Atlassian login email: rerun with --email you@example.com, or add `email:` to the plugin's evidence.yaml\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "fed03051ef9fa095c378661f89d9357195f36ac20a8714cdf33d2b9fc6efc52d"
+    },
+    "plugin_new_creates_the_plugin_like_python#10": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--connect",
+        "jira,github",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 488 871d19df524228ab",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 818 7ee58527c28333e8",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 52 76d1f3123712b29b",
+          "work/connectors.yaml 170 11bc2e47d1e137a6"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: jira, github; policy: local model only, no export off this machine, agents may not read business data\n  jira: create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center)), then run: careerbrew secret set careerbrew.p-ba7420.jira\n  github: create a token at https://github.com/settings/personal-access-tokens/new (it looks like github_pat_... or ghp_...), then run: careerbrew secret set careerbrew.p-ba7420.github\n  jira also needs your Atlassian login email: rerun with --email you@example.com, or add `email:` to the plugin's evidence.yaml\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "6b6bb784d01696baf1c7bea5f9347bc9f7c1248374a6970191eacfa2ddd51262"
+    },
+    "plugin_new_creates_the_plugin_like_python#11": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme Corp",
+        "--connect",
+        "jira,github,slack",
+        "--email",
+        "a@example.com",
+        "--github-user",
+        "synthetic",
+        "--github-api",
+        "https://github.example.com/api/v3",
+        "--jira-url",
+        "https://synthetic.atlassian.net",
+        "--dir",
+        "<home>/plugins-ok",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 479 0087b969184ab9e6",
+          "plugins/acme-corp/README.md 316 875d49a449e5cc05",
+          "plugins/acme-corp/careerbrew-plugin.yaml 945 2c5b91b839f0d7e1",
+          "plugins/acme-corp/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme-corp/ladders/acme-corp-eng.yaml 2811 be66fc3b2c4fd14c",
+          "plugins/acme-corp/sensitive-terms.txt 82 95cfe6a5c72ec220",
+          "settings.yaml 57 56cc735a60573a8e",
+          "work/connectors.yaml 312 7f7bf3f886e7fdae"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/plugins-ok and installed (plugin:[REDACTED])\nconnectors: jira, github, slack; policy: local model only, no export off this machine, agents may not read business data\n  jira: create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center)), then run: careerbrew secret set careerbrew.p-60de54.jira\n  github: create a token at https://github.com/settings/personal-access-tokens/new (it looks like github_pat_... or ghp_...), then run: careerbrew secret set careerbrew.p-60de54.github\n  slack: create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...), then run: careerbrew secret set careerbrew.p-60de54.slack\nnext: edit <home>/plugins-ok/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "ce0f7be461669f4fc3cb0884b96d85a67a9b13edd413f1d322e2a95dc9fbce71"
+    },
+    "plugin_new_creates_the_plugin_like_python#12": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "out/reports/latest.html 4909 1b5d7234f6da1c0d",
+          "out/reports/latest.json 1234 cf784044820081a1",
+          "out/reports/plugin-new-20261130-090000.html 4909 1b5d7234f6da1c0d",
+          "out/reports/plugin-new-20261130-090000.json 1234 cf784044820081a1",
+          "plugins.lock.json 488 38b4e8ecddd89a7e",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 487 c6664dff78d71038",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 35 d93fe6ad914d50c8",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 0 connector(s), 0 token(s) to type; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "edf1601db5a6786932fe766607d22778345d58fa825c6505bf805d110b17bf69"
+    },
+    "plugin_new_creates_the_plugin_like_python#13": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--connect",
+        "jira,github",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "out/reports/latest.html 5927 9cc2655adcdf65e1",
+          "out/reports/latest.json 2255 668ba884eaf9565b",
+          "out/reports/plugin-new-20261130-090000.html 5927 9cc2655adcdf65e1",
+          "out/reports/plugin-new-20261130-090000.json 2255 668ba884eaf9565b",
+          "plugins.lock.json 488 9d7499df6d2c3528",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 576 053c2584ad2f93f0",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 35 d93fe6ad914d50c8",
+          "work/connectors.yaml 170 11bc2e47d1e137a6"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: blocked: plugin created and installed: 2 connector(s), 2 token(s) to type; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-ba7420.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "c2752faf89102f9ac941076249f8487a7a5020473dfee4e60f8d033f37623b45"
+    },
+    "plugin_new_creates_the_plugin_like_python#14": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme Corp",
+        "--connect",
+        "jira,github,slack",
+        "--email",
+        "a@example.com",
+        "--github-user",
+        "synthetic",
+        "--github-api",
+        "https://github.example.com/api/v3",
+        "--jira-url",
+        "https://synthetic.atlassian.net",
+        "--dir",
+        "<home>/plugins-ok",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "out/reports/latest.html 5707 fd9b73dac068fd7c",
+          "out/reports/latest.json 2030 fd69bc1ba78cc693",
+          "out/reports/plugin-new-20261130-090000.html 5707 fd9b73dac068fd7c",
+          "out/reports/plugin-new-20261130-090000.json 2030 fd69bc1ba78cc693",
+          "plugins.lock.json 479 31bf704a07fe3009",
+          "plugins/acme-corp/README.md 316 875d49a449e5cc05",
+          "plugins/acme-corp/careerbrew-plugin.yaml 717 4febfa3be622396d",
+          "plugins/acme-corp/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme-corp/ladders/acme-corp-eng.yaml 2811 be66fc3b2c4fd14c",
+          "plugins/acme-corp/sensitive-terms.txt 82 95cfe6a5c72ec220",
+          "settings.yaml 40 635029e43b7fe55b",
+          "work/connectors.yaml 312 7f7bf3f886e7fdae"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 3 connector(s), 3 token(s) to type; 2 done, 0 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-60de54.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "f63bcc3ae20137c3a529eadba931e103a6a56970a58d64cd5144d87171adef06"
+    },
+    "plugin_new_creates_the_plugin_like_python#2": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme Corp",
+        "--connect",
+        "jira,github,slack",
+        "--email",
+        "a@example.com",
+        "--github-user",
+        "synthetic",
+        "--github-api",
+        "https://github.example.com/api/v3",
+        "--jira-url",
+        "https://synthetic.atlassian.net",
+        "--dir",
+        "<home>/plugins-ok",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 479 0087b969184ab9e6",
+          "plugins/acme-corp/README.md 316 875d49a449e5cc05",
+          "plugins/acme-corp/careerbrew-plugin.yaml 945 2c5b91b839f0d7e1",
+          "plugins/acme-corp/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme-corp/ladders/acme-corp-eng.yaml 2811 be66fc3b2c4fd14c",
+          "plugins/acme-corp/sensitive-terms.txt 82 95cfe6a5c72ec220",
+          "settings.yaml 57 56cc735a60573a8e",
+          "work/connectors.yaml 358 2b557fcc3a26f083"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/plugins-ok and installed (plugin:[REDACTED])\nconnectors: jira, github, slack; policy: local model only, no export off this machine, agents may not read business data\n  jira: create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center)), then run: careerbrew secret set careerbrew.p-60de54.jira\n  github: create a token at https://github.com/settings/personal-access-tokens/new (it looks like github_pat_... or ghp_...), then run: careerbrew secret set careerbrew.p-60de54.github\n  slack: create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...), then run: careerbrew secret set careerbrew.p-60de54.slack\nnext: edit <home>/plugins-ok/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "81b9e9060331a1bed8b3aad8eab3a7c182a45a58dfd96b42f7cf7d32f9b5ed2e"
+    },
+    "plugin_new_creates_the_plugin_like_python#3": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4909 1b5d7234f6da1c0d",
+          "out/reports/latest.json 1234 cf784044820081a1",
+          "out/reports/plugin-new-20261130-090000.html 4909 1b5d7234f6da1c0d",
+          "out/reports/plugin-new-20261130-090000.json 1234 cf784044820081a1",
+          "plugins.lock.json 488 5832b0a761e94373",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 466 ef7c6d7cc775bc13",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 35 d93fe6ad914d50c8",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 0 connector(s), 0 token(s) to type; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "9e015ccba552d7eacefef9f73a99b679c67fb34c97020af182799b568d7c1089"
+    },
+    "plugin_new_creates_the_plugin_like_python#4": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--connect",
+        "jira,github",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 5927 9cc2655adcdf65e1",
+          "out/reports/latest.json 2255 668ba884eaf9565b",
+          "out/reports/plugin-new-20261130-090000.html 5927 9cc2655adcdf65e1",
+          "out/reports/plugin-new-20261130-090000.json 2255 668ba884eaf9565b",
+          "plugins.lock.json 488 871d19df524228ab",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 818 7ee58527c28333e8",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 35 d93fe6ad914d50c8",
+          "work/connectors.yaml 170 11bc2e47d1e137a6"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: blocked: plugin created and installed: 2 connector(s), 2 token(s) to type; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-ba7420.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "18511f3c85559146df0ff2f86d0c4e172988785ff2c35fd7810d25915cbd2d14"
+    },
+    "plugin_new_creates_the_plugin_like_python#5": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme Corp",
+        "--connect",
+        "jira,github,slack",
+        "--email",
+        "a@example.com",
+        "--github-user",
+        "synthetic",
+        "--github-api",
+        "https://github.example.com/api/v3",
+        "--jira-url",
+        "https://synthetic.atlassian.net",
+        "--dir",
+        "<home>/plugins-ok",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 5707 fd9b73dac068fd7c",
+          "out/reports/latest.json 2030 fd69bc1ba78cc693",
+          "out/reports/plugin-new-20261130-090000.html 5707 fd9b73dac068fd7c",
+          "out/reports/plugin-new-20261130-090000.json 2030 fd69bc1ba78cc693",
+          "plugins.lock.json 479 0087b969184ab9e6",
+          "plugins/acme-corp/README.md 316 875d49a449e5cc05",
+          "plugins/acme-corp/careerbrew-plugin.yaml 945 2c5b91b839f0d7e1",
+          "plugins/acme-corp/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme-corp/ladders/acme-corp-eng.yaml 2811 be66fc3b2c4fd14c",
+          "plugins/acme-corp/sensitive-terms.txt 82 95cfe6a5c72ec220",
+          "settings.yaml 40 635029e43b7fe55b",
+          "work/connectors.yaml 312 7f7bf3f886e7fdae"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 3 connector(s), 3 token(s) to type; 2 done, 0 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-60de54.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "c11a9c229da2afa0cc6d41fa0e9b5d8d492e264d60e65a88a3c898d07170232c"
+    },
+    "plugin_new_creates_the_plugin_like_python#6": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 4909 1b5d7234f6da1c0d",
+          "out/reports/latest.json 1234 cf784044820081a1",
+          "out/reports/plugin-new-20261130-090000.html 4909 1b5d7234f6da1c0d",
+          "out/reports/plugin-new-20261130-090000.json 1234 cf784044820081a1",
+          "plugins.lock.json 809",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 466 ef7c6d7cc775bc13",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 145",
+          "work/connectors.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 0 connector(s), 0 token(s) to type; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "7c7e366e98f3a5ab6f10307e94b6eaed5fad8064a00908cc678841b158f176fa"
+    },
+    "plugin_new_creates_the_plugin_like_python#7": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--connect",
+        "jira,github",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 5927 9cc2655adcdf65e1",
+          "out/reports/latest.json 2255 668ba884eaf9565b",
+          "out/reports/plugin-new-20261130-090000.html 5927 9cc2655adcdf65e1",
+          "out/reports/plugin-new-20261130-090000.json 2255 668ba884eaf9565b",
+          "plugins.lock.json 809",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 818 7ee58527c28333e8",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 145",
+          "work/connectors.yaml 317"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: blocked: plugin created and installed: 2 connector(s), 2 token(s) to type; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-ba7420.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "bf0b75fc9c7dec31a6d8c433b8c0f78346f65c3db8c87b378437595b8f5ff61a"
+    },
+    "plugin_new_creates_the_plugin_like_python#8": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme Corp",
+        "--connect",
+        "jira,github,slack",
+        "--email",
+        "a@example.com",
+        "--github-user",
+        "synthetic",
+        "--github-api",
+        "https://github.example.com/api/v3",
+        "--jira-url",
+        "https://synthetic.atlassian.net",
+        "--dir",
+        "<home>/plugins-ok",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"plugin-new\";done\": 2;event\": \"report.write\";next\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 5707 fd9b73dac068fd7c",
+          "out/reports/latest.json 2030 fd69bc1ba78cc693",
+          "out/reports/plugin-new-20261130-090000.html 5707 fd9b73dac068fd7c",
+          "out/reports/plugin-new-20261130-090000.json 2030 fd69bc1ba78cc693",
+          "plugins.lock.json 785",
+          "plugins/acme-corp/README.md 316 875d49a449e5cc05",
+          "plugins/acme-corp/careerbrew-plugin.yaml 945 2c5b91b839f0d7e1",
+          "plugins/acme-corp/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme-corp/ladders/acme-corp-eng.yaml 2811 be66fc3b2c4fd14c",
+          "plugins/acme-corp/sensitive-terms.txt 82 95cfe6a5c72ec220",
+          "settings.yaml 145",
+          "work/connectors.yaml 509"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/plugin-new-20261130-090000.html\nplugin-new: ok: plugin created and installed: 3 connector(s), 3 token(s) to type; 2 done, 0 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-60de54.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "035074d353851e5b90058c92b669c9b41db9f19b6b2ea7fa82eb3e04312eaff7"
+    },
+    "plugin_new_creates_the_plugin_like_python#9": {
+      "args": [
+        "plugin",
+        "new",
+        "Acme",
+        "--no-prompt"
+      ],
+      "label": "plugin.new create",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 488 5832b0a761e94373",
+          "plugins/acme/README.md 301 274533b7686d0a31",
+          "plugins/acme/careerbrew-plugin.yaml 466 ef7c6d7cc775bc13",
+          "plugins/acme/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/acme/ladders/acme-eng.yaml 2801 87a52b2e1f66410f",
+          "plugins/acme/sensitive-terms.txt 77 becd909fea391ea0",
+          "settings.yaml 52 76d1f3123712b29b",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: none; policy: local model only, no export off this machine, agents may not read business data\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "f6b3d155f447b387089a5dcca17367858d0e5d75539364998f37162f1045743b"
+    },
+    "plugin_new_errors_match_python#0": {
+      "args": [
+        "plugin",
+        "new",
+        "!!"
+      ],
+      "label": "plugin.new",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot make a plugin name from '!!'; use letters, digits, and dashes\n"
+      },
+      "served": true,
+      "start": "1a87505cc07e1e7c5ff3e8d8e5b6498e62986b9d988e0774599d0d9e99f26d10"
+    },
+    "plugin_new_errors_match_python#1": {
+      "args": [
+        "plugin",
+        "new",
+        "a"
+      ],
+      "label": "plugin.new",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot make a plugin name from 'a'; use letters, digits, and dashes\n"
+      },
+      "served": true,
+      "start": "6e594c58db81abdc6397f5084babec320f1a9aab1ee59d7cd9d3efa3d33436e4"
+    },
+    "plugin_new_errors_match_python#2": {
+      "args": [
+        "plugin",
+        "new",
+        "9lives",
+        "--no-prompt"
+      ],
+      "label": "plugin.new",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot make a plugin name from '9lives'; use letters, digits, and dashes\n"
+      },
+      "served": true,
+      "start": "681fa12d0fb54f36cf5cd586acfc2c8340a9fd40e5b03856a0f31aa43aebb23c"
+    },
+    "plugin_new_errors_match_python#3": {
+      "args": [
+        "plugin",
+        "new",
+        "Synthetic Co",
+        "--dir",
+        "<home>/plugins-new",
+        "--connect",
+        "jira,nope,,other",
+        "--no-prompt"
+      ],
+      "label": "plugin.new",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown tools ['nope', 'other']; choose from ['github', 'jira', 'slack', 'gdocs', 'zoom', 'outlook', 'pagerduty']\n"
+      },
+      "served": true,
+      "start": "19f62d3e872562cd4b81dd527050837a72abae1097523942032d4a1b1ee5ccbc"
+    },
+    "plugin_new_merges_a_connector_saved_during_scaffolding#0": {
+      "args": [
+        "plugin",
+        "new",
+        "Demo",
+        "--connect",
+        "slack",
+        "--no-prompt"
+      ],
+      "label": "connector saved during scaffold",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.new\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 488 63fc4734319ed048",
+          "plugins/demo/README.md 301 d91784c48660cdb4",
+          "plugins/demo/careerbrew-plugin.yaml 473 dac903e15b50e791",
+          "plugins/demo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/demo/ladders/demo-eng.yaml 2801 ba24301acad41d41",
+          "plugins/demo/sensitive-terms.txt 77 8c03db0b5ae052f3",
+          "settings.yaml 52 daad3826301e23bc",
+          "work/connectors.yaml 116 00465390a4ce2b27"
+        ],
+        "stdout": "plugin [REDACTED] created at <home>/careerbrew-plugins/careerbrew-[REDACTED] and installed (plugin:[REDACTED])\nconnectors: slack; policy: local model only, no export off this machine, agents may not read business data\n  slack: create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...), then run: careerbrew secret set careerbrew.p-d99927.slack\nnext: edit <home>/careerbrew-plugins/careerbrew-[REDACTED]/ladders/*.yaml with the real promotion criteria, then `careerbrew plugin refresh`\n"
+      },
+      "served": true,
+      "start": "46be1c396830cf85338de3759e1ac7b57397c6674423afb4cead865721ca50fe"
+    },
+    "plugin_outlook_mail_on_a_corporate_machine_matches_python#0": {
+      "args": [
+        "mail",
+        "scan"
+      ],
+      "label": "plugin-only Outlook mailbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"mail.fetch\";messages\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"mail.scan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 107 3bef06108dfcedcf",
+          "plugins/demo/sources.yaml 56 07b839cc05900387",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "mail: 1 message(s) from 1 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=1, other=0\ncorporate machine: job-hunt mail is not processed here\n"
+      },
+      "served": true,
+      "start": "618e2687d50cfeb8f4a281677096c27eabb1b9936b3d0854fd1ecdb3fe63f1fe"
+    },
+    "terminal/outlook_device_sign_in_on_a_terminal_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "connect",
+            "outlook",
+            "--no-verify"
+          ],
+          "device sign-in and Keychain receipt"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"connect\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "keychain-wrote-fixture 0 cbf29ce484222325",
+            "settings.yaml 49 40c1f901c8d96c9b",
+            "work/connectors.yaml 137 164a2cb860bed12a",
+            "work/outlook-auth.json 24 a71588813ebf1211"
+          ],
+          "stdout": "1. Open https://microsoft.com/devicelogin and enter the code DEMO-2026\n2. Sign in with your work account and accept read-only access (delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic). careerbrew waits here for up to 2 minutes.\nconnector outlook saved with secret reference keychain (no token stored in files)\ncareerbrew refreshes the sign-in before each read; if Microsoft ends it, Setup and Today show one step: Reconnect Outlook.\n"
+        }
+      },
+      "start": "cd8833aa7fd5ec6d96c632b24d408d7f668d37e9c092088301e08ab9322b0b98"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
