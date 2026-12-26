@@ -2510,6 +2510,108 @@ fn a_start_with_run_pages_off_prints_like_python() {
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
 }
 
+/// The start that reads no source: only its lists can stop it.
+const UNREFRESHED: &[&str] = &["start", "--no-watch", "--no-web", "--no-refresh"];
+
+/// A home with run pages off that holds `text` at `rel`.
+fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    let path = h.data.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    keep(&h);
+    h
+}
+
+/// Python stops on the list, and the native start gives the same lines, exit
+/// code, files and events. Returns what it printed.
+fn same_stop(h: &Home, label: &str) -> String {
+    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
+    let mut want = oracle::answer(
+        &format!("refresh/{label}"),
+        serde_json::json!([start, false]),
+        || {
+            let python = run(h, UNREFRESHED, &Side::Python, false);
+            let console = run(h, UNREFRESHED, &Side::Console, false);
+            assert_eq!(console, python, "{label}: via the console script");
+            serde_json::json!({"python": oracle::result(&python)})
+        },
+    );
+    let direct = run(h, UNREFRESHED, &Side::Native, false);
+    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
+    assert_eq!(
+        oracle::result(&direct),
+        want["python"].take(),
+        "{label}: natively"
+    );
+    direct.stdout
+}
+
+/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
+/// stops on the first one that is missing.
+#[test]
+fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+    strict(NOW);
+    let item =
+        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
+    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
+    let good = item(r#""id":"q1","#);
+    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
+
+    let h = with_list(
+        "rust29f-text-no-kind",
+        "day/inbox.json",
+        &inbox(&[good, no_kind.clone()]),
+    );
+    let said = same_stop(&h, "text start with an item with no kind");
+    assert!(said.contains("getting started: "), "{said}");
+    assert!(said.contains("question q1"), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+
+    // Past the five listed rows, Python prints every line and then stops.
+    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
+    rows.push(no_kind);
+    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&h);
+    let said = same_stop(&h, "text start with a sixth item with no kind");
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+    assert!(said.contains("change a default: "), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+}
+
+/// The getting started line reads the watcher state. Python prints the lines
+/// before it and stops with its own parse error; the native start names the
+/// file instead. Native only, so the two last lines may differ.
+#[test]
+fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
+    strict(NOW);
+    for (id, text) in [
+        ("rust29f-text-watch-json", "{"),
+        ("rust29f-text-watch-list", "[1]"),
+    ] {
+        let h = with_list(id, "day/watch.json", text);
+        let got = observe(&h, UNREFRESHED, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        let lines: Vec<&str> = got.stdout.lines().collect();
+        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
+        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
+        assert_eq!(
+            &lines[2..],
+            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
+            "{id}: {got:?}"
+        );
+        assert!(
+            got.events.iter().any(|row| row.contains("cli.error")),
+            "{id}: {got:?}"
+        );
+    }
+}
+
 /// A promise that is still open and past its day, as `work promise add` saves
 /// it.
 const PROMISED: &str = "projects:\n  promise-0a1b2c3d:\n    incarnation_id: eb0545af2e5943528118c819014d6c69\n    created_at: '2026-11-28T15:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the sample notes\n    promise:\n      event: ''\n      to: Sam\n      due: '2026-11-28'\n      made_at: '2026-11-28T10:00:00-05:00'\n      steps: {}\n";
