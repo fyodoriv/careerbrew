@@ -262,6 +262,10 @@ fn the_gate_runs_the_native_policy_step() {
 fn pinned_web_sources_still_match() {
     use sha2::{Digest, Sha256};
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    // Both pinned files are Python: after #304 the recorded answers stay as they are.
+    if careerbrew_xtask::project::python_retired(root) {
+        return;
+    }
     let record: serde_json::Value = serde_json::from_slice(
         &fs::read(root.join("xtask/tests/fixtures/oracle/web.json")).unwrap(),
     )
