@@ -12,6 +12,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 const TERM: &str = "SyntheticIndexCanary";
+const NON_TERM: &str = "SyntheticUnlistedDiagnostic";
 
 fn checkout() -> (common::Home, std::path::PathBuf) {
     let home = common::prepare_setup(&common::Setup {
@@ -62,8 +63,13 @@ fn result(mut cmd: Command, code: i32) -> String {
     let output = cmd.output().unwrap();
     assert_eq!(output.status.code(), Some(code), "{output:?}");
     let text = String::from_utf8(output.stdout).unwrap();
-    assert!(!text.contains(TERM));
-    assert!(!String::from_utf8_lossy(&output.stderr).contains(TERM));
+    for stream in [
+        text.as_str(),
+        String::from_utf8_lossy(&output.stderr).as_ref(),
+    ] {
+        assert!(!stream.contains(TERM));
+        assert!(!stream.replace('\0', "").contains(NON_TERM));
+    }
     text
 }
 
@@ -162,7 +168,13 @@ fn gitlinks_even_when_ignored_non_utf8_blobs_and_unmerged_entries_fail_closed() 
         &repo,
         &["update-index", "--force-remove", "--", "submodule"],
     );
-    fs::write(repo.join("document.txt"), [0xff, 0xfe, 0x40]).unwrap();
+    let mut blob = vec![0xff, 0xfe];
+    blob.extend(
+        format!("{TERM}\n{NON_TERM}\n")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    fs::write(repo.join("document.txt"), blob).unwrap();
     git(&repo, &["add", "--", "document.txt"]);
     for staged in [true, false] {
         assert!(result(scan(&home, &repo, staged), 1).contains("scan-incomplete"));
@@ -196,7 +208,7 @@ fn git_read_errors_and_index_rewrites_fail_closed() {
 set -eu
 case "${FAIL_MODE}:${3-}" in
   diff:diff|blob:cat-file)
-    echo SyntheticIndexCanary >&2
+    printf '%s\n' "$NON_TERM" >&2
     exit 1;;
   change:cat-file|restore:cat-file)
     if [ ! -e "$HOME/changed" ]; then
@@ -220,7 +232,8 @@ exec /usr/bin/git "$@"
         );
         let mut cmd = scan(&home, &repo, true);
         cmd.env("PATH", format!("{}:{}", home.home.display(), home.path))
-            .env("FAIL_MODE", mode);
+            .env("FAIL_MODE", mode)
+            .env("NON_TERM", NON_TERM);
         let text = result(cmd, 1);
         assert!(text.contains("scan-incomplete"), "{mode}: {text}");
         assert_eq!(
@@ -318,7 +331,7 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         ]}))])
         .unwrap();
         let jmap = Fixture::start(vec![
-            reply(json!({"methodResponses":[["Mailbox/query", {"ids":["inbox"]}, "0"]]})),
+            reply(json!({"methodResponses":[["Mailbox/query", {"ids":["box1"]}, "0"]]})),
             reply(json!({"methodResponses":[
                 ["Email/query", {"ids":["jmap-interview","jmap-self","alert","application"],"total":4},"0"],
                 ["Email/get", {"list":[
@@ -381,7 +394,7 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         assert_eq!(calls(0)[0][0], "Mailbox/query");
         assert_eq!(calls(0)[0][1]["filter"], json!({"role":"inbox"}));
         assert_eq!(calls(1)[0][0], "Email/query");
-        assert_eq!(calls(1)[0][1]["filter"]["inMailbox"], "inbox");
+        assert_eq!(calls(1)[0][1]["filter"]["inMailbox"], "box1");
         assert!(calls(1)[0][1]["filter"]["after"].is_string());
         assert_eq!(calls(1)[1][0], "Email/get");
         assert_eq!(
@@ -547,8 +560,10 @@ fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tamper
             "{text}"
         );
     }
-    fs::write(&draft, "Plain comment").unwrap();
+    fs::write(&draft, "# Plain comment").unwrap();
     assert!(cli(&home, &scan, 0).contains("0 finding(s)"));
+    fs::write(home.data.join("sensitive-terms.txt"), "Plain comment\n").unwrap();
+    assert!(cli(&home, &scan, 1).contains("1 finding(s)"));
     fs::write(&manifest, config("second")).unwrap();
     assert!(cli(&home, &add, 2).contains("conflicts"));
     assert!(!home.data.join("plugins/second").exists());
@@ -581,6 +596,7 @@ fn a_legacy_backup_restores_before_verify_rejects_flipped_or_appended_bytes() {
     .unwrap();
     let archive = old[0].to_str().unwrap();
     let payload = fs::read(archive).unwrap();
+    assert!(payload.starts_with(b"gAAAAA"), "expected a Fernet archive");
     assert!(!String::from_utf8_lossy(&payload).contains("Synthetic Archive Name"));
     let verify = ["backup", "verify", archive];
     assert!(cli(&home, &verify, 0).contains("hash matches"));
@@ -630,6 +646,7 @@ fn the_event_writer_keeps_counts_and_drops_free_text() {
 
 #[test]
 fn a_corporate_profession_check_leaves_the_job_data_absent() {
+    common::strict("2026-12-21T10:00:00-05:00");
     let mut home = common::prepare_setup(&common::Setup {
         id: "map-b2-profession-corporate",
         cli: &[],
@@ -637,22 +654,57 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
     });
     common::fake_tools(
         &mut home,
-        &[("node", "touch \"$HOME/reader-started\"; exit 9")],
+        &[(
+            "node",
+            "here=${0%/*}\ncat > \"$here/request.json\"\ncat \"$here/postings.json\"",
+        )],
     );
-    let text = cli(
-        &home,
-        &[
-            "jobs",
-            "profession",
-            "check",
-            "--from",
-            "tester",
-            "--to",
-            "engineer",
-        ],
-        2,
+    let bin = home._dir.path().join("fake-bin");
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../web/tests/fixtures/profession-public-populated.json"
+    ))
+    .unwrap();
+    fs::write(bin.join("postings.json"), fixture["postings"].to_string()).unwrap();
+    let checkout = home.home.join("posting-checkout");
+    fs::create_dir_all(checkout.join("templates")).unwrap();
+    fs::write(checkout.join("package.json"), "{}\n").unwrap();
+    fs::write(
+        checkout.join("templates/portals.example.yml"),
+        "tracked_companies:\n- {name: Sample board, provider: sample}\n",
+    )
+    .unwrap();
+    common::with_env(
+        &mut home,
+        "CAREERBREW_CAREER_OPS_DIR",
+        checkout.to_str().unwrap(),
     );
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        common::repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    let args = [
+        "jobs",
+        "profession",
+        "check",
+        "--from",
+        "software developer",
+        "--to",
+        "AI engineer",
+        "--place",
+        "remote",
+        "--meaning",
+        "AI engineer=ai engineer@15-2051.00",
+    ];
+    let text = cli(&home, &args, 2);
     assert!(text.contains("personal-only"), "{text}");
-    assert!(!home.home.join("reader-started").exists());
+    assert!(!bin.join("request.json").exists());
+    assert!(!home.data.join("cache").exists());
     assert!(!home.data.join("jobs").exists());
+
+    // The same checkout and command reach the public reader in a personal home.
+    fs::write(home.data.join("machine.yaml"), "role: personal\n").unwrap();
+    cli(&home, &args, 0);
+    assert!(bin.join("request.json").is_file());
+    assert_eq!(fs::read_dir(home.data.join("cache")).unwrap().count(), 3);
 }

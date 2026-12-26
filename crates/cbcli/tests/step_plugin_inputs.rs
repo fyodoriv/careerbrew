@@ -206,12 +206,13 @@ fn connector_denied_skips_outlook() {
 
 #[test]
 fn backup_target_denied_creates_no_archive() {
-    let mut h = policy("policy:\n  backup_targets: []");
-    common::with_env(&mut h, "RESTIC_REPOSITORY", "/synthetic/backups");
+    let mut h = policy("policy:\n  backup_targets: ['~/approved']");
+    let configured = h.home.join("Backups");
+    common::with_env(&mut h, "RESTIC_REPOSITORY", configured.to_str().unwrap());
     let out = common::observe(&h, &["backup", "create"], &Side::Native);
     assert_eq!(out.code, Some(2));
     assert!(out.stdout.contains("plugin policy"));
-    assert!(!h.home.join("Backups").exists());
+    assert!(!configured.exists());
 }
 
 fn refuses(h: &Home, args: &[&str]) {
