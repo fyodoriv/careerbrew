@@ -8,9 +8,19 @@ use port_home::Home;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const NOW: &str = "2026-10-29T09:00:00+00:00";
 const NEXT_DAY: &str = "2026-10-30T09:00:00+00:00";
+
+/// Points this process at `home` for a test that calls the engine itself.
+/// The guard keeps two such tests apart.
+fn in_process(home: &Home) -> MutexGuard<'static, ()> {
+    static ENV: Mutex<()> = Mutex::new(());
+    let guard = ENV.lock().unwrap_or_else(PoisonError::into_inner);
+    home.front(NOW);
+    guard
+}
 
 fn home(files: &[(&str, &str)]) -> Home {
     let mut all = vec![("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n")];
@@ -122,6 +132,7 @@ fn the_interval_is_1_2_times_the_median_cycle_time() {
 #[test]
 fn each_pass_measures_itself_and_a_skipped_one_is_not_measured() {
     let home = home(&[]);
+    let _env = in_process(&home);
     let first = measured(&home, 600.0, true);
     assert_eq!(
         (&first["seconds"], &first["interval"]),
@@ -145,6 +156,9 @@ fn each_pass_measures_itself_and_a_skipped_one_is_not_measured() {
 #[test]
 fn the_run_loop_re_arms_itself_and_stops_at_end_of_day() {
     let home = home(&[]);
+    let _env = in_process(&home);
+    // `day loop end` below runs on the real clock, so this process does too.
+    std::env::remove_var("CAREERBREW_NOW");
     let mut slept = Vec::new();
     let passes = watch::run_with(
         &home.data,
@@ -314,6 +328,7 @@ fn the_pass_checks_the_live_feed_and_runs_a_started_one() {
         state["cycles"].as_u64().unwrap_or(0)
     };
     assert_eq!(pass(&home).1["live"]["status"], "failed");
+    let _env = in_process(&home);
     let health = careerbrew_live::health::snapshot(&home.data).unwrap();
     assert_eq!(health["status"], "missing");
     assert_eq!(cycles(), 0, "an unconfigured feed is never cycled");

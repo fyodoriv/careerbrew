@@ -240,7 +240,12 @@ fn a_review_recheck_reads_the_secret_once_and_sends_the_recorded_requests() {
         assert_eq!(reads, "read op://synthetic/item/token\n");
         result
     };
+    // The case that changes the question during the read is proved in
+    // `step_map_c4_review.rs`.
     for case in fixture["cases"].as_array().unwrap() {
+        if case.get("before_return_replace_recheck").is_some() {
+            continue;
+        }
         let name = case["id"].as_str().unwrap();
         let calls = case["calls"].as_array().unwrap();
         let answers = calls
