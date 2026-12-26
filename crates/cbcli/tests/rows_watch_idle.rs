@@ -138,8 +138,11 @@ fn notices(home: &Home) -> serde_json::Value {
 /// The same turns with feed notifications on, as the Python fixture has them.
 #[test]
 fn with_notifications_on_only_news_moves_a_version() {
-    let home = Home::new(&[("settings.yaml", "notify_events: true\n")]);
+    let home = Home::new(&[]);
     native(&home, &["start", "--no-watch", "--no-web"]);
+    // A start with this setting is still Python's, so it is set after it.
+    let settings = home.read("settings.yaml") + "notify_events: true\n";
+    home.write("settings.yaml", &settings);
     home.write("work/tasks.yaml", TASKS);
     home.write(
         "work/evidence.jsonl",
