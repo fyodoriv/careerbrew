@@ -110,6 +110,8 @@ Suites: step_rust28a step_rust20
   It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
 - The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
 - No line means quick checks only.
+- Every `Suites:` line at the start of a line counts, also inside a code block or an HTML comment. Two such lines fail the job.
+- An indented, bold or lowercase form is ignored without a message.
 - The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
 - A new push cancels the older job.
 
@@ -466,7 +468,12 @@ A missing probe or a failed check still changes the result.
 Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
 [`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
-nextest puts each test in one share by its name, so the shares add up to the whole run.
+nextest puts each test in one share by its name.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
+A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
+The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
+The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`).
+An empty list fails the share.
 To compare, add the counts of the two `Summary [` lines.
 The two shares use one Rust cache key.
 `native-cli-replay` reads that key and never saves it.
@@ -587,6 +594,8 @@ in `scripts/check.sh` refuses that:
 - A `.csv` table also passes when the branch already holds every row that the
   incoming side added, and no row that it removed. Each row is one record, so
   nothing was dropped, also when the row stands in another place.
+  It counts copies: the branch holds at least as many copies of each added row as the incoming side.
+  The first line is compared without case.
 - On a hosted pull-request checkout, GitHub's synthetic merge commit has
   `origin/main` as parent 1 and the branch as parent 2. The step finds the
   parent on `origin/main` instead of assuming parent 1 is the branch.
