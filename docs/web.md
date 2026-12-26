@@ -454,7 +454,7 @@ The native tests check the JSON fields and endpoint order.
 ### US-59 PM editor seed (#303)
 
 - **Hypothesis**: A Rust fixture can prepare the same encrypted records and learned omission for the real editor, without the Python seed or its shell launcher.
-- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed`, hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed` (refusals), hosted `xtask/tests/pm_cut_seed_app.rs` (the drafts), hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
 - **Success**: Three saved edits remove exactly the Other line from the two-line draft. One editor case restores the line with zero saves or file changes. Reject every invalid fixture root before seeding. Reduce tracked Python files from 456 to 455.
 - **Pivot**: Retain the old seed on one changed draft, missing warning, unowned write, bypassed check or failed editor case.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The US-59 fixture and browser assertions at `949327ba7` (2026) specify the expected drafts.
@@ -469,7 +469,16 @@ raw and displayed drafts saved by the app before starting the server.
 The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
-The ordinary app still provides the CLI preview and web server.
+The release program (`target/release/careerbrew-native`) still provides the CLI preview and web server.
+
+### Seed and server helpers without Python (#2463)
+
+`pm-cut-seed`, `live-health-fixture` and the commands of `api-timing` run the release program.
+A route that still hands over goes to Python through the program's own fallback.
+One command still starts Python: the watcher cycle of `api-timing`, until the program serves a cycle after a `work note` (#2509).
+Build the program first: `scripts/build-native.sh`.
+Each helper stops with that command when the program is missing or, for a release build, old.
+The check of the US-59 seed with the real program is `xtask/tests/pm_cut_seed_app.rs`.
 
 ### Browser fixture timeouts (#303)
 

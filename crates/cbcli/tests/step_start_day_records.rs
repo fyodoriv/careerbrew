@@ -130,7 +130,8 @@ fn compare(h: &Home, args: &[&str], label: &str) {
     ]
     .iter()
     .any(|start| label.starts_with(start));
-    if cut && !label.starts_with("day-records-machine-empty-") {
+    let corporate = label.starts_with("day-records-corporate-");
+    if corporate || (cut && !label.starts_with("day-records-machine-empty-")) {
         assert_refused_unwritten(h, args, label);
         return;
     }
@@ -179,7 +180,7 @@ fn late(h: &Home, file: (&str, &str)) {
 }
 
 #[test]
-fn a_team_number_hands_over_and_other_machine_records_need_no_python() {
+fn a_team_number_and_a_corporate_machine_hand_over() {
     strict(NOW);
     for (id, file) in [
         ("day-records-team-number", NUMBER_TEAM),
