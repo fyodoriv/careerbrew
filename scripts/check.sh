@@ -288,7 +288,7 @@ if [ -f Cargo.toml ]; then
           local suites suite tests=()
           read -r -a suites <<< "$NATIVE_SUITES"
           for suite in "${suites[@]}"; do tests+=(--test "$suite"); done
-          cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}"
+          cargo nextest run -p careerbrew-cli --no-fail-fast --success-output immediate "${tests[@]}"
           return
         fi
         if [ -n "${NATIVE_SHARD:-}" ]; then

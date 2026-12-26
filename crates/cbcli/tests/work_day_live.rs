@@ -1,8 +1,10 @@
-//! Work day cases that no recording can hold, so they still compare with live
-//! Python (#2247): a first `day end` prints the write time of a file that it
-//! has just made, a `day run` prints the commit of its checkout, and
-//! the GitHub recheck cases serve from a random local port.
+//! Work day cases that no recording can hold, checked against fixed facts
+//! (`common/facts.rs`, #2247): a first `day end` prints the write time of a
+//! file that it has just made, a `day run` prints the commit of its checkout,
+//! and the GitHub recheck cases serve from a random local port.
 mod common;
+#[path = "common/facts.rs"]
+mod facts;
 #[path = "python_need/used.rs"]
 mod used;
 
@@ -26,7 +28,7 @@ fn plant(home: &Home, rel: &str, text: &str) {
 #[test]
 fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
+    let mut home = facts::prepare(&Setup {
         id: "end-local-calendar-and-connectors",
         cli: &[],
         files: PAGES_OFF,
@@ -54,10 +56,9 @@ fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
     );
     // A fixed wall clock also controls the day-log planner.
     with_env(&mut home, "TZ", "Etc/UTC");
-    let (end, _) = compare_live(
+    let end = facts::check(
         &home,
         &["day", "end", "--json"],
-        true,
         "first end with calendar and sources",
     );
     assert_eq!(end.code, Some(0), "{end:?}");
@@ -66,7 +67,7 @@ fn first_day_end_matches_python_with_a_calendar_and_evidence_sources() {
 #[test]
 fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "end-team-target",
         cli: &[],
         files: &[
@@ -90,7 +91,7 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
         ],
     });
     let args = ["day", "end", "--json"];
-    let (staff, _) = compare_live(&home, &args, true, "team grading target");
+    let staff = facts::check(&home, &args, "team grading target");
     assert!(staff
         .events
         .iter()
@@ -100,7 +101,7 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
         "settings.yaml",
         "run_pages: false\nselected_team: sample-team\ntarget_level: synthetic-unknown\n",
     );
-    let (unknown, _) = compare_live(&home, &args, true, "personal grading target");
+    let unknown = facts::check(&home, &args, "personal grading target");
     assert_eq!(unknown.code, Some(0));
     assert!(unknown
         .events
@@ -116,14 +117,14 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
         "settings.yaml",
         "run_pages: false\nselected_team: sample-team\n",
     );
-    let (overdue, _) = compare_live(&home, &args, true, "team ask aging does not change day end");
+    let overdue = facts::check(&home, &args, "team ask aging does not change day end");
     assert_eq!(overdue.code, Some(0));
 }
 
 #[test]
 fn first_day_end_grades_against_the_plugin_ladder() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "end-plugin-ladder",
         cli: &[],
         files: &[
@@ -147,10 +148,9 @@ fn first_day_end_grades_against_the_plugin_ladder() {
             ),
         ],
     });
-    let (end, _) = compare_live(
+    let end = facts::check(
         &home,
         &["day", "end", "--json"],
-        true,
         "first end grades against the selected plugin ladder",
     );
     assert_eq!(end.code, Some(0));
@@ -163,7 +163,7 @@ fn first_day_end_grades_against_the_plugin_ladder() {
 #[test]
 fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
+    let mut home = facts::prepare(&Setup {
         id: "end-outlook-calendar",
         cli: &[],
         files: PAGES_OFF,
@@ -189,12 +189,7 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
         "work/connectors.yaml",
         "connectors:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
     );
-    let (end, _) = compare_live(
-        &home,
-        &args,
-        true,
-        "first end reads Outlook calendar events",
-    );
+    let end = facts::check(&home, &args, "first end reads Outlook calendar events");
     assert_eq!(end.code, Some(0));
     let login = fixtures.join("login.microsoftonline.com");
     std::fs::create_dir_all(&login).unwrap();
@@ -209,17 +204,16 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
         "work/connectors.yaml",
         "connectors:\n- {kind: outlook, auth: device, client_id: synthetic, token: 'env:SYNTHETIC_OUTLOOK'}\n",
     );
-    let (device, _) = compare_live(&home, &args, true, "first end refreshes Outlook sign-in");
+    let device = facts::check(&home, &args, "first end refreshes Outlook sign-in");
     assert_eq!(device.code, Some(0));
     std::fs::write(
         graph.join("v1.0_me_calendarView.json"),
         r#"{"__status":503}"#,
     )
     .unwrap();
-    let (failed_calendar, _) = compare_live(
+    let failed_calendar = facts::check(
         &home,
         &args,
-        true,
         "day end saves after a Graph outage following refresh",
     );
     assert_eq!(failed_calendar.code, Some(0));
@@ -255,12 +249,7 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
         "plugins/sample/sources.yaml",
         "sources: [{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
     );
-    let (plugin, _) = compare_live(
-        &home,
-        &args,
-        true,
-        "first end reads a plugin Outlook calendar",
-    );
+    let plugin = facts::check(&home, &args, "first end reads a plugin Outlook calendar");
     assert_eq!(plugin.code, Some(0));
 }
 
@@ -353,7 +342,7 @@ fn review_test_tls(dir: &std::path::Path) -> std::sync::Arc<rustls::ServerConfig
 #[test]
 fn first_day_end_uses_the_team_pm_title() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "end-team-pm-title",
         cli: &[],
         files: &[
@@ -376,10 +365,9 @@ fn first_day_end_uses_the_team_pm_title() {
             ),
         ],
     });
-    let (end, _) = compare_live(
+    let end = facts::check(
         &home,
         &["day", "end", "--json"],
-        true,
         "first end with a team PM title",
     );
     assert_eq!(end.code, Some(0));
@@ -388,7 +376,7 @@ fn first_day_end_uses_the_team_pm_title() {
 #[test]
 fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "end-team-pm-delivery",
         cli: &[],
         files: &[
@@ -408,20 +396,24 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
             ),
         ],
     });
-    let (end, _) = compare_live(
+    let end = facts::check(
         &home,
         &["day", "end", "--json"],
-        true,
         "team delivery does not override personal PM settings",
     );
     assert_eq!(end.code, Some(0));
     let args = ["day", "end"];
-    let python = observe_tty(&home, &args, &Side::Python);
-    let native = observe_tty(&home, &args, &Side::Native);
+    let native = facts::check_run(
+        &home,
+        "the report on a terminal",
+        |side| match side {
+            Side::Native => native_terminal(&home, &args),
+            _ => observe_tty(&home, &args, side),
+        },
+        |got| got.files.clear(),
+    );
     assert_eq!(native.code, Some(0));
-    assert!(python.stdout.contains("Personal update 2026-11-20"));
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
+    assert!(native.stdout.contains("Personal update 2026-11-20"));
 }
 
 #[test]
@@ -431,7 +423,7 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
     use std::time::{Duration, Instant};
 
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
+    let mut home = facts::prepare(&Setup {
         id: "questions-review-redirect",
         cli: &[],
         files: &[
@@ -521,16 +513,11 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
             requests
         });
 
-        let (out, _) = compare_live(
-            &home,
-            &["day", "question", "recheck", "--json"],
-            true,
-            status,
-        );
+        let out = facts::check(&home, &["day", "question", "recheck", "--json"], status);
         let _ = stop.send(());
         assert_eq!(
             server.join().unwrap(),
-            [(true, true); 3],
+            [(true, true); facts::RUNS],
             "{status}: only the original authenticated requests may reach the server"
         );
         assert!(
@@ -551,7 +538,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
     use std::time::{Duration, Instant};
 
     strict(NOW);
-    let mut home = prepare_setup(&Setup {
+    let mut home = facts::prepare(&Setup {
         id: "questions-review-proxy",
         cli: &[],
         files: &[
@@ -578,7 +565,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
     let proxy = std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(10);
         let mut count = 0;
-        while count < 3 && Instant::now() < end {
+        while count < facts::RUNS && Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     // An accepted socket can inherit the listener's nonblocking mode.
@@ -609,39 +596,33 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         }
         count
     });
-    let (out, _) = compare_live(
+    let out = facts::check(
         &home,
         &["day", "question", "recheck", "--json"],
-        true,
         "review recheck uses the proxy despite a no-proxy entry for another port",
     );
     assert!(out
         .stdout
         .contains("review recheck: could not verify PR state"));
-    assert_eq!(proxy.join().unwrap(), 3);
+    assert_eq!(proxy.join().unwrap(), facts::RUNS);
 }
 
 #[test]
 fn a_day_end_with_an_empty_session_file_matches_python() {
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "plan-shapes",
         cli: &[],
         files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
     });
-    assert!(assert_same(
-        &home,
-        &["day", "end"],
-        true,
-        "empty session file"
-    ));
+    facts::check(&home, &["day", "end"], "empty session file");
 }
 
 /// `day end` accepts the records of other features in the used home (#1995).
 #[test]
 fn the_day_end_serves_the_used_home() {
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "used-plan-end",
         cli: &[&["init"]],
         files: &[],
@@ -649,7 +630,7 @@ fn the_day_end_serves_the_used_home() {
     used::fill(&home);
     keep(&home);
     for args in [&["day", "end"][..], &["day", "end", "--json"]] {
-        assert!(assert_same(&home, args, true, "used plan and end"));
+        facts::check(&home, args, "used plan and end");
     }
 }
 
@@ -664,13 +645,13 @@ fn the_day_end_serves_hand_written_files() {
         ("day/plan-2026-11-20.json", "null"),
         ("day/inbox.json", "null"),
     ] {
-        let home = prepare_setup(&Setup {
+        let home = facts::prepare(&Setup {
             id: "hand-written-end",
             cli: &[],
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
         plant(&home, rel, text);
-        assert_same(&home, &["day", "end"], true, rel);
+        facts::check(&home, &["day", "end"], rel);
     }
 }
 
@@ -702,13 +683,13 @@ fn the_day_end_serves_plans_and_shapes_it_cannot_use() {
         ),
         ("day/work-2026-11-20.json", "[]"),
     ] {
-        let home = prepare_setup(&Setup {
+        let home = facts::prepare(&Setup {
             id: "unusable-plan-end",
             cli: &[],
             files: PAGES_OFF,
         });
         plant(&home, rel, text);
-        assert_same(&home, &["day", "end"], true, text);
+        facts::check(&home, &["day", "end"], text);
     }
 }
 
@@ -716,7 +697,7 @@ fn the_day_end_serves_plans_and_shapes_it_cannot_use() {
 #[test]
 fn the_day_end_keeps_the_log_advice_after_hours() {
     strict("2026-11-20T22:00:00");
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "after-hours-plan-end",
         cli: &[],
         files: PAGES_OFF,
@@ -731,7 +712,7 @@ fn the_day_end_keeps_the_log_advice_after_hours() {
         "day/plan-2026-11-20.json",
         r#"{"schedule": "later"}"#,
     );
-    assert_same(&home, &["day", "end"], true, "after hours");
+    facts::check(&home, &["day", "end"], "after hours");
 }
 
 /// Python reads today's or yesterday's status file that is no map as empty
@@ -741,7 +722,7 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
     strict("2026-11-20T09:00:00+00:00");
     for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
         for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
-            let home = prepare_setup(&Setup {
+            let home = facts::prepare(&Setup {
                 id: "work-day-recent-no-map",
                 cli: &[],
                 files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
@@ -750,7 +731,7 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
                 &["day", "run"][..],
                 &["day", "update", "/careerbrew", "--status", "done"][..],
             ] {
-                assert_same(&home, argv, true, "a recent day file that is not a map");
+                facts::check(&home, argv, "a recent day file that is not a map");
             }
         }
     }
@@ -766,7 +747,7 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
         long = "\u{e9}".repeat(300),
         wide = "\u{e9}".repeat(150),
     );
-    let home = prepare_setup(&Setup {
+    let home = facts::prepare(&Setup {
         id: "work-day-accepted-plugin",
         cli: &[],
         files: Box::leak(Box::new([
@@ -782,10 +763,8 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
         ])),
     });
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
-        let python = observe(&home, argv, &Side::Python);
-        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
-        assert_same(&home, argv, false, "a plugin Python accepts");
-        let native = observe(&home, argv, &Side::Native);
+        let native = facts::check(&home, argv, "a plugin Python accepts");
+        assert_eq!(native.code, Some(0), "{argv:?}: {native:?}");
         assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }
 }

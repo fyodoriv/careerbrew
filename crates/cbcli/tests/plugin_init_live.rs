@@ -1,20 +1,22 @@
-//! Plugin command cases that no recording can hold, so they still compare
-//! with live Python (#2247): a signed release has a new signing key and
-//! commit id on each run, a Git source has commit times, the token prompt
-//! needs a terminal, and a refused clone prints a random folder name, or a
-//! line that is cut at a length which that name changes.
+//! Plugin command cases that no recording can hold, checked against fixed
+//! facts (`common/facts.rs`, #2247): a signed release has a new signing key
+//! and commit id on each run, the token prompt needs a terminal, and a refused
+//! clone prints a random folder name, or a line that is cut at a length which
+//! that name changes.
 //! A home whose sealed lock no key opens has new cipher bytes on each run.
 mod common;
+#[path = "common/facts.rs"]
+mod facts;
 #[path = "python_need/home.rs"]
 mod signed_home;
-use common::{observe_current, restore, Home, Scenario, Side};
+use common::{observe_current, restore, Home, Observed, Setup, Side};
 
 const PLUGIN_LOCK: &str = "plugins.lock.json";
 
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
     restore(h);
-    let done = observe_current(h, args, &Side::Python);
+    let done = observe_current(h, args, &Side::Native);
     assert_eq!(done.code, Some(0), "{}", done.stdout);
     let live = h.home.parent().unwrap();
     let saved = live.with_file_name("snap");
@@ -24,14 +26,18 @@ fn prepare(h: &Home, args: &[&str]) {
 
 fn home() -> Home {
     common::strict("2026-12-03T10:00:00");
-    common::prepare(&Scenario {
+    facts::prepare(&Setup {
         id: "plugin-init",
         cli: &[&["init"]],
         files: &[("sensitive-terms.txt", "zyxquo-works\n")],
-        serves: &[],
-        must_refuse: false,
-        odd_key_path: false,
     })
+}
+
+/// The signed release home, with the folders that differ per run named.
+fn signed() -> Home {
+    let mut h = signed_home::snapshot(true);
+    facts::portable_home(&mut h);
+    h
 }
 
 /// Change one field of the synthetic signed release in the saved home.
@@ -54,6 +60,8 @@ fn commit(repo: &std::path::Path, manifest: &str) {
     for args in [&["add", "-A"][..], &["commit", "-qm", "synthetic"]] {
         let done = std::process::Command::new("git")
             .current_dir(repo)
+            .env("GIT_AUTHOR_DATE", "2026-11-20T09:00:00Z")
+            .env("GIT_COMMITTER_DATE", "2026-11-20T09:00:00Z")
             .args([
                 "-c",
                 "user.name=Synthetic",
@@ -67,33 +75,27 @@ fn commit(repo: &std::path::Path, manifest: &str) {
     }
 }
 
-/// Compares two git messages up to the cut. careerbrew keeps 200 characters of
-/// git's output, and that output starts with the clone's own temporary folder.
-/// The folder names differ in length, so on a Mac, with its long temporary
-/// path, one side loses more of the last line. Linux paths are short: nothing
-/// is cut there, so the whole messages must match.
-fn assert_same_until_the_cut(native: &str, python: &str, both: &str) {
-    assert!(native.contains(both), "{native}");
-    assert!(python.contains(both), "{python}");
-    if cfg!(target_os = "linux") {
-        assert_eq!(native, python);
+/// Cuts a git message after `both`. careerbrew keeps 200 characters of git's
+/// output, and that output starts with the clone's own temporary folder, so on
+/// a Mac, with its long temporary path, the last line loses more. Linux paths
+/// are short: nothing is cut there, so the whole line stays.
+fn until_the_cut(line: &str, both: &str) -> String {
+    match line.find(both) {
+        Some(at) if !cfg!(target_os = "linux") => line[..at + both.len()].to_owned(),
+        _ => line.to_owned(),
     }
-    assert!(
-        native.starts_with(python) || python.starts_with(native),
-        "native: {native}\npython: {python}"
-    );
 }
 
 #[test]
 fn scaffold_retains_the_signed_release_and_its_terms() {
     common::strict("2026-12-03T10:00:00");
-    let h = signed_home::snapshot(true);
+    let h = signed();
     let serial = "18446744073709551617";
     change_release(&h, "serial", serde_json::from_str(serial).unwrap());
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
-    let (out, _) = common::compare_live(&h, &args, true, "second plugin");
+    let out = facts::check(&h, &args, "second plugin");
     assert_eq!(out.code, Some(0), "{}", out.stdout);
-    let listed = observe_current(&h, &["plugin", "list"], &Side::Python);
+    let listed = observe_current(&h, &["plugin", "list"], &Side::Native);
     assert!(listed.stdout.contains("demo"), "{}", listed.stdout);
     assert!(listed.stdout.contains("tag=v1"), "{}", listed.stdout);
     assert!(h.data.join("plugins/demo/terms.txt").is_file());
@@ -128,6 +130,75 @@ fn scaffold_prompts_and_stores_or_skips_a_connector_token() {
     )
     .unwrap();
     let args = ["plugin", "new", "Samplekit", "--connect", "slack"];
+    for response in ["", "synthetic-test-value"] {
+        let got = facts::check_run(
+            &h,
+            "the token prompt",
+            |side| {
+                restore(&h);
+                match side {
+                    Side::Native => answered(&h, &args, response),
+                    _ => python_answered(&h, &args, response),
+                }
+            },
+            |_| {},
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains("Enter to skip"));
+        assert!(!got.stdout.contains("synthetic-test-value"));
+        assert_eq!(
+            h.data.join("work/connector-saved").exists(),
+            !response.is_empty()
+        );
+    }
+}
+
+/// Runs the native binary on a terminal and types `response` at its prompt.
+fn answered(h: &Home, args: &[&str], response: &str) -> Observed {
+    use std::io::{Read, Write};
+    let (mut reader, terminal) = common::terminal_pair();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let mut child = cmd
+        .args(args)
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(cmd);
+    let prompt = "token for samplekit (input hidden, Enter to skip): ";
+    let (mut out, mut sent, mut chunk) = (Vec::new(), false, [0; 4096]);
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => out.extend_from_slice(&chunk[..read]),
+            // Linux reports EIO after the last terminal handle closes.
+            Err(_) => break,
+        }
+        if !sent && String::from_utf8_lossy(&out).contains(prompt) {
+            // The prompt turns the echo off after it prints.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            reader
+                .write_all(format!("{response}\n").as_bytes())
+                .unwrap();
+            sent = true;
+        }
+    }
+    let status = child.wait().unwrap();
+    let stdout = String::from_utf8(out).unwrap().replace("\r\n", "\n");
+    common::observation(
+        h,
+        std::process::Output {
+            status,
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        },
+    )
+}
+
+/// The same run in Python, only for the run that takes the facts.
+fn python_answered(h: &Home, args: &[&str], response: &str) -> Observed {
     let pty = r#"
 import errno, os, pty, select, signal, sys, time
 pid, fd = pty.fork()
@@ -158,39 +229,23 @@ _, status = os.waitpid(pid, 0)
 sys.stdout.buffer.write(out.replace(b"\r\n", b"\n"))
 sys.exit(os.waitstatus_to_exitcode(status))
 "#;
-    let run = |native: bool, response: &str| {
-        restore(&h);
-        let py = common::repo().join(".venv/bin/python");
-        let mut cmd = std::process::Command::new(&py);
-        cmd.arg("-c").arg(pty);
-        if native {
-            cmd.arg(common::BIN);
-        } else {
-            cmd.arg(&py).args(["-m", "careerbrew"]);
-        }
-        cmd.args(args);
-        common::base(&mut cmd, &h);
-        cmd.env("CAREERBREW_NATIVE", "off")
-            .env("SYNTHETIC_RESPONSE", response);
-        common::observation(&h, cmd.output().unwrap())
-    };
-    for response in ["", "synthetic-test-value"] {
-        let want = run(false, response);
-        assert_eq!(want.code, Some(0), "{want:?}");
-        assert!(want.stdout.contains("Enter to skip"));
-        assert!(!want.stdout.contains("synthetic-test-value"));
-        assert_eq!(
-            h.data.join("work/connector-saved").exists(),
-            !response.is_empty()
-        );
-        assert_eq!(run(true, response), want);
-    }
+    let py = common::repo().join(".venv/bin/python");
+    let mut cmd = std::process::Command::new(&py);
+    cmd.arg("-c")
+        .arg(pty)
+        .arg(&py)
+        .args(["-m", "careerbrew"])
+        .args(args);
+    common::base(&mut cmd, h);
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .env("SYNTHETIC_RESPONSE", response);
+    common::observation(h, cmd.output().unwrap())
 }
 
 #[test]
 fn missing_plugin_tree_stays_missing() {
     common::strict("2026-12-03T10:00:00");
-    let h = signed_home::snapshot(true);
+    let h = signed();
     std::fs::rename(
         h._dir.path().join("snap/records/plugins"),
         h._dir.path().join("saved-plugins"),
@@ -207,7 +262,7 @@ fn missing_plugin_tree_stays_missing() {
 #[test]
 fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
     common::strict("2026-12-03T10:00:00");
-    let mut h = signed_home::snapshot(true);
+    let mut h = signed();
     common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
     let path = h.path.clone();
     let saved = h._dir.path().join("snap/records").join(PLUGIN_LOCK);
@@ -242,7 +297,7 @@ fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
             "invalid tag" => {
                 h.path = "/usr/bin:/bin".into();
                 change_release(&h, "tag", "-invalid".into());
-                let (out, _) = common::compare_live(&h, &args, true, case);
+                let out = facts::check(&h, &args, case);
                 assert_eq!(out.code, Some(2));
                 assert!(out.stdout.contains("release verification failed"));
                 continue;
@@ -256,7 +311,7 @@ fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
 #[test]
 fn valid_tag_needs_both_a_signer_file_and_a_verifier() {
     common::strict("2026-12-03T10:00:00");
-    let mut h = signed_home::snapshot(true);
+    let mut h = signed();
     let args = ["plugin", "refresh"];
     common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
     change_release(&h, "tag", "v1".into());
@@ -264,23 +319,23 @@ fn valid_tag_needs_both_a_signer_file_and_a_verifier() {
     assert!(signer.is_file());
     let verifier = std::path::Path::new(&h.path).join("ssh-keygen");
     assert!(!verifier.exists());
-    let (out, _) = common::compare_live(&h, &args, true, "missing verifier");
+    let out = facts::check(&h, &args, "missing verifier");
     assert_eq!(out.code, Some(2));
     assert!(out.stdout.contains("release verification failed"));
     std::os::unix::fs::symlink("/usr/bin/ssh-keygen", &verifier).unwrap();
     assert!(verifier.is_file());
-    let (out, _) = common::compare_live(&h, &args, true, "valid tag, signer and PATH verifier");
+    let out = facts::check(&h, &args, "valid tag, signer and PATH verifier");
     assert_eq!(out.code, Some(0));
-    let other = signed_home::snapshot(true);
+    let other = signed();
     std::fs::copy(other._dir.path().join("signers"), &signer).unwrap();
     restore(&h);
     let before = std::fs::read(h.data.join(PLUGIN_LOCK)).unwrap();
-    let (out, _) = common::compare_live(&h, &args, true, "wrong signer");
+    let out = facts::check(&h, &args, "wrong signer");
     assert_eq!(out.code, Some(2));
     assert!(out.stdout.contains("release verification failed"));
     assert_eq!(std::fs::read(h.data.join(PLUGIN_LOCK)).unwrap(), before);
     std::fs::remove_file(signer).unwrap();
-    let (out, _) = common::compare_live(&h, &args, true, "missing signer file");
+    let out = facts::check(&h, &args, "missing signer file");
     assert_eq!(out.code, Some(2));
     assert!(out.stdout.contains("release verification failed"));
 }
@@ -295,27 +350,26 @@ fn another_transport_is_cloned_or_refused_like_python() {
         "--signer",
         "ssh-ed25519 AAAA",
     ];
-    assert!(common::assert_same(&h, &release, true, "release over http"));
+    facts::check(&h, &release, "release over http");
     // The clone names its own temporary folder, so compare without that line.
     let clone = ["plugin", "add", "git://127.0.0.1:1/demo.git"];
-    let outcome = |side: &Side| {
-        restore(&h);
-        let done = observe_current(&h, &clone, side);
-        let lines = done
-            .stdout
-            .lines()
-            .filter(|line| !line.contains("Cloning into"))
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        (done.code, lines.join("\n"))
-    };
-    let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
-    assert_eq!(native.0, python.0);
-    assert_same_until_the_cut(
-        &native.1,
-        &python.1,
-        "fatal: unable to connect to 127.0.0.1:",
+    let out = facts::check_run(
+        &h,
+        "clone over git",
+        |side| common::observe(&h, &clone, side),
+        |got| {
+            got.stdout = got
+                .stdout
+                .lines()
+                .filter(|line| !line.contains("Cloning into"))
+                .map(|line| until_the_cut(line, "fatal: unable to connect to 127.0.0.1:"))
+                .collect::<Vec<_>>()
+                .join("\n");
+        },
     );
+    assert!(out
+        .stdout
+        .contains("fatal: unable to connect to 127.0.0.1:"));
 }
 
 #[test]
@@ -333,17 +387,20 @@ fn a_renamed_git_source_is_refreshed_like_python() {
     let url = format!("file://{}", h.home.join("remote").display());
     prepare(&h, &["plugin", "add", &url]);
     commit(&repo, "name: renamed\nversion: '2'\n");
-    // A git index and reflog record times, so they differ on every clone.
-    let outcome = |side: &Side| {
-        restore(&h);
-        let mut done = observe_current(&h, &["plugin", "refresh"], side);
-        done.files
-            .retain(|line| !line.contains(".git/index ") && !line.contains(".git/logs/"));
-        done
-    };
-    let native = outcome(&Side::Native);
-    assert_eq!(native.code, Some(0), "{native:?}");
-    assert_eq!(native, outcome(&Side::Python));
+    let out = facts::check_run(
+        &h,
+        "a renamed source",
+        |side| common::observe(&h, &["plugin", "refresh"], side),
+        // The files of git itself change with its version and its clock.
+        |got| {
+            got.files.retain(|line| {
+                !line.contains(".git/")
+                    || line.contains(".git/HEAD ")
+                    || line.contains(".git/config ")
+            });
+        },
+    );
+    assert_eq!(out.code, Some(0), "{out:?}");
 }
 
 #[test]
@@ -358,20 +415,21 @@ fn a_file_as_a_source_gets_the_clone_error() {
     let args = ["plugin", "add", &file];
     // Git's later lines name the clone's own temporary folder, cut at 200
     // characters, so compare the first line.
-    let outcome = |side: &Side| {
-        restore(&h);
-        let done = observe_current(&h, &args, side);
-        let first = done
-            .stdout
-            .lines()
-            .find(|line| !line.contains("Cloning into"))
-            .unwrap()
-            .to_owned();
-        (first, (done.code, done.files))
-    };
-    let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
-    assert_eq!(native.1, python.1);
-    assert_same_until_the_cut(&native.0, &python.0, "error: '");
+    let out = facts::check_run(
+        &h,
+        "a file as a source",
+        |side| common::observe(&h, &args, side),
+        |got| {
+            let first = got
+                .stdout
+                .lines()
+                .find(|line| !line.contains("Cloning into"))
+                .unwrap_or_default();
+            got.stdout = until_the_cut(first, "error: '");
+            got.events.clear();
+        },
+    );
+    assert!(out.stdout.contains("error: '"), "{out:?}");
 }
 
 /// Plants a plugin `acme` outside the data root and installs it.
@@ -430,12 +488,6 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
                 common::assert_refused_unwritten(&h, args, case);
             }
         }
-        assert!(!common::assert_same(
-            &h,
-            &["plugin", "remove", "acme"],
-            false,
-            case
-        ));
         assert_eq!(
             std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
             before
