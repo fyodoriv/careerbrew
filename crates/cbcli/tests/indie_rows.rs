@@ -186,6 +186,23 @@ impl Indie {
     }
 }
 
+/// Set the asks of one bet's logged days.
+fn set_asks(indie: &Indie, name: &str, asks: u8) {
+    let path = indie.home.data.join("indie/days.jsonl");
+    let lines: String = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            if row["bet"] == name {
+                row["asks"] = asks.into();
+            }
+            format!("{row}\n")
+        })
+        .collect();
+    std::fs::write(&path, lines).unwrap();
+}
+
 /// The plan's row for one bet.
 fn row<'a>(plan: &'a Value, name: &str) -> &'a Value {
     plan["bets"]
@@ -355,6 +372,10 @@ fn a_github_issue_queue_prefers_the_bets_own_issue() {
     fake_tools(&mut indie.home, &[("gh", &gh)]);
     let plan = indie.plan();
     assert_eq!(row(&plan, "alpha")["next"]["id"], "sample-task", "{plan}");
+    // The same issues now name another bet.
+    let other = rows.to_string().replace("**Bet**: alpha", "**Bet**: other");
+    std::fs::write(&rows_file, other).unwrap();
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["id"], "general");
 }
 
 #[test]
@@ -462,7 +483,7 @@ fn quoted_and_escaped_words_reach_the_command_as_text() {
 fn a_measure_command_runs_in_the_repo_and_must_print_a_number() {
     let indie = Indie::new("indie-repo-command");
     indie.scan();
-    std::fs::write(indie.apps.join("alpha/value.txt"), "7\n").unwrap();
+    std::fs::write(indie.apps.join("alpha/value.txt"), "users\n7\n").unwrap();
     indie.ok(&["indie", "bet", "alpha", "--measure", "cat value.txt"]);
     indie.ok(&["indie", "measure", "alpha"]);
     assert_eq!(indie.readings("alpha")[0]["value"], 7.0);
@@ -607,7 +628,9 @@ fn sessions_move_toward_the_bet_whose_work_pays_back() {
         indie.activate(name);
     }
     indie.ok(&["config", "set", "work_session_cap", "2"]);
-    assert_eq!(slots(&indie.plan()), ["alpha", "gamma"]);
+    let first = indie.plan();
+    assert_eq!(slots(&first), ["alpha", "gamma"]);
+    assert_eq!(row(&first, "alpha")["rank"], 1, "{first}");
     log_day(&mut indie, "alpha", "2", "2026-11-18");
     log_day(&mut indie, "beta", "2", "2026-11-18");
     let plan = indie.plan();
@@ -618,6 +641,23 @@ fn sessions_move_toward_the_bet_whose_work_pays_back() {
     log_day(&mut indie, "gamma", "2", "2026-11-18");
     let plan = indie.plan();
     assert_eq!(row(&plan, "alpha")["rank"], 1, "{plan}");
+}
+
+/// Every file under `root`.
+fn tree(root: &std::path::Path) -> Vec<PathBuf> {
+    let mut folders = vec![root.to_owned()];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files
 }
 
 /// The `agent_hours` and other numbers of each week of `indie review`.
@@ -635,7 +675,9 @@ fn a_review_counts_outcomes_per_week_and_what_each_one_cost() {
     let mut indie = Indie::new("indie-review");
     indie.scan();
     log_day(&mut indie, "alpha", "3", "2026-11-18");
+    set_asks(&indie, "alpha", 1);
     let review = indie.json(&["indie", "review", "--weeks", "4", "--json"]);
+    assert_eq!(review["weeks"][3]["asks_per_outcome"], 0.5, "{review}");
     assert_eq!(
         weeks(&review, "week_ending"),
         ["2026-10-29", "2026-11-05", "2026-11-12", "2026-11-19"]
@@ -667,10 +709,17 @@ fn the_trend_is_total_cost_over_total_outcomes() {
     indie.scan();
     log_day(&mut indie, "alpha", "3", "2026-11-18");
     log_day(&mut indie, "gamma", "4", "2026-11-10");
+    set_asks(&indie, "alpha", 1);
+    set_asks(&indie, "gamma", 2);
     let review = indie.json(&["indie", "review", "--weeks", "4", "--json"]);
     let cost = &review["trend"]["hours_per_outcome"];
     assert!(cost["earlier"].is_null(), "{review}");
     assert_eq!(cost["recent"], 2.33, "{review}");
+    assert_eq!(
+        review["trend"]["asks_per_outcome"]["recent"], 1.0,
+        "{review}"
+    );
+    assert_eq!(indie.plan()["coverage"]["with_task"], 0);
     indie.refused(
         &["indie", "goal", "--yes", "--monthly", "100", "--by", "soon"],
         "--by is a date",
@@ -687,7 +736,11 @@ fn agent_hours_come_from_the_owners_command_when_it_is_set() {
     let command = format!("sh {} {{project}} {{days}}", script.display());
     indie.ok(&["config", "set", "indie_agent_time_command", &command]);
     log_day(&mut indie, "alpha", "3", "2026-11-18");
+    set_asks(&indie, "alpha", 1);
     let review = indie.json(&["indie", "review", "--weeks", "4", "--json"]);
+    let asks = &review["trend"]["asks_per_outcome"];
+    assert_eq!(asks["recent"], 0.5, "{review}");
+    assert!(asks["earlier"].is_null(), "{review}");
     assert_eq!(weeks(&review, "agent_hours"), [1.0, 1.0, 1.0, 1.0]);
     assert_eq!(review["weeks"][3]["hours_per_outcome"], 0.5, "{review}");
     assert!(review["weeks"][2]["asks_per_outcome"].is_null(), "{review}");
@@ -698,6 +751,7 @@ fn no_amount_and_no_hypothesis_leave_through_agent_output() {
     let indie = Indie::new("indie-private");
     indie.scan();
     indie.activate("alpha");
+    indie.ok(&["config", "set", "run_pages", "true"]);
     let mut said = indie.ok(&[
         "indie",
         "goal",
@@ -725,8 +779,16 @@ fn no_amount_and_no_hypothesis_leave_through_agent_output() {
         said += &indie.ok(&[&["indie"], args].concat());
     }
     assert!(said.contains("10.0% of the target"), "{said}");
+    let pages: Vec<String> = tree(&indie.home.data)
+        .into_iter()
+        .filter(|path| path.ends_with("indie-day/latest.html"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    assert_eq!(pages.len(), 1);
+    assert!(pages[0].contains("Indie day"), "{}", pages[0]);
     for secret in [AMOUNT, "4321", CANARY] {
         assert!(!said.contains(secret), "{secret}: {said}");
+        assert!(!pages[0].contains(secret), "{secret} is on the run page");
     }
 }
 
@@ -816,6 +878,13 @@ fn bad_input_is_refused_with_the_story() {
     assert!(!indie.home.data.join("indie/goal.yaml").exists());
 }
 
+/// The model id that `config/models.yaml` ships for a session alias.
+fn shipped(alias: &str) -> String {
+    let text = include_str!("../../../config/models.yaml");
+    let models = careerbrew_setup::value::yaml_read(text).unwrap();
+    models["session_models"][alias].as_str().unwrap().to_owned()
+}
+
 #[test]
 fn a_session_starts_on_the_default_or_chosen_model_and_effort() {
     let indie = Indie::new("indie-model");
@@ -825,23 +894,28 @@ fn a_session_starts_on_the_default_or_chosen_model_and_effort() {
         (&json!("opus"), &json!("low")),
         "{start}"
     );
-    let id = start["model_id"].as_str().unwrap();
-    assert!(id.starts_with("claude-opus"), "{start}");
+    assert_eq!(start["model_id"], shipped("opus"), "{start}");
     indie.ok(&["config", "set", "indie_session_model", "sonnet"]);
     indie.ok(&["config", "set", "indie_session_effort", "medium"]);
     let start = indie.plan()["session_start"].clone();
     assert_eq!(start["model"], "sonnet", "{start}");
     assert_eq!(start["effort"], "medium", "{start}");
-    assert!(start["model_id"]
-        .as_str()
-        .unwrap()
-        .starts_with("claude-sonnet"));
+    assert_eq!(start["model_id"], shipped("sonnet"), "{start}");
+    let settings = indie.ok(&["config", "show"]);
+    let effort = settings
+        .lines()
+        .find(|line| line.starts_with("indie_session_effort"))
+        .unwrap();
+    let words: Vec<&str> = effort.split_whitespace().take(3).collect();
+    assert_eq!(words, ["indie_session_effort", "medium", "settings.yaml"]);
     assert!(start.get("warning").is_none(), "{start}");
 }
 
 #[test]
 fn a_bad_session_effort_or_model_is_refused_and_the_old_value_stays() {
     let indie = Indie::new("indie-bad-model");
+    let settings = indie.home.data.join("settings.yaml");
+    let before = std::fs::read(&settings).unwrap();
     let (code, said) = indie.run(&["config", "set", "indie_session_effort", "turbo"]);
     assert_ne!(code, 0, "{said}");
     assert!(
@@ -851,7 +925,9 @@ fn a_bad_session_effort_or_model_is_refused_and_the_old_value_stays() {
     let (code, said) = indie.run(&["config", "set", "indie_session_model", "claude-opus-5-5"]);
     assert_ne!(code, 0, "{said}");
     assert!(said.contains("use one of"), "{said}");
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
     let start = indie.plan()["session_start"].clone();
+    assert!(start.get("warning").is_none(), "{start}");
     assert_eq!(start["model"], "opus", "{start}");
     assert_eq!(start["effort"], "low", "{start}");
 }
