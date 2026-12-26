@@ -2114,6 +2114,62 @@ fn read_feed_input(name: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// None when Python would stop on the owner's feed rules or live sources.
+/// The native readers take more forms, so those go to Python.
+fn python_takes_feed_settings(store: &Store, root: &Path) -> Option<()> {
+    use serde_json::Value;
+    let rules = "work/feed-rules.yaml";
+    let path = root.join(rules);
+    if !absent(&path) {
+        // Python takes the last of two equal keys, so a repeated key can
+        // change what it reads.
+        let text = String::from_utf8(store.read_bytes(&path, false).ok()??).ok()?;
+        let value = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        if !careerbrew_vault::json_yaml::plain_document(&text, &value) {
+            return None;
+        }
+    }
+    let words = |value: &Value| value.as_str().is_some_and(|word| !word.is_empty());
+    let rule_fits = |rule: &Value| {
+        rule.get("name")
+            .is_none_or(|name| name.is_string() || name.is_null())
+            && rule.get("triage").is_none_or(Value::is_string)
+            && ["personal", "evidence"]
+                .iter()
+                .all(|key| rule.get(key).is_none_or(Value::is_boolean))
+            && rule["when"].as_object().is_none_or(|when| {
+                when.iter().all(|(key, value)| match value {
+                    Value::Array(list) => !list.is_empty() && list.iter().all(words),
+                    Value::Bool(_) => matches!(key.as_str(), "to_me" | "team"),
+                    other => words(other),
+                })
+            })
+    };
+    if let Some(value) = load(store, root, rules).ok()? {
+        if let Some(list) = value.get("rules") {
+            if !list.as_array()?.iter().all(rule_fits) {
+                return None;
+            }
+        }
+    }
+    careerbrew_feed::feed::rules(root).ok()?;
+    let sources = "work/live-sources.yaml";
+    if let Some(value) = load(store, root, sources).ok()? {
+        let rows = value.get("sources").and_then(Value::as_array);
+        let typed = rows.into_iter().flatten().all(|source| {
+            source["name"].is_string()
+                && source
+                    .get("inbox")
+                    .is_none_or(|inbox| inbox.is_string() || inbox.is_null())
+        });
+        if !typed {
+            return None;
+        }
+        careerbrew_live::live::read_sources(&value, sources).ok()?;
+    }
+    Some(())
+}
+
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. `name` is the transcript as the person gave it.
 fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Result<(), Stop> {
@@ -2288,6 +2344,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(allowed) = ready(ctx) else {
         return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
     };
+    python_takes_feed_settings(&store, root)?;
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
     let result =
         match transcript::store(root, &path, args.text("since").unwrap_or(""), &Ingest(root)) {
