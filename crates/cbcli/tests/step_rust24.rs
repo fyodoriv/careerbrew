@@ -2944,11 +2944,7 @@ fn work_project_sync_repairs_old_refs_as_python_does() {
         let seen = observe(&home, &args, &side);
         let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
         let notes = std::fs::read_to_string(home.data.join("notes.md")).unwrap();
-        (
-            seen,
-            careerbrew_setup::value::yaml_read(&file).unwrap(),
-            notes,
-        )
+        (seen, file, notes)
     };
     let (python, theirs, their_notes) = written(Side::Python);
     let (native, ours, our_notes) = written(Side::Native);
@@ -2957,7 +2953,7 @@ fn work_project_sync_repairs_old_refs_as_python_does() {
     assert_eq!(ours, theirs);
     assert_eq!(our_notes, their_notes);
     assert!(our_notes.contains("A line the owner wrote."), "{our_notes}");
-    assert!(!format!("{ours:?}").contains("#C0123ABCD"), "{ours:?}");
+    assert!(!ours.contains("#C0123ABCD"), "{ours}");
 }
 
 /// A repaired file this writer cannot save is handed over before any write.
@@ -2976,8 +2972,12 @@ fn work_project_sync_hands_over_a_file_it_cannot_save() {
             ),
         ],
     });
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
     let got = observe(&home, &["work", "project", "sync"], &Side::Native);
     assert_eq!(got.code, Some(64), "{got:?}");
+    assert_eq!(got.files, before);
 }
 
 #[test]
