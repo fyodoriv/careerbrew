@@ -2292,7 +2292,7 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
 }
 
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
-const TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
+const JIRA_TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
 
 /// Recorded Jira replies: the token check and the search, which serves both
 /// the evidence and the assigned tickets.
@@ -2326,7 +2326,7 @@ fn a_work_turn_runs_a_jira_connector_like_python() {
         (
             "rust29f-connector-jira",
             "{}",
-            TICKETS,
+            JIRA_TICKETS,
             "connector.run",
             true,
         ),
@@ -2361,7 +2361,7 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
         (
             "rust29f-connector-jira-live",
             47_616,
-            Some(TICKETS),
+            Some(JIRA_TICKETS),
             "connector.run",
         ),
         (
@@ -2385,7 +2385,7 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
     }
     let id = "rust29f-connector-jira-start";
     let mut h = connected(id, JIRA);
-    jira_replies(&mut h, "{}", TICKETS);
+    jira_replies(&mut h, "{}", JIRA_TICKETS);
     age_cursors(&h);
     keep(&h);
     same(&h, ARGS, false, id);
