@@ -13,8 +13,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 2. Public company: search progression.fyi and the engineering blog. Note each source URL.
 3. Internal ladder: the content belongs in the corporate plugin repo (`careerbrew-<org>`, `provides.ladders`), never in this repo. Write it there, or to `private/ladders/` for a one-off import.
 4. Map each criterion to a competency: id, name, weight (1–3, how much promo committees weigh it), effort (1–3), signals (tags and title keywords seen in evidence), expected evidence count per level, and how_to_close.
-5. `uv run careerbrew ladder import <file>`. Fix every validation error it prints.
-6. Run `uv run careerbrew work gaps --ladder <id> --level <level>`. Ask the user to sanity-check the top 3 gaps against what their manager says.
+5. `careerbrew ladder import <file>`. Fix every validation error it prints.
+6. Run `careerbrew work gaps --ladder <id> --level <level>`. Ask the user to sanity-check the top 3 gaps against what their manager says.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

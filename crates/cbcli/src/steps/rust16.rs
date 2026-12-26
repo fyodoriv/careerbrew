@@ -40,6 +40,7 @@ mod suggest;
 mod watch_dispatch;
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_day::inbox;
 use std::io::ErrorKind;
@@ -408,8 +409,14 @@ pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {
         let at = careerbrew_teacher::now_local(root);
+        // Microseconds at most, as `stamp_form` reads a pin back.
+        let parts = if at.timestamp_subsec_nanos() == 0 {
+            chrono::SecondsFormat::Secs
+        } else {
+            chrono::SecondsFormat::Micros
+        };
         (
-            at.to_rfc3339(),
+            at.to_rfc3339_opts(parts, false),
             at.date_naive().to_string(),
             at.offset().local_minus_utc(),
         )
@@ -478,6 +485,17 @@ fn restore_now(pinned: Option<&str>) {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
         None => std::env::remove_var("CAREERBREW_NOW"),
     }
+}
+
+/// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
+pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
+    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let found = check();
+    match pinned {
+        Some(text) => std::env::set_var("CAREERBREW_NOW", text),
+        None => std::env::remove_var("CAREERBREW_NOW"),
+    }
+    found
 }
 
 /// Pins the components' clock to `calendar.now()`, and returns the
@@ -4159,7 +4177,10 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
     let requested = match args.text("date") {
-        Some(date) if !date.is_empty() => Some(iso_date(date)?),
+        Some(date) if !date.is_empty() => match iso_date(date) {
+            Some(day) => Some(day),
+            None => return blame("requested day is not a valid date"),
+        },
         _ => None,
     };
     let day = match &requested {

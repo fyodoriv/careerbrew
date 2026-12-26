@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_daylog_slack.rs,keep-native,rust-00,"GET /api/daylog counts the user's own Slack source, as Python does (#2243)"

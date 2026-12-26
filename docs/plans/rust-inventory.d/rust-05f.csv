@@ -8,5 +8,3 @@ crates/vault/src/cli.rs,port,rust-05,Data edit and secret set behind injected ad
 crates/vault/src/clock.rs,port,rust-05,Shared reader of the pinned test clock
 crates/vault/src/data.rs,port,rust-05,Synthetic DATA execution transport
 crates/vault/src/synthetic.rs,port,rust-05,Synthetic stateful native component workload
-xtask/src/rust05.rs,keep-native,rust-00,Custom semantic rust-05 verification runner
-xtask/tests/rust05.rs,keep-native,rust-00,rust-05 registration controls

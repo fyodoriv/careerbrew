@@ -1,15 +1,25 @@
 //! The AI engineering track: a goal with the `ai engineering` topic is taught
 //! the AI patterns first, a goal without it keeps today's order, and the native
-//! side agrees with Python.
+//! side agrees with the recorded Python answers.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use careerbrew_teacher::seams::{catalog, AI_PATTERNS, PATTERNS};
 use careerbrew_teacher::teacher::{lesson_check, plain_check};
 use common::{
-    assert_refused_unwritten, assert_same, compare_live, observe, prepare_setup, repo, strict,
-    with_env, Setup, Side,
+    assert_refused_unwritten, native_checkout, observe, repo, strict, with_env, Home, Setup, Side,
 };
+use oracle::{assert_same, compare_live};
 
 const NOW: &str = "2026-11-20T09:00:00";
+
+/// Lessons and drills read the checkout's knowledge. The recorder's console
+/// runs from the pinned tree, so it names the built checkout.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    native_checkout(&mut home);
+    home
+}
 const PLAIN: &[(&str, &str)] = &[(
     "goals.yaml",
     "queue:\n- {id: g, kind: job-search, title: Synthetic, topics: []}\n",

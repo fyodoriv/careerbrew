@@ -491,7 +491,7 @@ fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
         .env("HOME", empty.path())
         .env("CAREER_OPS_ROOT", empty.path())
         .current_dir(empty.path())
-        .arg(repo.join("src/careerbrew/jobs/career_ops_postings.mjs"))
+        .arg(repo.join("crates/web/src/profession/career_ops_postings.mjs"))
         .arg(checkout);
     let answer =
         transport::read_tool_input(reader, &request.to_string(), Duration::from_secs(600))?;
