@@ -714,22 +714,26 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     assert!(said.contains(want), "{said}");
     assert!(!checkup.home.data.join("telemetry.json").exists());
 
-    // `telemetry status` saves an id; the checkup keeps it off the page.
-    let status = checkup.home.ok(NOW, &["telemetry", "status"]);
-    let id = status.split("install id: ").nth(1).unwrap();
-    let id = id.split(' ').next().unwrap();
-    assert_eq!(id.len(), 32, "{status}");
-    let saved = checkup.home.read("telemetry.json");
-    checkup.run(&[]);
-    assert_eq!(checkup.home.read("telemetry.json"), saved);
-    assert!(line(&checkup.summary()).contains("pending: 0 event(s)"));
-    for page in pages(&checkup.home) {
-        let text = checkup.home.read(&format!("out/reports/{page}"));
-        assert!(
-            !text.contains(id) && !text.contains("install id:"),
-            "{page}"
-        );
-    }
+    // A home with a saved id: the page of that run holds the line and no id.
+    const ID: &str = "0123456789abcdef0123456789abcdef";
+    let other = Checkup::new();
+    let saved = format!("{{\"install_id\":\"{ID}\"}}");
+    other.home.write("telemetry.json", &saved);
+    let (code, out, err) = other.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(other.home.read("telemetry.json"), saved);
+    let path = printed_page(&out);
+    let page = std::fs::read_to_string(path).unwrap();
+    assert!(page.contains("pending: 0 event(s)"), "{page}");
+    assert!(line(&other.summary()).contains("pending: 0 event(s)"));
+    assert!(!page.contains(ID) && !page.contains("install id"), "{page}");
+}
+
+/// The path of the `page:` line a run prints.
+fn printed_page(out: &str) -> &str {
+    out.lines()
+        .find_map(|line| line.strip_prefix("page: "))
+        .unwrap_or_else(|| panic!("no page line: {out}"))
 }
 
 /// A home with a saved yes, its time, and the plugin with `policy`.
@@ -846,6 +850,7 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     ];
     let (code, said) = home.tty(NOW, &[], &add);
     assert_eq!(code, 0, "{said}");
+    home.ok(NOW, &["day", "inbox"]);
     let start = ["--no-watch", "--no-web", "--no-refresh"];
     let (code, out, err) = home.run_with(NOW, &[("CAREERBREW_EVENTS", "on")], &start);
     assert_eq!(code, 0, "{out}{err}");
@@ -863,21 +868,40 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     let text = home.ok(NOW, &["report", "latest", "--run", "start"]);
     assert!(text.contains("Task t001 is overdue"), "{text}");
     assert!(!text.contains(CANARY), "{text}");
-    let id = summary["id"].as_str().unwrap();
-    let page = home.read(&format!("out/reports/{id}.html"));
+    let next = summary["next"].as_array().unwrap();
+    let questions: Vec<&Value> = next
+        .iter()
+        .filter(|row| {
+            let label = row["label"].as_str().unwrap();
+            label.starts_with("Answer question ")
+        })
+        .collect();
+    assert!(!questions.is_empty(), "{summary}");
+    for question in questions {
+        let command = question["command"].as_str().unwrap();
+        assert!(command.starts_with("careerbrew day answer "), "{question}");
+    }
+    assert_eq!(next.last().unwrap()["command"], "careerbrew day next");
+
+    let path = printed_page(&out);
+    assert!(path.contains("/out/reports/start-"), "{out}");
+    let page = std::fs::read_to_string(path).unwrap();
     assert!(page.contains(CANARY), "the title is not on the page");
     loads_nothing(&page);
 
     let rows = home.read("logs/events.jsonl");
     assert!(!rows.contains(CANARY), "{rows}");
-    let write = rows
+    let writes: Vec<Value> = rows
         .lines()
         .map(|row| serde_json::from_str::<Value>(row).unwrap())
-        .find(|row| row["event"] == "report.write")
-        .unwrap_or_else(|| panic!("no report.write: {rows}"));
-    assert_eq!(write["command"], "start");
-    assert_eq!(write["status"], "blocked");
-    assert!(write["blockers"].as_i64() >= Some(1), "{write}");
+        .filter(|row| row["event"] == "report.write")
+        .collect();
+    assert_eq!(writes.len(), 1, "{rows}");
+    assert_eq!(writes[0]["command"], "start");
+    assert_eq!(writes[0]["status"], "blocked");
+    let count = |kind: &str| summary[kind].as_array().unwrap().len();
+    assert_eq!(writes[0]["blockers"], count("blockers"), "{rows}");
+    assert_eq!(writes[0]["next"], count("next"), "{rows}");
 }
 
 #[test]
@@ -941,4 +965,64 @@ fn the_checkup_line_stamps_no_consent_and_adds_no_event() {
     assert!(said.contains("answer: yes; pending: 0 event(s)"), "{said}");
     assert!(!home.data.join("telemetry.json").exists());
     assert_eq!(home.read("logs/events.jsonl"), row);
+}
+
+/// The renderer: its headings in order, escaped text, both themes, a set
+/// background and the exact command.
+#[test]
+fn a_page_from_a_log_escapes_text_and_keeps_its_look() {
+    let home = initialised();
+    let log = home.base.join("synthetic.log");
+    std::fs::write(
+        &log,
+        "== Alpha <script>alert(1)</script>\n1 step FAILED\n-> run `careerbrew open --view week`\ncheckup: needs work\n",
+    )
+    .unwrap();
+    let out = home.base.join("synthetic.html");
+    let args = [
+        "__report-html",
+        "html",
+        "A synthetic run",
+        log.to_str().unwrap(),
+        out.to_str().unwrap(),
+    ];
+    home.ok(NOW, &args);
+    let page = std::fs::read_to_string(&out).unwrap();
+    let at: Vec<usize> = ["blockers\">Blockers", "next\">Next", "done\">Done"]
+        .iter()
+        .map(|heading| {
+            let heading = format!("id=\"h-{heading}");
+            page.find(&heading)
+                .unwrap_or_else(|| panic!("no {heading}: {page}"))
+        })
+        .collect();
+    assert!(at.is_sorted(), "{at:?}");
+    assert!(page.contains("&lt;script&gt;"), "{page}");
+    loads_nothing(&page);
+    for wanted in [
+        "prefers-color-scheme: dark",
+        ":root[data-theme=\"dark\"]",
+        "not([data-theme=\"light\"])",
+        "body{margin:0;background:var(--bg)",
+        "<code>careerbrew open --view week</code>",
+    ] {
+        assert!(page.contains(wanted), "no {wanted}");
+    }
+}
+
+/// A section's log is on the checkup page and not in its summary.
+#[test]
+fn a_checkup_log_line_stays_on_the_page() {
+    const CANARY: &str = "synthetic-canary-2531";
+    let checkup = Checkup::new();
+    script(
+        &checkup.home.base.join("repo/scripts/metrics.sh"),
+        &format!("echo '{CANARY}'\necho 'unit 3 4.0'"),
+    );
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let page = std::fs::read_to_string(printed_page(&out)).unwrap();
+    assert!(page.contains(CANARY), "{page}");
+    let summary = checkup.summary().to_string();
+    assert!(!summary.contains(CANARY), "{summary}");
 }
