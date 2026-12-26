@@ -87,7 +87,7 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
         Some(Canon::List(items)) => items.len(),
         _ => 0,
     };
-    let guide = |name: &str, flags: &[&str]| {
+    let run = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
             .current_dir(repo)
@@ -96,11 +96,10 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             .env("CAREERBREW_HOME", &root)
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
             .env("CAREERBREW_EVENTS", "off")
-            .args(["interview", name, "--show"])
-            .args(flags)
+            .args(args)
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
     for id in &ids {
@@ -110,7 +109,7 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             assert!(count(step, "tips") >= 3, "{id}: {step:?}");
             assert!(count(step, "traps") >= 3, "{id}: {step:?}");
         }
-        let text = guide(id, &[]);
+        let text = run(&["interview", id, "--show"]);
         let (body, sources) = text.split_once("## Sources").expect("a source list");
         assert!(!body.contains("https://"), "{id}: a link outside the list");
         let links: Vec<&str> = sources
@@ -123,20 +122,29 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             "{id}: {links:?}"
         );
     }
-    assert!(guide("stripe", &[]).contains("Loop checked: "));
+    assert!(run(&["interview", "stripe", "--show"]).contains("Loop checked: "));
     let unknown = "Nobody Inc";
     let ctx = Ctx::from_env(repo, Seams::synthetic(repo).unwrap()).unwrap();
-    let focus = goals::focus(&ctx, Some(&json!({"kind":"interview","company":unknown}))).unwrap();
-    assert!(focus["why"].as_str().unwrap().contains("shared default"));
-    let cited = guide(unknown, &[]);
-    let uncited = guide(unknown, &["--no-sources"]);
+    let goal =
+        json!({"kind":"interview","company":unknown,"title":"Practice","minutes_per_day":90});
+    goals::set_upcoming(&ctx, Some(&goal)).unwrap();
+    let shown = run(&["goals", "show"]);
+    assert!(
+        shown.contains("focus: shared default loop for Nobody Inc."),
+        "{shown}"
+    );
+    let cited = run(&["interview", unknown, "--show"]);
+    let uncited = run(&["interview", unknown, "--show", "--no-sources"]);
     let marker = regex::Regex::new(r" \[\d+(,\d+)*\]$").unwrap();
     for advice in [
         "Prepare a specific answer to 'Why this company?'.",
         "Giving a specific salary number or your pay history early.",
     ] {
         for (text, has_marker) in [(&cited, true), (&uncited, false)] {
-            let line = text.lines().find(|line| line.contains(advice)).unwrap();
+            let line = text
+                .lines()
+                .find(|line| line.contains(advice))
+                .expect(advice);
             assert_eq!(marker.is_match(line), has_marker, "{line}");
         }
     }
@@ -257,7 +265,7 @@ fn base_interview_research_cites_each_company_round_and_tip() {
         let tips = interview::maps(interview::get(company, "company_tips")).unwrap();
         assert!(!rounds.is_empty(), "{id:?}");
         for item in rounds.into_iter().chain(tips) {
-            let sources = interview::texts(interview::get(item, "sources")).unwrap();
+            let sources = interview::maps(interview::get(item, "sources")).unwrap();
             assert!(!sources.is_empty(), "{id:?}: {item:?}");
         }
     }

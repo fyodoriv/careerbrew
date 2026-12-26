@@ -58,8 +58,7 @@ fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
     );
     let names = ["Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"];
     for name in names {
-        let args = ["interview", name, "--show"];
-        oracle::job_case(&h, &args, true, name);
+        oracle::job_case(&h, &["interview", name, "--show"], true, name);
     }
     let run = |side| {
         let args = [
@@ -80,8 +79,7 @@ fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
         oracle::start(&h, &["prep", "check", "OT"]),
         || run(Side::Python),
     );
-    let actual = run(Side::Native);
-    assert_eq!(actual, expected);
+    assert_eq!(run(Side::Native), expected);
 }
 
 fn unconfirmed_answers(prep: &Value) -> String {
@@ -138,8 +136,7 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
         oracle::start(&h, &["prep", "check", "Amazon"]),
         || both(Side::Python),
     );
-    let actual = both(Side::Native);
-    assert_eq!(actual, expected);
+    assert_eq!(both(Side::Native), expected);
 }
 
 #[test]
