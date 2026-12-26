@@ -1734,6 +1734,53 @@ fn no_oracle_self_test_changes_the_environment_of_the_suite() {
 }
 
 #[test]
+fn the_replay_runs_suites_side_by_side() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let names = ["step_first", "step_second"];
+    with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    let mut built = String::new();
+    for (name, other) in [names, [names[1], names[0]]].map(|pair| (pair[0], pair[1])) {
+        write(
+            &repo.join(format!("crates/cbcli/tests/common/oracle/{name}.json")),
+            "{\"cases\":{\"one\":{}}}\n",
+        );
+        // Each passes only while the other one also runs.
+        let binary = repo.join(format!("run-{name}"));
+        let marks = repo.display();
+        executable(
+            &binary,
+            &format!(
+                "#!/bin/sh\n: > '{marks}/{name}.up'\nn=0\nwhile [ ! -e '{marks}/{other}.up' ]; do\n  n=$((n+1)); [ $n -lt 100 ] || exit 1; /bin/sleep 0.1\ndone\necho '\"one\"' >> \"$CB_REPLAY_USED\"\necho 'test result: ok. 1 passed; 0 failed'\n"
+            ),
+        );
+        built += &format!(
+            "echo '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"{name}\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            binary.display()
+        );
+    }
+    executable(&repo.join("cargo"), &format!("#!/bin/sh\n{built}"));
+    let done = Command::new("bash")
+        .args(["scripts/step-oracle.sh", "replay"])
+        .current_dir(repo)
+        .env_remove("CI")
+        .env("REPLAY_JOBS", "2")
+        .env(
+            "PATH",
+            format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{error}");
+}
+
+#[test]
 fn the_replay_stops_a_suite_at_its_time_limit() {
     let limits = ["timeout", "gtimeout"].iter().any(|tool| {
         Command::new(tool)
