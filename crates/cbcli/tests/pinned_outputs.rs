@@ -1061,7 +1061,8 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
     // Only a page change marks prep stale: a saved page that is gone now.
-    let amazon = yaml(repo().join("knowledge/companies/amazon.yaml"));
+    let amazon = fs::read_to_string(repo().join("knowledge/companies/amazon.yaml")).unwrap();
+    let amazon: Value = careerbrew_setup::value::yaml_read(&amazon).unwrap();
     let id = amazon["remote_policy"]["sources"][0].as_str().unwrap();
     snapshot["pages"] = json!({id: "0000000000000000"});
     home.write(path, &snapshot.to_string());
