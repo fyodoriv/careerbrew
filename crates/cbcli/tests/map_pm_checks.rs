@@ -88,3 +88,49 @@ fn the_proof_pack_run_page_labels_hold_no_row_text() {
     }
     assert!(!labels.contains("Cut p99"), "{labels}");
 }
+
+/// `test_issue_336.py`: what the watcher collects from `gh` reaches the PM
+/// check, and the check follows the pull request out of draft.
+#[test]
+fn a_collected_draft_pull_request_reaches_the_pm_check() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/sources.yaml", "sources:\n- kind: gh\n  author: synthetic\n"),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t1\n  title: Sample task\n  status: open\n  impact: 4\n  est: 2\n  source: user\n",
+        ),
+    ]);
+    home.ok(NOW, &["start", "--no-watch", "--no-web"]);
+    let mut watch: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    watch["state"] = json!("on");
+    home.write("day/watch.json", &watch.to_string());
+    let bin = home.base.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    for (draft, state, flagged) in [
+        (true, "open", true),
+        (false, "open", false),
+        (false, "closed", false),
+        (false, "merged", false),
+    ] {
+        let found = json!([{"number": 41, "title": "Build sample dashboard",
+            "url": "https://github.com/example/shop/pull/41",
+            "createdAt": "2026-10-30T09:00:00Z", "isDraft": draft, "state": state,
+            "repository": {"nameWithOwner": "example/shop"}}]);
+        let gh = bin.join("gh");
+        fs::write(&gh, format!("#!/bin/sh\necho '{found}'\n")).unwrap();
+        fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
+        let turn = ["__day-watch", "--interval=1", "--turns=1"];
+        let (code, out, err) = home.run_with(NOW, &[("PATH", &path)], &turn);
+        assert_eq!(code, 0, "{state}: {out}{err}");
+        let rows = home.read(&format!("day/{DAY}.jsonl"));
+        assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
+        assert!(rows.contains(&format!("\"draft\": {draft}")), "{rows}");
+        let line = ["day", "send", "--text", "shop: Build sample dashboard."];
+        let (code, out, err) = home.run(NOW, &line);
+        assert_eq!(code, 2, "{state}: {out}{err}");
+        assert_eq!(out.contains("draft-state"), flagged, "{state}: {out}{err}");
+    }
+}
