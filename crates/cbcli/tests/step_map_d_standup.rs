@@ -288,6 +288,11 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
 
+const ZONE_ONLY: &str = "timezone: America/Toronto\n";
+/// Titles hold letters only: the web app hands a title with a number to Python
+/// when it rebuilds the day log.
+const TASKS: [&str; 6] = ["alpha", "beta", "gamma", "delta", "kappa", "sigma"];
+
 /// Proposed tasks an agent added, one line each; `why` groups them.
 fn agent_tasks(count: usize, odd: &[usize]) -> String {
     let rows: String = (1..=count)
@@ -297,7 +302,8 @@ fn agent_tasks(count: usize, odd: &[usize]) -> String {
             } else {
                 "the synthetic sprint needs it"
             };
-            format!("- id: t{n:03}\n  title: Synthetic chore {n}\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: {why}\n")
+            let word = TASKS[n - 1];
+            format!("- id: t{n:03}\n  title: Synthetic chore {word}\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: {why}\n")
         })
         .collect();
     format!("tasks:\n{rows}")
@@ -355,7 +361,7 @@ fn post(home: &port_home::Home, path: &str, body: &Value) -> Option<(u16, Value)
 fn dismiss_all_dismisses_each_task_and_a_smaller_set_stays_rows() {
     let _home = WEB_HOME.lock().unwrap();
     let tasks = agent_tasks(4, &[4]);
-    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &tasks)]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &tasks)]);
     let found = groups(&home);
     let [group] = found.as_slice() else {
         panic!("one group: {found:?}")
@@ -382,7 +388,7 @@ fn dismiss_all_dismisses_each_task_and_a_smaller_set_stays_rows() {
 fn the_web_app_accepts_only_the_rows_the_owner_confirmed() {
     let _home = WEB_HOME.lock().unwrap();
     let three = agent_tasks(3, &[]);
-    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &three)]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &three)]);
     let group = groups(&home).remove(0);
     let path = format!("/api/inbox-group/{}/accept", group["id"].as_str().unwrap());
     // No yes, or no ids: nothing is decided.
@@ -409,7 +415,7 @@ fn the_web_app_accepts_only_the_rows_the_owner_confirmed() {
     );
     // A third alike row makes the group again. None of its rows was confirmed.
     let mut tasks = home.read("work/tasks.yaml");
-    tasks.push_str("- id: t006\n  title: Synthetic chore 6\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: the synthetic sprint needs it\n");
+    tasks.push_str("- id: t006\n  title: Synthetic chore sigma\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: the synthetic sprint needs it\n");
     home.write("work/tasks.yaml", &tasks);
     assert_eq!(groups(&home)[0]["count"], 3);
     let got = post(&home, &path, &body);
@@ -421,9 +427,9 @@ fn the_web_app_accepts_only_the_rows_the_owner_confirmed() {
 fn the_group_size_is_the_inbox_group_min_setting() {
     let _home = WEB_HOME.lock().unwrap();
     let tasks = agent_tasks(3, &[]);
-    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &tasks)]);
+    let home = port_home::Home::new(&[("settings.yaml", ZONE_ONLY), ("work/tasks.yaml", &tasks)]);
     assert_eq!(groups(&home).len(), 1);
-    home.write("settings.yaml", &format!("{SETTINGS}inbox_group_min: 4\n"));
+    home.write("settings.yaml", &format!("{ZONE_ONLY}inbox_group_min: 4\n"));
     assert!(groups(&home).is_empty());
     let before = home.read("settings.yaml");
     let (code, out, err) = home.run(NOW, &["config", "set", "inbox_group_min", "1"]);
