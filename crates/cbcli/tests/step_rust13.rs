@@ -1690,6 +1690,24 @@ fn work_task_reads_every_link_as_python_does() {
         let args = ["work", "task", "A link", "--why", "x", "--link", link];
         assert_same(&home, &args, true, "work.task link");
     }
+    // The warning is redacted, a long link is cut, and the saved YAML keeps
+    // an emoji and U+FEFF as Python writes them.
+    let long = "\u{e9}".repeat(301);
+    let more = [
+        "caf\u{e9} synthetic",
+        long.as_str(),
+        "https://example.test/\u{1f600}\u{feff}",
+    ];
+    for (number, link) in more.iter().enumerate() {
+        let id = Box::leak(format!("task-link-more-{number}").into_boxed_str());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        });
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link, long or redacted");
+    }
 }
 
 #[test]

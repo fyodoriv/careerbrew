@@ -725,7 +725,7 @@ impl Planner {
         let gp: BTreeMap<String, f64> = match careerbrew_career::promo::assess(ladder, level, at) {
             Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
                 .into_iter()
-                .map(|gap| (gap.id, gap.priority))
+                .map(|gap| (gap.tag_key(), gap.priority))
                 .collect(),
             // Web plans still schedule work when the saved ladder or level is gone.
             Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {

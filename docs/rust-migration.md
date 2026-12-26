@@ -6232,9 +6232,18 @@ an `out` that is a file or a broken link, or a day file Python cannot use.
 
 Still handed over: a linked output in a home with tasks or goals (the full
 planner's home check), a day file in an odd shape that Python reads, a ladder
-`id` or `name` that is not text, odd `signals`, number text that only Python
+`name` that is not text, an `id` that is not text or a whole number, odd `signals`, number text that only Python
 reads, `.nan` or `.inf`, and a float, list or mapping where Python prints text.
 The day file in an odd shape goes with the planner work of #1995, which needs the same checks as `day.plan` and `day.log`.
+
+Hand-written ladder forms (#2274), with what Python does:
+
+- A whole number as a competency `id`: Python sorts numbers as numbers. Native does the same.
+- A number id and a text id with equal priority: Python saves `changes/snapshot.json`, then cannot sort them and ends with a traceback and exit 1. Native stops with one sentence and exit 2, and writes nothing.
+- A task's text tag, such as `"10"`, never names the number id 10, as in Python. This also holds for `day plan` and `work plan`, which matched it before.
+- A number as `weight` is served. A text as `weight` stops both: Python saves `changes/snapshot.json` first and ends with exit 1, native writes nothing and exits 2.
+- A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
+
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -14134,8 +14143,8 @@ These are still handed over:
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
 - A saved file Python cannot use (not JSON, unreadable, no `at`, a value that cannot be printed): native names it in one sentence and exits 2. Python prints a traceback, some of them only after the request.
 - A proxy form this client cannot read, such as a port over 65535: native names the proxy settings and exits 2. Python fails on it at the request.
-- A proxy value with bytes that are not UTF-8, or a port in digits that are not ASCII: Python may use it, native refuses it.
-- When `scutil` fails or is slow, native takes no system proxy.
+- `https_proxy` or `no_proxy` with bytes that are not UTF-8, or a port in digits that are not ASCII: Python may use it, native refuses it.
+- When `scutil` fails or is slow, native takes no system proxy. Python does not call `scutil`, so it still uses one (#2354).
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
@@ -14143,7 +14152,9 @@ A proxy port that is not a number ends the run with exit 2 and names the setting
 A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
-A folder that cannot be written fails at the write, after the request, as in Python.
+A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
+With a company, native says `the levels.fyi reply could not be saved` and exits 1: before the request when `cache` cannot be made, else after it.
+With no company, it says that careerbrew cannot make the `jobs` folder and exits 2.
 
 - Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
@@ -14158,6 +14169,7 @@ A folder that cannot be written fails at the write, after the request, as in Pyt
 A record the report cannot read (a text in place of a map, or a number where it joins or counts) ends the run with one sentence and exit 2, and nothing is sent.
 Python prints a traceback for these.
 A date or a date-time inside a list or a map prints as `repr()` prints it.
+On a record the report cannot read, Python leaves the day log and the plan written before its traceback. Native writes neither.
 
 - Hypothesis: a task link and an impact record need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust13 step_handover_2171"`.

@@ -829,7 +829,7 @@ pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
 
 /// `cli.main` on a caught error: one `cli.error` row, `error: <message>`,
 /// exit 2, and no `cli.run` row. `class` is the lowercase class name.
-fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+pub(super) fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
     emit(
         ctx,
         "cli.error",

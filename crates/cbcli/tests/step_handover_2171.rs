@@ -324,6 +324,23 @@ fn day_send_names_an_impact_record_python_stops_on() {
                 "{expected} {measured}: {}",
                 native.stdout
             );
+            assert!(
+                native
+                    .stdout
+                    .contains("expected_impact or measured_impact that the day report cannot read")
+                    && native.stdout.contains("nothing was sent"),
+                "{expected} {measured}: {}",
+                native.stdout
+            );
+            // No day log, no plan and no send mark.
+            assert!(
+                !native
+                    .files
+                    .iter()
+                    .any(|row| row.starts_with("day/work-") || row.starts_with("day/pm-sent-")),
+                "{expected} {measured}: {:?}",
+                native.files
+            );
         }
     }
 }

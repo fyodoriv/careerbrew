@@ -338,7 +338,7 @@ fn view(ctx: &Context) -> Option<J> {
                     ),
                     ("at", json::s(&assessment.at)),
                 ]);
-                let priorities = gaps.iter().map(|g| (g.id.clone(), g.priority)).collect();
+                let priorities = gaps.iter().map(|g| (g.tag_key(), g.priority)).collect();
                 (promo, rows(&gaps)?, priorities)
             }
         }
