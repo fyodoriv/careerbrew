@@ -371,6 +371,9 @@ fn a_failed_cursor_save_or_shorter_log_does_not_replay_accepted_rows() {
             sent.send();
             std::fs::write(sent.log(), format!("{EVENT}\n")).unwrap();
         }
+        if fail_save {
+            sent.queue(1);
+        }
         let fresh = EVENT.replace("2099-01-01", "2099-01-02");
         writeln!(
             std::fs::OpenOptions::new()
@@ -387,9 +390,59 @@ fn a_failed_cursor_save_or_shorter_log_does_not_replay_accepted_rows() {
             .iter()
             .flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines())
             .collect();
-        assert_eq!(rows.len(), 4);
-        assert_eq!(rows.iter().filter(|r| **r == rows[0]).count(), 3);
-        assert_ne!(rows[0], rows[3]);
+        let identical = if fail_save { 4 } else { 3 };
+        assert_eq!(rows.len(), identical + 1);
+        assert_eq!(rows.iter().filter(|r| **r == rows[0]).count(), identical);
+        assert_ne!(rows[0], rows[identical]);
         assert_eq!(sent.posts(), 0);
     }
+}
+
+#[test]
+fn a_rewritten_log_keeps_the_retained_occurrence_across_batches() {
+    let (url, seen) = collector(|| ());
+    let mut sent = Sent::new(&Sent::hec(&url));
+    sent.events = "off";
+    sent.send();
+    sent.queue(1);
+    sent.send();
+    let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+    let batch = format!("{fresh}\n").repeat(500);
+    std::fs::write(sent.log(), format!("{batch}{EVENT}\n{fresh}\n")).unwrap();
+    sent.send();
+    sent.send();
+    let requests = seen.lock().unwrap();
+    let rows: Vec<_> = requests
+        .iter()
+        .flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines())
+        .collect();
+    assert_eq!(rows.len(), 502);
+    assert_ne!(rows[0], rows[1]);
+    assert!(rows[1..].iter().all(|row| *row == rows[1]));
+    assert_eq!(sent.posts(), 0);
+}
+
+#[test]
+fn a_rewrite_keeps_rows_from_the_consent_second_before_the_boundary_private() {
+    let (url, seen) = collector(|| ());
+    let mut sent = Sent::new(&Sent::hec(&url));
+    sent.events = "off";
+    sent.queue(1);
+    sent.send();
+    let state: serde_json::Value =
+        serde_json::from_str(&sent.home.read("telemetry-hec.json")).unwrap();
+    let old = EVENT.replace("2099-01-01T00:00:00Z", state["since"].as_str().unwrap());
+    assert_eq!(old.len() + 1, state["offset"].as_u64().unwrap() as usize);
+    std::fs::write(sent.log(), format!("{old}\n{EVENT}\n")).unwrap();
+    sent.send();
+    let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+    std::fs::write(sent.log(), format!("{old}\n\n{EVENT}\n{fresh}\n")).unwrap();
+    sent.send();
+    let requests = seen.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        let body = request.split_once("\r\n\r\n").unwrap().1;
+        assert_eq!(body.lines().count(), 1);
+    }
+    assert_eq!(sent.posts(), 0);
 }
