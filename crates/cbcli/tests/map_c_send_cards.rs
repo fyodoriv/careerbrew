@@ -20,6 +20,13 @@ const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 // --- test_public_cards.py ---
 
+/// A home that seals what it writes.
+fn sealed_home(files: &[(&str, &str)]) -> Home {
+    let home = Home::new(files);
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
+    home
+}
+
 fn card(question: &str) -> Value {
     let body = ["word"; 40].join(" ");
     let explanation = [
@@ -78,7 +85,7 @@ fn an_unreadable_application_log_warns_once_and_publish_goes_on() {
 
 #[test]
 fn a_sealed_application_log_with_no_key_warns_and_makes_no_key() {
-    let home = Home::new(&[]);
+    let home = sealed_home(&[]);
     let log = home.data.join("jobs/applications.jsonl");
     std::fs::create_dir_all(log.parent().unwrap()).unwrap();
     let keys = |_: bool| Ok(KEY.to_owned());
@@ -119,7 +126,7 @@ fn the_last_leak_check_blocks_a_term_that_the_scrub_leaves() {
         ("sensitive-terms.txt", "Zorblax\n"),
     ]);
     let (code, out, err) = home.run_with(NOW, &[], &["work", "linkedin"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 2, "{out}{err}");
     assert!(
         out.contains("LinkedIn block blocked: 1 item(s)"),
         "{out}{err}"
@@ -145,7 +152,7 @@ fn a_term_appended_to_the_sealed_terms_file_is_scrubbed_from_the_block() {
     // With and without base64 padding at the end of the sealed token.
     for seed in ["", "# names that must never leave careerbrew\n"] {
         let rows = evidence(&["Launched the Zorblax-Gateway rollout to all regions"]);
-        let home = Home::new(&[("work/evidence.jsonl", rows.as_str())]);
+        let home = sealed_home(&[("work/evidence.jsonl", rows.as_str())]);
         std::fs::write(home.base.join("backup.key"), KEY).unwrap();
         let keys = |_: bool| Ok(KEY.to_owned());
         let terms = home.data.join("sensitive-terms.txt");
@@ -169,7 +176,7 @@ fn a_rewrite_seals_the_appended_terms_and_both_are_still_scrubbed() {
         "Moved the Alphacode service to the new queue",
         "Retired the Betacode service from the old cluster",
     ]);
-    let home = Home::new(&[("work/evidence.jsonl", rows.as_str())]);
+    let home = sealed_home(&[("work/evidence.jsonl", rows.as_str())]);
     std::fs::write(home.base.join("backup.key"), KEY).unwrap();
     let keys = |_: bool| Ok(KEY.to_owned());
     let store = Store::new(&home.data, true, &keys);
@@ -294,15 +301,18 @@ fn mail_server(tls: Option<Arc<rustls::ServerConfig>>) -> (u16, std::thread::Joi
             None => {
                 while let Some(request) = line(&mut stream) {
                     let (tag, command) = request.split_once(' ').unwrap();
-                    plain.push(
-                        command
-                            .split_whitespace()
-                            .next()
-                            .unwrap()
-                            .to_ascii_uppercase(),
-                    );
-                    let no = format!("{tag} NO not here\r\n");
-                    let _ = stream.write_all(no.as_bytes());
+                    let action = command
+                        .split_whitespace()
+                        .next()
+                        .unwrap()
+                        .to_ascii_uppercase();
+                    let answer = if action == "CAPABILITY" {
+                        format!("{}{tag} OK done\r\n", imap_reply(&action))
+                    } else {
+                        format!("{tag} NO not here\r\n")
+                    };
+                    plain.push(action);
+                    let _ = stream.write_all(answer.as_bytes());
                 }
             }
         }
