@@ -1721,7 +1721,13 @@ fn prepare_research(
     for row in rows {
         let at = cstr(&row, "at")?.to_owned();
         let Some(id) = cstr(&row, "id") else {
-            return blame("rows have missing IDs or duplicate IDs");
+            // An ID that is not text is read by Python: not a missing one.
+            let absent = matches!(&row, Canon::Map(pairs)
+                if !pairs.iter().any(|(key, _)| matches!(key, Canon::Str(k) if k == "id")));
+            if absent {
+                return blame("rows have missing IDs or duplicate IDs");
+            }
+            return None;
         };
         let key = (at, id.to_owned());
         if !ids.insert(key.1.clone()) {
@@ -2039,6 +2045,9 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
         return blame("names another user's home directory");
     }
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)

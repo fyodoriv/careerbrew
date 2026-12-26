@@ -204,7 +204,7 @@ fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)
         Some(text) => {
             if !day_form(text) || text.starts_with("0000") {
                 let compact = text.len() == 8 && text.bytes().all(|b| b.is_ascii_digit());
-                if compact || text.get(4..6) == Some("-W") || text.get(4..5) == Some("W") {
+                if compact || week_form(text) {
                     return blame("result date uses a compact or ISO week form");
                 }
                 return None;
@@ -722,6 +722,9 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if crate::events::expand_user(file, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(file) {
+            return None;
+        }
         return blame("uses another account’s home shorthand");
     }
     let file = crate::events::expand_user(file, std::env::var("HOME").ok())?;
@@ -2913,4 +2916,19 @@ mod learnw {
             i32::from(!passed),
         )
     }
+}
+/// `2026W47`, `2026-W47` or either with a day: the ISO week forms.
+fn week_form(text: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let (Some(year), Some(rest)) = (text.get(..4), text.get(4..)) else {
+        return false;
+    };
+    let week = rest.strip_prefix("-W").or_else(|| rest.strip_prefix('W'));
+    digits(year)
+        && week.is_some_and(|week| {
+            week.get(..2).is_some_and(digits)
+                && week.get(2..).is_some_and(|day| {
+                    day.is_empty() || digits(day.strip_prefix('-').unwrap_or(day))
+                })
+        })
 }

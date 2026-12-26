@@ -1022,6 +1022,9 @@ fn input_file(name: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
         return blame("names another user's home directory");
     }
     let path = std::path::PathBuf::from(crate::events::expand_user(
