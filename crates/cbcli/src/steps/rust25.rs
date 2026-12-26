@@ -2954,17 +2954,26 @@ enum DayRecord {
 struct LadderPivot {
     action: String,
     replan: Option<PromotionReplan>,
-    /// A sentence that names the file or setting to fix. With it the run
-    /// stops before its first write.
-    stop: Option<String>,
+    /// The exit code, and a sentence that names the file or setting to fix.
+    /// With it the run stops before its first write.
+    stop: Option<(i32, String)>,
 }
 
 impl LadderPivot {
     fn stop(message: String) -> Self {
+        Self::ended(2, message)
+    }
+
+    /// Python runs here and damages a file it reads, so careerbrew refuses.
+    fn refuse(message: String) -> Self {
+        Self::ended(1, message)
+    }
+
+    fn ended(code: i32, message: String) -> Self {
         Self {
             action: String::new(),
             replan: None,
-            stop: Some(message),
+            stop: Some((code, message)),
         }
     }
 }
@@ -3340,20 +3349,49 @@ fn prepare_replan(
         ]
         .iter()
         .all(|path| file_or_new(&files.root.join(path)))
-        // Python reads back what it wrote, so two outputs that are one file
-        // stop it after its first writes. So does a document that lands on
-        // yesterday's plan.
-        || shared_target(
-            &files.root,
-            &[
-                document.as_str(),
-                "metrics.jsonl",
-                "work/evidence.jsonl",
-                "goals.yaml",
-                yesterday.as_str(),
-            ],
-        )
     {
+        return None;
+    }
+    let plan_today = format!("day/plan-{today}.json");
+    let outputs = [
+        document.as_str(),
+        "metrics.jsonl",
+        "work/evidence.jsonl",
+        "goals.yaml",
+        plan_today.as_str(),
+        "logs/events.jsonl",
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "prep/stale.json",
+    ];
+    let inputs = [
+        "work/tasks.yaml",
+        careerbrew_day::loader::PROJECTS,
+        careerbrew_day::loader::GOALS,
+        "settings.yaml",
+        careerbrew_day::meetings::FILE,
+        "day/calendars.yaml",
+        "work/sources.yaml",
+        "work/connectors.yaml",
+        plan_today.as_str(),
+        yesterday.as_str(),
+    ];
+    if let Some((output, input)) = output_on_input(&files.root, &outputs, &inputs) {
+        return Some(LadderPivot::refuse(format!(
+            "{output} and {input} lead to one file, so the replan would write into what it reads; remove the link and run `careerbrew changes` again"
+        )));
+    }
+    // Python reads back what it wrote, so two outputs that are one file stop
+    // it after its first writes.
+    if shared_target(
+        &files.root,
+        &[
+            document.as_str(),
+            "metrics.jsonl",
+            "work/evidence.jsonl",
+            "goals.yaml",
+        ],
+    ) {
         return None;
     }
     let words = goal_words(files)?;
@@ -4176,20 +4214,38 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
 /// there yet in a folder that is. Python reads that link as no file.
 fn shared_target(root: &Path, outputs: &[&str]) -> bool {
     let mut seen = std::collections::BTreeSet::new();
-    !outputs.iter().all(|rel| {
-        let path = root.join(rel);
-        // Where a write lands: through one link, in the real folder.
-        let end = match std::fs::read_link(&path) {
-            Ok(target) => path.parent().unwrap_or(root).join(target),
-            Err(_) => path,
-        };
-        // Parts that are not there yet keep their names below the nearest
-        // folder that is.
-        let real = end.ancestors().find_map(|base| {
-            let real = base.canonicalize().ok()?;
-            Some(real.join(end.strip_prefix(base).ok()?))
-        });
-        real.is_none_or(|real| seen.insert(real))
+    !outputs
+        .iter()
+        .all(|rel| landing(root, rel).is_none_or(|real| seen.insert(real)))
+}
+
+/// The first output that is the same file as another file the planner reads.
+fn output_on_input<'a>(
+    root: &Path,
+    outputs: &[&'a str],
+    inputs: &[&'a str],
+) -> Option<(&'a str, &'a str)> {
+    outputs.iter().find_map(|&output| {
+        let end = landing(root, output)?;
+        inputs
+            .iter()
+            .find(|&&input| input != output && landing(root, input).as_ref() == Some(&end))
+            .map(|&input| (output, input))
+    })
+}
+
+/// Where a read or write of `rel` lands: through one link, in the real folder.
+fn landing(root: &Path, rel: &str) -> Option<PathBuf> {
+    let path = root.join(rel);
+    let end = match std::fs::read_link(&path) {
+        Ok(target) => path.parent().unwrap_or(root).join(target),
+        Err(_) => path,
+    };
+    // Parts that are not there yet keep their names below the nearest folder
+    // that is.
+    end.ancestors().find_map(|base| {
+        let real = base.canonicalize().ok()?;
+        Some(real.join(end.strip_prefix(base).ok()?))
     })
 }
 
@@ -4243,7 +4299,7 @@ pub(crate) struct Prepared {
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
-    stop: Option<String>,
+    stop: Option<(i32, String)>,
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
@@ -4370,7 +4426,7 @@ fn prepare_pivots(
 }
 
 impl Prepared {
-    fn stopped(message: String) -> Self {
+    fn stopped(message: (i32, String)) -> Self {
         Self {
             found: Vec::new(),
             at: String::new(),
@@ -4510,8 +4566,11 @@ fn apply_pivots(
     terms: &[String],
 ) -> Option<Outcome> {
     let prepared = prepare_pivots(ctx, files, changes, ladders, prepared, terms, &|_| false)?;
-    if let Some(stop) = &prepared.stop {
-        return Some(stopped(stop, terms));
+    if let Some((code, stop)) = &prepared.stop {
+        return Some(Outcome {
+            code: *code,
+            ..stopped(stop, terms)
+        });
     }
     match prepared.write(ctx, files.vault, snapshot) {
         Ok(()) => {}

@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_refused_unwritten, assert_stopped_unwritten, observe, strict, with_env, Home, Setup,
-    Side,
+    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe, strict,
+    with_env, Home, Setup, Side,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -554,6 +554,18 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
     assert!(!made(&home, "kept/logs"), "native made the link target");
     let link = home.data.join("logs");
     assert!(link.symlink_metadata().unwrap().is_symlink());
+
+    // The control: the same home with a regular `logs` folder is served.
+    let logs = snap.join("data/logs");
+    std::fs::remove_file(&logs).unwrap();
+    std::fs::create_dir_all(logs).unwrap();
+    let served = observe(&home, args, &Side::Native);
+    assert_eq!(
+        served.code,
+        Some(0),
+        "a regular logs folder: {}",
+        served.stdout
+    );
 }
 
 /// Whether the run left something at `rel`, a path beside the data folder.
@@ -592,19 +604,25 @@ fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
     assert!(!made(&home, "kept/one"), "native wrote the shared target");
 }
 
-/// Python writes the document through the link and then cannot read
-/// yesterday's plan, so the run is handed over before any write.
+/// Python writes the document through the link and into a file that its
+/// planner reads, so careerbrew refuses before any write.
 #[cfg(unix)]
 #[test]
-fn changes_replan_with_a_document_on_yesterdays_plan_goes_to_python() {
+fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
     strict(NOW);
-    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
-    offline(&mut home);
-    let snap = home._dir.path().join("snap");
-    for folder in ["data/out", "data/day"] {
-        std::fs::create_dir_all(snap.join(folder)).unwrap();
+    for input in ["work/tasks.yaml", "day/plan-2026-11-19.json"] {
+        let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS]);
+        offline(&mut home);
+        let snap = home._dir.path().join("snap");
+        for folder in ["data/out", "data/day", "data/work"] {
+            std::fs::create_dir_all(snap.join(folder)).unwrap();
+        }
+        let link = snap.join("data/out/promo-synthetic-ladder-two.md");
+        std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
+        assert_ended_unwritten(&home, &["changes"], 1, input);
+        let said = observe(&home, &["changes"], &Side::Native).stdout;
+        let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
+        assert!(said.contains(&named), "{input}: {said}");
+        assert!(!made(&home, input), "native wrote {input}");
     }
-    let link = snap.join("data/out/promo-synthetic-ladder-two.md");
-    std::os::unix::fs::symlink("../day/plan-2026-11-19.json", link).unwrap();
-    assert_refused_unwritten(&home, &["changes"], "a document on yesterday's plan");
 }

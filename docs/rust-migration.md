@@ -14362,11 +14362,14 @@ Python writes through the document and metrics links, and replaces the plan link
 A sealed home writes over the metrics link, because an encrypted append rewrites the file and renames it into place.
 A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written, also when it is empty or `0.0`.
 Only the level that the replan prints is read, so another level can be in any form.
+An output that is the same file as another file the planner reads is refused before any request or write: exit 1, and one sentence names both files.
+The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
+Python writes into its own input there.
+
 These are still handed over:
 
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
 - two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
-- a promotion document link to the file of yesterday's plan;
 - a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
 - a ladder text field that is a mapping of two or more keys with one that is no text;
 - a decimal competency id, an unquoted date or a number that is not finite in a ladder;
