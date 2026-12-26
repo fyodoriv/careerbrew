@@ -444,7 +444,10 @@ pub(super) fn plan(
             Err(READING_OFF.to_owned())
         };
         if matches!(job, Ok(Job::Synced)) && !checked_sync {
-            super::super::rust24::sync_ready(ctx, false)?;
+            // The refresh does not repair old source refs (#2327).
+            if super::super::rust24::sync_ready(ctx, false)?.repair {
+                return None;
+            }
             checked_sync = true;
         }
         jobs.push((stale, since, job));

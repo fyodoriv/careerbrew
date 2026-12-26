@@ -2905,6 +2905,98 @@ fn work_project_sync_matches_python() {
     same(&off, &["work", "project", "sync"], "work.project.sync off");
 }
 
+#[test]
+fn work_project_sync_repairs_old_refs_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-old-refs",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                concat!(
+                    "projects:\n",
+                    "  alpha:\n",
+                    "    memory: notes.md\n",
+                    "    sources:\n",
+                    "    - kind: chat\n",
+                    "      ref: '#C0123ABCD'\n",
+                    "      checked_at: '2026-01-01'\n",
+                    "      status: seen\n",
+                    "      owner_note: synthetic\n",
+                    "      stale_reason: old\n",
+                    "    - kind: chat\n",
+                    "      ref: C0123ABCD\n",
+                    "      reference: true\n",
+                    "    - kind: repo\n",
+                    "      ref: https://github.com/example/demo\n",
+                    "      checked_at: null\n",
+                    "      status: ''\n",
+                ),
+            ),
+            ("notes.md", "# Synthetic notes\n\nA line the owner wrote.\n"),
+        ],
+    });
+    let args = ["work", "project", "sync"];
+    let written = |side: Side| {
+        let seen = observe(&home, &args, &side);
+        let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let notes = std::fs::read_to_string(home.data.join("notes.md")).unwrap();
+        (seen, file, notes)
+    };
+    let (python, theirs, their_notes) = written(Side::Python);
+    let (native, ours, our_notes) = written(Side::Native);
+    assert_eq!(native.code, python.code, "{native:?} {python:?}");
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(ours, theirs);
+    assert_eq!(our_notes, their_notes);
+    assert!(our_notes.contains("A line the owner wrote."), "{our_notes}");
+    assert!(!ours.contains("#C0123ABCD"), "{ours}");
+}
+
+/// A repaired file this writer cannot save is handed over before any write.
+#[test]
+fn work_project_sync_hands_over_a_file_it_cannot_save() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-float-key",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    extra: {1.5: x}\n    sources:\n    - {kind: chat, ref: '#C0123ABCD'}\n",
+            ),
+        ],
+    });
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe(&home, &["work", "project", "sync"], &Side::Native);
+    assert_eq!(got.code, Some(64), "{got:?}");
+    assert_eq!(got.files, before);
+}
+
+#[test]
+fn work_project_add_refuses_a_memory_index_as_python_does() {
+    strict(NOW);
+    let home = projects_home("add-index");
+    for path in [
+        "/nonexistent-synthetic/MEMORY.md",
+        "~/MEMORY.md",
+        "MEMORY.md",
+    ] {
+        same(
+            &home,
+            &["work", "project", "add", "zeta", "--memory", path],
+            path,
+        );
+    }
+}
+
 const OPEN_EVENTS: &str = concat!(
     r#"{"at": "2026-11-20T08:00:00+00:00", "id": "ev-1", "rule": "mention", "source": "slack", "title": "Synthetic zeta ask – one", "triage": "ask"}"#,
     "\n",
@@ -6175,5 +6267,59 @@ fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
             "{id}: {:?}",
             native.files
         );
+    }
+}
+
+/// #2088: a connector the plugin policy's `allowed_connectors` leaves out
+/// fails as one source; the other sources still run.
+#[test]
+fn work_collect_records_a_connector_the_policy_leaves_out() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        (
+            "rust24-collect-not-allowed-one",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: [jira, github]\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust24-collect-not-allowed-none",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: []\n",
+                ),
+            ][..],
+        ),
+    ];
+    for (id, files) in cases {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        fake_tools(
+            &mut h,
+            &[("gh", "printf '%s\\n' 'synthetic gh failure' >&2; exit 1")],
+        );
+        assert_same(&h, &["work", "collect"], true, id);
     }
 }

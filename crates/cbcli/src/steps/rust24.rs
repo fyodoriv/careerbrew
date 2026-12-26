@@ -2749,6 +2749,18 @@ fn seal_is_certain(root: &Path, log: &Path) -> bool {
         && log.starts_with(root) == log.starts_with(&real)
 }
 
+/// The error of `projects.memory_path` for a `MEMORY.md` index; `expanded`
+/// is `typed` with the home folder filled in.
+fn index_refusal(name: &str, typed: &str, expanded: &str) -> Option<String> {
+    let path = Path::new(expanded);
+    if path.file_name()?.to_str()? != "MEMORY.md" {
+        return None;
+    }
+    let log = path.with_file_name(format!("{name}-research-log.md"));
+    let log = super::pathlib_str(log.to_str()?);
+    Some(format!("{typed} is an agent memory index; notes would bloat it (fix: use {log}, and add this one line to the index: - [{name} research log]({name}-research-log.md) — dated notes from careerbrew)"))
+}
+
 /// Keep the typed path for display. Resolve an existing folder when a
 /// symlink or parent component could change whether the store seals its log.
 fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
@@ -2842,14 +2854,7 @@ fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         path.to_owned()
     };
-    if Path::new(&expanded)
-        .file_name()
-        .and_then(|file| file.to_str())
-        == Some("MEMORY.md")
-    {
-        let log = Path::new(&expanded).with_file_name(format!("{name}-research-log.md"));
-        let leaf = log.file_name()?.to_str()?;
-        let message = format!("{path} is an agent memory index; notes would bloat it (fix: use {}, and add this one line to the index: - [{name} research log]({leaf}) — dated notes from careerbrew)", log.display());
+    if let Some(message) = index_refusal(name, path, &expanded) {
         return writer_error(ctx, |every| {
             Some(unknown_text(every, name)?.unwrap_or_else(|| message.clone()))
         });
@@ -4486,7 +4491,16 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    let memory = memory_target(&ctx.root, name, text("memory"));
+    let typed = text("memory");
+    let expanded = match typed.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => std::env::var("HOME")
+            .ok()
+            .map(|home| format!("{}{rest}", home.trim_end_matches('/'))),
+        Some(_) => None,
+        None => Some(typed.to_owned()),
+    };
+    let index = expanded.and_then(|path| index_refusal(name, typed, &path));
+    let memory = memory_target(&ctx.root, name, typed);
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -4525,6 +4539,10 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Ok(fields) => fields,
             };
             let days = parse_days(stale)?.ok()?;
+            // Python looks at the path after every other check of the record.
+            if let Some(message) = &index {
+                return Some(Change::Error(message.clone()));
+            }
             let memory = memory.as_ref()?;
             // `projects.add`: notes of its own are the project's first source.
             let sources: Vec<Canon> = (!memory.value.is_empty())
@@ -5156,6 +5174,8 @@ fn plain_line_breaks(text: &str) -> bool {
 pub(super) struct SyncReady {
     enabled: bool,
     has_work: bool,
+    /// Saved source refs have an old form, so the caller repairs them first.
+    pub(super) repair: bool,
 }
 
 /// Every stored input the memory engine reads, proven before it runs. None
@@ -5255,8 +5275,17 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
         }
     }
     let has_work = has_sources || has_memory || has_personal;
+    let mut repair = false;
     if has_work {
-        super::rust28absorb::normalized_already(&every)?;
+        // Old refs are repaired with Python's ref reader before the memory
+        // engine reads them. A ref that reader cannot judge hands over here.
+        repair = super::rust28absorb::normalized_already(&every).is_none();
+        if repair {
+            // The repaired file must also be one this writer can save.
+            let mut repaired = every.clone();
+            super::rust28absorb::normalize_for_add(&mut repaired, false)?;
+            save_yaml(&repaired)?;
+        }
         for name in [
             ".projects.yaml.lock",
             ".memory-sync.lock",
@@ -5267,7 +5296,11 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
             }
         }
     }
-    Some(SyncReady { enabled, has_work })
+    Some(SyncReady {
+        enabled,
+        has_work,
+        repair,
+    })
 }
 
 /// Preflight the stored inputs and locks before handing sync to the memory engine.
@@ -5276,10 +5309,23 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    let SyncReady { enabled, has_work } = sync_ready(ctx, show)?;
+    let SyncReady {
+        enabled,
+        has_work,
+        repair,
+    } = sync_ready(ctx, show)?;
     let work = ctx.root.join("work");
     if has_work {
+        let vault = vault_context()?;
         super::rust16::pin_clock(&ctx.root)?;
+        if repair && save_repaired_sources(ctx, &vault.store()).is_none() {
+            return cli_error(
+                ctx,
+                "work.project",
+                "runtimeerror",
+                "could not complete project memory sync",
+            );
+        }
         let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
         return match result {
             Ok(result) => sync_result(ctx, &result),
@@ -5336,6 +5382,19 @@ pub(super) fn emit_memory_in(ctx: &Ctx, input: &serde_json::Value) {
             ("errors", unreadable.to_string()),
         ],
     );
+}
+
+/// Saves the projects with their old source refs repaired, under the lock.
+fn save_repaired_sources(ctx: &Ctx, store: &Store) -> Option<()> {
+    under_lock(ctx, || {
+        let mut every = load_projects(store, &ctx.root)?;
+        super::rust28absorb::normalize_for_add(&mut every, false)?;
+        let yaml = save_yaml(&every)?;
+        store.prepare_write_key().ok()?;
+        store
+            .write_text(&ctx.root.join("work").join("projects.yaml"), &yaml)
+            .ok()
+    })?
 }
 
 fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
