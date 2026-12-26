@@ -389,6 +389,6 @@ fn focus_reads_odd_task_numbers_as_python_does() {
             Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
         let id = Box::leak(format!("h2171-number-{name}").into_boxed_str());
         let h = home(id, &[], files);
-        assert_same(&h, &["work", "focus"], false, name);
+        assert_same(&h, &["work", "focus"], true, name);
     }
 }
