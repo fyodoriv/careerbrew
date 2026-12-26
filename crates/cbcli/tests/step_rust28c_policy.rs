@@ -463,7 +463,7 @@ fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
             r#"if [ "$1" = "-i" ]; then
     cat > "$CAREERBREW_HOME/work/synthetic-refresh.txt"
 else
-    touch "$CAREERBREW_HOME/work/synthetic-token-read"
+    /usr/bin/touch "$CAREERBREW_HOME/work/synthetic-token-read"
     exit 1
 fi"#,
         )],
@@ -894,12 +894,12 @@ fn plugin_command_collection_requires_and_obeys_execution_permission() {
                 ),
                 (
                     "plugins/demo/sources.yaml",
-                    "sources: [{kind: command, run: 'sh ./source.sh'}]\n",
+                    "sources: [{kind: command, run: '/bin/sh ./source.sh'}]\n",
                 ),
                 (
                     "plugins/demo/source.sh",
                     concat!(
-                        r#"touch "$CAREERBREW_HOME/work/command-ran""#,
+                        r#"/usr/bin/touch "$CAREERBREW_HOME/work/command-ran""#,
                         "\n",
                         r#"printf '%s
 ' '{"id":"e1","title":"Synthetic result","at":"2026-11-29T10:00:00Z","tags":["quality"]}'"#,
@@ -964,7 +964,7 @@ fn outlook_device_sign_in_on_a_terminal_matches_python() {
             r#"test "$1" = "-i" || exit 1
            read -r command
            case "$command" in
-               *careerbrew.outlook.refresh*synthetic-refresh*) touch "$CAREERBREW_HOME/keychain-wrote-fixture" ;;
+               *careerbrew.outlook.refresh*synthetic-refresh*) /usr/bin/touch "$CAREERBREW_HOME/keychain-wrote-fixture" ;;
                *) exit 1 ;;
            esac"#,
         )],
@@ -1247,7 +1247,7 @@ fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
                 -i)
                     read -r command
                     case "$command" in
-                        *" -w synthetic-rotated") touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
+                        *" -w synthetic-rotated") /usr/bin/touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
                         *) exit 1 ;;
                     esac
                     ;;

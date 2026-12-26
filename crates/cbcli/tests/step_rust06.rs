@@ -1164,9 +1164,9 @@ case " $* " in
   *" snapshots "*) printf '%s\n' '{snapshots}' ;;
   *" restore "*)
     for target do :; done
-    grep -q 'role: corporate' "${{target%/vault}}/publish/machine.yaml"
+    case "$(cat "${{target%/vault}}/publish/machine.yaml")" in *"role: corporate"*) ;; *) exit 1 ;; esac
     case " $* " in *" {job_id} "*) folder=jobs ;; *) folder=work ;; esac
-    mkdir -p "$target/$folder"
+    /bin/mkdir -p "$target/$folder"
     printf 'synthetic note\n' > "$target/$folder/note.txt"
     ;;
   *) exit 1 ;;
@@ -1239,7 +1239,7 @@ case " $* " in
   *" snapshots "*) printf '%s\n' '{snapshots}' ;;
   *" restore "*)
     for target do :; done
-    mkdir -p "$target/work"
+    /bin/mkdir -p "$target/work"
     printf 'synthetic note\n' > "$target/work/note.txt"
     ;;
   *) exit 1 ;;
