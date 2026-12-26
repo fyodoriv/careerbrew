@@ -344,3 +344,51 @@ fn day_send_names_an_impact_record_python_stops_on() {
         }
     }
 }
+
+/// A number field a person can type by hand: `float()` reads some, and
+/// scores the default for the others (work/priorities.py, `_num`).
+const ODD_NUMBERS: [(&str, &str, &str); 11] = [
+    ("underscore", "impact", "'1_0'"),
+    ("other-digit", "impact", "'١'"),
+    ("control", "impact", "\"2\\x01\""),
+    ("separator", "impact", "\"5\\x1c\""),
+    ("infinity", "impact", ".inf"),
+    ("nan", "impact", ".nan"),
+    ("timestamp", "impact", "2026-11-20 10:00:00"),
+    ("urgency-word", "urgency", "high"),
+    ("urgency-text", "urgency", "'1_0'"),
+    ("urgency-nan", "urgency", ".nan"),
+    ("estimate-text", "estimate_h", "'1_0'"),
+];
+
+/// The order of the two tasks and the saved day follow each score.
+#[test]
+fn focus_reads_odd_task_numbers_as_python_does() {
+    strict(NOW);
+    for (name, field, value) in ODD_NUMBERS {
+        let task = |id: &str, odd: Option<(&str, &str)>| {
+            let given = |key: &str, usual: &str| match odd {
+                Some((named, value)) if named == key => value.to_owned(),
+                _ => usual.to_owned(),
+            };
+            format!(
+                "- {{id: {id}, title: Ship the synthetic report {id}, status: open, impact: {}, \
+                 urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, why: '', \
+                 added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
+                given("impact", "3"),
+                given("urgency", "3"),
+                given("estimate_h", "1.0"),
+            )
+        };
+        let tasks = format!(
+            "tasks:\n{}{}",
+            task("t001", Some((field, value))),
+            task("t002", None),
+        );
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+        let id = Box::leak(format!("h2171-number-{name}").into_boxed_str());
+        let h = home(id, &[], files);
+        assert_same(&h, &["work", "focus"], false, name);
+    }
+}
