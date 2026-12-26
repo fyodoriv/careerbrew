@@ -11,9 +11,11 @@ expect_tests "$out" native_session_cookies_do_not_authorize_other_api_routes the
   a_corporate_machine_blocks_the_job_cards_and_library_views a_task_is_added_and_finished_and_bad_requests_say_so \
   a_view_needs_the_token_and_this_machines_host an_api_answer_and_a_page_are_never_cached_or_framed the_week_view_plans_ahead_without_writing_a_plan \
   serve_prints_no_token_into_a_pipe
-# An evidence, inbox or day-log write moves /api/changes: no native case yet, so Python's stays.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_server.py -k change_version_moves_when 2>&1)" || { echo "$out"; fail "the change version"; }
-expect "$out" " passed" "a write moves the change version"
+# No change on a repeat read, a new version after each evidence, inbox and log
+# write, and a 401 with a wrong token.
+change_case=the_change_version_moves_with_each_kind_of_data_write
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test web_rows_views -- --exact "$change_case" 2>&1)" || { echo "$out"; fail "the change version"; }
+expect_tests "$out" "$change_case"
 # The native card fixture covers both reporting an explanation and a missing card.
 card_case=the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_map_b -- --exact "$card_case" 2>&1)" || { echo "$out"; fail "report a card explanation"; }
@@ -33,8 +35,8 @@ cd "$ROOT/web"
 # The seed saves its backend in settings. The later CLI check owns a separate home.
 mkdir -p "$SCRATCH/browser"
 : > "$SCRATCH/browser/.data.careerbrew-test-owner"
-out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group" 2>&1)" || { echo "$out"; fail "browser-side token and corporate sidebar checks"; }
-expect "$out" "2 passed" "no token, no data; no blocked group on a corporate machine"
+out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group|Slack setup blocks sending without a connector" 2>&1)" || { echo "$out"; fail "browser-side token, corporate sidebar and disconnected Slack checks"; }
+expect "$out" "3 passed" "no token, no data; no blocked group on a corporate machine; no send without a connector"
 [ -s "$CAREERBREW_E2E_OUT/corporate-sidebar.png" ] || fail "screenshot of the corporate sidebar"
 # careerbrew open: starts the app on its port and hands the signed-in link to the browser, never to stdout
 cd "$ROOT"
