@@ -149,7 +149,7 @@ exception: `_onboarding.md` is the first-run mode and is routed as
 `mode:onboarding` (`PRIVATE_MODES` in `src/careerbrew/jobs/career_ops.py`).
 
 `careerbrew ops coverage` compares the two files. It exits 1 on an unmapped,
-stale or invalid feature. `tests/unit/test_career_ops.py` runs it in the gate.
+stale or invalid feature. `crates/cbcli/tests/ops_rows.rs` runs it in the gate.
 
 Skipped on purpose (each with its `why`): `star`, `manifesto` (they post for
 you), `update`, `rollback`, `mode:update` (careerbrew moves the pin in a PR),

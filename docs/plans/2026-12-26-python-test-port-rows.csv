@@ -1,5 +1,4 @@
 file,status,port_rows,other_blockers,confidence
-tests/unit/test_daylog.py,partly,691 693 701 702 171 172 178 179 339 705 784 700 875 907,refuse rows: day.log day.inbox day.plan connect config.set; proof gap; py web routes,medium
 tests/unit/test_issue_259.py,partly,895 899 790,refuse rows: day.check day.update day.run plugin.add; bad plugin-manifest verify/timeout handover,medium
 tests/unit/test_issue_263.py,covered,899,refuse rows: day.history day.render day.update day.run; day update on unreadable-day history runs Python,medium
 tests/unit/test_issue_265.py,partly,171 172 178 179 801 844,refuse rows: day.end day.loop day.wrap; proof gap; Python day watcher timed wrap passes,medium
@@ -45,8 +44,6 @@ tests/unit/test_work_mode.py,partly,895,refuse rows: day.run day.start goals.set
 tests/unit/test_workday.py,partly,899 895 790,refuse rows: day.update day.render day.run day.check; proof gap,medium
 tests/unit/test_action_parity.py,partly,561,refuse rows: config.set data.decrypt day.send work.focus; proof gap; web run of non-RUN actions and ops run args use Python actions.run,medium
 tests/unit/test_api_cache.py,covered,858 861 863,refuse rows: serve; private Python server response cache for forwarded views,medium
-tests/unit/test_career_ops.py,partly,829 172,refuse rows: ops.run ops.mode ops.install ops.status; proof gap; daily scan in Python watcher turns; web actions in-process,low
-tests/unit/test_day.py,partly,691 172 858 801 844,"refuse rows: day.next day.plan work.focus day.watch; proof gap (stored feed asks, Outlook calendar); py web",medium
 tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium
 tests/unit/test_interview_prep.py,partly,,refuse rows: prep.check prep.story interview; proof gap; py web interview detail,medium
 tests/unit/test_issue_110.py,partly,858,refuse rows: work.standup config.set; proof gap; py web standup view,medium
@@ -57,7 +54,6 @@ tests/unit/test_issue_336.py,partly,859 172,refuse rows: day.log day.send; proof
 tests/unit/test_issue_373.py,partly,171 172 178 179 801 844,refuse rows: day.send day.pm-grade; handed-over send/pm-grade run the cut projection,high
 tests/unit/test_issue_721.py,covered,663,refuse rows: jobs.strategy serve; forwarded job search runs Python ranking,medium
 tests/unit/test_issues_43_46.py,covered,171 172 178 179 700 875 907 693,refuse rows: day.log day.inbox day.watch; handed-over log and watcher turns,medium
-tests/unit/test_job_search_center.py,partly,663,refuse rows: GET /api/jobs/search jobs.strategy; proof gap; py web server,medium
 tests/unit/test_watch_idle.py,partly,857 171 172,"refuse rows: day.watch; proof gap (idle cycle, notifications off)",medium
 tests/unit/test_web_blocks.py,partly,861 863,refuse rows: GET /api/focus serve; py Warmer and ResponseCache,medium
 tests/unit/test_teach_drills.py,partly,,refuse rows: teach.complete teach.next drill.session exercises.check; proof gap (two course walks); py web teach route,medium

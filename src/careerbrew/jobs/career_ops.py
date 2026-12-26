@@ -13,7 +13,6 @@ Two tracked files hold the contract, like a lockfile:
   `extra:` where careerbrew adds something on top.
 - `config/career-ops-features.txt`: the feature list of the pinned release, one per line.
 
-`tests/unit/test_career_ops.py` fails when the two disagree, and
 `.github/workflows/career-ops-drift.yml` files a task when a newer release adds a feature.
 
 The daily scan (issue #644) is careerbrew's `extra:` on `script:scan`: with `jobs_scan_daily` on,
