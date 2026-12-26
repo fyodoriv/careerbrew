@@ -785,6 +785,18 @@ mod collection {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn both_page_commands_stop_on_a_failed_machine_proxy_read() {
+        use careerbrew_sources::transport::ProxyProblem;
+        for command in ["jobs levels", "changes --fetch"] {
+            let result = super::page_proxy_refusal(ProxyProblem::SystemRead, command, &[]).unwrap();
+            assert_eq!(result.code, 2);
+            assert!(result.stdout.is_empty());
+            assert_eq!(result.stderr, "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n");
+        }
+        assert!(super::page_proxy_refusal(ProxyProblem::Unknown, "changes --fetch", &[]).is_none());
+    }
+
+    #[test]
     fn the_console_script_flag_wins_over_the_binarys_own_stdout() {
         for own in [false, true] {
             assert!(super::terminal(Some("1"), own));

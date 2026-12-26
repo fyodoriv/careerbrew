@@ -2676,7 +2676,18 @@ mod tests {
         }
         assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
         assert_eq!(rule(Ok("")), Ok(None));
-        assert_eq!(rule(Err(())), Err(ProxyProblem::Unknown));
+        assert_eq!(rule(Err(())), Err(ProxyProblem::SystemRead));
+    }
+
+    #[test]
+    fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
+            let mut answers = [Err(()), second.clone()].into_iter();
+            assert_eq!(read_proxy_twice(|| answers.next().unwrap()), second);
+            assert!(answers.next().is_none());
+        }
+        let mut once = [Ok(String::new())].into_iter();
+        assert_eq!(read_proxy_twice(|| once.next().unwrap()), Ok(String::new()));
     }
 
     #[test]
