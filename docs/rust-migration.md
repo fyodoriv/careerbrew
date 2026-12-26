@@ -14284,9 +14284,11 @@ Two tests end with the Python code and are deleted with #304: the Python model g
 
 `ported_inputs` compares with recorded Python answers, so its replay starts no Python command.
 Its terminal cases run on a pseudo-terminal that the test opens in Rust.
-Three comparisons mask what differs between the recording and a later run.
-The daily send compares that `app_version`, `os` and `arch` are there, not their values.
-`day watch once` compares the day log with each run of digits as one `#`.
+Some comparisons differ between the recording and a later run.
+The daily send replaces `app_version`, `os` and `arch` by one word only when each holds the value the test works out from `pyproject.toml` and the machine.
+In a checkout with a built web app, the rounding-tie checkup case compares less: file names, event count and pass or fail rows.
+The replay without a built web app compares it whole.
+The `day_end` cases that start from Python's plan get cut files: `updated_at` is empty and event rows hold only the compared fields.
 The record-install case compares the events without the duration digits, as before.
 `parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
 They read every command of the registry, so they are deleted with #304 too.
