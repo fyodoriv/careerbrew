@@ -22,10 +22,8 @@ expect_tests "$out" a_work_turn_keeps_new_evidence_like_python new_day_results_m
   the_warmer_skips_builds_when_the_cache_is_off the_listener_serves_a_burst_larger_than_the_old_backlog \
   the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result a_standalone_inbox_agrees_with_the_day_log \
   an_unknown_focus_block_answers_with_a_dashboard_404 ladder_blocks_of_one_build_share_one_promotion_assessment
-# rows_watch_idle also checks all sources due, a notification alone, and an
-# unchanged legacy notification. Require the named proofs even after a rename.
-expect_tests "$out" with_notifications_on_only_news_moves_a_version \
-  no_cached_or_live_view_reads_a_file_the_versions_skip every_live_route_with_an_argument_is_a_cached_view
+expect_tests "$out" with_notifications_on_only_news_moves_a_version no_cached_or_live_view_reads_a_file_the_versions_skip \
+  every_live_route_with_an_argument_is_a_cached_view the_shown_draft_on_disk_is_no_input_of_the_day_log
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).

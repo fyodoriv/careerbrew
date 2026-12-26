@@ -104,21 +104,49 @@ reads_stdin() {
   for word in "$@"; do [ "$word" != - ] || return 0; done
   return 1
 }
-cb() {
-  # US-111 exercises the legacy console's route selection itself, including
-  # a missing executable and an explicit rollback. No other story selects it.
-  if [ "${0##*/}" = us-111-native-actions.sh ]; then
-    python_start "${1:-start}" "${2:-}"
-    HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"
+# The read-only registry has a frozen Python answer (the same one as
+# crates/cbcli/tests/cli.rs). A disabled route reads that answer. An unavailable
+# or refusing override falls back to the release program. Only this query is
+# safe to retry without replaying stdin or duplicating a write.
+actions_json() {
+  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason revision route
+  route="${CAREERBREW_ROUTE_ACTIONS:-}"
+  case "$route" in
+    python|native) ;;
+    *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
+  esac
+  if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
+    local capture="$ROOT/xtask/tests/fixtures/capture"
+    revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
+    [ -n "$revision" ] || fail "no frozen actions revision"
+    cat "$capture/actions-reference-$revision.json"
     return
   fi
+  if [ -x "$selected" ]; then
+    HOME="$CAREERBREW_CLIENT_HOME" "$selected" actions --json || status=$?
+    [ "$status" = 64 ] && [ "$selected" != "$NATIVE" ] || return "$status"
+    event=cli.native_unsupported reason=legacy
+  else
+    event=cli.native_fallback reason=binary
+  fi
+  # The story dispatcher owns these routing events. Never include the
+  # executable path, arguments or the child's diagnostic in the event.
+  if [ "${CAREERBREW_EVENTS:-}" = on ]; then
+    mkdir -p "$CAREERBREW_HOME/logs"
+    printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
+      "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
+  fi
+  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" actions --json
+}
+cb() {
+  if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi
   local status=0
-  local NATIVE="$NATIVE"
-  if [ -x "${CAREERBREW_NATIVE_BIN:-}" ]; then NATIVE="$CAREERBREW_NATIVE_BIN"; fi
-  [ -x "$NATIVE" ] || fail "no native program at $NATIVE (scripts/build-native.sh)"
+  local program="${CAREERBREW_NATIVE_BIN:-$NATIVE}"
+  [ -x "$program" ] || program="$NATIVE"
+  [ -x "$program" ] || fail "no native program at $program (scripts/build-native.sh)"
   case "${1:-start} ${2:-}" in
     start\ *|checkup\ *|serve\ *|"ops run"|"ops install")
-      HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
+      HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" || status=$?
       if [ "$status" = 64 ]; then E2E_WHY=streamed handover_cb "$@"; return; fi
       return "$status" ;;
   esac
@@ -127,9 +155,9 @@ cb() {
   if [ ! -t 0 ] && reads_stdin "$@"; then
     piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
     cat > "$piped"
-    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" < "$piped" 2>"$errors" || status=$?
+    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" < "$piped" 2>"$errors" || status=$?
   else
-    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
+    HOME="$CAREERBREW_CLIENT_HOME" "$program" "$@" 2>"$errors" || status=$?
   fi
   if [ "$status" = 64 ]; then
     local E2E_WHY

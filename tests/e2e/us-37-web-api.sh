@@ -35,8 +35,8 @@ cd "$ROOT/web"
 # The seed saves its backend in settings. The later CLI check owns a separate home.
 mkdir -p "$SCRATCH/browser"
 : > "$SCRATCH/browser/.data.careerbrew-test-owner"
-out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group" 2>&1)" || { echo "$out"; fail "browser-side token and corporate sidebar checks"; }
-expect "$out" "2 passed" "no token, no data; no blocked group on a corporate machine"
+out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group|Slack setup blocks sending without a connector" 2>&1)" || { echo "$out"; fail "browser-side token, corporate sidebar and disconnected Slack checks"; }
+expect "$out" "3 passed" "no token, no data; no blocked group on a corporate machine; no send without a connector"
 [ -s "$CAREERBREW_E2E_OUT/corporate-sidebar.png" ] || fail "screenshot of the corporate sidebar"
 # careerbrew open: starts the app on its port and hands the signed-in link to the browser, never to stdout
 cd "$ROOT"

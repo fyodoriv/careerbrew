@@ -306,6 +306,26 @@ xtask_tool tool"#,
 }
 
 #[test]
+fn a_story_cannot_hide_an_interpreter_start_by_ignoring_its_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join(".e2e-runner"), "").unwrap();
+    let mut cmd = library(
+        dir,
+        r#"for tool in python python3 uv uvx; do
+  [ "$(command -v "$tool")" = "$SCRATCH/bin/$tool" ] || exit 1
+  "$tool" || true
+done"#,
+    );
+    run(cmd.arg("us-00-probe.sh").env("E2E_LOGS", dir), 10, 0);
+    let log = fs::read_to_string(dir.join("us-00-probe.handovers")).unwrap();
+    assert_eq!(
+        log,
+        "python\tdirect start\npython3\tdirect start\nuv\tdirect start\nuvx\tdirect start\n"
+    );
+}
+
+#[test]
 fn story_cache_and_cli_home_are_in_scratch() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
