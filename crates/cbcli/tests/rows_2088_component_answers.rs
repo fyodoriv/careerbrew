@@ -605,16 +605,9 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
             continue;
         }
         let id = case["id"].as_str().unwrap();
-        // Left out on purpose. `standup-damaged` is a file damaged by hand. The
-        // two week-days cases are refused by name, with a ledger row and tests
-        // in `step_week_view.rs` and `wrong_answers.rs`.
-        if [
-            "standup-damaged",
-            "forward-week-bad-days",
-            "line-http09-forward",
-        ]
-        .contains(&id)
-        {
+        // Left out on purpose: a file damaged by hand, which Python answers
+        // with a 500 and the native server names and refuses.
+        if id == "standup-damaged" {
             continue;
         }
         let answered = |home: &Home, port: u16| {

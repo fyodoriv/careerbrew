@@ -1034,13 +1034,9 @@ fn the_rust_server_runs_with_no_python() {
             assert!(status.contains("200"), "{path}: {status} {body}");
         }
         let (status, body) = get(port, "/api/week?days=x");
-        assert!(status.contains("502"), "{status}");
-        assert!(body.contains("needs Python"), "{body}");
-        assert!(body.contains("uv sync"), "{body}");
-        // The read names its one cause, not a list of possible ones (#2268).
-        assert!(!body.contains("may be none of these"), "{body}");
+        assert!(status.contains("400"), "{status}");
         assert!(
-            body.contains("The days value is not a whole number"),
+            body.contains("bad request: invalid literal for int() with base 10: 'x'"),
             "{body}"
         );
         let pid = child.0.id().to_string();

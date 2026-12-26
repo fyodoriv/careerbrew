@@ -475,7 +475,7 @@ pub fn route_name(path: &str) -> String {
 }
 
 /// Python `repr(str)` for the short header values an int() error quotes.
-fn py_repr(text: &str) -> String {
+pub(crate) fn py_repr(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
     } else {

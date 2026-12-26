@@ -279,6 +279,29 @@ pub(crate) fn query_value(target: &str, field: &str) -> Option<Option<String>> {
         })
 }
 
+/// Python's 400 for a `days` value that its `int` does not read. A value with
+/// digits outside ASCII, or one too long for Python, is left to Python.
+pub(crate) fn bad_days(target: &str) -> Option<String> {
+    let value = query_value(target, "days")??;
+    if !value.is_ascii() || token::py_int(&value).is_some() {
+        return None;
+    }
+    let raw = value.trim();
+    let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
+    let number = !digits.is_empty()
+        && !digits.starts_with('_')
+        && !digits.ends_with('_')
+        && !digits.contains("__")
+        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+    (!number).then(|| {
+        let text = format!(
+            "bad request: invalid literal for int() with base 10: {}",
+            crate::server::py_repr(&value)
+        );
+        text.chars().take(300).collect()
+    })
+}
+
 /// The day count, as `parse_qs` and Python's `int` read it.
 fn asked_days(target: &str) -> Option<i64> {
     let value = query_value(target, "days");
@@ -298,11 +321,7 @@ fn asked_days(target: &str) -> Option<i64> {
         || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
         || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
     {
-        // Python's `int` also reads digits outside ASCII, so no one cause.
-        if !value.is_ascii() {
-            return None;
-        }
-        return crate::blame::blame("days value is not a whole number");
+        return None;
     }
     let days = digits
         .replace('_', "")

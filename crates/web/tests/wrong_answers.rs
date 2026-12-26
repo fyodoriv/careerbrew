@@ -80,7 +80,7 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
         assert_eq!(send(&state, "POST", target, body), want, "{target} {body}");
     }
     assert_eq!(std::fs::read_to_string(&tasks).unwrap(), task);
-    assert_eq!(send(&state, "GET", "/api/week?days=abc", ""), None);
+    assert_eq!(send(&state, "GET", "/api/week?days=abc", ""), Some(400));
     // An older task's due date that is not a date does not stop the planner.
     std::fs::write(&tasks, task.replace("open}", "open, due: notadate}")).unwrap();
     assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));
