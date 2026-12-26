@@ -14826,3 +14826,17 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
+## A feed import next to an odd project file (#2496)
+
+On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
+Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
+Native now does the same, with one sentence in the place of the traceback.
+With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
+A file that cannot be opened and is no folder, such as one with no read permission, still uses Python.
+
+- **Hypothesis**: native gives Python's screen and exit code in these cases.
+- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
+- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.

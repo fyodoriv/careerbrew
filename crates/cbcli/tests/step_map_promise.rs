@@ -211,27 +211,18 @@ fn an_unreadable_projects_file_keeps_the_events_and_logs_the_promise_error() {
 }
 
 /// Before the first write, native leaves to Python the YAML it cannot read
-/// (broken, or a `<<` merge key that PyYAML reads), and on a terminal any file
-/// it cannot load: Python prints the `added` line before it stops there.
+/// (broken, or a `<<` merge key that PyYAML reads).
 #[test]
 fn a_projects_file_that_only_python_can_judge_is_handed_over_before_a_write() {
     let merged = "base: &base {kind: work}\nprojects:\n  alpha:\n    <<: *base\n    sources: []\n";
-    for (broken, terminal) in [
-        ("projects: [\n", false),
-        (merged, false),
-        ("- a list\n", true),
-    ] {
+    for broken in ["projects: [\n", merged] {
         let home = port_home::Home::new(&[
             ("work/projects.yaml", broken),
             ("in/events.jsonl", &asked_and_replied()),
         ]);
         let file = home.data.join("in/events.jsonl");
         let args = ["work", "feed", "add", file.to_str().unwrap()];
-        let code = if terminal {
-            home.tty(NOW, &[], &args).0
-        } else {
-            home.run(NOW, &args).0
-        };
+        let code = home.run(NOW, &args).0;
         assert_eq!(code, 64, "{broken}");
         assert_eq!(home.read("work/projects.yaml"), broken);
         assert!(
