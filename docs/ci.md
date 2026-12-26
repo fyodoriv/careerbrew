@@ -198,6 +198,10 @@ write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
 
+The readability test uses the Rust reference runner for binary search.
+It passes the result to the grader with two source samples.
+A stand-in checks the lint arguments and input, so this test needs no learner interpreter or installed linter.
+
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
 from the repository root to validate the public curriculum. The command
 returns an error if it cannot read the catalog or any check fails. The gate reads
