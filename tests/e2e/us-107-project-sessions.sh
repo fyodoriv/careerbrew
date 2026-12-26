@@ -115,9 +115,9 @@ expect "$out" "pm_promises" "the plan exposes promise coverage"
 refute "$out" "Deliver billing export" "restricted plan keeps promise text private"
 jq -e '.pm_promises | has("missing") and (.missing == false or .missing == []) and (.items | length) == 3 and all(.items[]; .due == "2026-11-02")' <<<"$out" >/dev/null ||
   fail "the three promises are due and covered by the plan"
-project="$(owner day run --json | jq -er '.pm_promises.items[0].session_project')"
+project="$(jq -er '.pm_promises.items[0].promise' <<<"$out")"
 cb work session open "$project" --id pm-session >/dev/null
-owner day run --json | jq -e '.pm_promises.items[0].covered == true' >/dev/null || fail "a session covers its promise"
+cb day run --json | jq -e '.pm_promises.items[0].covered == true' >/dev/null || fail "a session covers its promise"
 cb day log --date 2026-11-02 >/dev/null
 update="$(data_cat day/log-2026-11-02.md)"
 for title in "Deliver billing export" "Review RFC" "Share hiring notes"; do
