@@ -2283,10 +2283,14 @@ fn a_work_turn_runs_two_connectors_like_python() {
     connector_turn(&h, id, "connector.run", true);
 }
 
-/// A watcher that hands over runs Python's loop, which never ends: with no
-/// Python to run, the native side fails instead.
+/// A watcher that hands over runs one Python process for the turn. This one
+/// stops the watcher, so the native side fails and does not loop.
 fn no_hand_over(h: &mut Home) {
-    with_env(h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    use std::os::unix::fs::PermissionsExt;
+    let script = h.home.join("stop-watcher.sh");
+    std::fs::write(&script, "#!/bin/sh\nkill $PPID\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    with_env(h, "CAREERBREW_NATIVE_PYTHON", script.to_str().unwrap());
 }
 
 const DEMO_PLUGIN: [(&str, &str); 3] = [

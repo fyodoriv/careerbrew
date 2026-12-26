@@ -115,6 +115,20 @@ pub fn terms_only(plugin: &Installed) -> bool {
     })
 }
 
+/// Whether a plugin adds only redaction terms and evidence sources, which a
+/// watcher turn reads through `work collect`'s checks.
+pub fn terms_and_sources_only(plugin: &Installed) -> bool {
+    plugin.manifest.as_object().is_some_and(|manifest| {
+        manifest.iter().all(|(key, value)| match key.as_str() {
+            "name" | "version" | "sensitive_terms" => true,
+            "provides" => value
+                .as_object()
+                .is_some_and(|provided| provided.keys().all(|key| key == "evidence_sources")),
+            _ => false,
+        })
+    })
+}
+
 /// A plugin's terms file (`sensitive_terms_path`): `str(root / terms) if
 /// terms else None`. The outer None refuses a value that is not text.
 pub fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {

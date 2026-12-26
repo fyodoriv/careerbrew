@@ -811,13 +811,13 @@ fn plan_as(
     quiet: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input.
+    // Such a plugin supplies no policy, team or planner input.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
         }
         for plugin in careerbrew_setup::redaction::installed()? {
-            if !careerbrew_setup::redaction::terms_only(&plugin)
+            if !careerbrew_setup::redaction::terms_and_sources_only(&plugin)
                 || !careerbrew_setup::redaction::plain_tree(&plugin.root)
             {
                 return None;
