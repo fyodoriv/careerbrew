@@ -287,3 +287,146 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
         .starts_with("Moves the task from proposed to open"));
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
+
+/// Proposed tasks an agent added, one line each; `why` groups them.
+fn agent_tasks(count: usize, odd: &[usize]) -> String {
+    let rows: String = (1..=count)
+        .map(|n| {
+            let why = if odd.contains(&n) {
+                "a different reason"
+            } else {
+                "the synthetic sprint needs it"
+            };
+            format!("- id: t{n:03}\n  title: Synthetic chore {n}\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: {why}\n")
+        })
+        .collect();
+    format!("tasks:\n{rows}")
+}
+
+fn groups(home: &port_home::Home) -> Vec<Value> {
+    home.ok(NOW, &["day", "inbox"]);
+    let (status, body) = home.get(NOW, "/api/inbox").expect("native inbox view");
+    assert_eq!(status, 200, "{body}");
+    body["groups"].as_array().unwrap().clone()
+}
+
+/// The statuses of the saved tasks, in file order.
+fn statuses(home: &port_home::Home) -> Vec<String> {
+    home.read("work/tasks.yaml")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("status: "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The web app's group decision: the status and the body. None when native
+/// hands it to Python.
+fn post(home: &port_home::Home, path: &str, body: &Value) -> Option<(u16, Value)> {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["__web-inbox", path])
+        .env_clear()
+        .env("HOME", &home.base)
+        .env("PATH", "/usr/bin:/bin")
+        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_NOW", NOW)
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    pipe.write_all(body.to_string().as_bytes()).unwrap();
+    drop(pipe);
+    let out = child.wait_with_output().unwrap();
+    if out.status.code() == Some(64) {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (status, rest) = text.split_once('\n').expect(&text);
+    Some((
+        status.parse().unwrap(),
+        serde_json::from_str(rest).unwrap_or(Value::Null),
+    ))
+}
+
+#[test]
+fn dismiss_all_dismisses_each_task_and_a_smaller_set_stays_rows() {
+    let _home = WEB_HOME.lock().unwrap();
+    let tasks = agent_tasks(4, &[4]);
+    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &tasks)]);
+    let found = groups(&home);
+    let [group] = found.as_slice() else {
+        panic!("one group: {found:?}")
+    };
+    assert_eq!(group["label"], "Plan 3 tasks an agent added");
+    assert_eq!(
+        group["why"],
+        "an agent added them: the synthetic sprint needs it"
+    );
+    assert!(group["dismiss"]
+        .as_str()
+        .unwrap()
+        .contains("Sets all 3 tasks to dismissed"));
+    let id = group["id"].as_str().unwrap();
+    home.ok(NOW, &["day", "dismiss-all", id, "--yes", "--count", "3"]);
+    assert_eq!(
+        statuses(&home),
+        ["dismissed", "dismissed", "dismissed", "proposed"]
+    );
+    assert!(groups(&home).is_empty(), "one alike row is no group");
+}
+
+#[test]
+fn the_web_app_accepts_only_the_rows_the_owner_confirmed() {
+    let _home = WEB_HOME.lock().unwrap();
+    let three = agent_tasks(3, &[]);
+    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &three)]);
+    let group = groups(&home).remove(0);
+    let path = format!("/api/inbox-group/{}/accept", group["id"].as_str().unwrap());
+    // No yes, or no ids: nothing is decided.
+    for body in [json!({}), json!({"yes": true})] {
+        let got = post(&home, &path, &body);
+        assert!(got.is_none_or(|(status, _)| status != 200), "{body}");
+        assert_eq!(statuses(&home), ["proposed"; 3], "{body}");
+    }
+    // Two alike rows join the group after the owner saw three.
+    home.write("work/tasks.yaml", &agent_tasks(5, &[]));
+    let joined = groups(&home).remove(0);
+    assert_eq!((&joined["id"], &joined["count"]), (&group["id"], &json!(5)));
+    let body = json!({"yes": true, "ids": group["ids"]});
+    let (status, answer) = post(&home, &path, &body).expect("native group accept");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        (&answer["result"]["decided"], &answer["result"]["left"]),
+        (&json!(3), &json!(2)),
+        "{answer}"
+    );
+    assert_eq!(
+        statuses(&home),
+        ["open", "open", "open", "proposed", "proposed"]
+    );
+    // A third alike row makes the group again. None of its rows was confirmed.
+    let mut tasks = home.read("work/tasks.yaml");
+    tasks.push_str("- id: t006\n  title: Synthetic chore 6\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  status: proposed\n  source: agent\n  why: the synthetic sprint needs it\n");
+    home.write("work/tasks.yaml", &tasks);
+    assert_eq!(groups(&home)[0]["count"], 3);
+    let got = post(&home, &path, &body);
+    assert!(got.is_none_or(|(status, _)| status != 200));
+    assert_eq!(statuses(&home)[3..], ["proposed"; 3]);
+}
+
+#[test]
+fn the_group_size_is_the_inbox_group_min_setting() {
+    let _home = WEB_HOME.lock().unwrap();
+    let tasks = agent_tasks(3, &[]);
+    let home = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", &tasks)]);
+    assert_eq!(groups(&home).len(), 1);
+    home.write("settings.yaml", &format!("{SETTINGS}inbox_group_min: 4\n"));
+    assert!(groups(&home).is_empty());
+    let before = home.read("settings.yaml");
+    let (code, out, err) = home.run(NOW, &["config", "set", "inbox_group_min", "1"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(home.read("settings.yaml"), before);
+}
