@@ -10,9 +10,6 @@ mod oracle;
 #[allow(dead_code)]
 #[path = "common/seed.rs"]
 mod seed;
-#[allow(dead_code)]
-#[path = "common/terminal.rs"]
-mod terminal;
 
 use common::*;
 use oracle::{answer, assert_same, result, start};
@@ -140,14 +137,14 @@ fn project_sync_makes_a_missing_memory_file_as_python_does() {
     let args = ["work", "project", "sync"];
     for tty in [false, true] {
         let run = |side: &Side| {
-            let seen = if tty {
-                terminal::observe_tty(&home, &args, side)
-            } else {
-                observe(&home, &args, side)
+            // The unrecorded terminal runs: only the outer answer is saved.
+            let seen = match (tty, side) {
+                (true, Side::Native) => native_terminal(&home, &args),
+                (true, _) => observe_tty(&home, &args, side),
+                (false, _) => observe(&home, &args, side),
             };
             synced(&home, seen)
         };
-        // `observe_tty` records its own answer; the files are kept beside it.
         let want = answer(
             &format!("synced/{}", oracle::next_case()),
             json!([start(&home, &args), tty]),
