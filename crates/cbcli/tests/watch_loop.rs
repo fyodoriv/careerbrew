@@ -2452,6 +2452,310 @@ impl Home {
 const ONE_TASK: &str =
     "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
 
+#[test]
+fn a_turn_rebuilds_stale_results_once_and_collapses_duplicates() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    let result_file = "day/2026-12-03.jsonl";
+    let log_file = "day/log-2026-12-03.md";
+    let row = |id: &str, kind: &str, title: &str| {
+        serde_json::json!({
+            "id": id, "kind": kind, "title": title, "at": "2026-12-03T09:30:00-05:00",
+            "origin": "user", "tags": []
+        })
+    };
+    let old_count = row(
+        "github:reviews-2026-12-03",
+        "github",
+        "Reviewed 18 pull requests",
+    );
+    let old_kind = row("synthetic:export", "external", "Export synthetic records");
+    home.write(result_file, &format!("{old_count}\n{old_kind}\n"));
+    home.write(log_file, "Reviewed 18 pull requests\n");
+    let fixed_count = row(
+        "github:reviews-2026-12-03",
+        "github",
+        "Reviewed 4 pull requests",
+    );
+    let fixed_kind = row("synthetic:export", "pr", "Export synthetic records");
+    home.write(
+        "work/evidence.jsonl",
+        &format!("{old_count}\n{fixed_count}\n{fixed_kind}\n"),
+    );
+
+    let read = |file| fs::read_to_string(home.data().join(file)).unwrap();
+    home.turn();
+    assert_eq!(home.state()["last_cycle"]["added"], 2);
+    let results = read(result_file);
+    let rows: Vec<Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2, "{results}");
+    assert_eq!(rows[0]["title"], fixed_count["title"]);
+    assert_eq!(rows[1]["kind"], "pr");
+    let log = read(log_file);
+    assert!(
+        log.contains("Reviewed 4 pull requests") && !log.contains("Reviewed 18 pull requests"),
+        "{log}"
+    );
+    assert_eq!(read("work/evidence.jsonl").lines().count(), 2);
+    for _ in 0..2 {
+        home.turn();
+        assert_eq!(home.state()["last_cycle"]["added"], 0);
+        assert_eq!(read(result_file), results);
+        assert_eq!(read(log_file), log);
+    }
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn a_morning_plan_notice_counts_without_showing_task_text() {
+    let home = Home::new();
+    let canary = "Zebraquartz-plan-canary";
+    home.write(
+        "work/tasks.yaml",
+        &ONE_TASK.replace("Ship the parser cleanup", canary),
+    );
+    let path = home.fake_tool("osascript", "echo \"$*\" >> \"$HOME/plan-notices.log\"");
+    let turn = || {
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", &path)
+            .env_remove("CAREERBREW_NOTIFY")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    turn();
+    turn();
+    assert_eq!(home.state()["last_plan_day"], "2026-12-03");
+    assert!(home.data().join("day/plan-2026-12-03.json").is_file());
+    let events: Vec<_> = home
+        .events()
+        .into_iter()
+        .filter(|row| row["event"] == "day.plan")
+        .collect();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["tasks"], 1);
+    assert_eq!(events[0]["meetings"], 0);
+    assert!(!events[0].to_string().contains(canary));
+    let notices = fs::read_to_string(home.dir.path().join("plan-notices.log")).unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        assert_eq!(
+            notices
+                .matches("Today's plan is ready: 1 task(s) around 0 meeting(s)")
+                .count(),
+            1,
+            "{notices}"
+        );
+    }
+    assert!(!notices.contains(canary), "{notices}");
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn a_local_calendar_turn_names_only_the_one_off_led_meeting_in_the_pm_draft() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority:\n- billing=*billing*\n",
+    );
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- kind: ics\n  path: ~/work.ics\n  me: [me@example.com]\n",
+    );
+    let mut calendar = String::from("BEGIN:VCALENDAR\nVERSION:2.0\n");
+    for (id, title, who, repeats) in [
+        ("owned", "Billing planning", "me", ""),
+        (
+            "repeat",
+            "Billing recurring sync",
+            "me",
+            "RRULE:FREQ=DAILY;COUNT=3\n",
+        ),
+        ("other", "Billing other review", "other", ""),
+    ] {
+        calendar.push_str(&format!(
+            "BEGIN:VEVENT\nUID:{id}\nSUMMARY:{title}\nDTSTART:20261203T080000Z\nDTEND:20261203T083000Z\nORGANIZER:mailto:{who}@example.com\n{repeats}END:VEVENT\n"
+        ));
+    }
+    calendar.push_str("END:VCALENDAR\n");
+    fs::write(home.dir.path().join("work.ics"), calendar).unwrap();
+    home.turn();
+    let saved = fs::read_to_string(home.data().join("day/2026-12-03.jsonl")).unwrap();
+    let results: Vec<Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for (title, led, recurring) in [
+        ("Billing planning", true, false),
+        ("Billing recurring sync", true, true),
+        ("Billing other review", false, false),
+    ] {
+        let row = results
+            .iter()
+            .find(|row| row["title"] == title)
+            .unwrap_or_else(|| panic!("{title}: {saved}"));
+        assert_eq!(row["led"].as_bool().unwrap_or_default(), led, "{row}");
+        assert_eq!(
+            row["recurring"].as_bool().unwrap_or_default(),
+            recurring,
+            "{row}"
+        );
+    }
+    let out = home.run(&["__web-daylog"]);
+    assert!(out.status.success(), "{out:?}");
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let pm = report["pm"]["body"].as_str().unwrap().to_lowercase();
+    assert!(pm.contains("billing: led billing planning"), "{pm}");
+    assert!(pm.contains("2 meetings"), "{pm}");
+    assert!(
+        !pm.contains("billing recurring sync") && !pm.contains("billing other review"),
+        "{pm}"
+    );
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn a_turn_suggests_tomorrows_first_prep_gate_once() {
+    let home = Home::new();
+    let project = home.run(&[
+        "work",
+        "project",
+        "add",
+        "synthetic-prep",
+        "--kind",
+        "prep",
+        "--event-on",
+        "2026-12-04",
+    ]);
+    assert!(project.status.success(), "{project:?}");
+    let path = home.fake_tool("osascript", "echo \"$*\" >> \"$HOME/gate-notices.log\"");
+    for _ in 0..2 {
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", &path)
+            .env_remove("CAREERBREW_NOTIFY")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let saved = fs::read_to_string(home.data().join("day/suggestions.jsonl")).unwrap();
+    assert_eq!(saved.lines().count(), 1, "{saved}");
+    let row: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["kind"], "gate");
+    assert_eq!(row["task"], "gate:synthetic-prep:tool");
+    let notices = fs::read_to_string(home.dir.path().join("gate-notices.log")).unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        assert_eq!(
+            notices
+                .matches("Next: close the open prep gate in today's plan.")
+                .count(),
+            1,
+            "{notices}"
+        );
+    }
+    assert!(!notices.contains("synthetic-prep"), "{notices}");
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn mail_checkpoint_throttles_retries_and_caps_the_window() {
+    use careerbrew_day::watch::{run_cycle, Batch, Providers};
+    use chrono::{NaiveDate, NaiveDateTime};
+
+    struct Mail {
+        at: NaiveDateTime,
+        windows: Vec<i64>,
+        notices: Vec<usize>,
+    }
+    impl Providers for Mail {
+        fn wall_time(&self) -> NaiveDateTime {
+            self.at
+        }
+
+        fn collect(
+            &mut self,
+            name: &str,
+            _: NaiveDate,
+            days: i64,
+        ) -> careerbrew_day::Result<Batch> {
+            if name != "mail" {
+                return Ok(Batch::default());
+            }
+            self.windows.push(days);
+            let attempt = self.windows.len();
+            let rows = if matches!(attempt, 2 | 3) {
+                vec![serde_json::json!({
+                    "id": "mail:synthetic", "kind": "mail-interview",
+                    "at": "2026-11-02T08:00:00", "title": "Synthetic interview"
+                })]
+            } else {
+                vec![]
+            };
+            Ok(Batch {
+                rows,
+                incomplete_mail: attempt == 2,
+            })
+        }
+
+        fn finish(&mut self, _: NaiveDate, _: bool, mail: usize) -> careerbrew_day::Result<()> {
+            if mail > 0 {
+                self.notices.push(mail);
+            }
+            Ok(())
+        }
+
+        fn usage(&self) -> (i64, f64) {
+            (0, 0.0)
+        }
+    }
+
+    let home = Home::new();
+    let root = home.data();
+    let previous = std::env::var_os("CAREERBREW_HOME");
+    std::env::set_var("CAREERBREW_HOME", &root);
+    let exercise = || -> careerbrew_day::Result<()> {
+        let mut provider = Mail {
+            at: "2026-10-30T17:05:00".parse().unwrap(),
+            windows: vec![],
+            notices: vec![],
+        };
+        for (at, added, calls) in [
+            ("2026-10-30T17:05:00", 0, 1),
+            ("2026-11-02T09:00:00", 1, 2),
+            ("2026-11-02T09:14:59", 0, 2),
+            ("2026-11-02T09:15:00", 0, 3),
+            ("2026-12-01T09:00:00", 0, 4),
+        ] {
+            provider.at = at.parse().unwrap();
+            let cycle = run_cycle(&root, provider.at.date(), &mut provider)?;
+            assert_eq!(cycle["added"], added, "{at}: {cycle}");
+            assert_eq!(provider.windows.len(), calls, "{at}");
+            let cursor = careerbrew_feed::read_json(&root, "day/cursors.json", Value::Null)?;
+            if calls == 2 {
+                assert_eq!(cursor["mail"]["ok"], false);
+                assert_eq!(cursor["mail"]["last_good"], "2026-10-30T17:05:00");
+            } else if calls == 3 {
+                assert_eq!(cursor["mail"]["ok"], true);
+                assert_eq!(cursor["mail"]["last_good"], at);
+            }
+        }
+        assert_eq!(provider.windows, [1, 3, 3, 14]);
+        assert_eq!(provider.notices, [1]);
+        Ok(())
+    };
+    let outcome = exercise();
+    if let Some(previous) = previous {
+        std::env::set_var("CAREERBREW_HOME", previous);
+    } else {
+        std::env::remove_var("CAREERBREW_HOME");
+    }
+    outcome.unwrap();
+}
+
 /// A `gh` source runs once in a turn, alone or beside a connector, and an
 /// answer that is no JSON counts as one failed source.
 #[test]

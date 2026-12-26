@@ -1,4 +1,4 @@
-//! Cases of `tests/unit/test_issue_239.py` (#2075): the feed import, then the
+//! Issue #239 coverage (#2075): the feed import, then the
 //! production day build into the PM draft. Synthetic data only.
 
 use serde_json::{json, Value};

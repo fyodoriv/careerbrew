@@ -153,6 +153,18 @@ fn story_outcomes_separate_planner_rows_and_keep_the_first_install() {
     assert_eq!(status("interview_followup"), "KEEP");
     assert_eq!(status("plan_done_rate"), "WATCH");
 
+    let inbox = root.join("jobs/inbox.jsonl");
+    let hit = fs::read_to_string(&inbox).unwrap();
+    let unhandled = "{\"id\":\"m2\",\"received\":\"2026-10-01T10:00:00Z\"}\n";
+    for copies in [1, 10] {
+        fs::write(&inbox, hit.repeat(copies) + unhandled).unwrap();
+        let (_, rate) = metrics()
+            .into_iter()
+            .find(|(key, _)| *key == "interview_followup")
+            .unwrap();
+        assert_eq!(rate.unwrap().f(), 0.5, "{copies} copies");
+    }
+
     // Midnight in Toronto changes the local day without changing the UTC date.
     let task = root.join("work/tasks.yaml");
     let before = fs::read_to_string(&task).unwrap();

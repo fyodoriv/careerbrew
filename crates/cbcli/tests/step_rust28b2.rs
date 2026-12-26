@@ -1625,7 +1625,7 @@ fn work_collect_hands_over_before_any_plugin_command() {
     assert!(!h.data.join("plugins/synth/ran.txt").exists());
 }
 
-/// `test_issue_73.py`: a collected row with a newer kind replaces the stored
+/// Issue #73: a collected row with a newer kind replaces the stored
 /// evidence row. It is not a new row.
 #[test]
 fn work_collect_replaces_a_stored_row_that_has_a_newer_kind() {
@@ -1664,7 +1664,7 @@ fn work_collect_replaces_a_stored_row_that_has_a_newer_kind() {
     assert_eq!(rows[0]["kind"], "pr", "{stored}");
 }
 
-/// `test_issue_73.py`: a feed row with a corrected title replaces the stored
+/// Issue #73: a feed row with a corrected title replaces the stored
 /// evidence row.
 #[test]
 fn work_collect_replaces_a_stored_row_that_the_feed_corrected() {

@@ -1,6 +1,5 @@
-//! `tests/unit/test_issue_72.py` in native form (#2088 Part A): one local
-//! event store for work tools. The expected values are the ones the Python
-//! tests assert. Synthetic fixtures only.
+//! Native work-feed coverage for one local event store (#72, #2088).
+//! Synthetic fixtures only.
 mod common;
 #[allow(dead_code)]
 use common::*;
@@ -79,10 +78,24 @@ fn evidence_ids(h: &Home) -> Vec<String> {
         .collect()
 }
 
+fn plant_message_canary(h: &mut Home) {
+    let fixtures = h._dir.path().join("http-fixtures");
+    copy_tree(&repo().join("tests/fixtures/http/feed"), &fixtures);
+    let chat = fixtures.join("slack.com/api_search.messages.json");
+    let body = fs::read_to_string(&chat).unwrap();
+    let marked = body.replace("rollout plan", &format!("rollout plan {CANARY}"));
+    assert_ne!(body, marked, "the fixture names a rollout plan");
+    fs::write(&chat, marked).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+}
+
 #[test]
 fn a_pull_triages_each_event_and_adds_nothing_twice() {
-    let h = home(false, &[]);
+    let mut h = home(false, &[]);
+    plant_message_canary(&mut h);
     let out = ok(&h, &["work", "feed", "pull"]);
+    assert!(text(&h, "work/feed/originals.jsonl").contains(CANARY));
+    assert!(!out.stdout.contains(CANARY));
     assert!(
         out.stdout
             .contains("pulled 3 source(s): 16 new, 0 updated, 0 error(s)"),
@@ -129,6 +142,7 @@ fn a_pull_triages_each_event_and_adds_nothing_twice() {
     assert!(out.stdout.contains("evidence=2; personal=1"), "{out:?}");
     assert!(out.stdout.contains("hidden: stdout is not a terminal"));
     assert!(!out.stdout.contains("Checkout latency"), "{out:?}");
+    assert!(!out.stdout.contains(CANARY), "{out:?}");
     let shown = terminal_current(&h, &["work", "feed", "show", "--show", "--open"]);
     assert!(
         shown
@@ -140,6 +154,7 @@ fn a_pull_triages_each_event_and_adds_nothing_twice() {
     assert!(shown
         .stdout
         .contains("Q4 plan: need your numbers by Friday"));
+    assert_eq!(shown.stdout.matches("[act]").count(), 3, "{shown:?}");
     let one = ok(
         &h,
         &["work", "feed", "open", "slack:C0BILL:1792594800.000300"],
@@ -149,6 +164,7 @@ fn a_pull_triages_each_event_and_adds_nothing_twice() {
         "{one:?}"
     );
     assert!(!one.stdout.contains("Checkout latency"), "{one:?}");
+    assert!(!one.stdout.contains(CANARY), "{one:?}");
     assert!(!shown.stdout.contains("rollout plan") && !shown.stdout.contains("DM from alex"));
     let again = ok(&h, &["work", "feed", "pull"]);
     assert!(again.stdout.contains(": 0 new,"), "{again:?}");
@@ -156,20 +172,8 @@ fn a_pull_triages_each_event_and_adds_nothing_twice() {
 
 #[test]
 fn originals_stay_encrypted_and_the_analysis_keeps_no_message_text() {
-    // The canary sits in a message body of the fixtures' copy.
     let mut h = home(true, &[]);
-    let fixtures = h._dir.path().join("http-fixtures");
-    copy_tree(&repo().join("tests/fixtures/http/feed"), &fixtures);
-    let chat = fixtures.join("slack.com/api_search.messages.json");
-    let body = fs::read_to_string(&chat).unwrap();
-    let marked = body.replace("rollout plan", &format!("rollout plan {CANARY}"));
-    assert_ne!(body, marked, "the fixture names a rollout plan");
-    fs::write(&chat, marked).unwrap();
-    with_env(
-        &mut h,
-        "CAREERBREW_HTTP_FIXTURES",
-        fixtures.to_str().unwrap(),
-    );
+    plant_message_canary(&mut h);
     let key =
         careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), true)
             .unwrap();
@@ -186,6 +190,8 @@ fn originals_stay_encrypted_and_the_analysis_keeps_no_message_text() {
     let log = text(&h, "logs/events.jsonl");
     assert!(log.contains(r#""event": "work.feed.pull""#), "{log}");
     assert!(!log.contains(CANARY) && !log.contains("Checkout"), "{log}");
+    let again = ok(&h, &["work", "feed", "pull"]);
+    assert!(again.stdout.contains(": 0 new,"), "{again:?}");
 }
 
 #[test]
@@ -446,6 +452,78 @@ fn a_marked_page_leaves_the_day_log() {
     ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "personal"]);
     let marked = log();
     assert!(!marked.contains(PAGE), "{marked}");
+}
+
+#[test]
+fn private_feed_and_calendar_aliases_stay_out_of_the_pm_draft() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "feed", "pull"]);
+    let row = |id: &str, kind: &str, title: &str| {
+        serde_json::json!({
+            "id": id, "kind": kind, "title": title, "at": "2026-10-21T12:00:00-04:00",
+            "source": if kind == "meeting" { "calendar" } else { "evidence" }, "origin": "user"
+        })
+    };
+    let mut invite = row("meeting:invite", "meeting", "Sprint planning");
+    invite["ref"] = "outlook:EVC".into();
+    let mut led = row("meeting:led", "meeting", "Design review");
+    led["led"] = true.into();
+    let mut private = row(
+        "meeting:private",
+        "meeting",
+        "Synthetic-private-appointment",
+    );
+    private["personal"] = true.into();
+    let mut day = vec![invite, led, private];
+    for (id, title) in [
+        (
+            "slack:1792596000.000500",
+            "Recognized the synthetic first change",
+        ),
+        ("slack:two", "Recognized the synthetic second change"),
+        ("slack:three", "Recognized the synthetic third change"),
+        ("slack:four", "Recognized the synthetic fourth change"),
+    ] {
+        day.push(row(id, "slack", title));
+    }
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    let saved: String = day.iter().map(|row| format!("{row}\n")).collect();
+    fs::write(h.data.join("day/2026-10-21.jsonl"), saved).unwrap();
+    fs::write(h.data.join("work/connectors.yaml"), r#"{"connectors":[]}"#).unwrap();
+    let pm = || {
+        let out = ok(&h, &["__web-daylog"]);
+        let data: Value = serde_json::from_str(&out.stdout).unwrap();
+        data["pm"]["body"].as_str().unwrap().to_lowercase()
+    };
+    let before = pm();
+    assert!(
+        before.contains("led design review") && before.contains("1 meeting"),
+        "{before}"
+    );
+    assert!(before.contains("4 shout-outs in slack"), "{before}");
+    assert!(
+        !before.contains("synthetic-private-appointment"),
+        "{before}"
+    );
+    ok(&h, &["work", "feed", "mark", PERSONAL, "personal"]);
+    ok(&h, &["work", "feed", "mark", "outlook:EVC", "personal"]);
+    let after = pm();
+    assert!(
+        after.contains("led design review") && !after.contains("1 meeting"),
+        "{after}"
+    );
+    assert!(after.contains("3 shout-outs in slack"), "{after}");
+    assert!(
+        !after.contains("sprint planning") && !after.contains("synthetic-private-appointment"),
+        "{after}"
+    );
+    ok(&h, &["day", "log"]);
+    let log = text(&h, "day/log-2026-10-21.md");
+    assert!(log.contains("Design review"), "{log}");
+    assert!(
+        !log.contains("Sprint planning") && !log.contains("Synthetic-private-appointment"),
+        "{log}"
+    );
 }
 
 #[test]

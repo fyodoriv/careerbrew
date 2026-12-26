@@ -43,13 +43,25 @@ fn configured_graph_scan_keeps_interviews_out_of_stdout() {
         fixtures.path().to_str().unwrap(),
     );
     with_env(&mut home, "SYNTHETIC_MAIL_TOKEN", "synthetic-mail-value");
-    let observed = observe(&home, &["mail", "scan"], &Side::Native);
-    assert_eq!(observed.code, Some(0), "{observed:?}");
-    assert!(observed.stdout.contains("interview=1"));
-    assert!(!observed.stdout.contains("Sample interview invitation"));
-    let inbox = std::fs::read_to_string(home.data.join("jobs/inbox.jsonl")).unwrap();
-    assert!(inbox.contains("mail-demo-1"));
-    assert!(!inbox.contains("synthetic-mail-value"));
+    for _ in 0..3 {
+        let observed = observe_current(&home, &["mail", "scan"], &Side::Native);
+        assert_eq!(observed.code, Some(0), "{observed:?}");
+        assert!(observed.stdout.contains("interview=1"));
+        assert!(!observed.stdout.contains("Sample interview invitation"));
+        let inbox = std::fs::read_to_string(home.data.join("jobs/inbox.jsonl")).unwrap();
+        assert_eq!(inbox.lines().count(), 1, "{inbox}");
+        let row: serde_json::Value = serde_json::from_str(&inbox).unwrap();
+        assert_eq!(row["id"], "mail-demo-1");
+        assert!(!inbox.contains("synthetic-mail-value"));
+    }
+    std::fs::remove_dir_all(home.data.join("jobs")).unwrap();
+    std::fs::write(home.data.join("machine.yaml"), "role: corporate\n").unwrap();
+    let corporate = observe_current(&home, &["mail", "scan"], &Side::Native);
+    assert_eq!(corporate.code, Some(0), "{corporate:?}");
+    assert!(corporate.stdout.contains("from 0 account(s)"));
+    assert!(corporate.stdout.contains("interview=0"));
+    assert!(!corporate.stdout.contains("Sample interview invitation"));
+    assert!(!home.data.join("jobs").exists());
 }
 
 /// A profile that is not a mapping: Python's `say` cannot read its terms
