@@ -3260,14 +3260,9 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = inbox_lines(&open, &groups, group, show, terms)?;
-    if expired > 0 && group.is_none() {
-        stdout.push_str(&say_text(
-            &format!(
-                "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
-            ),
-            terms,
-        ));
+    let mut stdout = inbox_lines(&open, &groups, group, INBOX_LIMIT, show, terms)?;
+    if group.is_none() {
+        stdout.push_str(&expired_line(expired, terms));
     }
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
@@ -3353,15 +3348,16 @@ fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
 }
 
-/// `_say_inbox` shows this many groups, and this many other items.
+/// `day inbox` shows this many groups, and this many other items.
 const INBOX_LIMIT: usize = 100;
 
 /// `_say_inbox`: one line for each group, then each other item. A terminal
 /// with no plugin also gets the texts, the links and what each answer does.
-fn inbox_lines(
+pub(super) fn inbox_lines(
     open: &[Canon],
     groups: &[Canon],
     group: Option<&str>,
+    limit: usize,
     show: bool,
     terms: &[String],
 ) -> Option<String> {
@@ -3388,7 +3384,7 @@ fn inbox_lines(
             items
         }
         None => {
-            for row in groups.iter().take(INBOX_LIMIT) {
+            for row in groups.iter().take(limit) {
                 let id = cstr(row, "id")?;
                 let count = int(get(row, "count"))?;
                 let label = if show {
@@ -3415,9 +3411,9 @@ fn inbox_lines(
         }
     };
     // One group is listed whole.
-    if group.is_none() && items.len() > INBOX_LIMIT {
-        more = Some((items.len() - INBOX_LIMIT, items.len()));
-        items.truncate(INBOX_LIMIT);
+    if group.is_none() && items.len() > limit {
+        more = Some((items.len() - limit, items.len()));
+        items.truncate(limit);
     }
     for item in items {
         let id = cstr(item, "id")?;
@@ -3489,6 +3485,19 @@ fn inbox_lines(
         ));
     }
     Some(out)
+}
+
+/// `_say_inbox`'s last line: the suggestions hidden as done elsewhere.
+pub(super) fn expired_line(expired: usize, terms: &[String]) -> String {
+    if expired == 0 {
+        return String::new();
+    }
+    say_text(
+        &format!(
+            "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
+        ),
+        terms,
+    )
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------

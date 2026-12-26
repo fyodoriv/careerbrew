@@ -13817,6 +13817,9 @@ A `start` in a home with no work takes the same path.
 An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work still uses Python.
 So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
+With `run_pages` off a `start` writes no page and no `report.write` event, and prints Python's step lines.
+On a terminal, with a plugin that shows business texts, with stale projects, with a web app that is not built or with no `profile.yaml` it still uses Python.
+
 
 ## Four saved inputs (#1835, #1995)
 

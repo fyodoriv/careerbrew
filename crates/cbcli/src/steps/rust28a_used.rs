@@ -8,7 +8,7 @@
 
 use super::{
     begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
-    watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
+    watch_loop::read_as_python, Ctx, Item, LogCounts, Outcome, Ready, Run,
 };
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
@@ -142,7 +142,14 @@ pub(super) fn start(
     let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
         return crash(ctx, "report");
     };
-    publish(ctx, ready, &run, &stamp, link, stdout)
+    let log = LogCounts {
+        vault,
+        done: day.done,
+        planned: day.planned,
+        tomorrow: &day.tomorrow,
+        blockers: day.blockers,
+    };
+    publish(ctx, ready, &run, &stamp, link, stdout, &log)
 }
 
 /// `day/<YYYY-MM-DD>.jsonl`: one day's results. A turn reads only today's.

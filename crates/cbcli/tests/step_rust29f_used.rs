@@ -463,6 +463,37 @@ fn a_start_with_daily_settings_is_like_python() {
     same(&h, ARGS, false, "used settings");
 }
 
+const PAGES_OFF: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
+
+/// With `run_pages` off a start writes no page and prints its step lines.
+#[test]
+fn a_start_with_run_pages_off_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-pages-off", &[PLAIN][..]),
+        (
+            "rust29f-pages-off-used",
+            &[PLAIN, USED_TASKS, USED_QUESTION, HANDOFF][..],
+        ),
+    ] {
+        let h = used(id, PAGES_OFF, files);
+        same(&h, ARGS, false, id);
+    }
+    let h = used(
+        "rust29f-pages-off-no-refresh",
+        PAGES_OFF,
+        &[PLAIN, USED_TASKS],
+    );
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "pages off no refresh");
+    let h = used(
+        "rust29f-pages-on",
+        &[&["init"], &["config", "set", "run_pages", "true"]],
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "pages on, saved");
+}
+
 /// An active job search saves `jobs/search.json`, which a start reads none of.
 #[test]
 fn a_start_with_an_active_job_search_is_like_python() {
