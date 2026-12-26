@@ -4053,8 +4053,9 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// An output of a replan: Python reads and writes through a link to a file
-/// or folder of the right kind (#2274).
+/// An output of a replan may be a link to a file or folder of the right kind
+/// (#2274). Python and the native writer treat it alike: a rewrite renames
+/// over a file link, and an append goes into its target.
 pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     match path.metadata() {
         Ok(meta) if directory => meta.is_dir(),
@@ -4145,7 +4146,7 @@ fn prepare_pivots(
             return None;
         }
     }
-    // Python reads and writes the run's own files through a link (#1995).
+    // The run's own files may be links: Python reads through them (#1995).
     if ![
         "changes/snapshot.json",
         "changes/.events.jsonl.lock",

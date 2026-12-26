@@ -1543,7 +1543,7 @@ fn home(
     let mut inbox = false;
     let prior = day.plus(-1).to_string();
     for rel in files {
-        // `walk` let in only the links a replan writes through.
+        // `walk` let in only the links a replan may write.
         let size = std::fs::metadata(root.join(&rel)).ok()?.len();
         // An empty lock file holds no data (`work/feed/.lock`,
         // `.settings.yaml.lock`, `day/.pm-sent-<day>.lock`, ...).
@@ -1782,8 +1782,8 @@ pub(super) fn task_plan_with(
     build_task_plan(ctx, date, also, false)
 }
 
-/// Today's plan for the replan of `changes`: it writes through linked
-/// outputs and reads no inbox.
+/// Today's plan for the replan of `changes`: it takes linked outputs and
+/// reads no inbox.
 pub(super) fn replan_task_plan(ctx: &Ctx, also: &dyn Fn(&str) -> bool) -> Option<TaskPlan> {
     build_task_plan(ctx, None, also, true)
 }

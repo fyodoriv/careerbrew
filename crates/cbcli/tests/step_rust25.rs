@@ -3731,7 +3731,7 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
     );
 }
 
-/// A replan writes through linked outputs and reads no day file that Python's
+/// A replan treats linked outputs as Python does and reads no day file that Python's
 /// planner skips (#1995). One run lists every case that differs or is handed
 /// over.
 #[cfg(unix)]
@@ -3783,7 +3783,25 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
             let up = "../".repeat(rel.split('/').count());
             std::os::unix::fs::symlink(format!("{up}kept"), &file).unwrap();
         }
-        let run = std::panic::AssertUnwindSafe(|| assert_same(&home, &["changes"], true, &name));
+        let run = std::panic::AssertUnwindSafe(|| {
+            assert_same(&home, &["changes"], true, &name);
+            let Some(rel) = link else { return };
+            // The file list follows links, so compare the link and its target.
+            let after = |side: common::Side| {
+                common::observe(&home, &["changes"], &side);
+                let file = home.data.join(rel);
+                let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
+                let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
+                // Each log row holds its own time.
+                (linked, (rel != "logs/events.jsonl").then_some(kept))
+            };
+            let want = after(common::Side::Python);
+            assert_eq!(
+                after(common::Side::Native),
+                want,
+                "{name}: the link and its target"
+            );
+        });
         if std::panic::catch_unwind(run).is_err() {
             wrong.push(name);
         }

@@ -380,10 +380,14 @@ fn focus_reads_odd_task_numbers_as_python_does() {
                 given("estimate_h", "1.0"),
             )
         };
+        // Equal scores keep the file order, so a second task that reads as 3
+        // stays second.
+        let second = matches!(name, "separator" | "urgency-text");
+        let odd = Some((field, value));
         let tasks = format!(
             "tasks:\n{}{}",
-            task("t001", Some((field, value))),
-            task("t002", None),
+            task("t001", odd.filter(|_| !second)),
+            task("t002", odd.filter(|_| second)),
         );
         let files: &'static [(&'static str, &'static str)] =
             Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));

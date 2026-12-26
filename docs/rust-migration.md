@@ -14256,17 +14256,22 @@ A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is n
 These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- a text `impact` or `urgency` with a value of 1e15 or more either way;
+- a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
+- an `urgency` or `estimate_h` that is a bool, a list or a mapping;
 - a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
 
 ### A promotion replan with linked outputs (#1995)
 
-`changes` re-assesses the promotion case natively when an output file is a link: it writes through it, as Python does.
+`changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
+It reads through the link.
+A rewrite renames the new file over the link, so the target keeps its old text.
+An append goes into the target.
 This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
 The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
 These are still handed over:
 
 - a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
+- a dangling output link, or one to the wrong kind of file;
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python
