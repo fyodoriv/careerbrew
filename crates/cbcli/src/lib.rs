@@ -470,3 +470,22 @@ mod tests {
         );
     }
 }
+
+pub(crate) trait Tr {
+    fn tr(self, at: u32) -> Self;
+}
+impl<T> Tr for Option<T> {
+    fn tr(self, at: u32) -> Self {
+        if self.is_none() {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("/tmp/cb-trace.log")
+            {
+                let _ = writeln!(f, "{} line {at}", std::env::var("CAREERBREW_HOME").unwrap_or_default());
+            }
+        }
+        self
+    }
+}

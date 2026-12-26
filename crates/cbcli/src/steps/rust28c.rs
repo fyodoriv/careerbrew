@@ -60,6 +60,8 @@
 //! (the content checks and the unlinked-reference refusal of
 //! `careerbrew_day::pm_checks`, for text `pm_checks::plain_text` accepts).
 //! The bare start (`prepare_save`) keeps the narrower home.
+#[allow(unused_imports)]
+use crate::Tr as _;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
@@ -1234,8 +1236,8 @@ fn planner_with_sources(
 /// The files Python also reads for a day command. A broken one stops Python,
 /// or makes it answer in another way, so the command is Python's then.
 fn python_reads(root: &Path, files: &[String]) -> Option<()> {
-    super::rust28b::day::machine_ok(root)?;
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    super::rust28b::day::machine_ok(root).tr(line!())?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok().tr(line!())?;
     let store = vault.store();
     let falsy =
         |value: &Canon| !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(value)));
@@ -1248,22 +1250,22 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
     for rel in files {
         let path = root.join(rel);
         let ok = match rel.as_str() {
-            GOALS => goals_ok(&store.read_yaml(&path, Canon::Null, false).ok()?, &falsy),
+            GOALS => goals_ok(&store.read_yaml(&path, Canon::Null, false).ok().tr(line!())?, &falsy),
             "work/tasks.yaml" => {
-                let data = store.read_yaml(&path, Canon::Null, false).ok()?;
+                let data = store.read_yaml(&path, Canon::Null, false).ok().tr(line!())?;
                 tasks_ok(&data) || falsy(&data)
             }
             "work/evidence.jsonl" => store
                 .read_jsonl(&path, false)
-                .ok()?
+                .ok().tr(line!())?
                 .iter()
                 .all(|row| matches!(row, Canon::Map(_))),
             "tutor/synced-solved.json" if goal => {
-                let data = store.read_json(&path, Canon::Null, false).ok()?;
+                let data = store.read_json(&path, Canon::Null, false).ok().tr(line!())?;
                 falsy(&data) || synced_ok(&data)
             }
             "tutor/exercise-attempts.jsonl" if goal => {
-                store.read_jsonl(&path, false).ok()?.iter().all(attempt_ok)
+                store.read_jsonl(&path, false).ok().tr(line!())?.iter().all(attempt_ok)
             }
             "jobs/search.json" if goal && switch => {
                 store.read_json(&path, Canon::Null, false).is_ok()
@@ -1271,7 +1273,7 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
             _ => true,
         };
         if !ok {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         }
     }
     Some(())
@@ -1348,13 +1350,13 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
 /// that names the file, before the first write. `Some(None)` goes on, and
 /// `None` hands over: Python may not read that file.
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok().tr(line!())?;
     let store = vault.store();
     let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
         return Some(None);
     };
     if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     let story = match command {
         DayCommand::Log | DayCommand::End => "US-59",
@@ -1528,8 +1530,8 @@ fn home(
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins, replan)?;
-    python_reads(root, &files)?;
+    walk(root, root, &mut files, skip_plugins, replan).tr(line!())?;
+    python_reads(root, &files).tr(line!())?;
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;
@@ -1538,7 +1540,7 @@ fn home(
     let prior = day.plus(-1).to_string();
     for rel in files {
         // `walk` let in only the links a replan may write.
-        let size = std::fs::metadata(root.join(&rel)).ok()?.len();
+        let size = std::fs::metadata(root.join(&rel)).ok().tr(line!())?.len();
         // An empty lock file holds no data (`work/feed/.lock`,
         // `.settings.yaml.lock`, `day/.pm-sent-<day>.lock`, ...).
         let empty_lock = size == 0 && rel.ends_with(".lock");
@@ -1579,10 +1581,10 @@ fn home(
             continue;
         }
         if super::rust15::day_input(&rel) && !extra(&rel) {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         }
     }
-    let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let ctx = careerbrew_vault::transfer::Context::from_env().ok().tr(line!())?;
     let questions = if inbox {
         real::questions(&ctx.store(), root, wide)
     } else {
@@ -1603,7 +1605,7 @@ fn home(
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
-    let saved = ctx.store().read_json(&path, Canon::Null, false).ok()?;
+    let saved = ctx.store().read_json(&path, Canon::Null, false).ok().tr(line!())?;
     // `next_step` builds the plan again when the saved one is empty.
     if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved))) {
         return Some(Home {
@@ -1619,7 +1621,7 @@ fn home(
         });
     }
     let Canon::Map(pairs) = saved else {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     };
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
@@ -1632,11 +1634,11 @@ fn home(
         let items: &[Canon] = match value {
             Canon::List(items) => items,
             Canon::Map(rows) if rows.is_empty() => &[],
-            _ => return None,
+            _ => return None::<()>.tr(line!()).and(None),
         };
         for item in items {
             let Canon::Map(fields) = item else {
-                return None;
+                return None::<()>.tr(line!()).and(None);
             };
             let get = |name: &str| {
                 fields
@@ -1645,7 +1647,7 @@ fn home(
                     .map(|(_, v)| v)
             };
             let Some(Canon::Str(task)) = get("task") else {
-                return None;
+                return None::<()>.tr(line!()).and(None);
             };
             reasons.push(match get("reason") {
                 Some(Canon::Str(reason)) => Some(reason.clone()),
@@ -1654,13 +1656,13 @@ fn home(
             if (task.starts_with("goal:") && !extra(GOALS))
                 || (task.starts_with("gate:") && !extra(PROJECTS))
             {
-                return None;
+                return None::<()>.tr(line!()).and(None);
             }
             if task.starts_with("goal:") {
                 let Some(Canon::Str(end)) = get("end") else {
-                    return None;
+                    return None::<()>.tr(line!()).and(None);
                 };
-                study_ends.push((task.clone(), study_end(root, end)?));
+                study_ends.push((task.clone(), study_end(root, end).tr(line!())?));
             }
             if task.starts_with("goal:") || task.starts_with("gate:") {
                 if let Some(Canon::Str(title)) = get("title") {
@@ -2625,8 +2627,8 @@ fn walk(
     skip_plugins: bool,
     replan: bool,
 ) -> Option<()> {
-    for entry in std::fs::read_dir(dir).ok()? {
-        let path = entry.ok()?.path();
+    for entry in std::fs::read_dir(dir).ok().tr(line!())? {
+        let path = entry.ok().tr(line!())?.path();
         // Another writer's temp file holds no data yet, and may be gone next.
         if path
             .file_name()
@@ -2635,25 +2637,25 @@ fn walk(
         {
             continue;
         }
-        let mut meta = std::fs::symlink_metadata(&path).ok()?;
+        let mut meta = std::fs::symlink_metadata(&path).ok().tr(line!())?;
         if replan && meta.is_symlink() {
-            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            let rel = path.strip_prefix(root).ok().tr(line!())?.to_str().tr(line!())?;
             if super::rust16::linked_output(rel) {
-                meta = std::fs::metadata(&path).ok()?;
+                meta = std::fs::metadata(&path).ok().tr(line!())?;
             }
         }
         if meta.is_dir() {
-            let rel = path.strip_prefix(root).ok()?.to_str()?;
+            let rel = path.strip_prefix(root).ok().tr(line!())?.to_str().tr(line!())?;
             if super::rust15::day_input(rel) && folder_as_record(&path) {
-                return None;
+                return None::<()>.tr(line!()).and(None);
             }
             if !skip_plugins || path != root.join("plugins") {
-                walk(root, &path, out, skip_plugins, replan)?;
+                walk(root, &path, out, skip_plugins, replan).tr(line!())?;
             }
         } else if meta.is_file() {
-            out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
+            out.push(path.strip_prefix(root).ok().tr(line!())?.to_str().tr(line!())?.to_string());
         } else {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         }
     }
     Some(())

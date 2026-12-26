@@ -38,6 +38,8 @@
 mod suggest;
 #[path = "rust16_watch.rs"]
 mod watch_dispatch;
+#[allow(unused_imports)]
+use crate::Tr as _;
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::handover::blame;
@@ -86,7 +88,7 @@ pub const STEP: super::Step = super::Step {
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.question.close" {
-        ctx.terminal_write()?;
+        ctx.terminal_write().tr(line!())?;
     }
     let started = std::time::Instant::now();
     let promise_write = name.starts_with("work.promise.");
@@ -104,12 +106,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if checked_plugin && ctx.plugins_present() {
         // A lock with no plugin folder: a promise write stays with Python.
         if ctx.incomplete_feed_plugins() || (promise_write && !ctx.root.join("plugins").is_dir()) {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         }
         careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?;
+            .ok().tr(line!())?
+            .get("agent_may_read_business").tr(line!())?
+            .as_bool().tr(line!())?;
     }
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
@@ -117,12 +119,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name,
         "work.promise.done" | "work.promise.dropped" | "work.promise.step"
     ) {
-        ctx.terminal_write()?;
+        ctx.terminal_write().tr(line!())?;
     }
     if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     let uses_visibility = matches!(
         name,
@@ -134,65 +136,65 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             | "day.next"
     );
     if !checked_plugin && !uses_visibility {
-        ctx.business_visibility()?;
+        ctx.business_visibility().tr(line!())?;
     }
     if matches!(name, "day.next" | "day.plan") {
-        team_work_hours(ctx)?;
+        team_work_hours(ctx).tr(line!())?;
     }
     // Python dates the PM lock by the team's work days.
     if name == "day.history"
         && ctx.plugins_present()
-        && ctx.team_layers()?.contains_key("work_days")
+        && ctx.team_layers().tr(line!())?.contains_key("work_days")
     {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     // Competency answers use workflow_settings before editing the task.
     // The native inbox reads only the saved ladder. Check before its lock.
-    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
-        return None;
+    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers().tr(line!())?.contains_key("ladder") {
+        return None::<()>.tr(line!()).and(None);
     }
-    let terms = ctx.say_terms()?;
+    let terms = ctx.say_terms().tr(line!())?;
     let json = args.flag("json");
     // One `say` text: a note after a write, or an `error:` line.
     let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
     match name {
-        "day.wrap" => printed(wrap(args, ctx)?, &terms, json, Said::One),
+        "day.wrap" => printed(wrap(args, ctx).tr(line!())?, &terms, json, Said::One),
         "day.question.list" => logged(
             "day.question",
-            printed(question_list(args, ctx)?, &terms, json, Said::Unknown)?,
+            printed(question_list(args, ctx).tr(line!())?, &terms, json, Said::Unknown).tr(line!())?,
             ctx,
             started,
         ),
         "day.question.close" => logged(
             "day.question",
-            one(question_close(args, ctx)?)?,
+            one(question_close(args, ctx).tr(line!())?).tr(line!())?,
             ctx,
             started,
         ),
         "day.loop" => day_loop(args, ctx, &terms),
         // Its two empty lock files are the ones Python makes, so a refusal
         // after them changes nothing.
-        "day.history" => printed(history(args, ctx)?, &terms, json, Said::Unknown),
+        "day.history" => printed(history(args, ctx).tr(line!())?, &terms, json, Said::Unknown),
         "work.promise.done" => logged(
             "work.promise",
-            one(promise_close(args, ctx, "done")?)?,
+            one(promise_close(args, ctx, "done").tr(line!())?).tr(line!())?,
             ctx,
             started,
         ),
         "work.promise.dropped" => logged(
             "work.promise",
-            one(promise_close(args, ctx, "dropped")?)?,
+            one(promise_close(args, ctx, "dropped").tr(line!())?).tr(line!())?,
             ctx,
             started,
         ),
-        "work.promise.step" => logged("work.promise", one(promise_step(args, ctx)?)?, ctx, started),
-        "work.promise.scan" => logged("work.promise", one(promise_scan(ctx)?)?, ctx, started),
-        "work.promise.add" => logged("work.promise", one(promise_add(args, ctx)?)?, ctx, started),
+        "work.promise.step" => logged("work.promise", one(promise_step(args, ctx).tr(line!())?).tr(line!())?, ctx, started),
+        "work.promise.scan" => logged("work.promise", one(promise_scan(ctx).tr(line!())?).tr(line!())?, ctx, started),
+        "work.promise.add" => logged("work.promise", one(promise_add(args, ctx).tr(line!())?).tr(line!())?, ctx, started),
         "day.accept" | "day.dismiss" | "day.answer" | "day.reopen" => {
             day_decide(name, args, ctx, &terms, started)
         }
         "day.suggest" => suggest::run(args, ctx, &terms),
-        "day.suggestions" => super::said(inbox_suggestions(args, ctx)?, &terms, Said::Unknown),
+        "day.suggestions" => super::said(inbox_suggestions(args, ctx).tr(line!())?, &terms, Said::Unknown),
         "day.accept-all" | "day.dismiss-all" => day_group(name, args, ctx, &terms),
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
@@ -210,7 +212,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                             "US-24",
                         )
                     })
-                })?,
+                }).tr(line!())?,
                 &terms,
                 Said::Lines,
             )
@@ -4176,7 +4178,7 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 fn short_home(ctx: &Ctx, day: &str) -> Option<bool> {
     let root = ctx.root.as_path();
     let plan = format!("day/plan-{day}.json");
-    let plugins = planner_plugins(ctx)?;
+    let plugins = planner_plugins(ctx).tr(line!())?;
     let extra = |rel: &str| plugins && plugin_file(rel);
     Some(planner_home(root, root, &plan, false, &extra).is_some())
 }
@@ -4253,44 +4255,44 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     };
     let day = match &requested {
         Some(date) => date.clone(),
-        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
+        None => super::rust18::py_now(ctx).tr(line!())?.date_naive().to_string(),
     };
     let command = super::rust28c::DayCommand::Plan;
-    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command).tr(line!())? {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) || !short_home(ctx, &day)? {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day).tr(line!())? {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx, requested.as_deref())?;
+        } = super::rust28c::task_plan(ctx, requested.as_deref()).tr(line!())?;
         let due = due_checks(ctx, &day);
-        let record = careerbrew_projects::checks::in_plan(record, &due)?;
+        let record = careerbrew_projects::checks::in_plan(record, &due).tr(line!())?;
         let data = careerbrew_setup::value::from_canon(&record);
-        let meetings = data["meetings"].as_array()?.len();
-        let errors = data["calendar_errors"].as_array()?;
+        let meetings = data["meetings"].as_array().tr(line!())?.len();
+        let errors = data["calendar_errors"].as_array().tr(line!())?;
         let mut line = format!(
             "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
-        for item in data["schedule"].as_array()? {
-            let start = item["start"].as_str()?.get(11..16)?;
-            let end = item["end"].as_str()?.get(11..16)?;
-            let task = item["task"].as_str()?;
+        for item in data["schedule"].as_array().tr(line!())? {
+            let start = item["start"].as_str().tr(line!())?.get(11..16).tr(line!())?;
+            let end = item["end"].as_str().tr(line!())?.get(11..16).tr(line!())?;
+            let task = item["task"].as_str().tr(line!())?;
             let carry = if item["carry_over"] == true {
                 " [carry-over]"
             } else {
                 ""
             };
-            let reason = item["reason"].as_str()?;
+            let reason = item["reason"].as_str().tr(line!())?;
             let title = if titles {
                 // One `say` text is redacted as a whole: keep it one line.
                 item["title"]
                     .as_str()
-                    .filter(|t| !t.contains(['\n', '\r']))?
+                    .filter(|t| !t.contains(['\n', '\r'])).tr(line!())?
             } else {
                 "(title hidden; run in your terminal)"
             };
@@ -4299,15 +4301,15 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             ));
         }
         let unplaced = data["unplaced"]
-            .as_array()?
+            .as_array().tr(line!())?
             .iter()
             .map(|v| v.as_str())
-            .collect::<Option<Vec<_>>>()?;
+            .collect::<Option<Vec<_>>>().tr(line!())?;
         if !unplaced.is_empty() {
             line.push_str(&format!("  not today (no room): {}\n", unplaced.join(", ")));
         }
         for error in errors {
-            line.push_str(&format!("  calendar error {}\n", error.as_str()?));
+            line.push_str(&format!("  calendar error {}\n", error.as_str().tr(line!())?));
         }
         for row in &due {
             line.push_str(&format!(
@@ -4321,17 +4323,17 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             None
         } else if careerbrew_day::page::writable(root) {
             // The page carries the run's time: pin it as `plan_ctx` does.
-            pin_clock(root)?;
-            let mut run = careerbrew_day::page::day_plan(&data)?;
+            pin_clock(root).tr(line!())?;
+            let mut run = careerbrew_day::page::day_plan(&data).tr(line!())?;
             run.next.extend(check_items(&due));
             run.next.truncate(careerbrew_day::page::MAX_NEXT);
-            Some((run, ctx.say_terms()?, careerbrew_workday::now()))
+            Some((run, ctx.say_terms().tr(line!())?, careerbrew_workday::now()))
         } else {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         };
-        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let context = careerbrew_vault::transfer::Context::from_env().ok().tr(line!())?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
-        if replace_plan(&context.store(), &path, &record)?.is_err() {
+        if replace_plan(&context.store(), &path, &record).tr(line!())?.is_err() {
             return Some(out(
                 "error: could not save the plan (breaks US-24)\n".into(),
                 1,
@@ -4351,29 +4353,29 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         }
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx, false)?;
+    let plan = plan_ctx(ctx, false).tr(line!())?;
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
     let due = due_checks(ctx, &day);
     let record = careerbrew_projects::checks::in_plan(
-        careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,
+        careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok().tr(line!())?,
         &due,
-    )?;
+    ).tr(line!())?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
     } else if careerbrew_day::page::writable(root) {
-        Some((ctx.say_terms()?, careerbrew_workday::now()))
+        Some((ctx.say_terms().tr(line!())?, careerbrew_workday::now()))
     } else {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     };
-    if replace_plan(&plan.context.store(), &path, &record)?.is_err() {
+    if replace_plan(&plan.context.store(), &path, &record).tr(line!())?.is_err() {
         return Some(fail("could not save the plan", "US-24"));
     }
     plan_event(ctx, DAY_PLAN_EVENT, "");
@@ -4438,13 +4440,13 @@ pub(super) fn replace_plan(
     path: &Path,
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
-    let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
+    let _lock = careerbrew_vault::lock::acquire_parent(path).ok().tr(line!())?;
     // Python rebuilds a plan that it cannot read.
     let saved = match store.read_json(path, Canon::Null, false) {
         Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
-        read => read.ok()?,
+        read => read.ok().tr(line!())?,
     };
-    let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
+    let same = careerbrew_day::planner::same_plan(&saved, plan).tr(line!())? && same_checks(&saved, plan);
     Some(if same {
         Ok(())
     } else {
