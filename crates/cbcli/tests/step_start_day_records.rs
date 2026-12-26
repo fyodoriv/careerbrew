@@ -207,3 +207,98 @@ fn a_second_run_reads_the_team_and_machine_records_first() {
         compare(&h, ONCE, &format!("{id}-once"));
     }
 }
+
+/// The refresh of this start replans the promotion, and `changes` or `prep`
+/// is a link to a folder outside the data folder (#1835).
+#[test]
+fn a_start_that_replans_in_a_home_with_a_linked_folder() {
+    strict(NOW);
+    for (id, folder) in [
+        ("day-records-linked-changes", "changes"),
+        ("day-records-linked-prep", "prep"),
+    ] {
+        let h = after(id, &[PLAIN], &[START]);
+        // The shipped ladder reads as changed since the last start.
+        let path = h.data.join("changes/snapshot.json");
+        let mut snapshot: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        std::fs::write(&path, snapshot.to_string()).unwrap();
+        age_cursors(&h);
+        let link = h.data.join(folder);
+        let kept = h.data.join(format!("../kept-{folder}"));
+        if link.is_dir() {
+            std::fs::rename(&link, &kept).unwrap();
+        } else {
+            std::fs::create_dir_all(&kept).unwrap();
+        }
+        let target = format!("../kept-{folder}");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        keep(&h);
+        same(&h, START, false, id);
+        assert!(std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target)));
+        // This is a ladder refresh. It writes the snapshot, and the `prep` case
+        // proves only that the link stays. A company or page pivot can write
+        // `prep/stale.json`, and this case has none.
+        if folder == "changes" {
+            assert!(kept.join("snapshot.json").is_file(), "{id}");
+        }
+    }
+}
+
+/// The linked `changes` folder takes no new file. Python records the error
+/// for that source and finishes the start.
+#[test]
+fn a_start_beside_a_read_only_changes_folder_matches_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let h = after("day-records-read-only-changes", &[PLAIN], &[START]);
+    let path = h.data.join("changes/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    age_cursors(&h);
+    // Outside the copied home, so a run can be restored over it.
+    let kept = h.home.parent().unwrap().with_file_name("read-only");
+    std::fs::rename(h.data.join("changes"), &kept).unwrap();
+    std::os::unix::fs::symlink("../../read-only", h.data.join("changes")).unwrap();
+    let mode =
+        |bits| std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(bits)).unwrap();
+    assert!(
+        h.data.join("changes/snapshot.json").is_file(),
+        "the link resolves"
+    );
+    mode(0o500);
+    keep(&h);
+    same(&h, START, false, "a read-only changes folder");
+    mode(0o700);
+}
+
+/// Settings of daily use, as `config set` writes them (#1835).
+const DAILY_SETTINGS: [(&str, &str); 3] = [
+    (
+        "day-records-settings-daily",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nnotify_events: true\nwork_days: [0, 1, 2, 3, 4]\nstandup_minutes: 10\nwork_wrap_minutes: 20\n",
+    ),
+    (
+        "day-records-settings-own-hours",
+        "timezone: Etc/UTC\nwork_start: '10:00'\nwork_end: '16:00'\n",
+    ),
+    ("day-records-settings-empty", "{}\n"),
+];
+/// A value no turn takes.
+const ODD_SETTINGS: (&str, &str) = ("settings.yaml", "work_days: weekdays\n");
+
+#[test]
+fn a_start_with_daily_settings_matches_python() {
+    strict(NOW);
+    for (id, text) in DAILY_SETTINGS {
+        let h = used(id, &[PLAIN, TASKS]);
+        late(&h, ("settings.yaml", text));
+        compare(&h, START, &format!("{id}-start"));
+    }
+    let h = used("day-records-settings-odd", &[PLAIN, TASKS]);
+    late(&h, ODD_SETTINGS);
+    assert_refused_unwritten(&h, START, "an odd setting");
+}

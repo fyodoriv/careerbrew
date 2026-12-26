@@ -939,13 +939,17 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
         base.join("careerbrew/career-ops")
             .join(format!("{tag}-{short}"))
     };
-    let text = home.to_str()?;
-    let plain = home.is_absolute()
-        && !text.contains("//")
-        && !text.contains("/./")
-        && !text.ends_with('/')
-        && !text.ends_with("/.");
-    match plain {
+    // As Python's `Path`: no doubled or final slash and no `.` part.
+    let mut home: PathBuf = home.components().collect();
+    // As `expanduser`: a quoted `~/checkout` names a folder in the home.
+    let expanded = home.to_str().filter(|_| set).and_then(|text| {
+        let user = env::var("HOME").ok().filter(|h| h.starts_with('/'));
+        crate::events::expand_user(text, user)
+    });
+    if let Some(expanded) = expanded {
+        home = expanded.into();
+    }
+    match home.is_absolute() {
         true => Some(home),
         false if set => blame("is not a plain absolute path"),
         false => None,
@@ -1531,7 +1535,8 @@ mod tests {
                 .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
                 .env("NOTICE_TEST_HOME", home.path())
                 .env("CAREERBREW_HOME", at("records"))
-                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
+                // Python expands `~` and drops the final slash.
+                .env("CAREERBREW_CAREER_OPS_DIR", "~/checkout/")
                 .status()
                 .unwrap();
             assert!(status.success());

@@ -164,7 +164,7 @@ Careerbrew rejects malformed collector addresses before connecting. It drops non
 
 Read the total back: `careerbrew telemetry users --days 28` (issue #365, the careerbrew bet's measure) asks the read-only PostHog query API (`POST /api/projects/<id>/query/` on `eu.posthog.com`, a HogQL `count(DISTINCT distinct_id)` of `cli.run` events in the window) and prints that one number on its last line. One stderr line says it counts public installs only: a corporate machine never sends to PostHog, so corporate use is never in it. It needs a PostHog personal API key with scope `query:read`, which you type once with `careerbrew secret set posthog_personal_key` (`CAREERBREW_POSTHOG_PERSONAL_KEY` overrides it; empty means no key). It prints no id, event, or key; with no key it exits 2 and names the fix, and on any other failure it exits 1 with no number. `--project <id>` picks the project (default: the key's current project, `@current`). Tests read a recorded answer (`tests/fixtures/http/eu.posthog.com/`).
 
-The checkup page shows one short line, as `telemetry.brief()` does: it writes nothing, so it makes no install id and it never shows one. With no `.venv`, `scripts/checkup.sh` asks the built program (`__telemetry-brief`). The line holds no host name, and it says off when a plugin names another sink or the plugin policy cannot be read.
+The checkup page shows one short line, as `telemetry.brief()` does: it writes nothing, so it makes no install id and it never shows one. `scripts/checkup.sh` asks a current built program (`__telemetry-brief`) first. With none, a `.venv` answers with `telemetry.brief()`, and the script takes the host name and an odd day off its line; when that fails, the built program is asked, and no error text reaches the page. The line holds no host name, and it says off when a plugin names another sink or the plugin policy cannot be read.
 
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
@@ -405,8 +405,8 @@ For a shareable repository checkup, the native renderer shortens the home folder
 For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
 The indexed HTML, latest page and checkup copy use the same bytes.
 A standalone log remains personal.
-Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
-That fallback does not have the native path filter. Keep its output local.
+If the native renderer exits 64 before writing because HOME is missing, the Rust checkup retries once with the account home for that child alone.
+Both attempts use the same native path filter. Other failures do not trigger a second write.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.

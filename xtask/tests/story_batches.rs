@@ -479,6 +479,250 @@ fn failures_keep_their_logs_status_and_attribution() {
     }
 }
 
+// The hosted report of #2246: it counts the stories that need no Python, and it never gates.
+#[test]
+fn the_run_without_python_counts_and_restores_the_venv() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in [
+        "scripts",
+        "tests/e2e",
+        ".venv/bin",
+        "system",
+        "target/release",
+    ] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in ["scripts/e2e.sh", "tests/e2e/lib.sh"] {
+        fs::copy(repo.join(file), root.join(file)).unwrap();
+    }
+    let program = |file: &str, body: &str| {
+        fs::write(root.join(file), body).unwrap();
+        fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    program(".venv/bin/python", "#!/bin/sh\n");
+    program(".venv/bin/python3.12", "#!/bin/sh\n");
+    program("system/python3", "#!/bin/sh\necho real\n");
+    program("target/release/careerbrew-native", "#!/bin/sh\nexit 64\n");
+    fs::write(
+        root.join("tests/e2e/handovers.tsv"),
+        "us-04-listed\twork standup\tno sentence\n",
+    )
+    .unwrap();
+    // Each story but the first drops the status of its Python, so each one passes and must not count.
+    let system = root.join("system/python3");
+    for (name, body) in [
+        ("us-01-native", "true".to_owned()),
+        ("us-02-path", "python3 -c pass || true".to_owned()),
+        ("us-03-absolute", format!("{} || true", system.display())),
+        (
+            "us-04-listed",
+            "source \"$(dirname \"$0\")/lib.sh\"\ncb work standup || true".to_owned(),
+        ),
+        ("us-05-venv", ".venv/bin/python || true".to_owned()),
+        ("us-06-version", ".venv/bin/python3.12 || true".to_owned()),
+    ] {
+        fs::write(
+            root.join(format!("tests/e2e/{name}.sh")),
+            format!("{body}\n"),
+        )
+        .unwrap();
+    }
+    let start = |ci: &str| {
+        Command::new("bash")
+            .arg("scripts/e2e.sh")
+            .current_dir(root)
+            .env("CI", ci)
+            .env("E2E_NO_PYTHON", "1")
+            .env("E2E_NO_PYTHON_DIRS", root.join("system"))
+            .env("E2E_SHARD", "")
+            .env("E2E_STORIES", "")
+            .env("HEAVY_RUN_HELD", "1")
+            .env_remove("GITHUB_STEP_SUMMARY")
+            .env_remove("CAREERBREW_NATIVE")
+            .env_remove("CAREERBREW_NATIVE_BIN")
+            .output()
+            .unwrap()
+    };
+    let out = start("true");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(
+        text.contains("e2e: 1 of 6 story file(s) pass without Python"),
+        "{text}"
+    );
+    for name in [
+        "us-02-path",
+        "us-03-absolute",
+        "us-04-listed",
+        "us-05-venv",
+        "us-06-version",
+    ] {
+        assert!(
+            text.contains(&format!("---- tests/e2e/{name}.sh used Python: left out")),
+            "{name}: {text}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(&system).unwrap(),
+        "#!/bin/sh\necho real\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".venv/bin/python")).unwrap(),
+        "#!/bin/sh\n"
+    );
+    assert!(!root.join(".venv/bin/careerbrew").exists());
+    assert!(!root.join(".metrics/e2e-results.json").exists());
+    // Off CI it must not move the owner's .venv.
+    assert_eq!(start("").status.code(), Some(2));
+    assert!(root.join(".venv/bin/python").is_file());
+}
+
+#[test]
+fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["scripts", "tests/e2e", ".venv/bin", "target/release"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in ["scripts/e2e.sh", "tests/e2e/lib.sh"] {
+        fs::copy(repo.join(file), root.join(file)).unwrap();
+    }
+    for (file, body) in [
+        (
+            "target/release/careerbrew-native",
+            "#!/bin/sh\nprintf 'refused: possible causes; it may be none of these:\\n' >&2\nexit 64\n",
+        ),
+        (".venv/bin/careerbrew", "#!/bin/sh\n"),
+    ] {
+        fs::write(root.join(file), body).unwrap();
+        fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::write(
+        root.join("tests/e2e/handovers.tsv"),
+        "us-01-listed\twork standup --rows\tpossible causes\n\
+         us-02-other\twork standup --rows\tpossible causes\n",
+    )
+    .unwrap();
+    for (name, command) in [
+        ("us-01-listed", "cb work standup --rows r1.json"),
+        (
+            "us-02-other",
+            "out=\"$(cb work standup --talk 'A talk' 2>&1 || true)\"",
+        ),
+    ] {
+        fs::write(
+            root.join(format!("tests/e2e/{name}.sh")),
+            format!("source \"$(dirname \"$0\")/lib.sh\"\n{command}\n"),
+        )
+        .unwrap();
+    }
+    let out = Command::new("bash")
+        .arg("scripts/e2e.sh")
+        .current_dir(root)
+        .env("CI", "true")
+        .env("E2E_SHARD", "")
+        .env("E2E_STORIES", "")
+        .env("HEAVY_RUN_HELD", "1")
+        .env_remove("CAREERBREW_NATIVE")
+        .env_remove("CAREERBREW_NATIVE_BIN")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        text.contains("1 of 2 file(s) failed: tests/e2e/us-02-other.sh"),
+        "{text}"
+    );
+    assert!(
+        text.contains("us-02-other\twork standup --talk\tpossible causes"),
+        "{text}"
+    );
+}
+
+// True when a ledger row of the command of `shape` holds the sentence `why`.
+fn a_row_of_the_command_says(ledger: &str, shape: &str, why: &str) -> bool {
+    let words: Vec<&str> = shape
+        .strip_prefix("web-seed ")
+        .unwrap_or(shape)
+        .split_whitespace()
+        .filter(|word| !word.starts_with("--"))
+        .collect();
+    let names: Vec<String> = (1..=words.len()).map(|n| words[..n].join(".")).collect();
+    csv::Reader::from_reader(ledger.as_bytes())
+        .records()
+        .map(Result::unwrap)
+        .any(|row| {
+            &row[1] == why
+                && row[0]
+                    .split(';')
+                    .any(|command| command == "*" || names.iter().any(|name| name == command))
+        })
+}
+
+// Each reason of the list is a fixed word or a sentence of the ledger row of its command.
+#[test]
+fn the_hand_over_list_names_only_ledger_sentences() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let ledger = fs::read_to_string(repo.join("config/handover-ledger.csv")).unwrap();
+    let list = fs::read_to_string(repo.join("tests/e2e/handovers.tsv")).unwrap();
+    for line in list.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [story, shape, why] = fields[..] else {
+            panic!("3 tab-separated fields: {line}");
+        };
+        assert!(
+            story == "web-seed" || repo.join(format!("tests/e2e/{story}.sh")).is_file(),
+            "{line}"
+        );
+        assert!(
+            ["possible causes", "no sentence", "streamed", "by itself"].contains(&why)
+                || a_row_of_the_command_says(&ledger, shape, why),
+            "{line}"
+        );
+    }
+}
+
+// `growth()` of tests/e2e/lib.sh reads a field as Python's json.dumps printed it.
+#[test]
+fn a_story_field_keeps_the_key_order_and_spacing_of_python() {
+    use std::io::Write;
+    let field = |name: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_story-data"))
+            .args(["field", name])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"growth":{"share":{"now":25,"before":0},"goal":null},"token":"t-1"}"#)
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(
+        field("growth"),
+        "{\"share\": {\"now\": 25, \"before\": 0}, \"goal\": null}\n"
+    );
+    assert_eq!(field("token"), "t-1\n");
+    assert_eq!(field("absent"), "\n");
+}
+
+#[test]
+fn a_sentence_of_another_command_does_not_count() {
+    let ledger = "command,input,where\nwork.standup,\"A talk, refused.\",x\n*,No home.,x\n";
+    let says = |shape, why| a_row_of_the_command_says(ledger, shape, why);
+    assert!(says("work standup --talk", "A talk, refused."));
+    assert!(says("web-seed work standup --rows", "A talk, refused."));
+    assert!(says("work check", "No home."));
+    assert!(!says("work check --talk", "A talk, refused."));
+}
+
 #[test]
 fn unavailable_shell_worker_status_never_prints_receipt_contents() {
     use std::os::unix::fs::PermissionsExt;

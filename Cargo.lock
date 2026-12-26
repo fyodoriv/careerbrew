@@ -626,7 +626,6 @@ dependencies = [
  "html-escape",
  "indexmap",
  "libc",
- "num-bigint",
  "regex",
  "serde",
  "serde_json",
@@ -679,6 +678,7 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-day",
  "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",

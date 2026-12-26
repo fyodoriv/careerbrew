@@ -77,6 +77,18 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
 
     open();
     let first = pid();
+    #[cfg(target_os = "linux")]
+    {
+        // Only the child of this synthetic home. Never print environment values.
+        let child_env = std::fs::read(format!("/proc/{first}/environ")).unwrap();
+        assert!(!child_env.is_empty());
+        assert!(!child_env
+            .split(|byte| *byte == 0)
+            .any(|entry| entry.starts_with(b"CAREERBREW_SERVE_TOKEN=")));
+        assert!(!child_env
+            .windows(TOKEN.len())
+            .any(|window| window == TOKEN.as_bytes()));
+    }
     let tab = server(port);
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
@@ -325,8 +337,23 @@ fn the_sign_in_page_button_opens_a_signed_in_tab_without_returning_the_token() {
 fn a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal() {
     let home = home("");
     // No `xdg-open` or `open` to fall back on.
-    let envs = [("BROWSER", "/bin/false"), ("PATH", "/nonexistent")];
-    let server = serve_with(&home, NOW, &envs);
+    let (browser, marker) = fake_browser(&home);
+    let canary = "synthetic browser failure";
+    std::fs::write(
+        &browser,
+        format!(
+            "#!/bin/sh\necho tried > '{}'\necho '{canary}' >&2\nexit 1\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    let errors = home.home.join("server-errors.log");
+    let mut serving = command(&home, NOW, &["serve", "--port", "0"]);
+    serving
+        .env("BROWSER", browser)
+        .env("PATH", "/nonexistent")
+        .stderr(std::fs::File::create(&errors).unwrap());
+    let server = start(serving);
     let reply = ask(
         &server,
         "POST",
@@ -335,6 +362,9 @@ fn a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal() {
         "",
     );
     assert_eq!(reply.status, 409, "{}", reply.body);
+    assert_eq!(lines(&marker), ["tried"]);
+    assert!(!std::fs::read_to_string(errors).unwrap().contains(canary));
+    assert!(!reply.body.contains(canary));
     assert!(reply.body.contains("careerbrew open"), "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     let refused = events(&home)

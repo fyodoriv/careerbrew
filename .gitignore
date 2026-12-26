@@ -136,6 +136,9 @@ __pycache__/
 !/crates/tutor/tests/study_order.rs
 !/crates/day/
 /crates/day/*
+!/crates/day/examples/
+/crates/day/examples/*
+!/crates/day/examples/story_pm.rs
 !/crates/day/src/
 /crates/day/src/*
 !/crates/day/src/impact.rs
@@ -321,6 +324,8 @@ __pycache__/
 !/crates/cbcli/tests/work_day_live.rs
 !/crates/cbcli/tests/plugin_init_live.rs
 !/crates/cbcli/tests/plugin_init_native.rs
+!/crates/cbcli/tests/rust16_live.rs
+!/crates/cbcli/tests/rust16_native.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
@@ -448,6 +453,7 @@ __pycache__/
 !/crates/cbcli/tests/story_outcomes.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs
+!/crates/cbcli/tests/settings_writers.rs
 !/crates/cbcli/tests/weekly_drills.rs
 !/crates/cbcli/tests/plugin_users.rs
 !/crates/cbcli/tests/interview_focus.rs
@@ -496,6 +502,9 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/bin/story-data.rs
+!/xtask/src/bin/story-collector.rs
+!/xtask/src/bin/story-pm-sent.rs
+!/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs

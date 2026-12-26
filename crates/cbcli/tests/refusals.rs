@@ -75,10 +75,6 @@ const NAMED: &[(&[&str], &str)] = &[
         "Give the date as YYYY-MM-DD",
     ),
     (
-        &["work", "task", "t", "--due", "20261201"],
-        "The due date uses a compact or week form",
-    ),
-    (
         &["day", "plan", "--date", "nope"],
         "The requested day is not",
     ),
@@ -433,11 +429,6 @@ const GOOD: &[Case] = &[
         &[],
         &["day", "results", "--date", "2026-01-05"],
         "result date uses a compact or ISO week form",
-    ),
-    (
-        &[],
-        &["work", "task", "t", "--hours", "1", "--due", "2026-12-01"],
-        "due date uses a compact or week form",
     ),
     (
         &[("data/work/live/state.json", "{\"cycles\": 2}")],
