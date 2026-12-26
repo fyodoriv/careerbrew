@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds the command and a fake judge only to record answers (xtask/tests/rust_layout.rs).
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
 pin=58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1
