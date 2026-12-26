@@ -1852,6 +1852,8 @@ fn a_turn_names_odd_feed_places_like_python() {
             ));
         }
     }
+    // A channel that is a number, on an event with no time.
+    events.push_str("{\"id\": \"no-time\", \"ask_mark\": \"not-ask\", \"channel\": 5}\n");
     std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
     std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
