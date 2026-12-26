@@ -760,6 +760,7 @@ __pycache__/
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/private_terms.rs
+!/crates/live/tests/port_267.rs
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_pm_send.rs
