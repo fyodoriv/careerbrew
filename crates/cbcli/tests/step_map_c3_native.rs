@@ -29,7 +29,7 @@ struct Listener(Child, BufReader<ChildStdout>, PathBuf);
 impl Listener {
     fn new(flag: PathBuf) -> Self {
         std::fs::write(&flag, "").unwrap();
-        let script = "trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
+        let script = "trap 'echo term' TERM; trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
                       while [ -e \"$0\" ]; do sleep 0.05; done; echo end";
         let mut child = Command::new("/bin/sh")
             .args(["-c", script])
@@ -64,7 +64,13 @@ impl Drop for Listener {
 #[test]
 fn each_web_control_signals_the_live_loop_and_not_the_old_pid() {
     let _held = env();
-    for (control, signal) in [("pause", "usr1"), ("resume", "usr1"), ("reload", "usr2")] {
+    // `off` waits for the held watcher lock to open, so it takes ten seconds.
+    for (control, signal) in [
+        ("off", "term"),
+        ("pause", "usr1"),
+        ("resume", "usr1"),
+        ("reload", "usr2"),
+    ] {
         let home = Home::new(&[]);
         let mut live = Listener::new(home.base.join("live"));
         let mut other = Listener::new(home.base.join("other"));
