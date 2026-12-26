@@ -293,8 +293,16 @@ fn a_text_start_that_cannot_start_names_the_fix_and_writes_nothing() {
             home.write(broken, "{");
         }
         let (code, out, err) = home.run_with(NOW, &web, &["start", flag, "--no-refresh"]);
-        assert_eq!(code, 2, "{broken}: {out}{err}");
-        assert!(out.contains(fix), "{broken}: {out}{err}");
+        if folder {
+            assert_eq!(code, 2, "{broken}: {out}{err}");
+            assert!(out.contains(fix), "{broken}: {out}{err}");
+        } else {
+            assert_eq!(code, 1, "{broken}: {out}{err}");
+            assert!(
+                out.is_empty() && err.contains(broken) && err.contains("restore it from a backup"),
+                "{err}"
+            );
+        }
         let log = home.data.join("day/log-2026-10-19.md");
         assert!(!log.exists(), "{broken}");
     }

@@ -489,12 +489,17 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
-A port must treat a damaged file as Python does.
+On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.
+Keep accepting all forms that careerbrew, plugins and calendar exports write or that the docs allow.
+Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a schema key and one repair.
+For a sealed record or one-line JSON use an item number and key instead. Never show saved values.
+The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
+The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
-The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
+The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.
 A failure prints one table: command, file, damage, Python, Rust.
 
 How the two sides are compared:
@@ -15444,3 +15449,25 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
+
+### Repairing startup and watcher inputs (#1835 and #2083)
+
+With run pages off, startup checks the checklist, inbox and project sources
+before it prints steps. An invalid record stops the command with exit 1.
+The message identifies a file and a line or item without quoting saved data.
+Restore the named file from a backup and retry. The web watcher control
+returns the same repair in the error box before it starts a process.
+
+For an unreadable web token, run `careerbrew web rotate-token --yes`.
+This signs out open tabs. If the local web server cannot start, run
+`careerbrew start --no-web` to continue without the web app.
+
+A watcher turn checks the saved work records, results, tasks, goals,
+day plan, mail cursor and user sources before it collects anything.
+A damaged record leaves the turn idle. The watcher logs one repair per
+turn and retries on the next turn. Run `careerbrew day watch status`
+to see the same problem. Restore the named file from a backup.
+With an explicit `--interval`, the loop skips the work-hours gate.
+An invalid hour can still prevent planning without stopping collection.
+For sealed records the message identifies an item and a key because
+the encrypted file has no editable line numbers.

@@ -7,6 +7,9 @@
 //! handler reads those terms, and the terms of installed plugins, before it
 //! makes the probe lock and redacts each text the same way
 //! (`steps::say_text`).
+#[path = "watch_damage.rs"]
+pub(super) mod watch_damage;
+
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -65,6 +68,10 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "status" => args.accept(&["interval"]),
         _ => return None,
     }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if let Some(problem) = watch_damage::turn(ctx, &context.store()) {
+        return Some(watch_damage::stop(problem));
+    }
     // Read before the probe lock is made: this refusal must come first.
     let terms = ctx.say_terms()?;
     let say = |text: &str| super::say_text(text, &terms);
@@ -76,7 +83,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if path.exists() && !path.is_file() {
         return None;
     }
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let state = careerbrew_day::watch::state(&ctx.root).ok()?;
     let mode = match state.get("state") {

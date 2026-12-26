@@ -1,0 +1,370 @@
+//! Damaged inputs stop before a native start or watcher turn can change the home.
+mod port_home;
+
+use port_home::Home;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+const NOW: &str = "2026-10-19T08:00:00+00:00";
+const SETTINGS: &str = "timezone: Etc/UTC\nrun_pages: false\n";
+
+fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn walk(dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                out.push((path.clone(), vec![]));
+                walk(&path, out);
+            } else {
+                out.push((path.clone(), fs::read(path).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, &mut out);
+    out.sort();
+    out
+}
+
+fn guarded(h: &Home, args: &[&str], expected: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let hook = h.base.join("unexpected");
+    fs::write(&hook, "#!/bin/sh\ntouch \"$HOME/started\"\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    let dist = h.base.join("dist");
+    fs::create_dir_all(&dist).unwrap();
+    fs::write(dist.join("index.html"), "").unwrap();
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", proxy.local_addr().unwrap());
+    let bin = h.base.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    for name in ["git", "gh", "open", "xdg-open", "osascript", "security"] {
+        let path = bin.join(name);
+        if !path.exists() {
+            std::os::unix::fs::symlink(&hook, path).unwrap()
+        }
+    }
+    let search = format!("{}:/usr/bin:/bin", bin.display());
+    let hook = hook.to_str().unwrap();
+    let before = snapshot(&h.data);
+    let (code, out, err) = h.run_with(
+        NOW,
+        &[
+            ("CAREERBREW_NATIVE_PYTHON", hook),
+            ("BROWSER", hook),
+            ("PATH", &search),
+            (
+                "CAREERBREW_WEB_BIN",
+                h.base.join("missing").to_str().unwrap(),
+            ),
+            ("CAREERBREW_WEB_DIST", dist.to_str().unwrap()),
+            ("HTTPS_PROXY", &url),
+            ("HTTP_PROXY", &url),
+        ],
+        args,
+    );
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (1, "", expected),
+        "{args:?}"
+    );
+    assert_eq!(snapshot(&h.data), before);
+    assert!(!h.base.join("started").exists());
+    proxy.set_nonblocking(true).unwrap();
+    assert_eq!(
+        proxy.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+const START: &[&str] = &["start", "--no-watch", "--no-refresh"];
+const SERVER:&str="error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.\n";
+
+#[test]
+fn text_start_checks_the_web_files_before_launch() {
+    for raw in ["[1]", "5", r#""secret""#, "[]", "0", r#""""#, "{"] {
+        let h = Home::new(&[("settings.yaml", SETTINGS), ("day/web.json", raw)]);
+        guarded(&h,START,"error: day/web.json, item 1, key server: expected a JSON object for the web server (fix: restore it from a backup). Nothing was changed.\n");
+        h.write("day/web.json", "{}");
+        guarded(&h, START, SERVER);
+    }
+    let h = Home::new(&[("settings.yaml", SETTINGS), ("day/web-token.json", "{")]);
+    guarded(&h,START,"error: day/web-token.json, item 1, key token: cannot read the web token (fix: run careerbrew web rotate-token --yes). Nothing was changed.\n");
+    h.ok(NOW, &["web", "rotate-token", "--yes"]);
+    let token: serde_json::Value = serde_json::from_str(&h.read("day/web-token.json")).unwrap();
+    assert!(!token["token"].as_str().unwrap().is_empty());
+    guarded(&h, START, SERVER);
+    h.ok(NOW, &["start", "--no-web", "--no-watch", "--no-refresh"]);
+}
+
+#[test]
+fn all_text_lists_are_checked_before_the_first_step() {
+    for (file, raw, where_, why) in [
+        (
+            "day/inbox.json",
+            r#"{"items":[{"status":"open","kind":"note"}]}"#,
+            "item 1, key id",
+            "id must be text",
+        ),
+        (
+            "day/inbox.json",
+            r#"{"items":[{"status":"open","id":"secret","type":"proposal"}]}"#,
+            "item 1, key kind",
+            "kind must be text",
+        ),
+        (
+            "day/inbox.json",
+            "{\n\"items\": 3\n}",
+            "line 2",
+            "items must be a list",
+        ),
+        (
+            "work/projects.yaml",
+            "projects:\n  hidden:\n    sources: secret\n",
+            "line 3",
+            "sources must be a list",
+        ),
+        (
+            "work/projects.yaml",
+            "projects:\n  hidden:\n    sources:\n      - kind: repo\n        ref: 12\n",
+            "line 5",
+            "ref must be nonempty text",
+        ),
+        (
+            "day/watch.json",
+            "{",
+            "item 1, key state",
+            "cannot read the watcher state",
+        ),
+    ] {
+        let h = Home::new(&[("settings.yaml", SETTINGS), (file, raw)]);
+        let message=format!("error: {file}, {where_}: {why} (fix: restore it from a backup). Nothing was changed.\n");
+        for args in [
+            &["start", "--no-watch", "--no-web"][..],
+            &["start", "--no-watch", "--no-web", "--no-refresh"],
+        ] {
+            guarded(&h, args, &message);
+        }
+        h.write(
+            file,
+            if file.ends_with(".yaml") {
+                "projects: {}\n"
+            } else {
+                "{}"
+            },
+        );
+        h.ok(NOW, &["start", "--no-watch", "--no-web", "--no-refresh"]);
+    }
+}
+
+#[test]
+fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
+    use careerbrew_web::{http::Request, server::Outcome};
+    let h = Home::new(&[("day/watch.json", "{")]);
+    let state = h.front(NOW);
+    let post = |action: &str| {
+        let req = Request {
+            method: "POST".into(),
+            target: format!("/api/watch/{action}"),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                ("Content-Length".into(), "2".into()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(response) = state.handle(&req, b"{}") else {
+            panic!("handed over")
+        };
+        (
+            response.status,
+            serde_json::from_slice::<serde_json::Value>(&response.body).unwrap(),
+        )
+    };
+    let before = snapshot(&h.data);
+    let (status, body) = post("on");
+    assert_eq!(status, 400);
+    assert_eq!(body["error"],"error: day/watch.json, item 1, key state: cannot read the watcher state (fix: restore it from a backup). Nothing was changed.");
+    assert_eq!(snapshot(&h.data), before);
+    h.write("day/watch.json", r#"{"state":"off","version":2}"#);
+    let (status, body) = post("on");
+    let stopped = post("off");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["watcher"]["state"], "on");
+    assert_eq!(stopped.0, 200);
+}
+
+fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
+    let h = Home::new(&[]);
+    for name in [
+        "day/calendars.yaml",
+        "mail.yaml",
+        "profile.yaml",
+        "settings.yaml",
+        "sensitive-terms.txt",
+        "work/sources.yaml",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../profile/examples")
+            .join(name);
+        h.write(name, &fs::read_to_string(path).unwrap());
+    }
+    let path = h.data.join(file);
+    let backup = fs::read(&path).ok();
+    h.write(file, raw);
+    let repair = if file == "work/tasks.yaml" && why == "id must be nonempty text" {
+        "give the task a unique text id"
+    } else {
+        "restore it from a backup"
+    };
+    let message = format!("error: {file}, {place}: {why} (fix: {repair}). Nothing was changed.\n");
+    guarded(&h, &["day", "watch", "once"], &message);
+    guarded(&h, &["day", "watch", "status"], &message);
+    if matches!(
+        file,
+        "work/sources.yaml" | "work/connectors.yaml" | "day/cursors.json"
+    ) {
+        guarded(&h, &["start", "--no-watch", "--no-web"], &message);
+    }
+    if let Some(data) = backup {
+        fs::write(path, data).unwrap()
+    } else {
+        fs::remove_file(path).unwrap()
+    }
+    assert!(h.ok(NOW, &["day", "watch", "once"]).contains("cycle:"));
+}
+
+#[test]
+fn a_damaged_turn_and_status_name_the_record_and_resume_after_restore() {
+    for case in [
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"private\",\"at\":null}",
+            "line 1",
+            "at must be a nonempty timestamp",
+        ),
+        ("work/evidence.jsonl", "{}", "line 1", "id must be text"),
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"first\"}\n\n{\"id\":\"private\",\"at\":\"\"}",
+            "line 3",
+            "at must be a nonempty timestamp",
+        ),
+        (
+            "work/evidence.jsonl",
+            "{\"id\":\"first\"}\nnot-json",
+            "line 2",
+            "cannot read the JSON record",
+        ),
+        (
+            "work/feed/events.jsonl",
+            "{\"id\":\"hidden\",\"personal\":3}",
+            "line 1",
+            "personal must be a boolean",
+        ),
+        (
+            "work/feed/originals.jsonl",
+            "{}",
+            "line 1",
+            "id must be text",
+        ),
+        (
+            "work/feed-rules.yaml",
+            "rules:\n- when: {kind: 5}\n",
+            "line 2",
+            "invalid feed rule when",
+        ),
+        (
+            "day/notifications.json",
+            r#"{"items":[{"id":"x","key":"y","refs":[3]}]}"#,
+            "item 1, key refs",
+            "invalid notification refs",
+        ),
+        (
+            "day/2026-10-19.jsonl",
+            "{}",
+            "line 1",
+            "missing or invalid result id",
+        ),
+        (
+            "day/2026-10-19.jsonl",
+            r#"{"id":"private","title":5}"#,
+            "line 1",
+            "title must be text",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: 4\n  title: private\n",
+            "line 2",
+            "id must be nonempty text",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: private\n  links: 3\n  title: private\n",
+            "line 3",
+            "links must be a list of links",
+        ),
+        (
+            "goals.yaml",
+            "long_term:\n",
+            "line 1",
+            "long_term must be a list",
+        ),
+        (
+            "goals.yaml",
+            "long_term:\n- 3\n",
+            "line 2",
+            "long_term must be a list of mappings",
+        ),
+        (
+            "day/plan-2026-10-19.json",
+            "{}",
+            "item 1, key schedule",
+            "schedule must be a list",
+        ),
+        (
+            "day/cursors.json",
+            r#"{"mail":{"last_good":"29.11.2026"}}"#,
+            "item 1, key last_good",
+            "last_good must be an ISO timestamp",
+        ),
+    ] {
+        check_turn(case.0, case.1, case.2, case.3)
+    }
+}
+
+#[test]
+fn sources_are_checked_before_any_command_or_request() {
+    for authors in ["3", "true", "2026-12-31", "{3: private}"] {
+        check_turn(
+            "work/sources.yaml",
+            &format!("sources:\n- kind: git\n  path: .\n  authors: {authors}\n"),
+            "line 4",
+            "authors must be text, a list or a mapping with text keys",
+        );
+    }
+    for key in ["api", "user", "token"] {
+        check_turn(
+            "work/connectors.yaml",
+            &format!("connectors:\n- kind: github\n  {key}: 3\n"),
+            "line 3",
+            &format!("{key} must be text"),
+        );
+    }
+}
+
+#[test]
+fn sealed_evidence_identifies_the_item_without_quoting_the_value() {
+    let h = Home::new(&[]);
+    fs::remove_file(h.data.join(".plaintext")).unwrap();
+    let key = careerbrew_vault::synthetic::key_for_data(&h.data, &h.base.join("backup.key"), true)
+        .unwrap();
+    let raw = b"{\"id\":\"first\"}\n\n{\"id\":\"second\"}\n{\"id\":\"private\",\"at\":null}\n";
+    let path = h.data.join("work/evidence.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, careerbrew_vault::seal(&key, raw).unwrap()).unwrap();
+    guarded(&h,&["day","watch","once"],"error: work/evidence.jsonl, item 3, key at: at must be a nonempty timestamp (fix: restore it from a backup). Nothing was changed.\n");
+    fs::remove_file(path).unwrap();
+    h.ok(NOW, &["day", "watch", "status"]);
+}

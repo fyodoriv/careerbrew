@@ -39,6 +39,7 @@ pub mod tutor_views;
 pub mod version;
 pub mod views;
 pub mod watch_acts;
+pub mod watch_input;
 mod work_page;
 pub mod work_rest;
 pub mod work_views;
