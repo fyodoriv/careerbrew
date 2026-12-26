@@ -103,13 +103,23 @@ fn content_text(content: &Value) -> String {
     }
 }
 
+/// The lines of `str.splitlines`; a `\r\n` only adds an empty one.
+pub fn python_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c| {
+        matches!(
+            c,
+            '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'
+                ..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    })
+}
+
 fn parse(value: &str) -> Value {
     if let Ok(data) = serde_json::from_str(value) {
         return data;
     }
     Value::Array(
-        value
-            .lines()
+        python_lines(value)
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
             .collect(),
     )
@@ -224,7 +234,7 @@ pub fn event(object: &Value, source: &str) -> Result<Option<Value>> {
     item.insert("at".into(), at(&timestamp)?);
     item.insert(
         "title".into(),
-        json!(text(Some(&title)).lines().next().unwrap_or_default()),
+        json!(python_lines(&text(Some(&title))).next().unwrap_or_default()),
     );
     item.insert("text".into(), body);
     item.insert("original".into(), object.clone());
@@ -376,7 +386,7 @@ fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(Str
     let bytes = std::fs::read(&path)?;
     let mut tools = BTreeMap::new();
     let mut texts = Vec::new();
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };
@@ -444,7 +454,7 @@ pub fn store(
     let mut failed_sources = BTreeSet::new();
     let mut recognized = false;
     let bytes = std::fs::read(&path)?;
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };
