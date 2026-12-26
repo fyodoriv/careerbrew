@@ -105,6 +105,8 @@ fn validation_home(setup: &Setup) -> common::Home {
         "CAREERBREW_NATIVE_REPO",
         checkout.to_str().unwrap(),
     );
+    let catalog = common::repo().join("knowledge/exercises");
+    common::with_env(&mut home, "CAREERBREW_EXERCISES", catalog.to_str().unwrap());
     home
 }
 
