@@ -38,7 +38,7 @@
 //! crash on. A corporate role gets the role refusal of `indie` from `run`
 //! itself. The watcher and refresh
 //! check (`snapshot_check`) serves an unchanged plugin baseline and the
-//! company changes, which are only noted.
+//! company changes, which mark their prep stale.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -4034,8 +4034,8 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
-/// `changes.check` uses kind[:-1], and "companie" falls through to "noted".
-const COMPANY: &str = "companie";
+/// The row kind of a changed, added or removed company (#2430).
+const COMPANY: &str = "company";
 
 /// One snapshot section: its key, its row kind and the ids hashed now.
 type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
@@ -4071,10 +4071,10 @@ fn pivots<'a>(
                 None if kind == "page" => continue,
                 None => "added",
             };
-            let names = if kind == "page" {
-                citing(companies, id)?
-            } else {
-                Vec::new()
+            let names = match kind {
+                "page" => citing(companies, id)?,
+                COMPANY => vec![company_name(id, companies.records.get(id)?)?],
+                _ => Vec::new(),
             };
             out.push(Pivot {
                 kind,
@@ -4170,6 +4170,11 @@ impl From<careerbrew_vault::atomic::StoreError> for Stop {
     }
 }
 
+/// `changes.pivot` rebuilds the job strategy for these two kinds.
+fn rebuilds(kind: &str) -> bool {
+    matches!(kind, "company" | "page")
+}
+
 /// `changes.pivot` re-assesses the promotion case for these two kinds.
 fn replans(kind: &str) -> bool {
     matches!(kind, "ladder" | "plugin")
@@ -4210,7 +4215,7 @@ fn prepare_pivots(
     terms: &[String],
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Prepared> {
-    let strategy = if changes.iter().any(|c| c.kind == "page") {
+    let strategy = if changes.iter().any(|c| rebuilds(c.kind)) {
         super::rust19::prepare_page_strategy(ctx, files.vault)?.map(|plan| {
             Box::new(
                 move |ctx: &Ctx, vault: &careerbrew_vault::transfer::Context| {
@@ -4287,7 +4292,7 @@ fn prepare_pivots(
     } in changes
     {
         let action = match kind {
-            "page" => {
+            kind if rebuilds(kind) => {
                 let affected = if names.is_empty() {
                     "no company".to_owned()
                 } else {
@@ -4364,8 +4369,8 @@ impl Prepared {
                     replan_once(ctx, &store, replan).map_err(Stop::Model)?;
                 }
             }
-            // Python saves once per page, even when no company cites it.
-            if let (&"page", Some(save)) = (kind, &self.strategy) {
+            // Rebuild even if this change has no company name to mark.
+            if let Some(save) = self.strategy.as_ref().filter(|_| rebuilds(kind)) {
                 save(ctx, vault)?;
             }
             for name in names {
@@ -4671,7 +4676,7 @@ fn ready_to_fetch(
             .collect();
         let mut may = pivots(prev, ladders, companies, trees, &other)?;
         may.extend(pivots(prev, ladders, companies, trees, &[])?);
-        if may.iter().any(|c| c.kind == "page") {
+        if may.iter().any(|c| rebuilds(c.kind)) {
             super::rust19::prepare_page_strategy(ctx, files.vault)?;
         }
         if !may.is_empty() {

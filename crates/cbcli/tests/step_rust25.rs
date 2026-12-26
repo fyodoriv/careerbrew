@@ -1578,12 +1578,6 @@ const LADDER: (&str, &str) = (
     "id: synthetic-ladder\nname: Synthetic ladder é\norigin: elsewhere\nsince: 2026-01-02\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft ✓\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n    descriptions: {two: Builds synthetic widgets}\n",
 );
 
-/// A stale snapshot: every ladder and company counts as added.
-const STALE: (&str, &str) = (
-    "changes/snapshot.json",
-    "{\"companies\": {}, \"ladders\": {}, \"pages\": {}, \"plugins\": {}}",
-);
-
 /// A snapshot that holds no section yet (`null`): a first run.
 const NULL_SNAPSHOT: (&str, &str) = ("changes/snapshot.json", "null");
 
@@ -2444,11 +2438,14 @@ fn changes_refuses_what_python_must_run() {
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }
-    // Every ladder and company counts as added: one replan each.
+    // An empty ladder section triggers a replan for each ladder.
     let stale = prepare_setup(&Setup {
         id: "changes-stale",
-        cli: &[],
-        files: &[PLAIN, STALE],
+        cli: BASELINE,
+        files: &[PLAIN],
+    });
+    edit_snapshot(&stale, |snapshot| {
+        snapshot["ladders"] = serde_json::json!({});
     });
     assert_same(&stale, &["changes"], true, "changes found a change");
 }
@@ -2563,14 +2560,13 @@ fn edit_snapshot(home: &common::Home, edit: impl FnOnce(&mut serde_json::Value))
     std::fs::write(path, bytes).unwrap();
 }
 
-fn pivot_home(pages: bool, files: &'static [(&'static str, &'static str)]) -> common::Home {
-    pivot_home_after(BASELINE, pages, files)
+fn pivot_home(files: &'static [(&'static str, &'static str)]) -> common::Home {
+    pivot_home_after(BASELINE, files)
 }
 
 /// `pivot_home` with its own setup commands (the last one is the baseline).
 fn pivot_home_after(
     cli: &'static [&'static [&'static str]],
-    pages: bool,
     files: &'static [(&'static str, &'static str)],
 ) -> common::Home {
     let home = prepare_setup(&Setup {
@@ -2579,22 +2575,16 @@ fn pivot_home_after(
         files,
     });
     edit_snapshot(&home, |prev| {
-        let companies = prev["companies"].as_object_mut().unwrap();
-        companies.remove("amazon").unwrap();
-        *companies.get_mut("gitlab").unwrap() = "old".into();
-        companies.insert("former".into(), "old".into());
-        if pages {
-            prev["pages"] = serde_json::json!({
-                "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
-                "unknown-source": "old"
-            });
-        }
+        prev["pages"] = serde_json::json!({
+            "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
+            "unknown-source": "old"
+        });
     });
     home
 }
 
 #[test]
-fn changes_company_and_page_pivots_match_python() {
+fn changes_page_pivots_match_python() {
     strict(NOW);
     for files in [
         &[PLAIN] as &[(&str, &str)],
@@ -2607,8 +2597,8 @@ fn changes_company_and_page_pivots_match_python() {
             ("changes/events.jsonl", "{\"kind\": \"earlier\"}\n"),
         ],
     ] {
-        let home = pivot_home(true, files);
-        assert_same(&home, &["changes"], true, "company and page pivots");
+        let home = pivot_home(files);
+        assert_same(&home, &["changes"], true, "page pivots");
         check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
     }
 }
@@ -2664,26 +2654,56 @@ const REPORT: (&str, &str) = (
 );
 
 #[test]
-fn changes_company_only_matches_python_with_reports() {
+fn a_changed_company_rebuilds_strategy_and_marks_prep_stale() {
     strict(NOW);
-    let home = pivot_home(false, &[PLAIN, REPORT]);
-    assert_same(&home, &["changes"], true, "company changes without pages");
-    assert!(!home.data.join("prep/stale.json").exists());
+    let home = prepare_setup(&Setup {
+        id: "changes-company-strategy",
+        cli: BASELINE,
+        files: &[PLAIN, REPORT, ("jobs/chosen.json", r#"{"7":"target"}"#)],
+    });
+    edit_snapshot(&home, |prev| {
+        let (_, hash) = prev["companies"]
+            .as_object_mut()
+            .unwrap()
+            .iter_mut()
+            .next()
+            .unwrap();
+        *hash = "old".into();
+    });
+    let seen = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(seen.stdout.starts_with("changed: company "), "{seen:?}");
+    assert_eq!(
+        seen.events
+            .iter()
+            .filter(|e| e.contains("jobs.strategy"))
+            .count(),
+        1
+    );
+    assert!(std::fs::read_to_string(home.data.join("out/strategy.md"))
+        .unwrap()
+        .contains("Synthetic Co"));
+    let marks: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("prep/stale.json")).unwrap()).unwrap();
+    let marks = marks.as_object().unwrap();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks.values().next().unwrap()["reason"], "company changed");
+    let again = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(again.code, Some(0), "{again:?}");
+    assert!(again.stdout.starts_with("no changes"), "{again:?}");
+    assert_eq!(again.files, seen.files);
 }
 
 #[test]
 fn changes_rebuilds_strategy_for_each_removed_page() {
     strict(NOW);
-    let home = pivot_home(
-        true,
-        &[
-            PLAIN,
-            REPORT,
-            ("jobs/chosen.json", r#"{"7":"target"}"#),
-            ("jobs/strategy.json", "{}"),
-            ("out/strategy.md", "old"),
-        ],
-    );
+    let home = pivot_home(&[
+        PLAIN,
+        REPORT,
+        ("jobs/chosen.json", r#"{"7":"target"}"#),
+        ("jobs/strategy.json", "{}"),
+        ("out/strategy.md", "old"),
+    ]);
     assert_same(&home, &["changes"], true, "page pivots with a chosen job");
     assert!(std::fs::read_to_string(home.data.join("out/strategy.md"))
         .unwrap()
@@ -2709,7 +2729,7 @@ fn changes_pivot_refuses_before_updating_snapshot() {
         &[PLAIN, ("prep/stale.json", "[1]")],
         &[],
     ] {
-        let home = pivot_home(true, files);
+        let home = pivot_home(files);
         let mut before = Vec::new();
         let data = home._dir.path().join("snap/data");
         if files.is_empty() {
@@ -2728,7 +2748,7 @@ fn changes_pivot_refuses_before_updating_snapshot() {
 fn changes_sealed_pivot_preserves_encryption_and_content() {
     strict(NOW);
     for files in [&[] as &[(&str, &str)], &[REPORT]] {
-        let home = pivot_home(true, files);
+        let home = pivot_home(files);
         assert_same(&home, &["changes"], true, "sealed changes");
         let key = std::fs::read_to_string(&home.key).unwrap();
         let read = |side| {
@@ -2976,15 +2996,15 @@ fn changes_ladder_attention_matches_python() {
 /// Ladder rows come first, as in `changes.check`, in a plaintext and an
 /// encrypted folder.
 #[test]
-fn changes_ladder_attention_joins_company_and_page_pivots() {
+fn changes_ladder_attention_joins_page_pivots() {
     strict(NOW);
     for (cli, files) in [
         (BASELINE, &[PLAIN, RETIRED] as &[(&str, &str)]),
         (RETIRED_SAVED, &[]),
     ] {
-        let home = pivot_home_after(cli, true, files);
+        let home = pivot_home_after(cli, files);
         edit_snapshot(&home, stale_ladders);
-        assert_same(&home, &["changes"], true, "ladder, company and page");
+        assert_same(&home, &["changes"], true, "ladder and page");
         let read = |side| {
             let seen = observe(&home, &["changes"], &side);
             assert_eq!(seen.code, Some(0));
@@ -2993,10 +3013,7 @@ fn changes_ladder_attention_joins_company_and_page_pivots() {
                 .lines()
                 .map(|line| line.split(' ').nth(1).unwrap().to_owned())
                 .collect();
-            assert_eq!(
-                kinds,
-                ["ladder", "ladder", "companie", "companie", "companie", "page", "page"]
-            );
+            assert_eq!(kinds, ["ladder", "ladder", "page", "page"]);
             let key = std::fs::read_to_string(&home.key).ok();
             ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
                 let raw = std::fs::read(home.data.join(rel)).unwrap();

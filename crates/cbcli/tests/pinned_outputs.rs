@@ -513,7 +513,7 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
 }
 
 /// A company change since the saved snapshot makes a pivot result on the
-/// pinned day. It marks no prep stale: the kind is spelled `companie`.
+/// pinned day and marks interview prep stale.
 #[test]
 fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
@@ -553,7 +553,7 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let out = watch(&home);
     let results = texts(&home.data.join("day"));
     assert!(
-        results.contains("2026-01-05T11:00") && results.contains("pivot:companie:"),
+        results.contains("2026-01-05T11:00") && results.contains("pivot:company:"),
         "{out} {results}"
     );
     let stale = home.read("prep/stale.json");
