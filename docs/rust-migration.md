@@ -14306,6 +14306,8 @@ A hand-over writes nothing (#2262):
   Python stops there with exit 1; native exits 2 (`day log`: 1).
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
+`day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
+
 ## Stories run the native program (#2246)
 
 `cb` in `tests/e2e/lib.sh` now runs `careerbrew-native` from the release build.
