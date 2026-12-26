@@ -966,6 +966,28 @@ fn the_scan_notice_is_recorded() {
     }
 }
 
+/// A real rebuild leaves sharing off when the owner has never enabled it.
+#[test]
+fn a_work_turn_leaves_weekly_sharing_off_by_default() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "map-b2-weekly-off",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "map-b2-weekly-off");
+    assert!(!out.exists());
+    assert!(!h.data.join("metrics-share.json").exists());
+}
+
 /// With `metrics_share` on, a rebuild writes the week's numbers once.
 #[test]
 fn a_work_turn_writes_the_weekly_numbers_like_python() {
