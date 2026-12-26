@@ -15054,6 +15054,13 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## Odd calendar `me` values (#1995)
+
+A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+A file where a second top-level component closes is noted as `ValueError`, as in Python.
+Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
+A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
+
 ## A feed import next to an odd project file (#2496)
 
 On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.

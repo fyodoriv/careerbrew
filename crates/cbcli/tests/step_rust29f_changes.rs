@@ -477,6 +477,67 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     same_turn(&h, "rust29f-work-calendar-again");
 }
 
+/// Calendar files and `me` values Python reads or names in a note: a folder,
+/// an empty, blank, marked, non-text or broken file, a path relative to the
+/// command's folder, and a `me` that is a text, a map or odd list items.
+const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/me1.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/me2.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/me3.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/me4.ics\n  me: 0\n";
+
+#[test]
+fn a_work_turn_with_odd_calendar_files_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-calendar-odd",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    std::fs::write(h.data.join("day/calendars.yaml"), ODD_CALENDARS).unwrap();
+    std::fs::create_dir_all(h.home.join("folder.ics")).unwrap();
+    let open = MEETINGS.replace("END:VCALENDAR\n", "");
+    let marked = format!("\u{feff}{MEETINGS}");
+    let twice = format!("{MEETINGS}{MEETINGS}");
+    for (name, bytes) in [
+        ("work.ics", MEETINGS.as_bytes()),
+        ("empty.ics", b"".as_slice()),
+        ("blank.ics", b"\n\n".as_slice()),
+        ("mark.ics", marked.as_bytes()),
+        (
+            "latin.ics",
+            b"BEGIN:VCALENDAR\nX:caf\xe9\nEND:VCALENDAR\n".as_slice(),
+        ),
+        ("page.ics", b"<html></html>\n".as_slice()),
+        ("open.ics", open.as_bytes()),
+        ("two.ics", twice.as_bytes()),
+    ] {
+        std::fs::write(h.home.join(name), bytes).unwrap();
+    }
+    // Each `me` shape reads its own meetings, so one cannot hide another.
+    for n in 1..=4 {
+        let own = MEETINGS.replace("UID:u", &format!("UID:me{n}-u"));
+        std::fs::write(h.home.join(format!("me{n}.ics")), own).unwrap();
+    }
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-calendar-odd");
+    let turn = one_turn(&h, &Side::Native);
+    for error in [
+        "isadirectoryerror",
+        "valueerror",
+        "unicodedecodeerror",
+        "filenotfounderror",
+    ] {
+        assert!(
+            turn.events.iter().any(|e| e.contains(error)),
+            "{error}: {:?}",
+            turn.events
+        );
+    }
+}
+
 /// A start turns the watcher on, and its turn serves an active job search.
 #[test]
 fn a_work_turn_with_an_active_job_search_is_like_python() {
