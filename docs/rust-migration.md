@@ -9861,9 +9861,9 @@ Observed (filled from hosted CI logs, `calibration` and `inheritance` lines):
   frozen tool contract, `G03` in `xtask/tests/support/gate_primary.rs`, refuses
   extra arguments). So the tests also append each `calibration`,
   `inheritance` and `tree calibration` line to the file that
-  `CAREERBREW_RESOURCES_RECORD` names. The hosted gate sets it, and its
-  "Resource calibration and US-58 timing lines" step prints the file to the job
-  log and the job summary: `gh run view --job <native-job-id> --log | rg calibration`.
+  `CAREERBREW_RESOURCES_RECORD` names. Until #2269 the hosted gate set it, and
+  its "Resource calibration and US-58 timing lines" step printed the file to the
+  job log and the job summary. That step is gone with the harness.
 
 ### Process-tree resource accounting (pre-registered 2026-11-17)
 
