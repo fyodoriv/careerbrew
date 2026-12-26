@@ -108,11 +108,16 @@ fn the_window_uses_the_standup_zone() {
 
 #[test]
 fn evidence_times_without_an_offset_use_the_configured_zone_not_dropped() {
-    let row = |id: &str, title: &str, at: &str| json!({"id":id,"kind":"external","title":title,"at":at});
+    let row =
+        |id: &str, title: &str, at: &str| json!({"id":id,"kind":"external","title":title,"at":at});
     let home = home(
         "timezone: Etc/GMT+4\nstandup_tz: America/Los_Angeles\n",
         &[
-            row("acme:1", "Moved the ledger job to the new queue", "2026-10-19T10:30:00"),
+            row(
+                "acme:1",
+                "Moved the ledger job to the new queue",
+                "2026-10-19T10:30:00",
+            ),
             row("acme:2", "Drafted the rollback plan", "2026-10-19T09:30:00"),
             row("acme:3", "A row with a broken time", "yesterday"),
         ],
@@ -139,7 +144,10 @@ fn ticket_keys_are_read_only_for_configured_projects() {
         let home = home(ZONE, std::slice::from_ref(&row));
         pass_rows(&home, MONDAY, &rows);
         let report = view(&home, MONDAY);
-        each(&named(&report, "groups", "label", "Other work")["actions"], "keys")
+        each(
+            &named(&report, "groups", "label", "Other work")["actions"],
+            "keys",
+        )
     };
     let project = json!({"rows":[{"title":"Ledger","owner":"me","keys":["PROJ-40"]}]});
     assert_eq!(keys(project), [json!(["PROJ-12"])]);
@@ -167,7 +175,10 @@ fn a_utf_8_commit_is_other_work_with_no_ticket() {
     let report = view(&home, MONDAY);
     let other = named(&report, "groups", "label", "Other work");
     assert_eq!(each(&other["actions"], "keys"), [json!([])]);
-    assert_eq!(other["talking_point"], "Decode UTF-8 file names (1 commit).");
+    assert_eq!(
+        other["talking_point"],
+        "Decode UTF-8 file names (1 commit)."
+    );
     assert_eq!(report["rows"], json!([]));
 }
 
@@ -183,9 +194,24 @@ fn feed_project_titles_can_be_null() {
         &home,
         MONDAY,
         &[
-            line("jira:1", "2026-10-16T15:00:00Z", "Moved a ticket to review", Value::Null),
-            line("jira:2", "2026-10-16T16:00:00Z", "Closed a ticket", json!({"title":null})),
-            line("jira:3", "2026-10-16T17:00:00Z", "Started a ticket", json!({"title":"Billing"})),
+            line(
+                "jira:1",
+                "2026-10-16T15:00:00Z",
+                "Moved a ticket to review",
+                Value::Null,
+            ),
+            line(
+                "jira:2",
+                "2026-10-16T16:00:00Z",
+                "Closed a ticket",
+                json!({"title":null}),
+            ),
+            line(
+                "jira:3",
+                "2026-10-16T17:00:00Z",
+                "Started a ticket",
+                json!({"title":"Billing"}),
+            ),
         ],
     );
     let saved: std::collections::BTreeMap<String, String> = home
@@ -207,7 +233,10 @@ fn feed_project_titles_can_be_null() {
     );
     let report = view(&home, MONDAY);
     let billing = named(&report, "rows", "title", "Billing");
-    assert_eq!(each(&billing["actions"], "title"), [json!("Started a ticket")]);
+    assert_eq!(
+        each(&billing["actions"], "title"),
+        [json!("Started a ticket")]
+    );
     assert_eq!(each(&billing["actions"], "via"), [json!("project Billing")]);
     assert!(!each(&report["rows"], "title").contains(&json!("No project")));
     let other = named(&report, "groups", "label", "Other work");
@@ -224,8 +253,16 @@ fn rows_show_only_when_your_work_matched_yours_too() {
     let home = home(
         "timezone: Etc/GMT+4\nstandup_me: ['Jane Doe']\n",
         &[
-            note("note:1", "Paired with Sam on PROJ-31 retries", "2026-10-16T13:00:00-04:00"),
-            note("note:2", "Wrote the PROJ-21 export spec", "2026-10-16T14:00:00-04:00"),
+            note(
+                "note:1",
+                "Paired with Sam on PROJ-31 retries",
+                "2026-10-16T13:00:00-04:00",
+            ),
+            note(
+                "note:2",
+                "Wrote the PROJ-21 export spec",
+                "2026-10-16T14:00:00-04:00",
+            ),
         ],
     );
     let row = |title: &str, status: &str, owner: &str, key: &str| json!({"title":title,"status":status,"owner":owner,"keys":[key]});
@@ -245,7 +282,10 @@ fn rows_show_only_when_your_work_matched_yours_too() {
         [json!("Order export"), json!("Checkout retries")]
     );
     assert_eq!(report["hidden"], 2);
-    assert_eq!(named(&report, "rows", "title", "Order export")["mine"], true);
+    assert_eq!(
+        named(&report, "rows", "title", "Order export")["mine"],
+        true
+    );
     let sam = named(&report, "rows", "title", "Checkout retries");
     assert_eq!(sam["mine"], false);
     assert_eq!(each(&sam["actions"], "via"), [json!("ticket PROJ-31")]);
@@ -266,14 +306,19 @@ fn the_merged_line_keeps_repo_and_link_from_any_copy() {
     feed_add(
         &home,
         MONDAY,
-        &[json!({"id":"gh:merge:15","source":"github","kind":"merge","actor":"me","at":"2026-10-16T18:30:00Z","title":"Merged PR #15","url":url})],
+        &[
+            json!({"id":"gh:merge:15","source":"github","kind":"merge","actor":"me","at":"2026-10-16T18:30:00Z","title":"Merged PR #15","url":url}),
+        ],
     );
     let report = view(&home, MONDAY);
     let actions = &named(&report, "groups", "label", "Other work")["actions"];
     assert_eq!(actions.as_array().unwrap().len(), 1, "{actions}");
     assert_eq!(actions[0]["repo"], "acme/shop");
     assert_eq!(actions[0]["url"], url);
-    assert_eq!(actions[0]["title"], "fix: retry the export on timeout (#15)");
+    assert_eq!(
+        actions[0]["title"],
+        "fix: retry the export on timeout (#15)"
+    );
 }
 
 #[test]
@@ -282,10 +327,25 @@ fn two_prs_with_the_same_title_stay_two_lines() {
     let home = home(
         ZONE,
         &[
-            pr("pr:acme/shop#1", "fix: typo", &url(1), "2026-10-16T11:00:00-04:00"),
+            pr(
+                "pr:acme/shop#1",
+                "fix: typo",
+                &url(1),
+                "2026-10-16T11:00:00-04:00",
+            ),
             // A rebase merge: the commit has no number.
-            commit("git:shop:aaa000", "shop", "fix: typo", "2026-10-16T11:30:00-04:00"),
-            pr("pr:acme/shop#2", "fix: typo", &url(2), "2026-10-16T12:00:00-04:00"),
+            commit(
+                "git:shop:aaa000",
+                "shop",
+                "fix: typo",
+                "2026-10-16T11:30:00-04:00",
+            ),
+            pr(
+                "pr:acme/shop#2",
+                "fix: typo",
+                &url(2),
+                "2026-10-16T12:00:00-04:00",
+            ),
         ],
     );
     let report = view(&home, MONDAY);
@@ -314,11 +374,17 @@ fn two_feed_events_with_one_title_on_two_tickets_stay_two_lines_on_their_rows() 
     feed_add(
         &home,
         MONDAY,
-        &[line(1, "2026-10-16T15:00:00Z"), line(2, "2026-10-16T16:00:00Z")],
+        &[
+            line(1, "2026-10-16T15:00:00Z"),
+            line(2, "2026-10-16T16:00:00Z"),
+        ],
     );
     let report = view(&home, MONDAY);
     assert_eq!(report["counts"]["actions"], 2);
-    for (title, id, key) in [("Row A", "jira:t1", "PROJ-1"), ("Row B", "jira:t2", "PROJ-2")] {
+    for (title, id, key) in [
+        ("Row A", "jira:t1", "PROJ-1"),
+        ("Row B", "jira:t2", "PROJ-2"),
+    ] {
         let actions = &named(&report, "rows", "title", title)["actions"];
         assert_eq!(each(actions, "ids"), [json!([id])]);
         assert_eq!(each(actions, "keys"), [json!([key])]);
@@ -334,12 +400,18 @@ fn two_feed_events_with_one_title_on_two_tickets_stay_two_lines_on_their_rows() 
 fn a_note_and_a_feed_event_of_one_action_are_one_line() {
     let home = home(
         ZONE,
-        &[note("note:c", "Reviewed the queue design", "2026-10-16T13:00:00-04:00")],
+        &[note(
+            "note:c",
+            "Reviewed the queue design",
+            "2026-10-16T13:00:00-04:00",
+        )],
     );
     feed_add(
         &home,
         MONDAY,
-        &[json!({"id":"gdocs:c1","source":"gdocs","kind":"comment","actor":"me","at":"2026-10-16T17:30:00Z","title":"Reviewed the queue design","url":"https://docs.example.com/d/1"})],
+        &[
+            json!({"id":"gdocs:c1","source":"gdocs","kind":"comment","actor":"me","at":"2026-10-16T17:30:00Z","title":"Reviewed the queue design","url":"https://docs.example.com/d/1"}),
+        ],
     );
     let report = view(&home, MONDAY);
     let actions = &named(&report, "groups", "label", "Other work")["actions"];
@@ -352,7 +424,11 @@ fn bad_rows_name_the_fix_and_write_nothing() {
     let home = Home::new(&[("settings.yaml", ZONE)]);
     std::fs::remove_file(home.data.join(".plaintext")).unwrap();
     home.ok(MONDAY, &["data", "encrypt"]);
-    pass_rows(&home, MONDAY, &json!([{"title":"Order export","owner":"me"}]));
+    pass_rows(
+        &home,
+        MONDAY,
+        &json!([{"title":"Order export","owner":"me"}]),
+    );
     let path = home.data.join("work/standup.json");
     let saved = std::fs::read(&path).unwrap();
     // Kept encrypted at rest.
@@ -432,7 +508,10 @@ fn the_page_puts_a_talking_point_first_then_status_then_evidence() {
         .next()
         .unwrap();
     let at = |class: &str| section.find(&format!(r#"class="{class}""#)).unwrap();
-    assert!(at("talk") < at("status") && at("status") < at("evidence"), "{section}");
+    assert!(
+        at("talk") < at("status") && at("status") < at("evidence"),
+        "{section}"
+    );
     assert!(section.contains(r#"<ul class="talk"><li>Retry the export on timeout (1 commit).</li><li>Add the export endpoint (1 PR).</li></ul>"#), "{section}");
     assert!(section.contains("<b>Status:</b> In review"), "{section}");
     assert!(!page.contains("<script>") && page.contains("&lt;script&gt;"));
@@ -468,7 +547,13 @@ fn cli_prints_counts_and_the_page_path_to_an_agent_never_titles() {
             .to_string(),
     )
     .unwrap();
-    let args = ["work", "standup", "--rows", rows.to_str().unwrap(), "--show"];
+    let args = [
+        "work",
+        "standup",
+        "--rows",
+        rows.to_str().unwrap(),
+        "--show",
+    ];
     let (code, out, err) = home.run_with(MONDAY, &zone, &args);
     assert_eq!(code, 0, "{out}{err}");
     for said in [
@@ -481,10 +566,16 @@ fn cli_prints_counts_and_the_page_path_to_an_agent_never_titles() {
     }
     let page = home.data.join("out/standup.html");
     assert!(out.contains(page.to_str().unwrap()), "{out}");
-    assert!(!out.contains("PROJECTZEBRA") && !out.contains("Order export"), "{out}");
+    assert!(
+        !out.contains("PROJECTZEBRA") && !out.contains("Order export"),
+        "{out}"
+    );
     let missing = home.base.join("missing.json");
     let args = ["work", "standup", "--rows", missing.to_str().unwrap()];
     let (code, out, err) = home.run_with(MONDAY, &zone, &args);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(out.starts_with("error: [Errno 2] No such file or directory:"), "{out}");
+    assert!(
+        out.starts_with("error: [Errno 2] No such file or directory:"),
+        "{out}"
+    );
 }

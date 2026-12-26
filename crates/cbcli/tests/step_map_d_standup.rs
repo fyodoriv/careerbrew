@@ -447,8 +447,6 @@ fn standup_merges_across_sources_and_keeps_private_events_out() {
     assert!(!page.contains("<link") && !page.contains("src="), "{page}");
 }
 
-||||||| 8af813e42
-
 const ZONE_ONLY: &str = "timezone: America/Toronto\n";
 /// Titles hold letters only: the web app hands a title with a number to Python
 /// when it rebuilds the day log.
