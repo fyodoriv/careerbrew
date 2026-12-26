@@ -14300,6 +14300,7 @@ These are still handed over:
 - a dangling output link, or one to the wrong kind of file;
 - a ladder text field that is an empty list or mapping, `0.0`, or a mapping of two or more keys with one that is no text;
 - a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder or level name that holds a `..` part;
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python

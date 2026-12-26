@@ -78,6 +78,43 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
+#[test]
+fn a_company_change_is_noted_through_linked_folders_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-company-linked",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_snapshot(&h, move_companies);
+    let live = h.data.parent().unwrap().to_path_buf();
+    for name in ["changes", "prep"] {
+        let kept = live.join(format!("kept-{name}"));
+        if h.data.join(name).exists() {
+            std::fs::rename(h.data.join(name), &kept).unwrap();
+        } else {
+            std::fs::create_dir_all(&kept).unwrap();
+        }
+        let target = format!("../kept-{name}");
+        std::os::unix::fs::symlink(target, h.data.join(name)).unwrap();
+    }
+    age_cursors(&h);
+    let got = run(&h, ARGS, &Side::Native, false);
+    assert!(
+        got.events.iter().any(|e| e.contains("changes.pivot")),
+        "{got:?}"
+    );
+    same(&h, ARGS, false, "linked folders");
+    run(&h, ARGS, &Side::Native, false);
+    for name in ["changes/events.jsonl", "prep/stale.json"] {
+        let kept = live.join(format!("kept-{name}"));
+        assert!(std::fs::metadata(&kept).unwrap().len() > 0, "{name}");
+    }
+}
+
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
