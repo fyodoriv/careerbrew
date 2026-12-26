@@ -633,7 +633,11 @@ fn machine_new_user_refuses_a_plugin() {
     strict(NOW);
     let h = home("rust28b-new-user-install", &[ZONE, PLAIN]);
     let args = ["machine", "new-user", "--plugin", "/nonexistent-synthetic"];
-    assert_refused(&h, &args, "machine.new-user plugin");
+    // `step_rust28b_newuser.rs` checks the whole text of a failed clone.
+    let seen = observe(&h, &args, &Side::Native);
+    assert_eq!(seen.code, Some(2), "{seen:?}");
+    assert!(seen.stdout.starts_with("error: "), "{seen:?}");
+    assert!(!h.data.join("plugins.lock.json").exists());
     let h = home(
         "rust28b-new-user-lock",
         &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")],

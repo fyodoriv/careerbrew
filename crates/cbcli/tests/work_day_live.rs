@@ -752,6 +752,37 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
     }
 }
 
+/// Drops what `day start` reads from the host: the shell checks, and whether
+/// the checkout that runs the test is on a branch or detached.
+fn without_host_state(got: &mut common::Observed) {
+    if let Ok(mut plan) = serde_json::from_str::<serde_json::Value>(&got.stdout) {
+        plan["start_of_day"]["preflight"] = serde_json::Value::Null;
+        got.stdout = plan.to_string();
+    } else {
+        got.stdout = got
+            .stdout
+            .lines()
+            .filter(|line| !line.starts_with("  warn  ") && !line.starts_with("  ok "))
+            .map(|line| {
+                if line.starts_with("  <repo>  ") {
+                    "  <repo>".to_owned()
+                } else {
+                    line.replace(" 1 not touched", " 0 not touched")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    for event in &mut got.events {
+        *event = event.replace("not_touched\": 1;", "not_touched\": 0;");
+    }
+    for line in &mut got.files {
+        if line.starts_with("day/work-2026-11-20.json ") {
+            line.truncate("day/work-2026-11-20.json".len());
+        }
+    }
+}
+
 /// Python's shlex keeps a backslash in single quotes, and its limits count
 /// characters. A plugin that passes there is not refused (#2353).
 #[test]
@@ -778,7 +809,12 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
         ])),
     });
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
-        let native = facts::check(&home, argv, "a plugin Python accepts");
+        let native = facts::check_run(
+            &home,
+            "a plugin Python accepts",
+            || observe(&home, argv, &Side::Native),
+            without_host_state,
+        );
         assert_eq!(native.code, Some(0), "{argv:?}: {native:?}");
         assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }

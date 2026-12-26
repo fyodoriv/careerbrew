@@ -30,8 +30,7 @@
 //! with a number or null `coverage`, a venv Python built for another CPU
 //! than this binary, a plugin or terms input
 //! `careerbrew_setup::redaction` refuses, a plugin step whose command is
-//! not found, a plugin step to run with a stdout Python would not decode as
-//! UTF-8, a sealed home with no key file, and a clock, zone or data root
+//! not found, a sealed home with no key file, and a clock, zone or data root
 //! Python could read another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
@@ -674,6 +673,7 @@ fn pull_only_row(repo: &Path) -> Option<CheckRow> {
         .filter(|folder| !folder.is_empty())
         .map_or_else(|| repo.to_path_buf(), PathBuf::from);
     let out = std::process::Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["remote", "get-url", "--push", "origin"])
@@ -840,13 +840,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
         return blocked(NO_TOOL);
     }
-    // Once a plugin command starts, the run is never handed over (Python
-    // would run it again). So every hand-over a later step could need is
-    // decided here: a stdout or child decoding that is not UTF-8.
-    let runs = steps.iter().any(|s| matches!(s, PluginStep::Run { .. }));
-    if runs && !super::super::unowned::utf8_stdout() {
-        return None;
-    }
     let settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -868,18 +861,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root_text = shown_root(ctx)?;
     if !root_text.is_ascii() {
         return None;
-    }
-    // A stdout that may not take project text outside ASCII is Python's, so
-    // hand over before the first write.
-    let utf8 = super::super::unowned::utf8_print();
-    if !utf8 {
-        let every = super::super::rust24::load_projects(&store, &ctx.root)?;
-        for (name, project) in &every {
-            let text = serde_json::to_string(&value::from_canon(project)).ok()?;
-            if !name.is_ascii() || !text.is_ascii() {
-                return None;
-            }
-        }
     }
 
     // Every input is read before any write, so a refusal leaves nothing.
@@ -1083,7 +1064,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &terms,
-        utf8,
+        utf8: true,
     };
     // Coverage and the checkup event are already saved, even without
     // plugin commands. A retry would compute the delta against this run.

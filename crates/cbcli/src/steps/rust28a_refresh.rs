@@ -24,17 +24,6 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
-/// The link's own host, when it and an `allowed_hosts` entry both hold a
-/// character outside host names: `Reading` cannot read such a host itself.
-fn odd_host(reading: &careerbrew_projects::views::Reading, reference: &str) -> Option<String> {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    let mut entries = reading.allowed_hosts.iter().flatten();
-    if !reference.contains("://") || entries.all(|host| host.chars().all(plain)) {
-        return None;
-    }
-    absorb::refs::python_host(reference).filter(|host| !host.chars().all(plain))
-}
-
 /// One stale source, as `projects.stale_sources` lists it.
 pub(super) struct Stale {
     /// Tenths of a day; None for a source never checked.
@@ -223,9 +212,11 @@ fn prepare(
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
-    let why = match odd_host(reading, reference) {
-        Some(host) => reading.host_reason(&host, kind),
-        None => reading.unreadable_reason(reference, kind)?,
+    let why = if reference.contains("://") {
+        let host = absorb::refs::python_host(reference)?.to_lowercase();
+        reading.host_reason(&host, kind)
+    } else {
+        String::new()
     };
     if !why.is_empty() {
         return Some(Err(why));
@@ -255,14 +246,6 @@ fn prepare(
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
-            // Python allows and requests such a host by its own rules. A
-            // plain proxy gets none: the address does not encode.
-            None if !absorb::ascii_host(reference)
-                && !careerbrew_sources::transport::Transport::from_env()
-                    .refuses_unsent(reference) =>
-            {
-                None
-            }
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),

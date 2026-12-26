@@ -30,6 +30,7 @@ fn history(name: &str) -> Result<PathBuf, String> {
 
 fn git(repo: &str, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(["-C", repo])
         .args(args)
         .output()
@@ -132,6 +133,30 @@ fn checkout_root() -> Option<String> {
         .map(str::to_owned)
 }
 
+// Like os.path.abspath, collapse ".." before Git visits any path component.
+// Canonicalizing would require every component to exist and follow symlinks.
+fn repositories(args: &[String]) -> Result<Vec<String>, String> {
+    let cwd = env::current_dir().map_err(|_| "cannot locate the caller's folder")?;
+    let default = [".".to_owned()];
+    let repos = if args.is_empty() { &default[..] } else { args };
+    repos
+        .iter()
+        .map(|repo| {
+            let mut path = PathBuf::new();
+            for part in cwd.join(repo).components() {
+                if part == std::path::Component::ParentDir {
+                    path.pop();
+                } else {
+                    path.push(part);
+                }
+            }
+            path.into_os_string()
+                .into_string()
+                .map_err(|_| "repository path is not UTF-8".to_owned())
+        })
+        .collect()
+}
+
 fn run() -> Result<(), String> {
     // Use the same runtime home selection as the console script before
     // reading settings. The checkup runners start at the checkout root; a
@@ -151,16 +176,11 @@ fn run() -> Result<(), String> {
     );
 
     let args: Vec<_> = env::args().skip(1).collect();
-    let default_repo = [".".to_owned()];
     match &args[..] {
-        [cmd, name, rest @ ..] if cmd == "last" => {
-            last(name, if rest.is_empty() { &default_repo } else { rest })
+        [cmd, name, rest @ ..] if cmd == "last" => last(name, &repositories(rest)?),
+        [cmd, name, result, rest @ ..] if cmd == "record" => {
+            record(name, result, &repositories(rest)?)
         }
-        [cmd, name, result, rest @ ..] if cmd == "record" => record(
-            name,
-            result,
-            if rest.is_empty() { &default_repo } else { rest },
-        ),
         _ => Err(USAGE.into()),
     }
 }
