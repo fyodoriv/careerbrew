@@ -14627,6 +14627,9 @@ The command center, web API, fast view and web sign-in stories run the native te
 The cases that those rows still list as unproven are covered by the Python unit job until it goes.
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
+A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
+`scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
+US-117 still runs one Python test, for the deeply nested job-switch file (#2552).
 The nightly run also counts the story files that pass with no `python3` and no `uv` ([`ci.md`](ci.md), "Stories without Python").
 
 ## A watcher turn learns the sent updates (#1835)
@@ -15185,7 +15188,8 @@ The first pass checks behavior. The second measures which product commands still
 - **Pivot**: If 2 or more stories fail, revisit the shared helpers before converting more stories.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
 
-The third column of `tests/e2e/handovers.tsv` names the existing ledger input that covers each scenario.
+Comments above the late stories in `tests/e2e/handovers.tsv` name the closest ledger input for each scenario.
+The third column keeps the exact reason the runner compares.
 A command can print several possible causes or none.
 A matching row marked `done` describes an input to recheck if the story still starts Python.
 It does not establish why that invocation returned 64.
