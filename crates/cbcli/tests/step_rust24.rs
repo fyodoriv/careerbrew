@@ -6260,22 +6260,20 @@ fn web_rotate_token_reads_the_token_age_as_python_does() {
     }
 }
 
-/// Digits outside ASCII and infinity hand over before anything is written.
+/// #2400: an age in other digits rotates the token; infinity is refused before
+/// the first write.
 #[test]
-fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
+fn web_rotate_token_answers_a_token_age_in_other_digits_and_refuses_infinity() {
     strict(NOW);
-    for (id, value) in [
-        ("rust24-token-days-wide", "'４５'"),
-        ("rust24-token-days-inf", ".inf"),
+    for (id, value, code) in [
+        ("rust24-token-days-wide", "'４５'", 0),
+        ("rust24-token-days-inf", ".inf", 2),
     ] {
         let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
         let native = observe(&h, &["web", "rotate-token", "--yes"], &Side::Native);
-        assert_eq!(native.code, Some(64), "{id}");
-        assert!(
-            !native.files.iter().any(|file| file.starts_with("day/")),
-            "{id}: {:?}",
-            native.files
-        );
+        assert_eq!(native.code, Some(code), "{id}");
+        let wrote = native.files.iter().any(|file| file.starts_with("day/"));
+        assert_eq!(wrote, code == 0, "{id}: {:?}", native.files);
     }
 }
 

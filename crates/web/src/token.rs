@@ -21,7 +21,7 @@ mod num_like {
             Canon::Bool(v) => Some(i64::from(*v)),
             Canon::Int(v) => v.to_string().parse().ok(),
             Canon::Float(v) if v.is_finite() => Some(v.trunc() as i64),
-            Canon::Str(v) => super::py_int(v),
+            Canon::Str(v) => super::py_int(&super::ascii_digits(v)),
             _ => None,
         }
     }
@@ -30,7 +30,6 @@ mod num_like {
 /// Python `int(text)` for base 10: surrounding whitespace, one sign, digits
 /// with single underscores between them. None where Python raises ValueError.
 pub fn py_int(text: &str) -> Option<i64> {
-    let text = ascii_digits(text);
     let t = text.trim();
     let (neg, digits) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
