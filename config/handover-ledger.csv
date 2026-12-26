@@ -184,7 +184,7 @@ day.watch;POST /api/watch/on,"A kept work record has invalid fields, so restore 
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#2083
 day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,done,#2588
-POST /api/watch/on,"A watcher started from the web in a home with no work that keeps a feed or evidence row",crates/web/src/watch_acts.rs::post;crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
+POST /api/watch/on,"A watcher started from the web in a home with no work that keeps a feed or evidence row, which no native test runs yet",crates/web/src/watch_acts.rs::post;crates/cbcli/src/steps/watch_loop.rs::native_turn,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with `--interval` accepts quoted ASCII hours `9:00` and `17:5`. Python-accepted Unicode digits still hand over under #1835.",crates/cbcli/src/steps/watch_loop.rs::turn_settings,state,done,#1835
 day.watch;POST /api/watch/on,`POST /api/watch/on` on a day/watch.json that Python cannot read,crates/web/src/watch_acts.rs::post,state,done,#2771
@@ -192,6 +192,7 @@ day.watch;POST /api/watch/on,"The watcher state in day/watch.json cannot be read
 day.watch;POST /api/watch/on,"`POST /api/watch/on` with a day/watch.json version such as ""2"", 2.0 or true, or with a saved pid that is text, negative or too big",crates/web/src/watch_acts.rs::post,state,done,#1835
 day.watch;POST /api/watch/on,"`day watch on` on a version text of 20 digits, or beside a running watcher whose saved pid is 1.5 or text",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with `--interval` and a work hour that is no time, such as 9am, which Python does not read then",crates/cbcli/src/steps/watch_loop.rs::turn,state,done,#1835
+day.watch;POST /api/watch/on,"An interval turn with an invalid work_start and a usable work_end can still suggest a task from today's saved plan.",crates/cbcli/src/steps/watch_loop.rs::turn,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn with a work hour that is no text: null, 900, or 17:30 without quotes",crates/cbcli/src/steps/watch_loop.rs::settings,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,done,#1835

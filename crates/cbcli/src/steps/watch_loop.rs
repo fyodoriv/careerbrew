@@ -336,9 +336,16 @@ fn native_turn(ctx: &Ctx, interval: bool) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    if interval
-        && settings(ctx, &store).is_some_and(|s| stops_python(&s.start) || stops_python(&s.end))
-    {
+    let invalid_hours = interval
+        .then(|| settings(ctx, &store))
+        .flatten()
+        .filter(|s| stops_python(&s.start) || stops_python(&s.end));
+    if let Some(hours) = invalid_hours {
+        // next_step can use today's saved schedule with the end hour alone.
+        // Give Python the whole turn before any source collects.
+        if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
+            return None;
+        }
         if !crate::steps::rust18::same_repo() || !review_clock_ok() {
             return None;
         }
