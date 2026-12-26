@@ -177,9 +177,22 @@ fn call(
     ))
 }
 
+/// The log that `var` names, only when it is a file in the story runner's own folder:
+/// `$E2E_LOGS` with the mark that `scripts/e2e.sh` writes (as `tests/e2e/lib.sh`).
+fn runner_log(env: impl Fn(&str) -> Option<OsString>, var: &str) -> Option<PathBuf> {
+    let folder = PathBuf::from(env("E2E_LOGS").filter(|v| !v.is_empty())?);
+    let path = PathBuf::from(env(var)?);
+    let marked = folder
+        .join(".e2e-runner")
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file());
+    let link = path.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    (marked && !link && path.parent() == Some(folder.as_path())).then_some(path)
+}
+
 /// Counted with the other Python starts of the stories (`scripts/e2e.sh`).
 fn note_python(argv: &[&str]) {
-    let Some(path) = std::env::var_os("E2E_PYTHON_STARTS") else {
+    let Some(path) = runner_log(|name| std::env::var_os(name), "E2E_PYTHON_STARTS") else {
         return;
     };
     let words = argv.iter().take(2).copied().collect::<Vec<_>>().join(" ");
@@ -194,7 +207,7 @@ fn note_python(argv: &[&str]) {
 
 /// The same hand-over line as `handed_over` of `tests/e2e/lib.sh`: `scripts/e2e.sh` checks it.
 fn note_handover(argv: &[&str], errors: &str) {
-    let Some(path) = std::env::var_os("E2E_HANDOVERS") else {
+    let Some(path) = runner_log(|name| std::env::var_os(name), "E2E_HANDOVERS") else {
         return;
     };
     let plain = |w: &str| {
@@ -640,6 +653,30 @@ mod tests {
             std::fs::read_to_string(reports.join("001-northwind.md")).unwrap(),
             "kept"
         );
+    }
+
+    #[test]
+    fn a_log_is_taken_only_inside_the_marked_runner_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let runner = folder.path().join("runner");
+        std::fs::create_dir(&runner).unwrap();
+        let ask = |path: &Path| {
+            runner_log(
+                |name| match name {
+                    "E2E_LOGS" => Some(runner.clone().into_os_string()),
+                    _ => Some(path.as_os_str().to_owned()),
+                },
+                "E2E_HANDOVERS",
+            )
+        };
+        let inside = runner.join("us-00.handovers");
+        assert_eq!(ask(&inside), None, "no mark");
+        std::fs::write(runner.join(".e2e-runner"), "").unwrap();
+        assert_eq!(ask(&inside), Some(inside.clone()));
+        assert_eq!(ask(&folder.path().join("outside")), None);
+        assert_eq!(ask(&runner.join("sub/outside")), None);
+        std::os::unix::fs::symlink(folder.path().join("outside"), &inside).unwrap();
+        assert_eq!(ask(&inside), None, "a link");
     }
 
     #[test]

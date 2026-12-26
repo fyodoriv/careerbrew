@@ -212,6 +212,8 @@ impl Seed {
             "CAREERBREW_WEB_SEED_BIN",
             "CI",
             // web-seed notes a Python retry here, so that the story runner sees it.
+            // It writes only into the runner's own folder, E2E_LOGS.
+            "E2E_LOGS",
             "E2E_HANDOVERS",
         ] {
             if let Some(value) = env::var_os(key) {
@@ -617,15 +619,17 @@ mod tests {
 
     #[test]
     fn the_seed_gets_the_hand_over_log_of_its_story() {
-        std::env::set_var("E2E_HANDOVERS", "us-00.handovers");
+        let set = [("E2E_LOGS", "runner"), ("E2E_HANDOVERS", "us-00.handovers")];
+        for (key, value) in set {
+            std::env::set_var(key, value);
+        }
         let seed = Seed::new(0).unwrap();
         let command = seed.command("web-seed");
-        let passed = command.get_envs().find(|(key, _)| *key == "E2E_HANDOVERS");
-        std::env::remove_var("E2E_HANDOVERS");
-        assert_eq!(
-            passed.and_then(|(_, value)| value).unwrap(),
-            "us-00.handovers"
-        );
+        for (key, value) in set {
+            let passed = command.get_envs().find(|(name, _)| *name == key);
+            std::env::remove_var(key);
+            assert_eq!(passed.and_then(|(_, v)| v).unwrap(), value, "{key}");
+        }
     }
 
     #[test]

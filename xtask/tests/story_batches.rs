@@ -643,7 +643,27 @@ fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
     );
 }
 
-// Each reason of the list is a fixed word or a sentence of the ledger.
+// True when a ledger row of the command of `shape` holds the sentence `why`.
+fn a_row_of_the_command_says(ledger: &str, shape: &str, why: &str) -> bool {
+    let words: Vec<&str> = shape
+        .strip_prefix("web-seed ")
+        .unwrap_or(shape)
+        .split_whitespace()
+        .filter(|word| !word.starts_with("--"))
+        .collect();
+    let names: Vec<String> = (1..=words.len()).map(|n| words[..n].join(".")).collect();
+    csv::Reader::from_reader(ledger.as_bytes())
+        .records()
+        .map(Result::unwrap)
+        .any(|row| {
+            &row[1] == why
+                && row[0]
+                    .split(';')
+                    .any(|command| command == "*" || names.iter().any(|name| name == command))
+        })
+}
+
+// Each reason of the list is a fixed word or a sentence of the ledger row of its command.
 #[test]
 fn the_hand_over_list_names_only_ledger_sentences() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -651,7 +671,7 @@ fn the_hand_over_list_names_only_ledger_sentences() {
     let list = fs::read_to_string(repo.join("tests/e2e/handovers.tsv")).unwrap();
     for line in list.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = line.split('\t').collect();
-        let [story, _, why] = fields[..] else {
+        let [story, shape, why] = fields[..] else {
             panic!("3 tab-separated fields: {line}");
         };
         assert!(
@@ -660,7 +680,7 @@ fn the_hand_over_list_names_only_ledger_sentences() {
         );
         assert!(
             ["possible causes", "no sentence", "streamed", "by itself"].contains(&why)
-                || ledger.contains(why),
+                || a_row_of_the_command_says(&ledger, shape, why),
             "{line}"
         );
     }
@@ -691,6 +711,16 @@ fn a_story_field_keeps_the_key_order_and_spacing_of_python() {
     );
     assert_eq!(field("token"), "t-1\n");
     assert_eq!(field("absent"), "\n");
+}
+
+#[test]
+fn a_sentence_of_another_command_does_not_count() {
+    let ledger = "command,input,where\nwork.standup,\"A talk, refused.\",x\n*,No home.,x\n";
+    let says = |shape, why| a_row_of_the_command_says(ledger, shape, why);
+    assert!(says("work standup --talk", "A talk, refused."));
+    assert!(says("web-seed work standup --rows", "A talk, refused."));
+    assert!(says("work check", "No home."));
+    assert!(!says("work check --talk", "A talk, refused."));
 }
 
 #[test]
