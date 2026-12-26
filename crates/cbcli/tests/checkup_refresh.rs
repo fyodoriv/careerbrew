@@ -1467,7 +1467,7 @@ fn an_allowed_entry_with_other_characters_allows_its_host() {
     let home = one_host("a~b.example.org", "https://a~b.example.org/x");
     let saved = home.read(LEDGER);
     let out = checkup(&home, &["checkup", "--offline"]);
-    assert!(out.contains("(1 stale)"), "{out}");
+    assert!(out.contains("(1 stale;"), "{out}");
     let (code, out, err) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 64, "{out}{err}");
     assert_eq!(home.read(LEDGER), saved);
