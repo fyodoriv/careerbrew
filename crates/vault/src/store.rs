@@ -836,6 +836,71 @@ mod tests {
     }
 
     #[test]
+    fn rewrites_keep_sealed_rows_even_in_a_plain_folder() {
+        let root = scratch("linked-rows");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        let original = root.join("rows.jsonl");
+        store
+            .write_jsonl(&original, &[row("a", 1), row("b", 2)])
+            .unwrap();
+        let before = std::fs::read(&original).unwrap();
+        for append in [true, false] {
+            let path = root.join(format!("out/{append}.jsonl"));
+            std::os::unix::fs::symlink(&original, &path).unwrap();
+            let mut expected = vec![row("a", 1), row("b", 2)];
+            if append {
+                store.append_jsonl(&path, &[row("c", 3)]).unwrap();
+                expected.push(row("c", 3));
+            } else {
+                store.upsert_jsonl(&path, &[row("b", 4)], &["v"]).unwrap();
+                expected[1] = row("b", 4);
+            }
+            assert!(!path.is_symlink());
+            assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_jsonl(&path, false).unwrap(), expected);
+            store.append_jsonl(&path, &[row("d", 5)]).unwrap();
+            expected.push(row("d", 5));
+            store.upsert_jsonl(&path, &[row("a", 6)], &["v"]).unwrap();
+            expected[0] = row("a", 6);
+            assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_jsonl(&path, false).unwrap(), expected);
+            assert_eq!(std::fs::read(&original).unwrap(), before);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_missing_key_leaves_the_draft_link_and_root_mode_untouched() {
+        let root = scratch("draft-key");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        Store::new(&root, true, &keys)
+            .write_text(&root.join("sealed.md"), "saved")
+            .unwrap();
+        let note = root.join("draft.md");
+        let target = root.join("out/plain.md");
+        std::fs::write(&target, "before").unwrap();
+        std::os::unix::fs::symlink(&target, &note).unwrap();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o750)).unwrap();
+        let missing = |_: bool| Err(StoreError::NoKey);
+        crate::write_mark::reset();
+        assert!(matches!(
+            Store::new(&root, true, &missing).write_text(&note, "after"),
+            Err(StoreError::NoKey)
+        ));
+        assert!(!crate::write_mark::started());
+        assert_eq!(
+            std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        assert_eq!(std::fs::read_link(note).unwrap(), target);
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn replacing_a_note_link_seals_the_new_entry() {
         let base = scratch("note-link");
         let root = base.join("data");
@@ -843,13 +908,21 @@ mod tests {
         let keys = |_: bool| Ok(KEY.to_owned());
         let store = Store::new(&root, true, &keys);
         let outside = base.join("missing.md");
-        let note = root.join("notes/link.md");
+        let alias = base.join("alias");
+        std::os::unix::fs::symlink(root.join("notes"), &alias).unwrap();
+        let note = alias.join("link.md");
         for paired in [false, true] {
             std::os::unix::fs::symlink(&outside, &note).unwrap();
             if paired {
                 store
                     .write_text_pair((&root.join("other.md"), "other"), (&note, "sample"))
                     .unwrap();
+                let companion = root.join("other.md");
+                assert!(std::fs::read(&companion).unwrap().starts_with(crate::MAGIC));
+                assert_eq!(
+                    store.read_text_nofollow(&companion, false).unwrap(),
+                    "other"
+                );
             } else {
                 store.write_text(&note, "sample").unwrap();
             }
