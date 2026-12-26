@@ -14963,3 +14963,14 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
+
+## Odd local calendar files (#1995)
+
+A start and a watcher turn read these natively and log the note Python logs:
+
+- A folder, a missing or closed file, and a file that is not UTF-8.
+- An empty file, a byte-order mark, a text with no calendar, a calendar with no end and two calendars in one file.
+- A path relative to the command's folder.
+- A `me` value that is a text, a map, or a list of plain items.
+
+Still with Python: a `~user` path, a file the parsers may read differently, and a `me` value that is a number, true or a nested list.

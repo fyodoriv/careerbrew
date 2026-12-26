@@ -487,7 +487,10 @@ fn a_work_turn_with_odd_calendar_files_is_like_python() {
         ("empty.ics", b"".as_slice()),
         ("blank.ics", b"\n\n".as_slice()),
         ("mark.ics", marked.as_bytes()),
-        ("latin.ics", b"BEGIN:VCALENDAR\nX:caf\xe9\nEND:VCALENDAR\n".as_slice()),
+        (
+            "latin.ics",
+            b"BEGIN:VCALENDAR\nX:caf\xe9\nEND:VCALENDAR\n".as_slice(),
+        ),
         ("page.ics", b"<html></html>\n".as_slice()),
         ("open.ics", open.as_bytes()),
         ("two.ics", twice.as_bytes()),
