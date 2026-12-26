@@ -289,15 +289,42 @@ fn the_write_key_comes_from_the_variable_then_the_keychain() {
     }
 }
 
+fn packaged_key_files(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for (folder, legacy) in [
+        ("crates/cbcli/src", false),
+        ("crates/cbcli/src/steps", false),
+        ("config", false),
+        ("src/careerbrew", true),
+    ] {
+        let entries = match fs::read_dir(root.join(folder)) {
+            Ok(entries) => entries,
+            Err(error) if legacy && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => panic!("{folder}: {error}"),
+        };
+        found.extend(
+            entries
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.contains("key") && name.ends_with(".txt"))
+                .map(|name| format!("{folder}/{name}")),
+        );
+    }
+    found
+}
+
 #[test]
 fn no_key_file_is_in_the_packaged_source() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/careerbrew");
-    let found: Vec<_> = fs::read_dir(source)
-        .expect("the packaged source folder is there")
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.contains("key") && name.ends_with(".txt"))
-        .collect();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let found = packaged_key_files(&source);
     assert!(found.is_empty(), "{found:?}");
+
+    // The scan still detects a key file in a checkout with no Python package.
+    let native = tempfile::tempdir().unwrap();
+    fs::create_dir_all(native.path().join("crates/cbcli/src/steps")).unwrap();
+    fs::create_dir(native.path().join("config")).unwrap();
+    let planted = "crates/cbcli/src/steps/fixture-key.txt";
+    fs::write(native.path().join(planted), "").unwrap();
+    assert_eq!(packaged_key_files(native.path()), [planted]);
 }
 
 #[test]

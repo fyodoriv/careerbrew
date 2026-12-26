@@ -7,20 +7,7 @@ use std::{
 const PREVIEW: &str = env!("CARGO_BIN_EXE_manual-release");
 fn command(root: &Path, program: &str) -> Command {
     let mut c = Command::new(program);
-    c.current_dir(root)
-        .env("UV_OFFLINE", "1")
-        .env("UV_PYTHON_DOWNLOADS", "never")
-        .env(
-            "UV_PYTHON",
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .join(".venv/bin/python"),
-        )
-        .env_remove("VIRTUAL_ENV")
-        .env_remove("UV_PROJECT_ENVIRONMENT")
-        .env_remove("BASH_ENV")
-        .env_remove("ENV");
+    c.current_dir(root).env_remove("BASH_ENV").env_remove("ENV");
     c
 }
 fn git(root: &Path, args: &[&str]) -> String {
@@ -54,8 +41,13 @@ fn fixture() -> tempfile::TempDir {
         "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
     )
     .unwrap();
-    let lock = command(root, "uv").arg("lock").output().unwrap();
-    assert!(lock.status.success(), "{lock:?}");
+    // What `uv lock` wrote: the fixture starts no uv and no Python.
+    fs::write(
+        root.join("uv.lock"),
+        "version = 1\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"careerbrew\"\n\
+         version = \"0.1.0\"\nsource = { virtual = \".\" }\n",
+    )
+    .unwrap();
     git(
         root,
         &["add", "scripts/release.sh", "pyproject.toml", "uv.lock"],
@@ -76,10 +68,6 @@ fn run(root: &Path, version: &str, native: bool) -> Output {
 
 #[test]
 fn versions_branch_cleanliness_and_lock_agreement() {
-    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let dir = fixture();
     let root = dir.path();
     let reject = |version: &str| {
@@ -105,10 +93,6 @@ fn versions_branch_cleanliness_and_lock_agreement() {
 
 #[test]
 fn preview_matches_release_files_without_mutating_history() {
-    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     for tagged in [false, true] {
         let dir = fixture();
         let root = dir.path();
@@ -139,10 +123,6 @@ fn preview_matches_release_files_without_mutating_history() {
 
 #[test]
 fn private_path_in_subject_is_not_printed() {
-    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let dir = fixture();
     let root = dir.path();
     git(root, &["switch", "-qc", "preview"]);
@@ -164,10 +144,6 @@ fn private_path_in_subject_is_not_printed() {
 /// #2244: the native program takes its version from the vault crate.
 #[test]
 fn release_moves_the_native_version_with_the_project_version() {
-    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let dir = fixture();
     let root = dir.path();
     let vault = "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
@@ -247,16 +223,67 @@ fn a_release_needs_no_python_files() {
     assert!(!root.join("pyproject.toml").exists());
 
     git(root, &["push", "-q", "origin", "release:main"]);
+    // `tag` reads and tags main, not this checkout, which is one commit ahead
+    // and names another version in both version homes.
+    fs::write(root.join("pyproject.toml"), "version = \"9.9.9\"\n").unwrap();
+    let manifest = root.join("crates/vault/Cargo.toml");
+    fs::write(&manifest, vault.replace("0.1.0", "9.9.9")).unwrap();
+    git(root, &["add", "pyproject.toml", "crates"]);
+    git(root, &["commit", "-qm", "chore: move past main"]);
     let tagged = run(root, "tag", false);
     assert!(tagged.status.success(), "{tagged:?}");
     assert_eq!(git(origin.path(), &["tag", "--list"]), "v0.2.0\n");
+    assert_eq!(
+        git(origin.path(), &["rev-parse", "v0.2.0^{commit}"]),
+        git(root, &["rev-parse", "origin/main"])
+    );
 }
 
 #[test]
 fn the_release_workflow_starts_no_python() {
     let workflow = include_str!("../../.github/workflows/release-on-need.yml");
+    // The whole file, so that no job, shell or line starts Python.
     for word in ["uv ", "setup-uv", "python"] {
         assert!(!workflow.contains(word), "{word}");
     }
-    assert!(workflow.contains("scripts/native.sh privacy scan --file"));
+    let docs = yaml_rust2::YamlLoader::load_from_str(workflow).unwrap();
+    let job = &docs[0]["jobs"]["release"];
+    let steps = job["steps"].as_vec().unwrap();
+    // Another shell could drop the `-e` that makes a failed scan stop the job.
+    assert!(docs[0]["defaults"].is_badvalue() && job["defaults"].is_badvalue());
+    assert!(steps.iter().all(|step| step["shell"].is_badvalue()));
+    let place = |name: &str| {
+        let found = steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(name));
+        found.unwrap_or_else(|| panic!("no step {name}"))
+    };
+    let scan_at = place("Privacy scan of the release notes");
+    let publish_at = place("Publish the annotated tag and GitHub Release");
+    assert!(scan_at < publish_at, "the notes go out before the scan");
+    assert_eq!(
+        steps[publish_at]["if"].as_str(),
+        Some("steps.plan.outputs.needed == 'true'")
+    );
+    let scan = &steps[scan_at];
+    assert_eq!(
+        scan["env"]["NOTES"].as_str(),
+        Some("${{ steps.plan.outputs.notes }}")
+    );
+    assert_eq!(
+        steps[publish_at]["env"]["NOTES"].as_str(),
+        scan["env"]["NOTES"].as_str()
+    );
+    assert_eq!(
+        scan["if"].as_str(),
+        Some("steps.plan.outputs.needed == 'true'")
+    );
+    assert_eq!(
+        scan["run"].as_str(),
+        Some(
+            "scripts/native.sh privacy scan --file \"$NOTES\"\n\
+             gitleaks stdin --no-banner --redact --ignore-gitleaks-allow < \"$NOTES\"\n"
+        )
+    );
+    assert!(scan["continue-on-error"].is_badvalue());
 }

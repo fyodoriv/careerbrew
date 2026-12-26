@@ -28,7 +28,7 @@ on:
         type: string
         default: ""
       pr_suites:
-        description: also run the suites that the "Suites:" line of the pull request text names
+        description: the draft job; run the suites of the "Suites:" line of the pull request text, then clippy for the changed crates
         type: boolean
         default: false
       stories:
@@ -168,14 +168,14 @@ jobs:
         run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
 
       - name: Cache compiled Rust dependencies
-        if: ${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}
+        if: ${{ (inputs.rust_cache || inputs.pr_suites) && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: careerbrew-1040
           # The CLI test shares compile the same programs, so they share one key.
           # The replay part compiles a part of them: it reads that key and never writes it.
           key: >-
-            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' ||
+            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' ||
             format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}
           env-vars: ImageOS ImageVersion
           cache-bin: false
@@ -350,6 +350,11 @@ jobs:
           RUST_TEST_GROUP: cli-nextest
           NATIVE_SUITES: ${{ steps.pr.outputs.suites }}
         run: scripts/check.sh
+
+      # Last, so the quick answers and the suites come first.
+      - name: Clippy for the changed crates
+        if: inputs.pr_suites
+        run: scripts/clippy-changed.sh
 
       # Counts only, and no artifact: `scripts/metrics.sh proof <run-id>` reads them from the log.
       - name: README proof report (scripts/metrics.sh proof print)

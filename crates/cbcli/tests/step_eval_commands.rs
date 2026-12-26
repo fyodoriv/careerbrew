@@ -179,3 +179,126 @@ fn a_note_on_stdin_and_a_dotted_folder_answer_as_python() {
         assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
     }
 }
+
+/// Two names for standard input on a pipe: the first gets every byte and the
+/// second none, which Python refuses (#2440).
+#[test]
+fn two_names_for_one_pipe_answer_as_python() {
+    use std::io::Write;
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "eval-two-names",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic task"}]}"#,
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    let talk: &[u8] = b"{\"Synthetic task\": \"Say it\"}\n";
+    let rows: &[u8] = b"{\"rows\": [{\"title\": \"Synthetic task\"}]}\n";
+    let cases: [(&str, [&str; 4], &[u8]); 5] = [
+        (
+            "rows-extra",
+            ["--rows", "/dev/stdin", "--extra", "/dev/stdin"],
+            rows,
+        ),
+        (
+            "null",
+            ["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+            b"",
+        ),
+        (
+            "talk-extra",
+            ["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+            talk,
+        ),
+        ("dash-extra", ["--talk", "-", "--extra", "/dev/stdin"], talk),
+        (
+            "extra-proof",
+            ["--extra", "/dev/stdin", "--proof", "/dev/stdin"],
+            b"[]\n",
+        ),
+    ];
+    for (case, flags, bytes) in cases {
+        let args = [&["work", "standup"][..], &flags].concat();
+        let observe = |side| {
+            restore(&home);
+            let stdin: std::process::Stdio = if case == "null" {
+                std::process::Stdio::null()
+            } else {
+                let (reader, mut writer) = std::io::pipe().unwrap();
+                writer.write_all(bytes).unwrap();
+                reader.into()
+            };
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(stdin)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let inputs = serde_json::json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+        ]);
+        let expected = oracle::answer(&format!("two-names/{case}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{case}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
+    }
+}
+
+/// An input that cannot be opened before a named pipe gets Python's line, and
+/// neither side waits for a writer (#2440).
+#[test]
+fn an_input_that_cannot_be_opened_answers_as_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "eval-unopened",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    native_checkout(&mut home);
+    let fifo = home.home.join("note.fifo");
+    let missing = home.home.join("missing.json");
+    let pipe = fifo.to_str().unwrap();
+    let gone = missing.to_str().unwrap();
+    for case in ["missing", "locked", "odd-name"] {
+        let mut args = vec!["work", "standup", "--extra", pipe];
+        if case == "missing" {
+            args.extend(["--rows", gone]);
+        }
+        // Python prints the path as `pathlib` spells it, in quotes of its own.
+        if case == "odd-name" {
+            args.extend(["--rows", "./gone's//file.json"]);
+        }
+        let observe = |side| {
+            restore(&home);
+            let _ = std::fs::remove_file(&fifo);
+            // No `mkfifo` program: the replay run does not have it on its `PATH`.
+            let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+            assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+            if case == "locked" {
+                std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let _ = std::fs::remove_file(&fifo);
+        let inputs = serde_json::json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+        ]);
+        let expected = oracle::answer(&format!("unopened/{case}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{case}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
+    }
+}
