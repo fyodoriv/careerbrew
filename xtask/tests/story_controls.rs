@@ -313,6 +313,7 @@ fn story_cache_and_cli_home_are_in_scratch() {
     stub(&dir.join("fake/cargo"), "exit 0");
     stub(&dir.join("built/debug/live-health-fixture"), "exit 0");
     stub(&dir.join("built/debug/story-data"), "echo 8123");
+    stub(&dir.join("built/debug/web-seed"), "exit 0");
     let (out, _) = run(
         &mut library(
             dir,
@@ -502,9 +503,15 @@ fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
             cmd.env(key, &file);
             file
         });
-        for name in ["python", "careerbrew"] {
+        stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
+        // The seed program and the server's Python each write where they run.
+        for file in [
+            ".venv/bin/python",
+            ".venv/bin/careerbrew",
+            "target/debug/web-seed",
+        ] {
             stub(
-                &dir.join("story-source/.venv/bin").join(name),
+                &dir.join("story-source").join(file),
                 r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
             );
         }
@@ -584,6 +591,8 @@ fn seeded_launcher_honors_both_backends() {
             r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
         );
         stub(&tools.join("careerbrew"), "echo python");
+        stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
+        stub(&dir.join("story-source/target/debug/web-seed"), "exit 0");
         let (out, _) = run(
             cmd.env_remove("CAREERBREW_HOME")
                 .env("PATH", "/usr/bin:/bin")
