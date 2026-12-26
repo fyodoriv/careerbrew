@@ -415,10 +415,10 @@ for how in INT TERM KILL; do
   [ ! -e "$SCRATCH/interrupted-restore" ] || fail "interrupted restore was published"
 done
 
-# A signal that reaches only the Python launcher still cleans the stage in that run.
+# A signal that reaches only the program still cleans the stage in that run.
 for how in INT TERM; do
   rm -f "$SCRATCH/child-stage"
-  PATH="$SCRATCH/interrupt:$PATH" HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" backup restore "$peer" "$SCRATCH/launcher-restore" >"$SCRATCH/out" 2>"$SCRATCH/err" &
+  PATH="$SCRATCH/interrupt:$PATH" HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" backup restore "$peer" "$SCRATCH/launcher-restore" >"$SCRATCH/out" 2>"$SCRATCH/err" &
   parent_pid=$!
   for attempt in {1..300}; do
     [ -s "$SCRATCH/child-stage" ] && break

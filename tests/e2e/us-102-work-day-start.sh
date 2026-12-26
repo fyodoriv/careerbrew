@@ -92,17 +92,10 @@ case ":$PATH:" in *":$UPDATE_VENV/bin:"*) exit 1 ;; esac
 printf 'agentbrew %s\n' "$*" >>"$UPDATE_LOG"
 SH
 chmod +x "$SCRATCH/update-bin/uv" "$SCRATCH/update-bin/agentbrew"
-cat >"$SCRATCH/start-cli.py" <<'PYTHON'
-import sys
-from pathlib import Path
-from careerbrew import cli, paths
-paths.REPO_ROOT = Path(sys.argv[1])
-raise SystemExit(cli.main(sys.argv[2:]))
-PYTHON
 cb config set work_checkouts "$SCRATCH/app" >/dev/null
 export UPDATE_LOG="$SCRATCH/update.log"
 mkdir -p "$CAREERBREW_CLIENT_HOME/.claude"
-out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" VIRTUAL_ENV="$UPDATE_VENV" PATH="$UPDATE_VENV/bin:$SCRATCH/update-bin:$PATH" "$ROOT/.venv/bin/python" "$SCRATCH/start-cli.py" "$SCRATCH/app" day start --update-only --json)"
+out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" VIRTUAL_ENV="$UPDATE_VENV" PATH="$UPDATE_VENV/bin:$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
 expect "$out" '"ok": true' "self-update repairs run before any day plan"
 expect "$(cat "$UPDATE_LOG")" 'sync' "dependency sync is called"
 expect "$(cat "$UPDATE_LOG")" 'run careerbrew plugin refresh' "installed plugins refresh in a fresh process"
@@ -112,7 +105,7 @@ expect "$(cat "$SCRATCH/launcher/careerbrew")" '# careerbrew launcher' "a missin
 echo edited >>"$SCRATCH/app/commands/work.md"
 before_lines="$(wc -l <"$UPDATE_LOG")"
 set +e
-out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" PATH="$SCRATCH/update-bin:$PATH" "$ROOT/.venv/bin/python" "$SCRATCH/start-cli.py" "$SCRATCH/app" day start --update-only --json)"
+out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" PATH="$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
 update_rc=$?
 set -e
 [ "$update_rc" = 1 ] || fail "dirty self-update must exit 1"

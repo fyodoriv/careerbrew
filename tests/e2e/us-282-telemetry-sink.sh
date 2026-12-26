@@ -15,72 +15,11 @@ native_run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" "$@"; }
 run() { native_run telemetry "$@"; }
 
 export CB_TEST_HEC_TOKEN="synthetic-token-7q9f"
-"$ROOT/.venv/bin/python" -I - "$SCRATCH" <<'PY' &
-import json
-import os
-import sys
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-
-root = Path(sys.argv[1])
-
-class RedirectTarget(BaseHTTPRequestHandler):
-    def do_GET(self):
-        (root / "redirect-hit").touch()
-        self.send_response(200)
-        self.end_headers()
-
-    do_POST = do_GET
-
-
-target = ThreadingHTTPServer(("127.0.0.1", 0), RedirectTarget)
-threading.Thread(target=target.serve_forever, daemon=True).start()
-
-
-class Collector(BaseHTTPRequestHandler):
-    def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
-        if self.path == "/batch/":
-            with (root / "posthog").open("a") as log:
-                log.write(body + "\n")
-            self.send_response(200)
-            self.end_headers()
-            return
-        assert self.headers["Authorization"] == "Splunk " + os.environ["CB_TEST_HEC_TOKEN"]
-        events = [json.loads(line)["event"] for line in body.splitlines()]
-        with (root / "received").open("a") as log:
-            log.write(json.dumps({"path": self.path, "events": events, "body": body}) + "\n")
-        reply = (root / "reply").read_text().strip() if (root / "reply").exists() else ""
-        if reply == "hold":
-            (root / "held").touch()
-            for _ in range(200):
-                if (root / "release").exists():
-                    break
-                time.sleep(0.025)
-        if reply == "redirect":
-            self.send_response(302)
-            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/target")
-            self.end_headers()
-            return
-        if reply == "http":
-            self.send_response(403, os.environ["CB_TEST_HEC_TOKEN"])
-        else:
-            self.send_response(200)
-        self.end_headers()
-        code = 6 if reply == "hec" and events[0].get("count") == 501 else 0
-        self.wfile.write(json.dumps({"code": code, "text": os.environ["CB_TEST_HEC_TOKEN"]}).encode())
-
-    def log_message(self, *_args):
-        pass
-
-server = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
-(root / "port").write_text(str(server.server_port))
-server.serve_forever()
-PY
+collector_bin="$(xtask_tool story-collector)" || fail "story-collector did not build"
+"$collector_bin" "$SCRATCH" &
 collector=$!
-trap 'kill "$collector" 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+source "$(dirname "$0")/web-api.sh"
+trap 'web_api_stop; kill "$collector" 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 wait_for() {
   for _ in $(seq 200); do
     [ ! -e "$1" ] || return 0
@@ -162,13 +101,7 @@ refute "$(run status)" "posthog" "status shows only the active destination"
 expect "$(run on)" "telemetry on" "accept the new destination"
 
 # A stored consent older than 30 days still permits only the current window.
-data_cat telemetry-hec.json | "$ROOT/.venv/bin/python" -c '
-import json
-import sys
-state = json.load(sys.stdin)
-state["since"] = "2000-01-01T00:00:00Z"
-json.dump(state, sys.stdout)
-' | data_write telemetry-hec.json
+data_cat telemetry-hec.json | jq '.since = "2000-01-01T00:00:00Z"' | data_write telemetry-hec.json
 printf '{"event":"work.task","ts":"2000-01-02T00:00:00Z","count":903}\n' >> "$log"
 append_rows 1 501
 before="$(cksum "$log" "$CAREERBREW_HOME/telemetry-hec.json")"
@@ -263,11 +196,9 @@ if run send > "$SCRATCH/out"; then fail "redirect was accepted"; fi
 expect "$(cat "$SCRATCH/out")" "HTTP status 302" "a collector redirect is refused"
 [ ! -e "$SCRATCH/redirect-hit" ] || fail "a redirect reached the second server"
 # Give the legacy transport a saved yes, an eligible backlog and a key.
-# A command that uses Python still cannot contact the default service.
-printf 'telemetry_consent: "yes"\n' | data_write settings.yaml
-printf '{"install_id":"11111111111111111111111111111111","telemetry_consent_time":"2000-01-01T00:00:00Z","offset":0}\n' | data_write telemetry.json
-fallback="$(CAREERBREW_NATIVE=off cb telemetry send)"
-expect "$fallback" "a plugin telemetry sink is set" "the Python fallback stops before contacting PostHog"
+# The send still goes to the company sink only.
+rm -f "$SCRATCH/reply"
+expect "$(run send)" "sent 1 event(s)" "a saved yes and backlog for the default service stay unused"
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 
 # A real add/use/remove cycle ends the old PostHog consent.
@@ -295,32 +226,28 @@ jq -es --slurpfile preview "$SCRATCH/lifecycle-preview.json" \
 # Leave an event no send has seen before removing the plugin.
 append_rows 912 912
 cb plugin remove example-hec >/dev/null
-expect "$(CAREERBREW_NATIVE=off cb telemetry send)" "nothing sent" "removal does not restore PostHog consent"
+expect "$(cb telemetry send)" "nothing sent" "removal does not restore PostHog consent"
 [ ! -e "$SCRATCH/posthog" ] || fail "removal exposed company activity to PostHog before a new yes"
 printf '{"event":"work.task","ts":"2099-01-01T00:00:00Z","count":914}' >> "$log"
 expect "$(cb telemetry on)" "telemetry on" "give the default service a new yes"
 printf '\n' >> "$log"
 append_rows 913 913
-expect "$(CAREERBREW_NATIVE=off cb telemetry send)" "sent 1 event(s)" "PostHog sends new rows after the new yes"
+expect "$(cb telemetry send)" "sent 1 event(s)" "PostHog sends new rows after the new yes"
 jq -es 'map([.batch[].properties.count]) == [[913]]' "$SCRATCH/posthog" >/dev/null ||
   fail "PostHog must receive only the row after renewed consent"
 
 # A week that starts before the renewed yes must not include any counts.
-CAREERBREW_EVENTS=on "$ROOT/.venv/bin/python" - <<'PY'
-from datetime import datetime
-from unittest.mock import patch
-
-from careerbrew import telemetry
-
-telemetry._patch(telemetry_consent_time="2026-01-05T12:00:00Z")
-with patch.object(telemetry, "week_counts", return_value={"days_active": 3}) as counts:
-    with patch.object(telemetry.calendar, "now", return_value=datetime.fromisoformat("2026-01-12T00:00:00Z")):
-        telemetry._record_week()
-        assert counts.call_count == 0, "the week began before the renewed yes"
-    with patch.object(telemetry.calendar, "now", return_value=datetime.fromisoformat("2026-01-19T00:00:00Z")):
-        telemetry._record_week()
-        assert counts.call_count == 1, "the first whole week after the renewed yes is eligible"
-PY
+data_cat telemetry.json | jq '.telemetry_consent_time = "2026-01-05T12:00:00Z" | del(.week_recorded)' | data_write telemetry.json
+weeks_recorded() { grep -c '"event": "careerbrew.week"' "$CAREERBREW_HOME/logs/events.jsonl" || true; }
+week_step() { # week_step <day>: the first command of that day runs the daily step
+  data_cat telemetry.json | jq 'del(.last_attempt_day)' | data_write telemetry.json
+  CAREERBREW_NOW="$1T00:00:00+00:00" CAREERBREW_EVENTS=on cb data status >/dev/null
+}
+weeks_before="$(weeks_recorded)"
+week_step 2026-01-12
+[ "$(weeks_recorded)" = "$weeks_before" ] || fail "the week began before the renewed yes"
+week_step 2026-01-19
+[ "$(weeks_recorded)" = "$((weeks_before + 1))" ] || fail "the first whole week after the renewed yes is eligible"
 # Follow-up cases (#1885), each in a fresh data root.
 fresh_home() {
   export CAREERBREW_HOME="$SCRATCH/$1"
@@ -443,13 +370,13 @@ jq -es '.[-1] | .path == "/git" and [.events[].count] == [41]' "$SCRATCH/receive
 yes_by() {
   case "$1" in
     command) native_run config set telemetry_consent yes ;;
-    python) CAREERBREW_NATIVE=off cb config set telemetry_consent yes ;;
-    page) HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/python" -c \
-      'from careerbrew import server; server.post("/api/config", {"key": "telemetry_consent", "value": "yes"})' ;;
+    page)
+      web_api_start
+      web_api POST /api/config '{"key": "telemetry_consent", "value": "yes"}' ;;
   esac
 }
 row=50
-for path in command python page; do
+for path in command page; do
   expect "$(run off)" "telemetry off" "stop sends before the $path yes"
   append_rows "$row" "$row"
   yes_by "$path" >/dev/null
