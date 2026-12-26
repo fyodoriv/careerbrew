@@ -17,8 +17,7 @@ web_api_start() {
     fi
     sleep 0.1
   done
-  cat "$SCRATCH/web-api.log" >&2
-  fail "the web app did not start"
+  fail "The web app did not start in time."
 }
 web_api_stop() {
   [ -z "${WEB_API_PID:-}" ] || kill "$WEB_API_PID" 2>/dev/null || true

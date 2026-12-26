@@ -76,8 +76,9 @@ cb day watch once >/dev/null
 cb day log >/dev/null
 expect "$(data_cat day/log-2026-10-16.md)" "check overdue: metrics read (due 2026-10-08), 2 pending" "a housekeeping line"
 web_api_start
-api="$(web_api GET /api/checks | jq -r '.checks[] | "name: \(.name)", tostring')"
-expect "$api" 'name: metrics read' "/api/checks gives the rows"
+api="$(web_api GET /api/checks)"
+jq -e 'any(.checks[]; .name == "metrics read")' <<<"$api" >/dev/null ||
+  fail "/api/checks must include the metrics read check"
 expect "$api" "CANARY-PENDING-1" "the owner's web app shows pending items"
 # `--date` plans with the checks of that day, not of today.
 refute "$(data_cat day/plan-2026-10-16.json)" "status pass" "a fresh check is not due today"

@@ -170,8 +170,9 @@ for state in ready merged; do
   expect "$(cb work session pr-state prior-session "$state")" "session PR state recorded: $state" "record PR state after handoff"
   attention=soon
   [ "$state" = ready ] || attention=done
-  cb work session list --json | jq -e --arg want "$attention" '.sessions[] | select(.id == "prior-session") | .attention == $want' >/dev/null ||
-    fail "wrong attention after PR state $state"
+  cb work session list --json | jq -e --arg want "$attention" '
+    [.sessions[] | select(.id == "prior-session")] | length == 1 and .[0].attention == $want
+  ' >/dev/null || fail "expected one prior-session with attention $attention after PR state $state"
 done
 cb work session end prior-session >/dev/null
 export CAREERBREW_NOW="2026-11-03T09:00:00-04:00"
