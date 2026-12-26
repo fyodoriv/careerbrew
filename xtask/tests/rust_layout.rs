@@ -896,12 +896,28 @@ fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
             line.unwrap_or_default().to_owned()
         })
     };
-    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
-    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
+    // Nobody chose: the launcher takes the default, and a rerun chooses nothing.
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
     assert_eq!(switch(&["--native"]), ["mode=native", "chosen=yes"]);
     assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
     assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
+    // A new default does not move a chosen `--python`.
     assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
+    // A Python launcher that nobody chose moves to the default.
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=no\n",
+    )
+    .unwrap();
+    assert_eq!(switch(&[]), ["mode=native", "chosen=no"]);
+    // A native launcher from before the mark was asked for.
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
+    )
+    .unwrap();
+    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
 }
 
 #[test]

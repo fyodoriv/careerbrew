@@ -287,21 +287,22 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
-Only an install without `uv` writes the native command, because some inputs still need Python.
-To start the built native program instead:
+`~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
+A launcher that nobody chose a mode for moves to it at the next daily update.
+To choose a mode yourself:
 
 1. Build it: `scripts/build-native.sh`.
 2. Switch: `scripts/install-launcher.sh --native`.
 3. The way back, in one command: `scripts/install-launcher.sh --python`.
 
 A run with no flag, as the daily refresh does it, keeps the mode.
-The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
+The launcher also records whether you chose the mode (`chosen=yes`), so a new default does not move a chosen one.
+A `--python` choice stays `--python`.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: switch back and report it.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
 The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.
-The default stays `--python` until the [handover ledger](config/handover-ledger.csv) has 0 `port` rows.
+The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 
 ### Native launcher staging (#303)

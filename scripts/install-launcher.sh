@@ -4,7 +4,7 @@
 # so no file hardcodes ~/apps/careerbrew. Safe to run again.
 # Usage: scripts/install-launcher.sh [--native|--python] [checkout]   (CAREERBREW_BIN_DIR overrides ~/.local/bin)
 # --native starts target/release/careerbrew-native, so a start needs no Python (#2245); --python is the way back.
-# With neither, the installed launcher keeps its mode; a new one is python.
+# With neither, a chosen mode stays; any other launcher takes the default below.
 set -euo pipefail
 asked=""
 case "${1:-}" in
@@ -19,6 +19,9 @@ root="$(cd "${1:-$(dirname "$0")/..}" && pwd -P)"
 bin_dir="${CAREERBREW_BIN_DIR:-$HOME/.local/bin}"
 launcher="$bin_dir/careerbrew"
 marker="# careerbrew launcher, written by scripts/install-launcher.sh"
+# The mode of a launcher that nobody chose a mode for. `cargo xtask handover-ledger` refuses
+# `native` here while the ledger has a `port` row (#2245).
+default=native
 
 # A linked worktree has a .git file, not a folder: it must not take the launcher from the main checkout.
 if [ -f "$root/.git" ] && [ "${CAREERBREW_LAUNCHER_FORCE:-0}" != 1 ]; then
@@ -32,12 +35,16 @@ fi
 
 was=python
 if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
-mode="${asked:-$was}"
-# Whether a person asked for this mode: a new default must not move a chosen one. Native was always asked for.
+# Whether a person asked for this mode: a new default must not move a chosen one. A native launcher
+# from before the `chosen` line was asked for too.
 chosen=no
-if [ -n "$asked" ] || [ "$was" = native ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher"; }; then
+if [ -n "$asked" ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher"; } ||
+  { [ "$was" = native ] && ! grep -q '^chosen=' "$launcher"; }; then
   chosen=yes
 fi
+if [ -n "$asked" ]; then mode="$asked"
+elif [ "$chosen" = yes ]; then mode="$was"
+else mode="$default"; fi
 # Only an explicit switch needs the program now: a refresh must not fail while a build is replacing it.
 if [ "$asked" = native ] && [ ! -x "$root/target/release/careerbrew-native" ]; then
   echo "not installed: no program $root/target/release/careerbrew-native; run scripts/build-native.sh first" >&2
