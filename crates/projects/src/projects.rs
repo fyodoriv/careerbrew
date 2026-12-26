@@ -436,7 +436,7 @@ pub fn record_update(root: &Path, name: &str, kind: &str, value: &str) -> Result
 
 pub fn session_record(root: &Path, name: &str) -> Result<(Value, bool)> {
     with_lock(root, || {
-        let (record, every, migrated) = prepare_session_record(root, name)?;
+        let (record, every, migrated) = prepare_session_record(root, name, new_identity)?;
         if migrated {
             save(root, &every)?;
         }
@@ -444,13 +444,23 @@ pub fn session_record(root: &Path, name: &str) -> Result<(Value, bool)> {
     })
 }
 
-/// Stage an older project's new identity. The caller holds the project lock
-/// and saves the returned records only after session admission succeeds.
-pub fn prepare_session_record(root: &Path, name: &str) -> Result<(Value, Value, bool)> {
+/// A new project identity.
+pub fn new_identity() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
+/// Stage an older project's new identity, taken from `fresh`. The caller
+/// holds the project lock and saves the returned records only after session
+/// admission succeeds.
+pub fn prepare_session_record(
+    root: &Path,
+    name: &str,
+    fresh: fn() -> String,
+) -> Result<(Value, Value, bool)> {
     let mut every = load(root)?;
     let migrated = field(get(&every, name)?, "incarnation_id").is_none();
     if migrated {
-        every[name]["incarnation_id"] = json!(uuid::Uuid::new_v4().simple().to_string());
+        every[name]["incarnation_id"] = json!(fresh());
     }
     let record = every[name].clone();
     if !valid_identity(&record) {
