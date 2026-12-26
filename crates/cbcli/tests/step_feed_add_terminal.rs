@@ -120,6 +120,11 @@ fn a_stopped_import_still_forgets_a_personal_note() {
         "projects-list-personal",
         &[TRACKED, ("notes/alpha.md", "# alpha\n"), NOTED, PERSONAL],
     );
+    let second = h.data.join(PERSONAL.0);
+    let second = ["work", "feed", "add", second.to_str().unwrap()];
+    // Signed before the first import: the note state it writes names the
+    // random home, so its bytes differ between two recordings.
+    let signed = start(&h, &second);
     // The first import writes the note. It runs on the side that records
     // or replays, and the home after it is the start of the second one.
     let file = h.data.join(NOTED.0);
@@ -135,13 +140,12 @@ fn a_stopped_import_still_forgets_a_personal_note() {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     common::copy_tree(live, &snap);
-    let file = h.data.join(PERSONAL.0);
-    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    let args = second;
     let label = "projects-list-personal";
     let inputs = json!([portable_args(&h, &args), label]);
     let want = answer(
         label,
-        json!([start(&h, &args), inputs]),
+        json!([signed, inputs]),
         || json!({"python": cut(&common::observe_tty(&h, &args, &Side::Python))}),
     )["python"]
         .take();
