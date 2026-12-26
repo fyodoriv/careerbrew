@@ -14485,7 +14485,7 @@ Other uncertain forms still go to Python before any write.
 - **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.
 - **Success**: 0 changed files on an unclosed collection or duplicate anchor and exactly 1 matching event stored after repair.
 - **Pivot**: Revise the check after 1 changed file or 1 valid alias reported as damage.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2381
+- **Anchor**: #2381
 
 | Form | Example |
 |---|---|
