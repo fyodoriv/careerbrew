@@ -241,6 +241,24 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("tab line in double quotes", "note: \"a\n\t\nb\"\n"),
     ("trailing tab in folded text", "a: >\n  b\t\n  c\n"),
+    // Review of #2381: markers inside brackets, quoted text with less indent,
+    // anchor names, directives and a comment against a block header.
+    ("question mark against a flow item", "[?a]\n"),
+    ("question mark against a flow key", "{?a: 1}\n"),
+    ("colon against a flow item", "[:a]\n"),
+    ("colon against a flow value", "{a: :b}\n"),
+    ("question mark inside flow text", "[a?b]\n"),
+    ("flow item with no key", "[: a]\n"),
+    ("flow entry with no key", "{: a}\n"),
+    (
+        "quoted text with less indent",
+        "team-a:\n  note: \"x\ny\"\n",
+    ),
+    ("dot in an anchor name", "a: &x.y 1\n"),
+    ("colon in an anchor name", "a: &x: 1\n"),
+    ("major version two", "%YAML 2.0\n---\na: 1\n"),
+    ("comment against a block header", "a: |#c\n  b\n"),
+    ("two unknown directives", "%FOO\n%BAR\n---\na: 1\n"),
 ];
 
 fn ask_python(texts: &[&str]) -> Value {
@@ -280,6 +298,16 @@ const REFUSED: &[&str] = &[
     "empty key",
     "comment without a space",
     "flow items at the margin",
+    "question mark against a flow item",
+    "question mark against a flow key",
+    "colon against a flow item",
+    "colon against a flow value",
+    "flow item with no key",
+    "flow entry with no key",
+    "quoted text with less indent",
+    "dot in an anchor name",
+    "colon in an anchor name",
+    "major version two",
     // A tab that is not quoted or block text.
     "tab indentation",
     "tab only line",

@@ -8,7 +8,7 @@ use crate::canon::Canon;
 use crate::json_yaml::{float, int, is_float, is_int, resolve, timestamp};
 use std::collections::{HashMap, HashSet};
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser, Tag};
-use yaml_rust2::scanner::{Marker, Scanner, TScalarStyle, TokenType};
+use yaml_rust2::scanner::{Marker, Scanner, TScalarStyle, Token, TokenType};
 
 /// Why a text gives no value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,10 +78,13 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
             ..Builder::default()
         };
         let Err(error) = Parser::new_from_str(&text).load(&mut builder, true) else {
-            // A second definition of an anchor raises in PyYAML.
-            check_anchor_names(&text)?;
+            check_tokens(&text)?;
             return Ok(builder);
         };
+        // PyYAML lets quoted text go on with less indent.
+        if error.info() == "invalid indentation in quoted scalar" {
+            return Err(NoValue::Refused("quoted text with less indent"));
+        }
         let line = error.marker().line().checked_sub(1);
         match line.and_then(|line| lines.get_mut(line)) {
             Some(line)
@@ -94,12 +97,14 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
         }
     }
     // The two parsers differ inside brackets, at tabs, at a comment against a
-    // quote, and at a surrogate escape, so only elsewhere does a parse error
-    // mean that PyYAML raises too.
+    // quote or a block header, at a directive, and at a surrogate escape, so
+    // only elsewhere does a parse error mean that PyYAML raises too.
     let differs = [
-        "[", "{", "'#", "\"#", "\\ud", "\\uD", "\\U0000d", "\\U0000D",
+        "[", "{", "'#", "\"#", "|#", ">#", "|-#", ">-#", "|+#", ">+#", "\\ud", "\\uD", "\\U0000d",
+        "\\U0000D",
     ];
-    if tabbed || differs.iter().any(|form| text.contains(form)) {
+    let directive = text.lines().any(|line| line.starts_with('%'));
+    if tabbed || directive || differs.iter().any(|form| text.contains(form)) {
         Err(NoValue::Refused("a form the parser cannot read"))
     } else {
         Err(NoValue::Error)
@@ -122,22 +127,56 @@ fn check_characters(text: &str) -> Result<(), NoValue> {
     Ok(())
 }
 
-/// PyYAML raises on a second definition of one anchor. The parser's events
-/// drop the names, so read them from the tokens.
-fn check_anchor_names(text: &str) -> Result<(), NoValue> {
+/// The parser takes some forms that PyYAML reads another way or raises on.
+/// Its events drop them, so read them from the tokens.
+fn check_tokens(text: &str) -> Result<(), NoValue> {
     let mut names = HashSet::new();
-    for token in Scanner::new(text.chars()) {
-        if let TokenType::Anchor(name) = token.1 {
-            if name.contains(TAB) {
-                return Err(TAB_OUTSIDE);
+    let mut flow = 0_usize;
+    // The token before this one opens a flow entry.
+    let mut opened = false;
+    for Token(_, token) in Scanner::new(text.chars()) {
+        let opens = matches!(
+            token,
+            TokenType::FlowSequenceStart | TokenType::FlowMappingStart | TokenType::FlowEntry
+        );
+        match &token {
+            TokenType::FlowSequenceStart | TokenType::FlowMappingStart => flow += 1,
+            TokenType::FlowSequenceEnd | TokenType::FlowMappingEnd => {
+                flow = flow.saturating_sub(1);
             }
-            if !names.insert(name) {
-                return Err(NoValue::Error);
+            TokenType::VersionDirective(major, _) if *major != 1 => {
+                return Err(NoValue::Refused("another major YAML version"));
             }
+            // Inside brackets PyYAML takes these as markers, not as text.
+            TokenType::Scalar(TScalarStyle::Plain, value)
+                if flow > 0 && (value.starts_with(':') || value.contains('?')) =>
+            {
+                return Err(FLOW_MARKER);
+            }
+            TokenType::Value if opened => return Err(FLOW_MARKER),
+            TokenType::Anchor(name) | TokenType::Alias(name) => {
+                if !name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                {
+                    return Err(NoValue::Refused("an unusual anchor name"));
+                }
+                // A second definition of an anchor raises in PyYAML.
+                if matches!(token, TokenType::Anchor(_)) && !names.insert(name.clone()) {
+                    return Err(NoValue::Error);
+                }
+            }
+            _ => {}
+        }
+        // A key token stands between the bracket and a `:` with no key.
+        if !matches!(token, TokenType::Key) {
+            opened = opens;
         }
     }
     Ok(())
 }
+
+const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
 
 const TAB_OUTSIDE: NoValue = NoValue::Refused("a tab outside quotes, comments and block text");
 
