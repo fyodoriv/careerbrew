@@ -5,7 +5,8 @@
 mod port_home;
 
 use careerbrew_sources::calendar;
-use careerbrew_sources::transport::{kept_for_process, Transport};
+use careerbrew_sources::transport::{kept_for_process, outlook_bearer, Transport};
+use careerbrew_sources::SourceError;
 use port_home::Home;
 use std::cell::Cell;
 use std::fs;
@@ -23,10 +24,15 @@ fn recorded() -> PathBuf {
 fn one_process_refreshes_the_token_once() {
     let calls = Cell::new(0);
     let read = |transport: &Transport, reference: &str| {
-        kept_for_process(transport, reference, || {
-            calls.set(calls.get() + 1);
-            Ok((format!("synthetic-access-{}", calls.get()), 3600.0))
-        })
+        kept_for_process(
+            transport,
+            reference,
+            || {
+                calls.set(calls.get() + 1);
+                Ok((format!("synthetic-access-{}", calls.get()), 3600.0))
+            },
+            || Ok(()),
+        )
         .unwrap()
     };
     let network = Transport::Network { deadline: None };
@@ -39,6 +45,32 @@ fn one_process_refreshes_the_token_once() {
     read(&fixtures, "keychain:synthetic");
     read(&fixtures, "keychain:synthetic");
     assert_eq!(calls.get(), 4);
+    // The reader of a device sign-in takes the kept token. The reference names
+    // no secret, so a read that skipped the store would fail, with no request.
+    let seeded = read(&network, "env:CB_SYNTH_SEEDED_ONLY");
+    let config = serde_json::json!({"auth": "device", "client_id": "synthetic-client",
+        "token": "env:CB_SYNTH_SEEDED_ONLY"});
+    assert_eq!(outlook_bearer(&network, &config, None).unwrap(), seeded);
+    assert_eq!(calls.get(), 5);
+}
+
+#[test]
+fn a_failure_after_the_refresh_keeps_the_new_token() {
+    let network = Transport::Network { deadline: None };
+    let first = kept_for_process(
+        &network,
+        "keychain:synthetic-unsaved",
+        || Ok(("synthetic-access".to_owned(), 3600.0)),
+        || Err(SourceError::connector("synthetic: the flag is not saved")),
+    );
+    assert!(first.is_err());
+    let second = kept_for_process(
+        &network,
+        "keychain:synthetic-unsaved",
+        || panic!("a second refresh"),
+        || panic!("nothing new to save"),
+    );
+    assert_eq!(second.unwrap(), "synthetic-access");
 }
 
 #[test]

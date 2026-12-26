@@ -2025,17 +2025,22 @@ pub fn outlook_bearer(
     if crate::text(crate::field(cfg, "auth")) != "device" {
         return secret(&reference);
     }
-    kept_for_process(transport, &reference, || {
-        refreshed(transport, cfg, &reference, allowed)
-    })
+    kept_for_process(
+        transport,
+        &reference,
+        || refreshed(transport, cfg, &reference, allowed),
+        || Ok(careerbrew_setup::oauth::write_reconnect(false)?),
+    )
 }
 
 /// `msauth._ACCESS`: one refresh per process and sign-in. `refresh` gives the
-/// access token and its life in seconds.
+/// access token and its life in seconds. `kept` runs after a new token is
+/// stored, so its failure costs no second refresh.
 pub fn kept_for_process(
     transport: &Transport,
     reference: &str,
     refresh: impl FnOnce() -> Result<(String, f64)>,
+    kept: impl FnOnce() -> Result<()>,
 ) -> Result<String> {
     // Recorded answers are one test's own: no token outlives them.
     let cache = matches!(transport, Transport::Network { .. });
@@ -2056,6 +2061,7 @@ pub fn kept_for_process(
             tokens.insert(reference.to_owned(), (token.clone(), until));
         }
     }
+    kept()?;
     Ok(token)
 }
 
@@ -2106,7 +2112,6 @@ fn refreshed(
             let _ = store_keychain(service, &new);
         }
     }
-    careerbrew_setup::oauth::write_reconnect(false)?;
     let seconds = crate::field(&answer, "expires_in")
         .and_then(Value::as_f64)
         .unwrap_or(3600.0);
