@@ -179,3 +179,16 @@ pub(crate) fn check_inner(
     }
     Ok(json!({"checked": checked, "retry": retry, "failed": failed}))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::run_command;
+
+    #[test]
+    fn a_verify_that_hangs_fails_with_a_timeout() {
+        assert_eq!(
+            run_command("sleep 5", 0.5, false),
+            (false, "timed out after 0.5 s".to_owned())
+        );
+    }
+}

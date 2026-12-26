@@ -1,0 +1,1804 @@
+{
+  "cases": {
+    "chain/a_damaged_history_is_set_aside_and_an_old_day_is_dropped#0": {
+      "answer": [
+        [
+          [
+            0,
+            "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /careerbrew is done (1/1 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [{\"path\": \"<repo>\", \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"commit\": \"111111111111\", \"duplicate_of\": \"\"}], \"watch\": [\"<repo>\"], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 0, \"running\": 0, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"done\", \"at\": \"2026-10-28T09:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"2026-10-28T09:00:00+00:00\", \"seconds\": 0, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ],
+          [
+            0,
+            "{\"since\": \"2026-10-22\", \"until\": \"2026-10-28\", \"days\": [{\"day\": \"2026-10-28\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 0}], \"steps\": [{\"step\": \"/careerbrew\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 0, \"median\": 0}]}\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "day/.pm-sent-2026-10-27.lock",
+          "day/.work-2026-10-14.json.lock",
+          "day/.work-2026-10-15.json.lock",
+          "day/.work-2026-10-16.json.lock",
+          "day/.work-2026-10-17.json.lock",
+          "day/.work-2026-10-18.json.lock",
+          "day/.work-2026-10-19.json.lock",
+          "day/.work-2026-10-20.json.lock",
+          "day/.work-2026-10-21.json.lock",
+          "day/.work-2026-10-22.json.lock",
+          "day/.work-2026-10-23.json.lock",
+          "day/.work-2026-10-24.json.lock",
+          "day/.work-2026-10-25.json.lock",
+          "day/.work-2026-10-26.json.lock",
+          "day/.work-2026-10-27.json.lock",
+          "day/.work-2026-10-28.json.lock",
+          "day/.work-history.json.lock",
+          "day/work-2026-10-28.json",
+          "day/work-history.json",
+          "day/work-history.json.unreadable-20261028T090000",
+          "settings.yaml",
+          "work/feed/.lock"
+        ],
+        [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 0;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "b604713724b9bfad595f108250c8b1001d1239aa194952e1b192d08cf1700b80"
+    },
+    "chain/a_day_that_is_not_a_mapping_is_left_out_of_the_history#0": {
+      "answer": [
+        [
+          [
+            0,
+            "{\"since\": \"2026-10-22\", \"until\": \"2026-10-28\", \"days\": [{\"day\": \"2026-10-28\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 240}], \"steps\": [{\"step\": \"/careerbrew\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 240, \"median\": 240}]}\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "day/.pm-sent-2026-10-27.lock",
+          "day/work-history.json",
+          "settings.yaml",
+          "work/feed/.lock"
+        ],
+        [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "b0c5eaa39e82a3b241b0df32de025cf8799123114465ce6e62d2916851c809f4"
+    },
+    "chain/a_notion_bundle_lands_in_each_feature#0": {
+      "answer": [
+        [
+          [
+            0,
+            "imported from notion: pages 3, jobs 4, flashcards 4, plan 2, skills 3, stories 1, past_job 2\ncards in the notion deck: 4 (blank cards skipped: 0); applications logged: 3; skills added: 2; leak terms added: 3\n"
+          ],
+          [
+            0,
+            "notion import: 19/19 items present (pages 3/3, jobs 4/4, flashcards 4/4, plan 2/2, skills 3/3, stories 1/1, past_job 2/2); blank cards skipped: 0\n"
+          ],
+          [
+            0,
+            "career    p-root  Career\nhow-to    p-howto  How to pass a system design interview?\npast-job  p-me  Me@[REDACTED]\nplan      pl1  Update resume\nplan      pl2  Learn system design\npast-job  pj1  [REDACTED]@[REDACTED]\npast-job  pj2  [REDACTED]@[REDACTED]\ncareer    skills  My skills\nstory     st1  Sample story one\njob       j1  Zzalpha: Sample role A\njob       j3  Zzgamma: Sample role C\n"
+          ],
+          [
+            0,
+            "# Sample story one\n\nSituation: sample start. Action: sample step. Result: sample end.\n"
+          ],
+          [
+            0,
+            "overall coverage 12% for senior on generic-swe\nwarning: competency leadership matches 2 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+          ],
+          [
+            0,
+            "page: <root>/live/data/out/reports/review-20250101-090000.html\nreview: blocked: 15 metric(s): 1 KEEP, 0 WATCH, 1 PIVOT, 13 no data; 15 done, 1 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report la[REDACTED] --json)\n"
+          ],
+          [
+            0,
+            "phase: learn  readiness: 0%\n- First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\n- NOW → Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\n- Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\n- Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\n- Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\ntiers: dream=0, target=0, practice=0\nfull plan: <root>/live/data/out/strategy.md\n"
+          ],
+          [
+            0,
+            "phase: learn  readiness: 0%\n- First: choose the jobs you want. careerbrew only suggests: `careerbrew jobs choose <report number> dream|target|practice` (or Job hunt in the web app).\n- NOW → Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\n- Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\n- Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\n- Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\ntiers: dream=0, target=0, practice=0\nsuggestions (choose with `careerbrew jobs choose <report number> <tier>`):\n  dream: 1 (Want 92.0)\nfull plan: <root>/live/data/out/strategy.md\n"
+          ]
+        ],
+        [
+          ".metrics.jsonl.lock",
+          ".plaintext",
+          ".review.jsonl.lock",
+          "career-ops/reports/001-s.md",
+          "imports/notion/flashcards.json",
+          "imports/notion/jobs.json",
+          "imports/notion/manifest.json",
+          "imports/notion/pages.json",
+          "imports/notion/past_job.json",
+          "imports/notion/plan.json",
+          "imports/notion/skills.json",
+          "imports/notion/stories.json",
+          "jobs/applications.jsonl",
+          "jobs/notion-board.json",
+          "jobs/strategy.json",
+          "library/notion/career-p-root.md",
+          "library/notion/how-to-pass-a-system-design-interview-p-howto.md",
+          "library/notion/index.json",
+          "library/notion/learn-system-design-pl2.md",
+          "library/notion/me-zzlegacy-p-me.md",
+          "library/notion/my-skills-skills.md",
+          "library/notion/qqother-zzlegacy-pj2.md",
+          "library/notion/qqperson-zzlegacy-pj1.md",
+          "library/notion/sample-story-one-st1.md",
+          "library/notion/update-resume-pl1.md",
+          "library/notion/zzalpha-sample-role-a-j1.md",
+          "library/notion/zzgamma-sample-role-c-j3.md",
+          "metrics.jsonl",
+          "out/promo-generic-swe-senior.html",
+          "out/promo-generic-swe-senior.md",
+          "out/reports/latest.html",
+          "out/reports/latest.json",
+          "out/reports/review-20250101-090000.html",
+          "out/reports/review-20250101-090000.json",
+          "out/strategy.md",
+          "prep/stories.yaml",
+          "profile.yaml",
+          "review.jsonl",
+          "sensitive-terms.txt",
+          "settings.yaml",
+          "tutor/decks/notion.yaml",
+          "work/evidence.jsonl"
+        ],
+        [
+          "event\": \"notion.import\";items\": 19;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"import.notion\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"library.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"library.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.125;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"review\";done\": 15;event\": \"report.write\";next\": 1;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";v\": \"0.1.0\";",
+          "command\": \"jobs.strategy\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "5b92c7687c1e666444d306b7a62c1c1b89f9a9e669220f329a1acd9ab78545bf"
+    },
+    "chain/a_plugin_step_name_is_a_label_in_the_history#0": {
+      "answer": [
+        [
+          [
+            0,
+            "work day: /zq-timing-canary-3 is running (0/2 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /zq-timing-canary-3 is done (1/2 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /careerbrew is running (1/2 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /careerbrew is done (2/2 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "{\"since\": \"2026-10-22\", \"until\": \"2026-10-28\", \"days\": [{\"day\": \"2026-10-28\", \"steps\": 2, \"done\": 2, \"blocked\": 0, \"failed\": 0, \"seconds\": 0}], \"steps\": [{\"step\": \"/careerbrew\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 0, \"median\": 0}, {\"step\": \"plugin:hist step 1\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 0, \"median\": 0}]}\n"
+          ],
+          [
+            0,
+            "page: <root>/live/data/out/reports/work-day-20261028-090000.html\nwork-day: ok: work day 2026-10-28: 2 done, 0 running, 0 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow; 2 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+          ],
+          [
+            0,
+            "{\n \"at\": \"2026-10-28T09:00:00+00:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 2,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 0\n },\n \"done\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"evidence\": \"updated 09:00, took 0 s\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"/careerbrew done\"\n  },\n  {\n   \"command\": \"/zq-timing-canary-3\",\n   \"evidence\": \"updated 09:00, took 0 s\",\n   \"id\": \"/zq-timing-canary-3\",\n   \"label\": \"/zq-timing-canary-3 done\"\n  }\n ],\n \"headline\": \"work day 2026-10-28: 2 done, 0 running, 0 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261028-090000\",\n \"next\": [],\n \"page\": \"<root>/live/data/out/reports/work-day-20261028-090000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Work day Wed Oct 28\"\n}\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "day/.pm-sent-2026-10-27.lock",
+          "day/.work-2026-10-14.json.lock",
+          "day/.work-2026-10-15.json.lock",
+          "day/.work-2026-10-16.json.lock",
+          "day/.work-2026-10-17.json.lock",
+          "day/.work-2026-10-18.json.lock",
+          "day/.work-2026-10-19.json.lock",
+          "day/.work-2026-10-20.json.lock",
+          "day/.work-2026-10-21.json.lock",
+          "day/.work-2026-10-22.json.lock",
+          "day/.work-2026-10-23.json.lock",
+          "day/.work-2026-10-24.json.lock",
+          "day/.work-2026-10-25.json.lock",
+          "day/.work-2026-10-26.json.lock",
+          "day/.work-2026-10-27.json.lock",
+          "day/.work-2026-10-28.json.lock",
+          "day/.work-history.json.lock",
+          "day/work-2026-10-28.json",
+          "day/work-history.json",
+          "out/reports/latest.html",
+          "out/reports/latest.json",
+          "out/reports/work-day-20261028-090000.html",
+          "out/reports/work-day-20261028-090000.json",
+          "plugins.lock.json",
+          "plugins/hist/careerbrew-plugin.yaml",
+          "settings.yaml",
+          "work/feed/.lock"
+        ],
+        [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 0;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 0;status\": \"done\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "blockers\": 0;command\": \"work-day\";done\": 2;event\": \"report.write\";next\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "88f2a16ca184539d94b2620d8116c446c2777f2f2c27a3e6868532775fbadded"
+    },
+    "chain/a_promise_stays_out_of_the_questions_and_the_cycle_has_three_steps#0": {
+      "answer": [
+        [
+          [
+            0,
+            "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          ],
+          [
+            2,
+            ""
+          ],
+          [
+            0,
+            "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "day/inbox.json",
+          "day/inbox.lock",
+          "in/events.jsonl",
+          "settings.yaml",
+          "work/.projects.yaml.lock",
+          "work/feed/.lock",
+          "work/feed/events.jsonl",
+          "work/feed/feed-cycle.json",
+          "work/feed/originals.jsonl",
+          "work/projects.yaml"
+        ],
+        [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "action\": \"track\";count\": 1;event\": \"work.promise\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "promise-4fde10e7": {
+              "created_at": "2026-11-02T09:00:00+00:00",
+              "kind": "promise",
+              "memory": "",
+              "promise": {
+                "due": "",
+                "event": "slack:D1:2",
+                "made_at": "2026-11-02T08:05:00Z",
+                "steps": {},
+                "to": ""
+              },
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Look into the timeout"
+            }
+          }
+        }
+      ],
+      "start": "64adfa6700c3b90f732ce44731807358aa2bfad62d829b421d2f33b2390d512c"
+    },
+    "chain/a_promise_that_cannot_be_saved_keeps_the_feed_events#0": {
+      "answer": [
+        [
+          [
+            0,
+            "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+          ],
+          [
+            0,
+            "work feed: 2 event(s): act=0, fyi=0, noise=0, mine=2; open asks=0 (0 waiting over 8 work hours); evidence=0; personal=0 (kept out of evidence, the day log, project memory, and the PM update)\nby source: slack=2\ntitles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "in/events.jsonl",
+          "settings.yaml",
+          "work/feed/.lock",
+          "work/feed/events.jsonl",
+          "work/feed/feed-cycle.json",
+          "work/feed/originals.jsonl",
+          "work/projects.yaml"
+        ],
+        [
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "action\": \"track\";error\": \"typeerror\";event\": \"work.promise\";status\": \"error\";story\": \"us-99\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": 3
+        }
+      ],
+      "start": "9dd43cd3f15cca4e824fce1ad4e6056b2bb2f0baf695f23a715d67508c860d2a"
+    },
+    "chain/a_sheet_is_imported_again_and_extended_by_json_rows#0": {
+      "answer": [
+        [
+          [
+            2,
+            "error: 6 problem(s), nothing imported:\n  row 2 (alpha): parents loop: alpha -> beta -> alpha (fix: clear one of these parents)\n  row 4 (gamma): parent nowhere is not a project (fix: add nowhere first, or leave parent empty)\n  row 4 (gamma): a project cannot link to itself\n  row 5: no name (fix: fill the name column, or delete the row)\n  row 6: alpha is also row 2 (fix: keep one row per project)\n  row 7 (delta): link ghost is not a project (fix: add ghost first, or drop the link)\n"
+          ],
+          [
+            0,
+            "dry run: 6 row(s): 6 added, 0 updated, 0 unchanged, 5 tracker source(s) added\n  added: payments, billing, invoices, ledger, checkout, checkout-analytics\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+          ],
+          [
+            0,
+            "no projects yet: careerbrew work project add <name>\n"
+          ],
+          [
+            0,
+            "6 row(s): 6 added, 0 updated, 0 unchanged, 5 tracker source(s) added\n  added: payments, billing, invoices, ledger, checkout, checkout-analytics\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "billing: stale after 7d\n  group: q4-cutline\n  parent: payments\n  children: invoices\n  links: ledger, invoices\n  linked from: ledger\n  STALE  tracker  BILL-1  never checked  read by careerbrew\n  STALE  tracker  BILL-2  never checked  read by careerbrew\n"
+          ],
+          [
+            0,
+            "payments: stale after 7d\n  group: q4-cutline\n  children: billing, ledger\n  linked from: checkout\n  STALE  tracker  PAY-1  never checked  read by careerbrew\n"
+          ],
+          [
+            0,
+            "checkout-analytics: stale after 7d\n  group: team-goals\n  parent: checkout\n"
+          ],
+          [
+            0,
+            "checked 1 source(s) of billing\n"
+          ],
+          [
+            0,
+            "2 row(s): 0 added, 1 updated, 1 unchanged, 1 tracker source(s) added\n  updated: billing\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "billing: stale after 7d\n  group: q4-cutline\n  parent: payments\n  children: invoices\n  links: ledger, invoices\n  linked from: ledger\n  STALE  tracker  BILL-2  never checked  read by careerbrew\n  STALE  tracker  BILL-9  never checked  read by careerbrew\n  ok     tracker  BILL-1  0d ago  read by careerbrew\n"
+          ],
+          [
+            0,
+            "3 row(s): 2 added, 0 updated, 1 unchanged, 3 tracker source(s) added\n  added: search, search-ranking\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "search-ranking: stale after 7d\n  group: q1-cutline\n  parent: search\n  STALE  tracker  SRCH-4  never checked  read by careerbrew\n  STALE  tracker  SRCH-5  never checked  read by careerbrew\n"
+          ],
+          [
+            0,
+            "checkout: stale after 7d\n  group: team-goals\n  children: checkout-analytics\n  links: payments\n  linked from: search\n  STALE  tracker  CHK-3  never checked  read by careerbrew\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "imports/again.csv",
+          "imports/bad.csv",
+          "settings.yaml",
+          "work/.projects.yaml.lock",
+          "work/projects.yaml"
+        ],
+        [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 6;count\": 6;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 0;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 2;count\": 3;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "billing": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "links": [
+                "ledger",
+                "invoices"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [
+                {
+                  "checked_at": "2026-10-01T09:00:00+00:00",
+                  "kind": "tracker",
+                  "ref": "BILL-1",
+                  "status": "epic 3 of 5"
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-2",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-9",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Billing revamp phase 2"
+            },
+            "checkout": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "team-goals",
+              "links": [
+                "payments"
+              ],
+              "memory": "",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "CHK-3",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Faster checkout"
+            },
+            "checkout-analytics": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "team-goals",
+              "memory": "",
+              "parent": "checkout",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Checkout dashboards"
+            },
+            "invoices": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "memory": "",
+              "parent": "billing",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-7",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Invoice export"
+            },
+            "ledger": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "links": [
+                "billing"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Close the ledger in one day"
+            },
+            "payments": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "memory": "",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "PAY-1",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Payments platform"
+            },
+            "search": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q1-cutline",
+              "links": [
+                "checkout"
+              ],
+              "memory": "",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "SRCH-1",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Search relevance"
+            },
+            "search-ranking": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q1-cutline",
+              "memory": "",
+              "parent": "search",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "SRCH-4",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "SRCH-5",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Learning to rank"
+            }
+          }
+        }
+      ],
+      "start": "1544684f9ac818eef0a5cabcc7bd0fcd1204a41a215beb7dbac8c8045b2af7f5"
+    },
+    "chain/a_sheet_link_reads_the_export_and_a_bad_source_names_the_fix#0": {
+      "answer": [
+        [
+          [
+            0,
+            "6 row(s): 6 added, 0 updated, 0 unchanged, 5 tracker source(s) added\n  added: payments, billing, invoices, ledger, checkout, checkout-analytics\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "2 row(s): 1 added, 1 updated, 0 unchanged, 2 tracker source(s) added\n  added: reports\n  updated: billing\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "reports: stale after 7d\n  group: q4-cutline\n  parent: payments\n  links: billing\n  STALE  tracker  RPT-1  never checked  read by careerbrew\n"
+          ],
+          [
+            2,
+            "error: goals.xlsx is not a text file (fix: save the sheet as CSV, File > Download > CSV, and import that)\n"
+          ],
+          [
+            2,
+            "error: the link returned a sign-in page, not CSV: the sheet is private (fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it)\n"
+          ],
+          [
+            2,
+            "error: import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file\n"
+          ],
+          [
+            2,
+            "error: the sheet has no name column (fix: make the first row a header: name, title, group, parent, links, trackers)\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "imports/goals.xlsx",
+          "settings.yaml",
+          "work/.projects.yaml.lock",
+          "work/projects.yaml"
+        ],
+        [
+          "action\": \"import\";added\": 6;count\": 6;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 1;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "billing": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "links": [
+                "ledger",
+                "invoices"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-1",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-2",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-9",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Billing revamp phase 2"
+            },
+            "checkout": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "team-goals",
+              "links": [
+                "payments"
+              ],
+              "memory": "",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "CHK-3",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Faster checkout"
+            },
+            "checkout-analytics": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "team-goals",
+              "memory": "",
+              "parent": "checkout",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Checkout dashboards"
+            },
+            "invoices": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "memory": "",
+              "parent": "billing",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "BILL-7",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Invoice export"
+            },
+            "ledger": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "links": [
+                "billing"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Close the ledger in one day"
+            },
+            "payments": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "memory": "",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "PAY-1",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Payments platform"
+            },
+            "reports": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "group": "q4-cutline",
+              "links": [
+                "billing"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "RPT-1",
+                  "status": ""
+                }
+              ],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Finance reports"
+            }
+          }
+        }
+      ],
+      "start": "386f51722a41c3698a91b61c24aedeffe0331a5122eb85e8722f488d030c74b6"
+    },
+    "chain/a_step_that_never_ran_or_timed_out_or_has_little_history_is_kept_so#0": {
+      "answer": [
+        [
+          [
+            0,
+            "work day: /slow is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /slow is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /slow is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /slow is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /deploy is blocked; needs you (0/3 done); the page: careerbrew day render\n  next: answer the ask in the end-of-steps questions, then run /deploy again\n"
+          ],
+          [
+            0,
+            "work day: /slow is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "  /slow timed out after 5 min: retry 2 of 2 (run /slow again)\nready: /careerbrew\nwork day check: 1 running, 1 to retry, 0 failed after a timeout\n"
+          ],
+          [
+            0,
+            "work day: /slow is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "  /slow timed out again after 5 min: failed (tool); careerbrew day run shows its next action\nready: /careerbrew\nwork day check: 1 running, 0 to retry, 1 failed after a timeout\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/slow\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 5, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/deploy\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /slow, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/slow\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/deploy\", \"/slow\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/slow\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/deploy\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [{\"id\": \"b-7eeba1d2\", \"step\": \"/deploy\", \"source\": \"row\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"day\": \"2026-10-28\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"30 min\", \"recheck\": \"none\", \"options\": 0}], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 0, \"done\": 0, \"blocked\": 1, \"failed\": 1, \"needs_you\": 1}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/slow\", \"status\": \"failed\", \"at\": \"2026-10-28T09:12:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:06:00+00:00\", \"attempt\": 2, \"overdue\": false, \"verify\": \"\", \"error_class\": \"tool\", \"next\": \"read the log of /slow, fix the tool or the step, then run /slow again\", \"ended\": \"2026-10-28T09:12:00+00:00\", \"seconds\": 360, \"median\": null, \"slow\": false}, {\"step\": \"/deploy\", \"status\": \"blocked\", \"at\": \"2026-10-28T09:00:00+00:00\", \"needs_you\": true, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"answer the ask in the end-of-steps questions, then run /deploy again\", \"ended\": \"2026-10-28T09:00:00+00:00\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ],
+          [
+            0,
+            "page: <root>/live/data/out/reports/work-day-20261028-093000.html\nwork-day: blocked: work day 2026-10-28: 0 done, 0 running, 1 waiting, 1 blocked, 1 failed, 1 need(s) you, 0 slow, 6 min of steps; 0 done, 2 blocker(s), 1 next action(s); next: /careerbrew (agents: careerbrew report latest --json)\n"
+          ],
+          [
+            0,
+            "{\"since\": \"2026-10-22\", \"until\": \"2026-10-28\", \"days\": [{\"day\": \"2026-10-28\", \"steps\": 2, \"done\": 0, \"blocked\": 1, \"failed\": 1, \"seconds\": 360}, {\"day\": \"2026-10-27\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 60}, {\"day\": \"2026-10-26\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 60}], \"steps\": [{\"step\": \"/slow\", \"runs\": 3, \"done\": 2, \"blocked\": 0, \"failed\": 1, \"seconds\": 480, \"median\": 60}, {\"step\": \"/deploy\", \"runs\": 1, \"done\": 0, \"blocked\": 1, \"failed\": 0, \"seconds\": 0, \"median\": null}]}\n"
+          ],
+          [
+            0,
+            "work day: /slow is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /slow is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-29\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/slow\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 5, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/deploy\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /slow, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/slow\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/deploy\", \"/slow\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/slow\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/deploy\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [{\"id\": \"b-7eeba1d2\", \"step\": \"/deploy\", \"source\": \"row\", \"createdAt\": \"2026-10-28T09:00:00+00:00\", \"day\": \"2026-10-28\", \"closed\": \"\", \"closedAt\": \"\", \"age\": \"24 h\", \"recheck\": \"none\", \"options\": 0}], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-29T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-29T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-28\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Thu Oct 29\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 2, \"running\": 0, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/slow\", \"status\": \"done\", \"at\": \"2026-10-29T09:30:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-29T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"2026-10-29T09:30:00+00:00\", \"seconds\": 1800, \"median\": null, \"slow\": false}, {\"step\": \"/deploy\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ]
+        ],
+        [
+          "day/.pm-sent-2026-10-23.lock",
+          "day/.pm-sent-2026-10-26.lock",
+          "day/.pm-sent-2026-10-27.lock",
+          "day/.pm-sent-2026-10-28.lock",
+          "day/.work-2026-10-12.json.lock",
+          "day/.work-2026-10-13.json.lock",
+          "day/.work-2026-10-14.json.lock",
+          "day/.work-2026-10-15.json.lock",
+          "day/.work-2026-10-16.json.lock",
+          "day/.work-2026-10-17.json.lock",
+          "day/.work-2026-10-18.json.lock",
+          "day/.work-2026-10-19.json.lock",
+          "day/.work-2026-10-20.json.lock",
+          "day/.work-2026-10-21.json.lock",
+          "day/.work-2026-10-22.json.lock",
+          "day/.work-2026-10-23.json.lock",
+          "day/.work-2026-10-24.json.lock",
+          "day/.work-2026-10-25.json.lock",
+          "day/.work-2026-10-26.json.lock",
+          "day/.work-2026-10-27.json.lock",
+          "day/.work-2026-10-28.json.lock",
+          "day/.work-2026-10-29.json.lock",
+          "day/.work-history.json.lock",
+          "day/work-2026-10-26.json",
+          "day/work-2026-10-27.json",
+          "day/work-2026-10-28.json",
+          "day/work-2026-10-29.json",
+          "day/work-history.json",
+          "out/reports/latest.html",
+          "out/reports/latest.json",
+          "out/reports/work-day-20261028-093000.html",
+          "out/reports/work-day-20261028-093000.json",
+          "settings.yaml",
+          "work/feed/.lock"
+        ],
+        [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 60;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 60;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": true;status\": \"blocked\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"none\";source\": \"row\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.timeout\";retry\": true;status\": \"waiting\";v\": \"0.1.0\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"waiting\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"workday.timeout\";retry\": false;status\": \"failed\";v\": \"0.1.0\";",
+          "changed\": true;error_class\": \"tool\";event\": \"workday.update\";needs_you\": false;seconds\": 360;status\": \"failed\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "blockers\": 2;command\": \"work-day\";done\": 0;event\": \"report.write\";next\": 1;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 1800;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "2e64953e4fcc1c07cd3ddb5d9a1a80eb2e5a137596c2e200d1a46e97e793425e"
+    },
+    "chain/added_and_edited_projects_refuse_unknown_names_and_loops#0": {
+      "answer": [
+        [
+          [
+            0,
+            "project payments added (stale after 7d)\n"
+          ],
+          [
+            0,
+            "project billing added (stale after 7d)\n"
+          ],
+          [
+            2,
+            "error: ledger: parent nowhere is not a project (fix: add nowhere first, or leave parent empty)\n"
+          ],
+          [
+            2,
+            "error: billing: link ghost is not a project (fix: add ghost first, or drop the link)\n"
+          ],
+          [
+            2,
+            "error: the project does not link to ledger (have: payments)\n"
+          ],
+          [
+            0,
+            "project ledger added (stale after 7d)\n"
+          ],
+          [
+            0,
+            "billing: parent none, links ledger, group none\n"
+          ],
+          [
+            0,
+            "billing: stale after 7d\n  links: ledger\n"
+          ],
+          [
+            0,
+            "billing: parent payments, links ledger, group none\n"
+          ],
+          [
+            0,
+            "billing                  sources 0  stale 0  oldest check never  parent payments  links ledger  active  2026-10-01\nledger                   sources 0  stale 0  oldest check never  active  2026-10-01\npayments                 sources 0  stale 0  oldest check never  active  2026-10-01\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "settings.yaml",
+          "work/.projects.yaml.lock",
+          "work/projects.yaml"
+        ],
+        [
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"add\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "projects": {
+            "billing": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "links": [
+                "ledger"
+              ],
+              "memory": "",
+              "parent": "payments",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": [],
+              "title": "Billing revamp"
+            },
+            "ledger": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "memory": "",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": []
+            },
+            "payments": {
+              "created_at": "2026-10-01T09:00:00+00:00",
+              "memory": "",
+              "sources": [],
+              "stale_after_days": 7,
+              "tasks": []
+            }
+          }
+        }
+      ],
+      "start": "696c4aa42be3a6dc0bfa9ecf566a2318c2a0041a64e9474f975cac85633fdbaf"
+    },
+    "chain/imported_titles_are_sealed_and_kept_from_a_pipe#0": {
+      "answer": [
+        [
+          [
+            0,
+            "6 row(s): 6 added, 0 updated, 0 unchanged, 5 tracker source(s) added\n  added: payments, billing, invoices, ledger, checkout, checkout-analytics\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: zebra\nsee them: careerbrew work project list, or the Work view\n"
+          ],
+          [
+            0,
+            "zebra: stale after 7d\n  parent: payments\n"
+          ],
+          [
+            0,
+            "billing: stale after 7d\n  group: q4-cutline\n  parent: payments\n  children: invoices\n  links: ledger, invoices\n  linked from: ledger\n  STALE  tracker  BILL-1  never checked  read by careerbrew\n  STALE  tracker  BILL-2  never checked  read by careerbrew\n"
+          ],
+          [
+            0,
+            "billing                  sources 2  stale 2  oldest check never  group q4-cutline  parent payments  links ledger,invoices  active  2026-10-01\ncheckout                 sources 1  stale 1  oldest check never  group team-goals  links payments  active  2026-10-01\ninvoices                 sources 1  stale 1  oldest check never  group q4-cutline  parent billing  active  2026-10-01\npayments                 sources 1  stale 1  oldest check never  group q4-cutline  active  2026-10-01\ncheckout-analytics       sources 0  stale 0  oldest check never  group team-goals  parent checkout  active  2026-10-01\nledger                   sources 0  stale 0  oldest check never  group q4-cutline  parent payments  links billing  active  2026-10-01\nzebra                    sources 0  stale 0  oldest check never  parent payments  active  2026-10-01\n"
+          ]
+        ],
+        [
+          "imports/canary.csv",
+          "settings.yaml",
+          "work/.projects.yaml.lock",
+          "work/projects.yaml"
+        ],
+        [
+          "action\": \"import\";added\": 6;count\": 6;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "a59c38e649cf556eab4603bfe3e00cca0560d0dfb2e7af3dd8084cab1f067015"
+    },
+    "chain/step_times_build_a_history_that_flags_a_slow_run#0": {
+      "answer": [
+        [
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is failed (tool) (0/3 done); the page: careerbrew day render\n  next: read the log of /standup, fix the tool or the step, then run /standup again\n"
+          ],
+          [
+            0,
+            "work day: /deploy is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /deploy is failed (network) (0/3 done); the page: careerbrew day render\n  next: run /deploy again when the network or the service is back\n"
+          ],
+          [
+            0,
+            "work day: /deploy is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /deploy is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /deploy is running (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "work day: /deploy is failed (network) (1/3 done); the page: careerbrew day render\n  next: run /deploy again when the network or the service is back\n"
+          ],
+          [
+            0,
+            "work day: /standup is done (1/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/standup\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/deploy\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/standup\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/deploy\", \"/standup\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/standup\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/deploy\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 0, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/standup\", \"status\": \"done\", \"at\": \"2026-10-28T11:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"2026-10-28T09:18:00+00:00\", \"seconds\": 1080, \"median\": 270, \"slow\": true}, {\"step\": \"/deploy\", \"status\": \"failed\", \"at\": \"2026-10-28T09:03:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"network\", \"next\": \"run /deploy again when the network or the service is back\", \"ended\": \"2026-10-28T09:03:00+00:00\", \"seconds\": 180, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ],
+          [
+            0,
+            "page: <root>/live/data/out/reports/work-day-20261028-110000.html\nwork-day: blocked: work day 2026-10-28: 1 done, 0 running, 1 waiting, 0 blocked, 1 failed, 0 need(s) you, 1 slow, 21 min of steps; 1 done, 1 blocker(s), 1 next action(s); next: /careerbrew (agents: careerbrew report latest --json)\n"
+          ],
+          [
+            0,
+            "{\n \"at\": \"2026-10-28T11:00:00+00:00\",\n \"blockers\": [\n  {\n   \"command\": \"/deploy\",\n   \"id\": \"/deploy\",\n   \"label\": \"/deploy failed\",\n   \"why\": \"failed (network): run /deploy again when the network or the service is back; took 3 min\"\n  }\n ],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 1,\n  \"failed\": 1,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 1260,\n  \"slow\": 1,\n  \"waiting\": 1\n },\n \"done\": [\n  {\n   \"command\": \"/standup\",\n   \"evidence\": \"updated 11:00, took 18 min (slow: median 4 min)\",\n   \"id\": \"/standup\",\n   \"label\": \"/standup done\"\n  }\n ],\n \"headline\": \"work day 2026-10-28: 1 done, 0 running, 1 waiting, 0 blocked, 1 failed, 0 need(s) you, 1 slow, 21 min of steps\",\n \"id\": \"work-day-20261028-110000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<root>/live/data/out/reports/work-day-20261028-110000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"blocked\",\n \"title\": \"Work day Wed Oct 28\"\n}\n"
+          ],
+          [
+            0,
+            "{\"since\": \"2026-10-22\", \"until\": \"2026-10-28\", \"days\": [{\"day\": \"2026-10-28\", \"steps\": 2, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"seconds\": 1260}, {\"day\": \"2026-10-27\", \"steps\": 2, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"seconds\": 3720}, {\"day\": \"2026-10-26\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 240}, {\"day\": \"2026-10-24\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 360}, {\"day\": \"2026-10-23\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 300}], \"steps\": [{\"step\": \"/deploy\", \"runs\": 2, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"seconds\": 900, \"median\": 720}, {\"step\": \"/standup\", \"runs\": 5, \"done\": 4, \"blocked\": 0, \"failed\": 1, \"seconds\": 4980, \"median\": 330}]}\n"
+          ],
+          [
+            0,
+            "  /deploy                  2 run(s): 1 done, 0 blocked, 1 failed, median 12 min\n  /standup                 5 run(s): 4 done, 0 blocked, 1 failed, median 6 min\n  2026-10-28  2 step(s): 1 done, 0 blocked, 1 failed, 21 min of steps\n  2026-10-27  2 step(s): 1 done, 0 blocked, 1 failed, 1 h 2 min of steps\n  2026-10-26  1 step(s): 1 done, 0 blocked, 0 failed, 4 min of steps\n  2026-10-24  1 step(s): 1 done, 0 blocked, 0 failed, 6 min of steps\n  2026-10-23  1 step(s): 1 done, 0 blocked, 0 failed, 5 min of steps\nwork day history 2026-10-22 to 2026-10-28: 5 day(s), 2 step(s); fails most: /deploy (1)\n"
+          ],
+          [
+            0,
+            "work_slow_percent = 400 (saved to settings.yaml)\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/standup\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/deploy\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/standup\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/deploy\", \"/standup\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/standup\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/deploy\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 0, \"done\": 1, \"blocked\": 0, \"failed\": 1, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/standup\", \"status\": \"done\", \"at\": \"2026-10-28T11:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"2026-10-28T09:18:00+00:00\", \"seconds\": 1080, \"median\": 270, \"slow\": false}, {\"step\": \"/deploy\", \"status\": \"failed\", \"at\": \"2026-10-28T09:03:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"network\", \"next\": \"run /deploy again when the network or the service is back\", \"ended\": \"2026-10-28T09:03:00+00:00\", \"seconds\": 180, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ],
+          [
+            0,
+            "work day: /standup is running (0/3 done); the page: careerbrew day render\n"
+          ],
+          [
+            0,
+            "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [], \"watch\": [], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-10-28\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\", \"teach\", \"lesson\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/standup\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 2, \"why\": \"after /careerbrew, which runs alone (stage 1); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}, {\"step\": \"/deploy\", \"from\": \"settings\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"\", \"cycle\": false, \"watch\": [], \"path\": null, \"user_only\": false, \"source\": {\"path\": null, \"commit\": \"\"}, \"stage\": 3, \"why\": \"after /careerbrew, which runs alone (stage 1); after /standup, which runs alone (stage 2); declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [\"/careerbrew\", \"/standup\"], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [\"/deploy\", \"/standup\"], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}, {\"stage\": 2, \"steps\": [\"/standup\"], \"long_running\": false}, {\"stage\": 3, \"steps\": [\"/deploy\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-10-28T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-10-28T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-10-27\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Wed Oct 28\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 1, \"done\": 0, \"blocked\": 0, \"failed\": 1, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}, {\"step\": \"/standup\", \"status\": \"running\", \"at\": \"2026-10-28T12:00:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T12:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": 270, \"slow\": false}, {\"step\": \"/deploy\", \"status\": \"failed\", \"at\": \"2026-10-28T09:03:00+00:00\", \"needs_you\": false, \"started\": \"2026-10-28T09:00:00+00:00\", \"attempt\": 1, \"overdue\": false, \"verify\": \"\", \"error_class\": \"network\", \"next\": \"run /deploy again when the network or the service is back\", \"ended\": \"2026-10-28T09:03:00+00:00\", \"seconds\": 180, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}, \"growth\": {\"goal\": null, \"suggest\": \"careerbrew goals set \\\"Grow into AI engineering\\\" --kind grow --topics \\\"ai engineering\\\" --minutes 30\", \"lane\": null}}\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          ".settings.yaml.lock",
+          "day/.pm-sent-2026-09-30.lock",
+          "day/.pm-sent-2026-10-22.lock",
+          "day/.pm-sent-2026-10-23.lock",
+          "day/.pm-sent-2026-10-26.lock",
+          "day/.pm-sent-2026-10-27.lock",
+          "day/.work-2026-09-17.json.lock",
+          "day/.work-2026-09-18.json.lock",
+          "day/.work-2026-09-19.json.lock",
+          "day/.work-2026-09-20.json.lock",
+          "day/.work-2026-09-21.json.lock",
+          "day/.work-2026-09-22.json.lock",
+          "day/.work-2026-09-23.json.lock",
+          "day/.work-2026-09-24.json.lock",
+          "day/.work-2026-09-25.json.lock",
+          "day/.work-2026-09-26.json.lock",
+          "day/.work-2026-09-27.json.lock",
+          "day/.work-2026-09-28.json.lock",
+          "day/.work-2026-09-29.json.lock",
+          "day/.work-2026-09-30.json.lock",
+          "day/.work-2026-10-01.json.lock",
+          "day/.work-2026-10-09.json.lock",
+          "day/.work-2026-10-10.json.lock",
+          "day/.work-2026-10-11.json.lock",
+          "day/.work-2026-10-12.json.lock",
+          "day/.work-2026-10-13.json.lock",
+          "day/.work-2026-10-14.json.lock",
+          "day/.work-2026-10-15.json.lock",
+          "day/.work-2026-10-16.json.lock",
+          "day/.work-2026-10-17.json.lock",
+          "day/.work-2026-10-18.json.lock",
+          "day/.work-2026-10-19.json.lock",
+          "day/.work-2026-10-20.json.lock",
+          "day/.work-2026-10-21.json.lock",
+          "day/.work-2026-10-22.json.lock",
+          "day/.work-2026-10-23.json.lock",
+          "day/.work-2026-10-24.json.lock",
+          "day/.work-2026-10-25.json.lock",
+          "day/.work-2026-10-26.json.lock",
+          "day/.work-2026-10-27.json.lock",
+          "day/.work-2026-10-28.json.lock",
+          "day/.work-history.json.lock",
+          "day/work-2026-10-01.json",
+          "day/work-2026-10-23.json",
+          "day/work-2026-10-24.json",
+          "day/work-2026-10-26.json",
+          "day/work-2026-10-27.json",
+          "day/work-2026-10-28.json",
+          "day/work-history.json",
+          "out/reports/latest.html",
+          "out/reports/latest.json",
+          "out/reports/work-day-20261028-110000.html",
+          "out/reports/work-day-20261028-110000.json",
+          "settings.yaml",
+          "work/feed/.lock"
+        ],
+        [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 120;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 300;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 360;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 240;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;error_class\": \"tool\";event\": \"workday.update\";needs_you\": false;seconds\": 3000;status\": \"failed\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;error_class\": \"network\";event\": \"workday.update\";needs_you\": false;seconds\": 540;status\": \"failed\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 720;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;seconds\": 1080;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;error_class\": \"network\";event\": \"workday.update\";needs_you\": false;seconds\": 180;status\": \"failed\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": false;event\": \"workday.update\";needs_you\": false;status\": \"done\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "blockers\": 1;command\": \"work-day\";done\": 1;event\": \"report.write\";next\": 1;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"workflow\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "6261ea1e5e94dde351aa7a6af705a13fc057296117c72a9e1f7a8046e78c03d4"
+    },
+    "chain/the_sheet_link_obeys_the_plugin_host_policy#0": {
+      "answer": [
+        [
+          [
+            2,
+            "error: host docs.google.com is not in the plugin policy allowed_hosts\n"
+          ],
+          [
+            0,
+            "no projects yet: careerbrew work project add <name>\n"
+          ]
+        ],
+        [
+          ".plaintext",
+          "plugins.lock.json",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml",
+          "settings.yaml",
+          "work/.projects.yaml.lock"
+        ],
+        [
+          "command\": \"work.project\";error\": \"connectorerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        null
+      ],
+      "start": "278bd2c1c5e5d617537374ccc3dd371fabce642c2683f3eb56f578e40df7e84c"
+    },
+    "plugin/a6-policy": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-10-01T09:00:00+00:00\",\n      \"installed_at\": \"2026-10-01T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "afa292d257742711b2b2fc1025773ed1633f294c7c8186b5ca89dcffb3443473"
+    },
+    "view/the_web_app_imports_shows_the_tree_and_closes_a_promise#0": {
+      "answer": {
+        "evidence": [],
+        "gaps": [
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "Ships multi-week projects end to end with little guidance.",
+            "examples": {
+              "doesnt_look_like": [
+                "Closed many small tickets that someone else scoped"
+              ],
+              "looks_like": [
+                "Owned a feature from design to launch and its follow-up fixes"
+              ]
+            },
+            "goal": false,
+            "how_to_close": "Ship scoped work every sprint; link each launch to its ticket and PR.",
+            "id": "delivery",
+            "name": "Delivery and execution",
+            "need": 25.0,
+            "priority": 3.0,
+            "weight": 3
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+            "id": "quality",
+            "name": "Code quality and reliability",
+            "need": 15.0,
+            "priority": 2.0,
+            "weight": 2
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.",
+            "id": "design",
+            "name": "Technical design",
+            "need": 3.0,
+            "priority": 1.5,
+            "weight": 3
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Review peers' PRs weekly; write docs for what you ship; demo once a month.",
+            "id": "collaboration",
+            "name": "Collaboration and communication",
+            "need": 10.0,
+            "priority": 1.0,
+            "weight": 1
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+            "id": "impact",
+            "name": "Measurable impact",
+            "need": 5.0,
+            "priority": 1.0,
+            "weight": 3
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+            "id": "leadership",
+            "name": "Leadership and mentoring",
+            "need": 2.0,
+            "priority": 1.0,
+            "weight": 2
+          },
+          {
+            "coverage": 0.0,
+            "credit": 0.0,
+            "description": "",
+            "examples": {},
+            "goal": false,
+            "how_to_close": "Lead an incident review or own a service's alerts and runbook for a quarter.",
+            "id": "ownership",
+            "name": "Ownership and operations",
+            "need": 3.0,
+            "priority": 1.0,
+            "weight": 2
+          }
+        ],
+        "projects": [
+          {
+            "archived": false,
+            "children": 2,
+            "depth": 0,
+            "group": "q4-cutline",
+            "links": [],
+            "name": "payments",
+            "parent": "",
+            "rank": null,
+            "sources": 1,
+            "stale": 1,
+            "title": "Payments platform"
+          },
+          {
+            "archived": false,
+            "children": 1,
+            "depth": 1,
+            "group": "q4-cutline",
+            "links": [
+              "ledger",
+              "invoices"
+            ],
+            "name": "billing",
+            "parent": "payments",
+            "rank": null,
+            "sources": 2,
+            "stale": 2,
+            "title": "Billing revamp"
+          },
+          {
+            "archived": false,
+            "children": 0,
+            "depth": 2,
+            "group": "q4-cutline",
+            "links": [],
+            "name": "invoices",
+            "parent": "billing",
+            "rank": null,
+            "sources": 1,
+            "stale": 1,
+            "title": "Invoice export"
+          },
+          {
+            "archived": false,
+            "children": 0,
+            "depth": 1,
+            "group": "q4-cutline",
+            "links": [
+              "billing"
+            ],
+            "name": "ledger",
+            "parent": "payments",
+            "rank": null,
+            "sources": 0,
+            "stale": 0,
+            "title": "Close the ledger in one day"
+          },
+          {
+            "archived": false,
+            "children": 1,
+            "depth": 0,
+            "group": "team-goals",
+            "links": [
+              "payments"
+            ],
+            "name": "checkout",
+            "parent": "",
+            "rank": null,
+            "sources": 1,
+            "stale": 1,
+            "title": "Faster checkout"
+          },
+          {
+            "archived": false,
+            "children": 0,
+            "depth": 1,
+            "group": "team-goals",
+            "links": [],
+            "name": "checkout-analytics",
+            "parent": "checkout",
+            "rank": null,
+            "sources": 0,
+            "stale": 0,
+            "title": "Checkout dashboards"
+          }
+        ],
+        "promo": {
+          "at": "2026-11-02T09:00:00+00:00",
+          "competencies": [
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "Ships multi-week projects end to end with little guidance.",
+              "examples": {
+                "doesnt_look_like": [
+                  "Closed many small tickets that someone else scoped"
+                ],
+                "looks_like": [
+                  "Owned a feature from design to launch and its follow-up fixes"
+                ]
+              },
+              "goal": false,
+              "how_to_close": "Ship scoped work every sprint; link each launch to its ticket and PR.",
+              "id": "delivery",
+              "name": "Delivery and execution",
+              "need": 25.0,
+              "priority": 3.0,
+              "weight": 3
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+              "id": "quality",
+              "name": "Code quality and reliability",
+              "need": 15.0,
+              "priority": 2.0,
+              "weight": 2
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+              "id": "impact",
+              "name": "Measurable impact",
+              "need": 5.0,
+              "priority": 1.0,
+              "weight": 3
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.",
+              "id": "design",
+              "name": "Technical design",
+              "need": 3.0,
+              "priority": 1.5,
+              "weight": 3
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Lead an incident review or own a service's alerts and runbook for a quarter.",
+              "id": "ownership",
+              "name": "Ownership and operations",
+              "need": 3.0,
+              "priority": 1.0,
+              "weight": 2
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+              "id": "leadership",
+              "name": "Leadership and mentoring",
+              "need": 2.0,
+              "priority": 1.0,
+              "weight": 2
+            },
+            {
+              "coverage": 0.0,
+              "credit": 0.0,
+              "description": "",
+              "examples": {},
+              "goal": false,
+              "how_to_close": "Review peers' PRs weekly; write docs for what you ship; demo once a month.",
+              "id": "collaboration",
+              "name": "Collaboration and communication",
+              "need": 10.0,
+              "priority": 1.0,
+              "weight": 1
+            }
+          ],
+          "ladder": "generic-swe",
+          "ladder_origin": "base",
+          "level": "senior",
+          "overall": 0.0,
+          "warnings": []
+        },
+        "tasks": [],
+        "watched": [
+          {
+            "archived": false,
+            "group": "q4-cutline",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "billing",
+            "parent": "payments",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [
+              {
+                "checked_at": null,
+                "kind": "tracker",
+                "reader": "careerbrew",
+                "ref": "BILL-1",
+                "reference": false,
+                "stale": true,
+                "status": ""
+              },
+              {
+                "checked_at": null,
+                "kind": "tracker",
+                "reader": "careerbrew",
+                "ref": "BILL-2",
+                "reference": false,
+                "stale": true,
+                "status": ""
+              }
+            ],
+            "stale": 2,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Billing revamp"
+          },
+          {
+            "archived": false,
+            "group": "team-goals",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "checkout",
+            "parent": "",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [
+              {
+                "checked_at": null,
+                "kind": "tracker",
+                "reader": "careerbrew",
+                "ref": "CHK-3",
+                "reference": false,
+                "stale": true,
+                "status": ""
+              }
+            ],
+            "stale": 1,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Faster checkout"
+          },
+          {
+            "archived": false,
+            "group": "team-goals",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "checkout-analytics",
+            "parent": "checkout",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [],
+            "stale": 0,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Checkout dashboards"
+          },
+          {
+            "archived": false,
+            "group": "q4-cutline",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "invoices",
+            "parent": "billing",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [
+              {
+                "checked_at": null,
+                "kind": "tracker",
+                "reader": "careerbrew",
+                "ref": "BILL-7",
+                "reference": false,
+                "stale": true,
+                "status": ""
+              }
+            ],
+            "stale": 1,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Invoice export"
+          },
+          {
+            "archived": false,
+            "group": "q4-cutline",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "ledger",
+            "parent": "payments",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [],
+            "stale": 0,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Close the ledger in one day"
+          },
+          {
+            "archived": false,
+            "group": "q4-cutline",
+            "last_checked_at": null,
+            "latest_update": null,
+            "name": "payments",
+            "parent": "",
+            "quiet": false,
+            "quiet_until": "",
+            "sources": [
+              {
+                "checked_at": null,
+                "kind": "tracker",
+                "reader": "careerbrew",
+                "ref": "PAY-1",
+                "reference": false,
+                "stale": true,
+                "status": ""
+              }
+            ],
+            "stale": 1,
+            "stale_after_days": 7,
+            "status": "active",
+            "status_reason": "",
+            "status_since": "2026-11-02",
+            "title": "Payments platform"
+          }
+        ]
+      },
+      "start": "1d14cf7e453c0890d3d992c9e9d77a0cb6e21e20f2c382353b130ec9d332b146"
+    },
+    "view/the_web_app_imports_shows_the_tree_and_closes_a_promise#1": {
+      "answer": {
+        "promises": [
+          {
+            "closed": "",
+            "due": "",
+            "event": "slack:D1:2",
+            "made_at": "2026-11-02T08:05:00Z",
+            "name": "promise-4fde10e7",
+            "next": "research",
+            "overdue": false,
+            "parent": "",
+            "steps": {},
+            "title": "Look into the timeout",
+            "to": "",
+            "url": ""
+          }
+        ],
+        "steps": {
+          "draft": "draft the follow-up message (a draft only; the owner sends it)",
+          "research": "research what the promise needs (the thread, the links, the code)",
+          "status": "report status to the owner"
+        }
+      },
+      "start": "868e52cbd200cbb7040603a77428bf6f295b178c9d9b682e2f56eaba7a3dfc73"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

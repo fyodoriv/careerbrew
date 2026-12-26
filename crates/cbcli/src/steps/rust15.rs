@@ -1168,7 +1168,8 @@ fn plan_file_ok(rel: &str) -> bool {
             | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
-    ) {
+    ) || rel.starts_with("day/work-history.json.unreadable-")
+    {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {
@@ -1646,6 +1647,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        // `workexec::timing` flags a slow step with it.
+        "work_slow_percent" => value.as_i64().is_some_and(|n| (110..=1000).contains(&n)),
         "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }
@@ -2079,8 +2082,12 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
     let history = "day/work-history.json";
     if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
-        let data = careerbrew_workday::read_json(root, history, empty).ok()?;
-        if !history_ok(&data) {
+        // As Python: a history nobody can read counts as empty, and the next
+        // finished step moves it aside. It stops on one it cannot open, so
+        // hand that over before any write.
+        std::fs::read(root.join(history)).ok()?;
+        if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
+        {
             return None;
         }
     }

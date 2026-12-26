@@ -557,8 +557,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .as_array()
                 .is_some_and(|steps| !steps.is_empty())
         });
+    // A stale declaration must not stop the refresh of its own source; a
+    // success without the steps is neither reused nor saved.
+    let mut discovery_ok = true;
     let declared = if has_steps {
-        crate::steps::rust15::plan_with(
+        let plan = crate::steps::rust15::plan_with(
             ctx,
             crate::steps::rust15::Opts {
                 started: true,
@@ -568,8 +571,19 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 pages_off: true,
                 ..Default::default()
             },
-        )?
-        .steps
+        );
+        match plan {
+            Some(plan) => plan.steps,
+            None => {
+                let Some(steps @ Canon::List(_)) = get(&settings, "work_steps") else {
+                    return None;
+                };
+                let steps = careerbrew_setup::value::from_canon(steps);
+                careerbrew_setup::plugins::work_step_error(Some(&steps), "settings.yaml")?;
+                discovery_ok = false;
+                Vec::new()
+            }
+        }
     } else {
         Vec::new()
     };
@@ -617,7 +631,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     if declared.is_empty() {
-        if let Some(file) = &step_file {
+        // Python names no step source when the declaration is stale.
+        if let Some(file) = step_file.as_ref().filter(|_| discovery_ok) {
             let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
                 Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
                 Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
@@ -683,7 +698,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A success is not reused while the web pages are gone or cut.
     let pages = repo.join("scripts/build-web.sh");
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
-    if !force && (!pages.is_file() || script_current(&check, &repo)) {
+    // Python runs this check before it looks at the declaration.
+    let whole = force || !pages.is_file() || script_current(&check, &repo);
+    if !force && discovery_ok && whole {
         if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
             if step_file.is_some() {
                 std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
@@ -816,7 +833,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A failed build is not a recent success: the next start tries again.
-    if ok && repairs.iter().all(|(_, good, _)| *good) {
+    if ok && discovery_ok && repairs.iter().all(|(_, good, _)| *good) {
         if let Err(error) = write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
             use careerbrew_vault::atomic::StoreError;
             use std::io::ErrorKind;
