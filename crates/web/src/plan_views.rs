@@ -684,7 +684,7 @@ pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     }
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
-    Some(Ok(json::obj(vec![("days", J::List(out))])))
+    Some(json::obj(vec![("days", J::List(out))]))
 }
 
 #[cfg(test)]
