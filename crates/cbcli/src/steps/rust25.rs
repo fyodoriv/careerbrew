@@ -1325,6 +1325,7 @@ pub(super) struct IncomeBet {
 
 #[derive(Clone, Copy)]
 pub(super) enum BrokenBaseline {
+    NonFinite(usize),
     /// No `value` key: a `KeyError`.
     NoValue,
     /// A true value that is no number: a `TypeError`.
@@ -1377,9 +1378,9 @@ pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
                 }
                 other => {
                     let value = number(other)?;
-                    // Infinity and NaN stay with Python.
                     if matches!(value, J::Null) {
-                        return None;
+                        let index = rows.iter().position(|entry| std::ptr::eq(entry, row))?;
+                        broken = Some(BrokenBaseline::NonFinite(index));
                     }
                     value
                 }

@@ -671,3 +671,31 @@ fn a_jobs_folder_that_cannot_be_made_is_named_with_no_company() {
     }
     assert!(seen.lock().unwrap().is_empty());
 }
+
+#[test]
+fn deeply_nested_files_stop_before_the_first_request() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-depth", &url, &[PLAIN]);
+    let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+    let args = ["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    put_bands(&home, &deep);
+    let check = |rel: &str| {
+        common::assert_damage(&home,&["jobs","levels",args[0],args[1],args[2]],&format!("error: {rel}, item 1, key root: JSON nesting is too deep (fix: restore it from a backup). Nothing was changed."))
+    };
+    check("jobs/pay-bands.json");
+    assert!(seen.lock().unwrap().is_empty());
+    put_bands(&home, "{}");
+    assert_eq!(levels(&home, &args).0, 0);
+    let cache = std::fs::read_dir(home.data.join("cache"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let saved = std::fs::read(&cache).unwrap();
+    std::fs::write(&cache, deep).unwrap();
+    check(cache.strip_prefix(&home.data).unwrap().to_str().unwrap());
+    std::fs::write(cache, saved).unwrap();
+    assert_eq!(levels(&home, &args).0, 0);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}

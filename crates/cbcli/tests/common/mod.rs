@@ -621,31 +621,33 @@ pub fn restore(home: &Home) {
     copy_tree(&live.with_file_name("snap"), live);
 }
 
+#[allow(dead_code)]
+pub fn data_tree(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut rows = Vec::new();
+    for entry in std::fs::read_dir(path).unwrap() {
+        let p = entry.unwrap().path();
+        let bytes = if p.is_symlink() {
+            std::fs::read_link(&p)
+                .unwrap()
+                .as_os_str()
+                .as_encoded_bytes()
+                .to_vec()
+        } else if p.is_dir() {
+            rows.extend(data_tree(&p));
+            vec![]
+        } else {
+            std::fs::read(&p).unwrap()
+        };
+        rows.push((p, bytes));
+    }
+    rows.sort();
+    rows
+}
+
 /// Check a live synthetic home, including empty folders, locks and link targets.
 #[allow(dead_code)]
 pub fn assert_damage(home: &Home, args: &[&str], expected: &str) {
-    fn tree(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        let mut rows = Vec::new();
-        for entry in std::fs::read_dir(path).unwrap() {
-            let p = entry.unwrap().path();
-            let bytes = if p.is_symlink() {
-                std::fs::read_link(&p)
-                    .unwrap()
-                    .as_os_str()
-                    .as_encoded_bytes()
-                    .to_vec()
-            } else if p.is_dir() {
-                rows.extend(tree(&p));
-                vec![]
-            } else {
-                std::fs::read(&p).unwrap()
-            };
-            rows.push((p, bytes));
-        }
-        rows.sort();
-        rows
-    }
-    let before = tree(&home.data);
+    let before = data_tree(&home.data);
     let bin = home._dir.path().join("forbidden");
     std::fs::create_dir_all(&bin).unwrap();
     for tool in [
@@ -674,7 +676,7 @@ pub fn assert_damage(home: &Home, args: &[&str], expected: &str) {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.is_empty());
     assert!(!home.home.join("called").exists());
-    assert_eq!(tree(&home.data), before);
+    assert_eq!(data_tree(&home.data), before);
 }
 
 /// Damages the home, then requires exit 1, a stderr line that starts with

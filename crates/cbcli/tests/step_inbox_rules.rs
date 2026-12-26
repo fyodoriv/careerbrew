@@ -5,7 +5,7 @@ mod common;
 mod oracle;
 
 use common::*;
-use oracle::{assert_same, prepare_setup, require_refusal};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-10-21T16:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -127,9 +127,15 @@ fn a_file_with_no_list_of_rules_reads_as_python_reads_it() {
 }
 
 #[test]
-fn a_rules_file_that_is_not_yaml_goes_to_python() {
+fn a_rules_file_that_is_not_yaml_stops_before_writes() {
     let h = home("rules-not-yaml", "rules: [");
-    require_refusal(&h, &["day", "inbox"], "rules-not-yaml");
+    restore(&h);
+    assert_damage(&h,&["day","inbox"],"error: work/feed-rules.yaml, line 1: invalid rules YAML (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(h.data.join(RULES), "rules: []").unwrap();
+    assert_eq!(
+        observe_current(&h, &["day", "inbox"], &Side::Native).code,
+        Some(0)
+    );
 }
 
 #[test]
@@ -178,7 +184,7 @@ fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
 
 /// A rare file whose value JSON cannot hold stays with Python.
 #[test]
-fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
+fn rare_metadata_does_not_change_rules() {
     for (id, text) in [
         (
             "rules-rare-date",
@@ -197,7 +203,17 @@ fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
             "rules:\n\t- {when: {channel: release-bot}, triage: fyi}\n",
         ),
     ] {
-        require_refusal(&home(id, text), &["day", "inbox"], id);
+        let h=home(id,text);
+        restore(&h);
+        if id=="rules-tab-indent" {
+            assert_damage(&h,&["day","inbox"],"error: work/feed-rules.yaml, line 2: invalid rules YAML (fix: restore it from a backup). Nothing was changed.");
+        } else {
+            let seen=observe_current(&h,&["day","inbox"],&Side::Native);
+            assert_eq!(seen.code,Some(0),"{id}");
+            restore(&h);
+            std::fs::write(h.data.join(RULES),"rules: [{when: {channel: release-bot}, triage: fyi}]").unwrap();
+            assert_eq!(seen.stdout,observe_current(&h,&["day","inbox"],&Side::Native).stdout);
+        }
     }
 }
 
