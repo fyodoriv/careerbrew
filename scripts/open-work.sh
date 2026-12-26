@@ -1,31 +1,55 @@
 #!/usr/bin/env bash
 # Unfinished work to continue before starting anything new: open PRs, unmerged branches,
-# unpushed commits, and uncommitted changes. Read-only. Prints names and counts, never file contents.
+# unpushed commits, and uncommitted changes. Never print file contents.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
+case "${1:-}" in
+  "") mode=recent ;;
+  --all) mode=all ;;
+  *) echo "usage: scripts/open-work.sh [--all]" >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo "usage: scripts/open-work.sh [--all]" >&2; exit 2; }
 base="${BASE_BRANCH:-main}"
-found=0
-item() { echo "- $1"; found=1; }
+LANDED_PCT="${OPEN_WORK_LANDED_PCT:-90}"
+limit="${OPEN_WORK_SECONDS:-60}"
+[[ "$limit" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || limit=60
+umask 077
+state="$(git rev-parse --absolute-git-dir)/open-work" || exit 1
+mkdir -p "$state" || exit 1
+work="$(mktemp -d "$state/run.XXXXXX")" || exit 1
+result="$state/$mode"
+SECONDS=0
 
-if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
-  item "uncommitted changes on $(git branch --show-current): $(git status --porcelain | wc -l | tr -d ' ') file(s)"
-fi
-git fetch -q origin 2>/dev/null || true
-merged_into="origin/$base"
-git rev-parse -q --verify "$merged_into" >/dev/null || merged_into="$base"
-# A squash-merged PR's commits never reach the base branch, but its changes do (issue #174). Such a branch is
-# not open work when its tip is a PR's head merged into the base (needs gh), its whole diff is one commit on the
-# base (patch id) and no base commit reverts it, or merging it changes nothing. Up to 1000 base commits are read once.
-base_pids="$(git log -p --no-merges --format='commit %H' -n 1000 "$merged_into" 2>/dev/null | git patch-id --stable | cut -d' ' -f1)"
-merged_heads=""
-if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  merged_heads="$(gh pr list --state merged --base "$base" --limit 500 --json headRefOid --jq '.[].headRefOid' 2>/dev/null)"
-fi
+# One writer per worktree, including linked checkouts. Only the owner removes its lock.
+cleanup() {
+  if [ "$(readlink "$state/lock")" = "$$" ]; then rm -f "$state/lock"; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+while ! ln -s "$$" "$state/lock" 2>/dev/null; do
+  if [ "$SECONDS" -ge "$limit" ]; then
+    echo "(open-work: another scan is still running)"
+    exit 0
+  fi
+  owner="$(readlink "$state/lock")" || continue
+  if ! kill -0 "$owner" 2>/dev/null && mkdir "$state/recover" 2>/dev/null; then
+    [ "$(readlink "$state/lock")" != "$owner" ] || rm -f "$state/lock"
+    rmdir "$state/recover"
+  fi
+  sleep 0.2
+done
+
+# Keep status live. A changed branch or archive tag invalidates the cached branch report.
+list_refs() {
+  git for-each-ref --format='%(refname) %(objectname) %(committerdate:unix)' \
+    refs/heads/ refs/remotes/origin/ refs/tags/archive/ >"$work/refs"
+}
+key() { { printf '%s\n' "$base" "$LANDED_PCT"; cat "$work/refs"; } | git hash-object --stdin; }
+item() { echo "- $1"; }
+
 in_base() {
-  local tip fork pid back tree
-  tip="$(git rev-parse "$1" 2>/dev/null)" || return 1
-  [ -n "$merged_heads" ] && grep -qx "$tip" <<<"$merged_heads" && return 0
+  local fork pid back tree
   fork="$(git merge-base "$merged_into" "$1" 2>/dev/null)" || return 1
   pid="$(git diff "$fork" "$1" | git patch-id --stable | cut -d' ' -f1)"
   back="$(git diff "$1" "$fork" | git patch-id --stable | cut -d' ' -f1)"  # a revert of it on the base: open again
@@ -63,7 +87,6 @@ landed_pct() {
     }
   '
 }
-LANDED_PCT="${OPEN_WORK_LANDED_PCT:-90}"
 # A branch the owner looked at and retired (issue #277): a tag archive/<name> on its tip hides it, with no branch
 # delete. A new commit moves the tip off the tag, so the branch shows again. Deleting the tag undoes it.
 retired() {
@@ -72,53 +95,137 @@ retired() {
   [ "$tag" = "$(git rev-parse "$1" 2>/dev/null)" ] || return 1
   echo "(retired: branch $2 matches tag archive/$2; a new commit lists it again)"
 }
-listed=" "  # local branches already listed: their own tip decides, not an older pushed one
-while read -r b; do
-  [ -z "$b" ] && continue
-  if git rev-parse -q --verify "origin/$b" >/dev/null; then
-    ahead="$(git rev-list --count "origin/$b..$b")"
-    what="$ahead unpushed commit(s)"
-  else
-    ahead="$(git rev-list --count "$merged_into..$b" 2>/dev/null || echo 0)"
-    what="$ahead commit(s) not in $base, never pushed"
+scan() {
+  local now cutoff
+  now="$(date +%s)"
+  cutoff=$((now - 14*86400))
+  [ "$mode" = all ] && cutoff=0
+  list_refs || return 1
+  if [ -f "$result" ]; then
+    read -r stamp digest < "$result"
+    if (( now >= stamp && now - stamp < 600 )) && [ "$digest" = "$(key)" ]; then
+      tail -n +2 "$result" >"$work/report"
+      return
+    fi
   fi
-  [ "$ahead" = "0" ] && continue
-  retired "$b" "$b" && { listed="$listed$b "; continue; }
-  in_base "$b" && continue
-  pct=""
-  # Commits not yet on the branch's own upstream are new work: never call them landed.
-  case "$what" in *"unpushed"*) ;; *) pct="$(landed_pct "$b")" ;; esac
-  if [ -n "$pct" ] && [ "$pct" -ge "$LANDED_PCT" ]; then
-    item "branch $b: likely landed ($pct% of its added lines are on $base): look, then delete the branch"
-  elif [ "$what" = "${what%never pushed}" ]; then
-    item "branch $b: $what"
-  else
-    item "branch $b: $what (if its work landed elsewhere, retire it: git tag archive/$b $b)"
+  if git fetch -q origin 2>/dev/null; then list_refs || return 1; fi
+  merged_into="origin/$base"
+  git rev-parse -q --verify "$merged_into" >/dev/null || merged_into="$base"
+  if ! gh pr list --state all --limit 5000 --json state,headRefOid,headRefName,number,isDraft,title \
+    --jq '.[] | [.state,.headRefOid,.headRefName,.number,.isDraft,.title] | @tsv' >"$work/prs" 2>/dev/null; then
+    : >"$work/prs"
+    echo "(gh not signed in: open PRs not listed; branches above still cover them)" >"$work/open"
   fi
-  listed="$listed$b "
-done < <(git for-each-ref --format='%(refname:short)' refs/heads/)
-while read -r b; do
-  [ -z "$b" ] || [ "$b" = "origin/$base" ] || [ "$b" = "origin/HEAD" ] || [ "$b" = "origin" ] && continue
-  n="$(git rev-list --count "origin/$base..$b" 2>/dev/null || echo 0)"
-  [ "$n" = "0" ] && continue
-  case "$listed" in *" ${b#origin/} "*) continue ;; esac
-  retired "$b" "${b#origin/}" && continue
-  in_base "$b" && continue
-  pct="$(landed_pct "$b")"
-  if [ -n "$pct" ] && [ "$pct" -ge "$LANDED_PCT" ]; then
-    item "branch ${b#origin/}: likely landed ($pct% of its added lines are on $base): look, then delete the branch"
-  else
-    item "branch ${b#origin/}: $n commit(s) not in $base"
+
+  # Match the exact tip, never a reused branch name. Read even an empty PR file correctly.
+  awk -v cutoff="$cutoff" -v base="$base" -v open="$work/open" '
+    FILENAME == ARGV[1] {
+      split($0, p, "\t")
+      if (p[1] == "OPEN") {
+        active[p[2]]=1
+        printf "- PR #%s (%s%s): %s\n", p[4], p[3], (p[5]=="true" ? ", draft" : ""), p[6] >> open
+      } else if (p[1]=="MERGED" || p[1]=="CLOSED") done[p[2]]=1
+      next
+    }
+    /^refs\/remotes\/origin\// { upstream[substr($1,length("refs/remotes/origin/")+1)]=$2 }
+    /^refs\/tags\// || $3 < cutoff { next }
+    {
+      name=$1
+      remote=sub(/^refs\/remotes\/origin\//,"",name)
+      if (!remote) sub(/^refs\/heads\//,"",name)
+      if (remote && (name==base || name=="HEAD")) next
+      if (($2 in done) && !($2 in active)) next
+      names[++n]=name; tips[n]=$2; rem[n]=remote
+    }
+    END {
+      for (i=1;i<=n;i++) {
+        name=names[i]
+        if (!rem[i] && (name in upstream) && upstream[name]==tips[i]) continue
+        print (rem[i] ? "remote" : (name in upstream ? "unpushed" : "local")), name
+      }
+    }' "$work/prs" "$work/refs" >"$work/todo" || return 1
+  if [ -s "$work/todo" ]; then
+    base_pids="$(git log -p --no-merges --format='commit %H' -n 1000 "$merged_into" 2>/dev/null | git patch-id --stable | cut -d' ' -f1)"
+    branches >"$work/report"
   fi
-done < <(git for-each-ref --format='%(refname:short)' refs/remotes/origin/)
-if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  while IFS=$'\t' read -r num title branch draft; do
-    [ -z "$num" ] && continue
-    item "PR #$num ($branch$([ "$draft" = true ] && echo ', draft')): $title"
-  done < <(gh pr list --author @me --state open --json number,title,headRefName,isDraft --jq '.[] | [.number, .title, .headRefName, .isDraft] | @tsv' 2>/dev/null)
-else
-  echo "(gh not signed in: open PRs not listed; branches above still cover them)"
+  cat "$work/open" >>"$work/report"
+  { echo "$now $(key)"; cat "$work/report"; } >"$work/cache"
+  mv "$work/cache" "$result"
+}
+
+branches() {
+  local kind name branch against ahead pct what listed=" " index=0
+  while read -r kind name; do
+    index=$((index+1))
+    echo "$index" >"$work/current"
+    branch="$name"
+    against="$merged_into"
+    case "$kind" in
+      remote)
+        case "$listed" in *" $name "*) continue ;; esac
+        branch="origin/$name" ;;
+      unpushed) against="origin/$name" ;;
+    esac
+    ahead="$(git rev-list --count "$against..$branch" 2>/dev/null)" || continue
+    [ "$ahead" != 0 ] || continue
+    if ! retired "$branch" "$name"; then
+      in_base "$branch" && continue
+      pct=""
+      [ "$kind" = unpushed ] || pct="$(landed_pct "$branch")"
+      if [ -n "$pct" ] && [ "$pct" -ge "$LANDED_PCT" ]; then
+        what="likely landed ($pct% of its added lines are on $base): look, then delete the branch"
+      elif [ "$kind" = unpushed ]; then
+        what="$ahead unpushed commit(s)"
+      else
+        what="$ahead commit(s) not in $base"
+        if [ "$kind" = local ]; then
+          what="$what, never pushed (if its work landed elsewhere, retire it: git tag archive/$name $name)"
+        fi
+      fi
+      item "branch $name: $what"
+    fi
+    listed="$listed$name "
+  done <"$work/todo"
+}
+
+# Separate process groups let the deadline stop a hung fetch, gh or patch pipeline too.
+: >"$work/open"
+: >"$work/report"
+set -m
+(
+  set +m
+  status="$(git status --porcelain 2>/dev/null)"
+  if [ -n "$status" ]; then
+    item "uncommitted changes on $(git branch --show-current): $(wc -l <<<"$status" | tr -d ' ') file(s)" >"$work/status"
+  fi
+  scan
+) &
+worker=$!
+( set +m; sleep "$((limit-SECONDS))"; kill -KILL -- "-$worker" 2>/dev/null ) &
+timer=$!
+set +m
+trap 'kill -KILL -- "-$worker" "-$timer" 2>/dev/null; exit 1' HUP INT TERM
+if ! wait "$worker" 2>/dev/null; then
+  if [ -f "$work/todo" ]; then
+    total="$(wc -l <"$work/todo")"
+    current=1
+    read -r current 2>/dev/null <"$work/current" || current=1
+    left=$((total-current+1))
+  elif [ -f "$work/refs" ]; then
+    left="$(awk '!/^refs\/tags\// {n++} END {print n+0}' "$work/refs")"
+  else
+    left=unknown
+  fi
+  cat "$work/open" >>"$work/report"
+  item "open-work incomplete: $left branches not read" >>"$work/report"
 fi
-[ "$found" = 0 ] && echo "none"
-[ "$found" = 1 ] && echo "-> continue these before starting a new task (finish, or wrap up into a draft PR)"
-exit 0
+kill -KILL -- "-$timer" 2>/dev/null || true
+wait "$timer" 2>/dev/null || true
+trap - HUP INT TERM
+[ ! -s "$work/status" ] || cat "$work/status"
+cat "$work/report"
+if [ -s "$work/status" ] || grep -q '^- ' "$work/report"; then
+  echo "-> continue these before starting a new task (finish, or wrap up into a draft PR)"
+else
+  echo "none"
+fi
