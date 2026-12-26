@@ -150,6 +150,9 @@ this boundary without reading or logging lock contents.
 
 ## Field telemetry (US-89)
 
+Setup records its outcome locally only when this checkout has a native release program.
+If the program is missing or fails, setup keeps its own exit code. The recorder never tries a virtual environment or another checkout's launcher.
+
 The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
 
 - **One opt-in answer.** The `telemetry_consent` setting is `unset`, `yes`, or `no` (default `unset`). Nothing is sent unless it is `yes`. careerbrew asks its own question once, when `careerbrew` starts on a real terminal (stdin, stdout and stderr all terminals). It never asks with no terminal (an agent, a script, the watcher), in CI, or with an off switch; unanswered, it asks at most once a day and 3 times. `careerbrew telemetry on` saves `yes`, `careerbrew telemetry off` saves `no`. A corporate machine defaults to `no`. Any state from before the question counts as `unset`, as in agentbrew: such an install is asked once on its next terminal run, and a read (`telemetry status`, the send check) never writes an answer. A saved `no` is the word `no` in any case, a YAML false (a bare `no`, `off` or `false` typed by hand), or an old `telemetry: false` with no `yes`. With no key the question is skipped, since nothing could be sent. A file lock (`telemetry-ask.lock`) keeps two terminals from both asking. If the answer cannot be saved, the question prints which file to check.
