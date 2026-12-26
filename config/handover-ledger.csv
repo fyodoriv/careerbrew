@@ -469,6 +469,7 @@ work.promise.outcomes;work.promise.stats;work.promise.accept,"A promise has a ma
 work.proofs.list;work.proofs.view;work.proofs.correct;work.proofs.retire,"The proof record contains an unsupported value, so recover the original before editing the proof.",crates/cbcli/src/steps/rust19proofs.rs::run,rare,refuse,
 work.proofs.save;work.proofs.import,Proof intake that matches an existing record and needs merge or review,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1930
 work.proofs.save;work.proofs.import,Read proofs from standard input or import an index entry that references separate source files and saves snapshots.,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1930
+work.proofs.save,Validate a YAML date in the project field of a piped proof list and keep a quoted project date as text.,crates/cbcli/src/steps/rust19intake.rs::plain,normal,done,#2436
 work.proofs.save;work.proofs.import,"A proof index names a missing snapshot or a file outside the cache, so restore the snapshot under the cache folder before importing.",crates/cbcli/src/steps/rust19intake.rs::run,state,refuse,
 work.proofs.save;work.proofs.import,"The proof store contains duplicate IDs, so restore the last valid proof records before importing again.",crates/cbcli/src/steps/rust19intake.rs::run,state,refuse,
 work.review-ask,Review request needs configured sources or an unrecorded live review decision,crates/cbcli/src/steps/rust09.rs::review_ask;crates/cbcli/src/steps/rust14.rs::recorded_review,normal,done,#1901
