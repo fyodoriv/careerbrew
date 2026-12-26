@@ -350,9 +350,6 @@ fn null_or_map(value: Option<&Canon>) -> bool {
     matches!(value, None | Some(Canon::Null) | Some(Canon::Map(_)))
 }
 
-/// The settings `notify.settings`, `notify.backend` and
-/// `project_priority.entries` read, in the types Python's code reads
-/// without raising and the domain crates read the same way.
 /// A watcher turn's check of its pop-ups before its first write: false when
 /// `notify_events` is on and only Python reads the home's notices.
 pub(super) fn watch_notify_readable(root: &Path) -> bool {
@@ -373,6 +370,9 @@ pub(super) fn watch_notify(ctx: &Ctx) -> careerbrew_live::Result<()> {
     .map(|_| ())
 }
 
+/// The settings `notify.settings`, `notify.backend` and
+/// `project_priority.entries` read, in the types Python's code reads
+/// without raising and the domain crates read the same way.
 fn notify_settings_ok(settings: &Canon) -> bool {
     let ints = [
         "notify_min_priority",
