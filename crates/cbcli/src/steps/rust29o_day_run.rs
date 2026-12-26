@@ -548,7 +548,7 @@ const ROW_KEYS: &[&str] = &[
 
 /// `cli._public_workday_about`: a careerbrew step's `about` only when its
 /// file is one of the repository's own declared workflows.
-fn public_about(step: &Value, root: &Path, repo: &Path, home: &Path) -> String {
+pub fn public_about(step: &Value, root: &Path, repo: &Path, home: &Path) -> String {
     let path = text_of(step.get("path"));
     if text_of(step.get("from")) != "careerbrew" || path.is_empty() {
         return String::new();
@@ -756,6 +756,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ended: true,
             stamped: true,
             pages_off: true,
+            empty_days: true,
             ..Opts::default()
         },
     )?;

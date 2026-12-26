@@ -329,18 +329,31 @@ fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
     );
 }
 
-// Python reads such a file as empty. The hand-over ledger refuses it.
+// Python reads such a file as empty, today's and yesterday's (#2413).
 #[test]
-fn a_status_file_that_is_no_mapping_is_refused_and_kept() {
-    let home = settings("");
-    let body = "[\"not\", \"an\", \"object\"]";
-    home.write("day/work-2026-10-28.json", body);
-    let (code, out) = said(&home, &["day", "run", "--json"]);
-    assert!(
-        code != 0 && out.contains("has invalid fields"),
-        "{code} {out}"
-    );
-    assert_eq!(home.read("day/work-2026-10-28.json"), body);
+fn a_status_file_that_is_no_mapping_reads_as_empty() {
+    for file in ["day/work-2026-10-28.json", "day/work-2026-10-27.json"] {
+        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
+            let home = settings("");
+            home.write(file, body);
+            let got = plan(&home, NOW);
+            assert_eq!(
+                row(&got, "/careerbrew")["status"],
+                json!("waiting"),
+                "{body}"
+            );
+            assert_eq!(home.read(file), body, "day run writes no status file");
+            let update = ["day", "update", "/careerbrew", "--status", "running"];
+            let (code, out) = said(&home, &update);
+            assert_eq!(code, 0, "{file} {body}: {out}");
+            let got = plan(&home, NOW);
+            assert_eq!(
+                row(&got, "/careerbrew")["status"],
+                json!("running"),
+                "{body}"
+            );
+        }
+    }
 }
 
 #[test]

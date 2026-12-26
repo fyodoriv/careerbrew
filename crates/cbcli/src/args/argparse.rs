@@ -503,10 +503,12 @@ impl<'a> Parser<'a> {
                     return Err(self.fail(at, &message));
                 }
                 let value = number.replace('_', "").parse::<f64>().ok();
-                // A bet's metric can fall below zero.
+                // A bet's metric can fall below zero. A negative income goal
+                // reaches the handler, whose refusal names US-112 (#2424).
                 let signed = matches!(
                     (self.name, spec.flag),
                     ("indie.measure", Some("--value"))
+                        | ("indie.goal", Some("--monthly"))
                         | ("indie.bet", Some("--success" | "--pivot"))
                 );
                 let Some(value) =

@@ -60,6 +60,10 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
         ("int-tag", "team-a: {work_wrap_minutes: !!int 5}\n"),
         ("nested-null-key", "team-a: {extra: {~: 1}}\n"),
         ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
+        (
+            "close-left-of-indent",
+            "team-a:\n  work_days: [\n    0,\n    1\n]\n",
+        ),
         // PyYAML refuses this one too.
         ("collection-key", "team-a: {extra: {[1]: 2}}\n"),
     ] {

@@ -313,6 +313,7 @@ fn story_cache_and_cli_home_are_in_scratch() {
     stub(&dir.join("fake/cargo"), "exit 0");
     stub(&dir.join("built/debug/live-health-fixture"), "exit 0");
     stub(&dir.join("built/debug/story-data"), "echo 8123");
+    stub(&dir.join("built/debug/web-seed"), "exit 0");
     let (out, _) = run(
         &mut library(
             dir,
@@ -321,6 +322,7 @@ export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NAT
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'
+env | sed -n 's/^CAREERBREW_WEB_SEED_BIN=//p'
 ROOT="$TMPDIR"
 export HOME=synthetic-browser-home
 client_home="$(cb where)"
@@ -330,7 +332,8 @@ client_home="$(cb where)"
         0,
     );
     let lines: Vec<_> = out.lines().collect();
-    assert_eq!(lines.len(), 3, "{out}");
+    assert_eq!(lines.len(), 4, "{out}");
+    assert_eq!(lines[3], dir.join("built/debug/web-seed").to_str().unwrap());
     assert!(lines[0].starts_with(&format!("{}/", lines[1])));
     // The story builds the helper before Playwright starts its 180 s clock (#2003).
     let helper = dir.join("built/debug/live-health-fixture");
@@ -502,9 +505,15 @@ fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
             cmd.env(key, &file);
             file
         });
-        for name in ["python", "careerbrew"] {
+        stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
+        // The seed program and the server's Python each write where they run.
+        for file in [
+            ".venv/bin/python",
+            ".venv/bin/careerbrew",
+            "target/debug/web-seed",
+        ] {
             stub(
-                &dir.join("story-source/.venv/bin").join(name),
+                &dir.join("story-source").join(file),
                 r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
             );
         }
@@ -584,9 +593,13 @@ fn seeded_launcher_honors_both_backends() {
             r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
         );
         stub(&tools.join("careerbrew"), "echo python");
+        // The prebuilt seed: with it the launcher runs no cargo, and this PATH has none.
+        let seed = dir.join("prebuilt/web-seed");
+        stub(&seed, "exit 0");
         let (out, _) = run(
             cmd.env_remove("CAREERBREW_HOME")
                 .env("PATH", "/usr/bin:/bin")
+                .env("CAREERBREW_WEB_SEED_BIN", &seed)
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,
