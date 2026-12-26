@@ -1075,3 +1075,17 @@ exec "$STEP_BIN" "$@"
         h.console_bin = launcher;
     }
 }
+
+#[allow(dead_code)]
+pub fn assert_field_machine_label(label: &str, salt: &str) {
+    let output = Command::new("/usr/bin/uname").arg("-n").output().unwrap();
+    assert!(output.status.success());
+    let node = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .trim_end_matches('\n');
+    let digest = careerbrew_policy::canary::sha256_hex(&format!("{}:{node}", salt.trim()));
+    assert!(
+        label == format!("m-{}", &digest[..10]),
+        "field label must match the salt and host"
+    );
+}

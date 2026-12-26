@@ -68,21 +68,16 @@ fn field_receipt(home: &Home, mut out: Observed) -> serde_json::Value {
     let path = "out/field.json";
     let report = std::fs::read_to_string(home.data.join(path)).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
-    let machine = parsed["machine"]
-        .as_str()
-        .unwrap()
-        .strip_prefix("m-")
-        .unwrap();
-    assert_eq!(machine.len(), 10);
-    assert!(machine.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let label = format!("m-{machine}");
-    out.stdout = out.stdout.replace(&label, "<machine>");
+    let label = parsed["machine"].as_str().unwrap();
+    let salt = std::fs::read_to_string(home.data.join(SALT.0)).unwrap();
+    assert_field_machine_label(label, &salt);
+    out.stdout = out.stdout.replace(label, "<machine>");
     let row = out
         .files
         .iter_mut()
         .find(|row| row.starts_with("out/field.json "))
         .unwrap();
-    *row = file_line(path, report.replace(&label, "<machine>").as_bytes());
+    *row = file_line(path, report.replace(label, "<machine>").as_bytes());
     oracle::result(&out)
 }
 

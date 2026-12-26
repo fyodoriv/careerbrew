@@ -241,6 +241,13 @@ fn rust_stops(home: &Home, args: &[&str], needle: &str, label: &str) {
 /// `PATH`, answers, so no test reads the real login Keychain.
 fn users_keychain(answers: &std::path::Path, recorded: &std::path::Path) {
     std::fs::write(recorded, r#"{"results": [[42]]}"#).unwrap();
+    let output = std::process::Command::new("/usr/bin/id")
+        .arg("-un")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let account = std::str::from_utf8(&output.stdout).unwrap().trim();
+    let expected = format!("find-generic-password -s posthog_personal_key -a {account} -w");
     for (id, answer, label) in [
         ("rust28g-users-no-entry", "exit 44", "users Keychain empty"),
         (
@@ -255,19 +262,16 @@ fn users_keychain(answers: &std::path::Path, recorded: &std::path::Path) {
         fake_tools(&mut h, &[("security", &body)]);
         http_fixtures(&mut h, answers);
         same(&h, &["telemetry", "users"], label);
-        // Python, the binary and the console script: three fake lookups,
-        // all with the same arguments.
         let asked = std::fs::read_to_string(&log).unwrap();
         let lines: Vec<&str> = asked.lines().collect();
         assert_eq!(
             lines.len(),
             if oracle::recording() { 4 } else { 1 },
-            "{label}: {asked}"
+            "{label}: unexpected lookup count"
         );
         assert!(
-            lines.iter().all(|line| *line == lines[0]
-                && line.starts_with("find-generic-password -s posthog_personal_key -a ")),
-            "{label}: {asked}"
+            lines.iter().all(|line| *line == expected),
+            "{label}: unexpected Keychain arguments"
         );
     }
 }
