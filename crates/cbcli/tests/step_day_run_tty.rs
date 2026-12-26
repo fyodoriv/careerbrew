@@ -2,16 +2,16 @@
 //! and the unredacted `--json`, compared with recorded Python answers under a
 //! pseudo-terminal.
 mod common;
+#[path = "common/day_home.rs"]
+mod day_home;
 #[path = "common/oracle.rs"]
 mod oracle;
 #[path = "common/terminal.rs"]
 mod terminal;
-#[path = "common/day_home.rs"]
-mod day_home;
 
 use common::*;
-use oracle::{prepare_setup};
-use terminal::{assert_same_tty};
+use oracle::prepare_setup;
+use terminal::assert_same_tty;
 
 const FORMS: [&[&str]; 2] = [&["day", "run", "--json"], &["day", "run"]];
 
