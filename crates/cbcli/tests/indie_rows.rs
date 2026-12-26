@@ -499,7 +499,10 @@ fn a_failed_measure_command_records_no_reading() {
     indie.activate("alpha");
     let fails = "sh -c 'echo 0; exit 3'";
     indie.ok(&["indie", "bet", "alpha", "--measure", fails, "--yes"]);
-    indie.refused(&["indie", "measure", "alpha"], "no reading recorded");
+    indie.refused(
+        &["indie", "measure", "alpha"],
+        "failed (exit 3): no reading recorded",
+    );
     let readings = indie.readings("alpha");
     assert_eq!(readings.len(), 1, "{readings:?}");
     assert_eq!(readings[0]["baseline"], true, "{readings:?}");
@@ -979,6 +982,7 @@ fn a_hand_edited_bad_model_or_effort_falls_back_with_a_warning() {
     write("indie_session_model: sonnet\nindie_session_effort: turbo\n");
     let start = indie.plan()["session_start"].clone();
     assert_eq!(start["model"], "sonnet", "{start}");
+    assert_eq!(start["model_id"], shipped("sonnet"), "{start}");
     assert_eq!(start["effort"], "low", "{start}");
     let warning = start["warning"].as_str().unwrap();
     assert!(
@@ -997,7 +1001,9 @@ fn a_first_reading_day_refuses_early_and_plans_only_due_bets() {
     indie.activate("beta");
     let early = ["indie", "measure", "alpha", "--value", "0", "--yes"];
     indie.refused(&early, "2026-11-20");
-    assert_eq!(indie.readings("alpha").len(), 1);
+    let baseline = indie.readings("alpha");
+    assert_eq!(baseline.len(), 1);
+    assert_eq!(baseline[0]["baseline"], true);
     assert_eq!(indie.plan()["measure_bets"], json!(["beta"]));
     indie.home.env.retain(|(key, _)| key != "CAREERBREW_NOW");
     with_env(
@@ -1015,7 +1021,10 @@ fn a_first_reading_day_refuses_early_and_plans_only_due_bets() {
     due.sort_unstable();
     assert_eq!(due, ["alpha", "beta"]);
     indie.value("alpha", "0");
-    assert_eq!(indie.readings("alpha").len(), 2);
+    let readings = indie.readings("alpha");
+    assert_eq!(readings.len(), 2);
+    assert_eq!(readings[0], baseline[0]);
+    assert_eq!(readings[1]["status"], "PIVOT");
 }
 
 #[test]
