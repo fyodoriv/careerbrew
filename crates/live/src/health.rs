@@ -221,6 +221,14 @@ pub fn snapshot(root: &Path) -> Result<Value> {
 fn snapshot_inner(root: &Path) -> Result<Value> {
     let at = now_utc();
     let (sources, required, identity) = declared(root)?;
+    // Keep the raw setting in receipt identities. Bound the value used to
+    // calculate health and expiry, as source-level limits already are.
+    let configured_age = setting_i64(root, "live_source_max_age_minutes", 15)?;
+    let default_age = if (1..=10_080).contains(&configured_age) {
+        configured_age
+    } else {
+        15
+    };
     let state = read_json(root, "work/live/state.json", json!({}))?;
     let direct = read_json(root, "work/feed/direct-cycle.json", json!({}))?;
     let last = read_jsonl(root, "work/live/cycles.jsonl")?
@@ -247,7 +255,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
             .get(name)
             .and_then(|source| source.get("max_age_minutes"))
             .and_then(Value::as_i64)
-            .unwrap_or(setting_i64(root, "live_source_max_age_minutes", 15)?);
+            .unwrap_or(default_age);
         let stamp = text(Some(
             field(&direct, "acquired")
                 .and_then(|rows| rows.get(name))
@@ -314,7 +322,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         let limit = source
             .get("max_age_minutes")
             .and_then(Value::as_i64)
-            .unwrap_or(setting_i64(root, "live_source_max_age_minutes", 15)?);
+            .unwrap_or(default_age);
         let prior = field(&last, "sources")
             .and_then(|rows| rows.get(&name))
             .cloned()
@@ -354,7 +362,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
         .map(|row| text(field(row, "name")))
         .collect::<BTreeSet<_>>();
     for name in required.iter().filter(|name| !present.contains(*name)) {
-        adapter_rows.push(json!({"name": name, "required": true, "health": "unknown", "acquired_at": Value::Null, "checked_at": Value::Null, "age_seconds": Value::Null, "max_age_minutes": setting_i64(root, "live_source_max_age_minutes", 15)?}));
+        adapter_rows.push(json!({"name": name, "required": true, "health": "unknown", "acquired_at": Value::Null, "checked_at": Value::Null, "age_seconds": Value::Null, "max_age_minutes": default_age}));
     }
     let running = truthy(field(&state, "running"));
     let adapter_at = parse_utc(&text(field(&last, "at")));

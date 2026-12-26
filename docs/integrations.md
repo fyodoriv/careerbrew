@@ -61,6 +61,7 @@ Fixtures: `tests/fixtures/http/login.microsoftonline.com/` answers by tenant, on
 adapter running state, fixed repair commands and the next expiry. Missing,
 stopped, stale, error and unknown are distinct. A missing declaration never
 passes merely because its required count is zero.
+Native adapter status uses 15 minutes when the saved default source age is outside 1 to 10080 minutes (#2084).
 
 For direct intake, the producer runs the configured tools, retains supported
 quiet replies, stores them through `work feed add` or `work feed transcript`,

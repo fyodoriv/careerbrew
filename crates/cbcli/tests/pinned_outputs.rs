@@ -1079,3 +1079,50 @@ fn a_stale_prep_mark_has_the_pinned_day() {
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     assert_eq!(marks["amazon"]["at"], "2026-01-05", "{marks}");
 }
+
+/// A bound adapter receipt still uses the safe age when settings are oversized.
+#[test]
+fn live_status_uses_the_default_for_an_oversized_age_limit() {
+    let mut home = Home::new("2026-01-05T09:00:00", "Etc/UTC");
+    let source = json!({
+        "name": "synthetic",
+        "kind": "chat",
+        "adapter": "connector",
+        "connector": "synthetic",
+        "required": true
+    });
+    home.write(
+        "work/live-sources.yaml",
+        &json!({"sources": [source]}).to_string(),
+    );
+    home.write(
+        "settings.yaml",
+        &format!("live_source_max_age_minutes: {}\n", i64::MAX),
+    );
+    let mut bound = careerbrew_live::live::check_source(&source, "synthetic source").unwrap();
+    bound["origin"] = json!("user");
+    bound["max_age_minutes"] = json!(i64::MAX);
+    let identity = careerbrew_live::json_digest(&bound).unwrap();
+    home.write(
+        "work/live/state.json",
+        &json!({
+            "running": true,
+            "checked_at": "2026-01-05T09:00:00+00:00",
+            "validated": {
+                "synthetic": {"identity": identity, "acquired_at": "2026-01-05T08:59:00+00:00"}
+            }
+        })
+        .to_string(),
+    );
+    let out = home.ok(&["work", "live", "status"]);
+    assert!(
+        out.contains("source health: healthy; 1 of 1 required"),
+        "{out}"
+    );
+    home.now = "2026-01-05T09:14:01".to_owned();
+    let out = home.ok(&["work", "live", "status"]);
+    assert!(
+        out.contains("source health: stale; 0 of 1 required"),
+        "{out}"
+    );
+}
