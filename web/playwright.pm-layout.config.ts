@@ -7,6 +7,10 @@ if (!world || !Number.isInteger(port) || port < 1 || port > 65535) throw new Err
 const appServer = Array.isArray(normal.webServer) ? normal.webServer[0] : normal.webServer;
 if (!appServer) throw new Error("US-59 requires the ordinary app server template");
 
+// Each case sets its own viewport and touch screen through `contextOptions`.
+// Playwright puts `use` above those, so Desktop Chrome's own values must go.
+const { viewport: _viewport, hasTouch: _hasTouch, ...inherited } = normal.use ?? {};
+
 // The layout checks of the PM update (issue #407), on the crowded day of `pm-cut-seed`.
 export default defineConfig({
   ...normal,
@@ -14,7 +18,7 @@ export default defineConfig({
   testDir: "./issue373",
   testMatch: "comfort-*.spec.ts",
   workers: 1, fullyParallel: false, retries: 0,
-  use: { ...normal.use, serviceWorkers: "block", timezoneId: "America/New_York" },
+  use: { ...inherited, serviceWorkers: "block", timezoneId: "America/New_York" },
   webServer: {
     ...appServer,
     command: `cd .. && exec cargo run --quiet --offline --locked -p careerbrew-day --bin pm-cut-seed -- ${port}`,

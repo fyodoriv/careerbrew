@@ -108,12 +108,29 @@ export async function open(page: Page, proof: Proof): Promise<Ready> {
   const session = await page.context().request.post(`${origin}/api/session`, { headers: { "X-Careerbrew-Token": TOKEN } });
   expect(session.status(), "BLOCKED: real loopback owner session refused").toBe(200);
   await page.goto(`${origin}/#/today`);
+  // The case's mode must reach the live page, or four cases measure one screen.
+  const mode = MODES.find((m) => test.info().title.endsWith(`(${m.id})`));
+  if (!mode) throw new Error("BLOCKED: fixed geometry mode required");
+  const live = await page.evaluate(() => ({
+    width: innerWidth, height: innerHeight,
+    touch: navigator.maxTouchPoints > 0,
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+  }));
+  expect(live, mode.id).toEqual({ ...mode.viewport, touch: mode.hasTouch, dark: mode.colorScheme === "dark" });
   await expect(page.getByLabel("PM update", { exact: true })).toHaveValue(ready.kept);
   await expect(page.locator(".skeleton")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   await expect.poll(() => proof.pending.size).toBe(0);
   expect(proof.attempts).toEqual([]);
+  expect(ready.labels).toHaveLength(15);
+  for (const label of ready.labels) await expect(page.locator("[data-pm-left-out] li").filter({ hasText: label })).toBeVisible();
   return ready;
+}
+
+// Text with no label: the page cannot say which cut labels are absent, and says so.
+export async function typeUnlabelled(page: Page) {
+  await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
+  await expect(page.getByText("Cannot verify which previously cut labels are absent from this text.", { exact: true })).toBeVisible();
 }
 
 export function state(): Record<string, unknown> {

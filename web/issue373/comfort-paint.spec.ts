@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { MODES, open, record, state, test } from "../e2e/comfort-geometry";
+import { MODES, open, record, state, test, typeUnlabelled } from "../e2e/comfort-geometry";
 import { measurePaint } from "../e2e/comfort-paint";
 
 const CONTROLS = [
@@ -62,7 +62,7 @@ for (const mode of MODES) {
     const before = state();
     proof.measured = true;
     for (const phase of ["complete", "unknown"]) {
-      if (phase === "unknown") await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
+      if (phase === "unknown") await typeUnlabelled(page);
       const send = page.getByRole("button", { name: /^Send to Slack/ });
       await expect(send).toBeDisabled();
       const sendText = (await send.innerText()).trim();

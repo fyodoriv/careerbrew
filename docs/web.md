@@ -111,6 +111,7 @@ Unknown results and measured ratios below 4.5:1 fail the proof. Captures and
 temporary styles have browser-page scope. The original DOM and synthetic data
 are restored before assertions. US-59 runs these checks
 (`web/playwright.pm-layout.config.ts`) on the crowded day of `pm-cut-seed`, served by the native program.
+The state check compares only the files under the fixture's `data/` folder, and no server-side record of refused calls or of shutdown is kept.
 The seeded day has saved PM edits.
 The native day log accepts `day/pm-edits.jsonl` and `day/pm-resets.json`, so no Python is needed for them.
 The geometry check admits the same-origin, query-free source-health GET.

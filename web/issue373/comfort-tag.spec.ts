@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { MODES, geometry, open, preserveFold, record, state, test } from "../e2e/comfort-geometry";
+import { MODES, geometry, open, preserveFold, record, state, test, typeUnlabelled } from "../e2e/comfort-geometry";
 
 for (const mode of MODES) {
     test(`comfort tag preserves complete and unknown PM geometry (${mode.id})`, async ({ page, proof }, info) => {
@@ -10,7 +10,7 @@ for (const mode of MODES) {
       await preserveFold(page);
       expect(state(), "fold controls changed synthetic state").toEqual(before);
       for (const phase of ["complete", "unknown"]) {
-        if (phase === "unknown") await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
+        if (phase === "unknown") await typeUnlabelled(page);
         const measured = await geometry(page);
         record(info, `${phase}-geometry.json`, measured);
         await page.locator(".agenda .block:last-child .tag").scrollIntoViewIfNeeded();
