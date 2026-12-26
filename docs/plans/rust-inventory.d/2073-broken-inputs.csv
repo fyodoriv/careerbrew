@@ -1,0 +1,4 @@
+crates/cbcli/tests/broken_inputs.rs,keep-native,rust-00,Live Python and Rust on damaged input files
+crates/cbcli/tests/common/damage.rs,keep-native,rust-00,Damaged copies of one input file
+crates/cbcli/tests/broken_inputs/known.csv,keep-native,rust-00,Known differences on damaged files
+crates/cbcli/tests/broken_inputs/samples.json,keep-native,rust-00,Valid copies of files the used home lacks

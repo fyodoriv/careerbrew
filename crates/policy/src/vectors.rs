@@ -497,9 +497,8 @@ pub fn answer(rules: &Rules, name: &str, file: &Value) -> Result<String, Refusal
 
 /// Every set of the file in one run, like `rust04.py --all <file>`: the
 /// sorted set names, the case count and the Unicode version. It does the
-/// oracle's `--all` work (each set's answers and the no-echo check) for
-/// `migration measure`; it prints no results digest, so it is not a parity
-/// line (`verify` compares the per-set lines).
+/// oracle's `--all` work (each set's answers and the no-echo check); it
+/// prints no results digest, so it is not a parity line.
 pub fn all(rules: &Rules, file: &Value) -> Result<String, Refusal> {
     let sets = file
         .get("sets")

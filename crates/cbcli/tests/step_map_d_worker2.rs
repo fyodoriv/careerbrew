@@ -22,10 +22,16 @@ fn switch_checks_keep_bad_rows_and_name_each_problem() {
         "companies": [
             {"company":"Fabrikam","fit":fit,"canada":"yes","canada_url":"https://jobs.example.com/f"},
             {"company":"Contoso","fit":fit,"canada":"region","canada_url":"https://jobs.example.com/c"},
-            {"company":"Litware","fit":fit,"canada":"ask"}
+            {"company":"Litware","fit":fit,"canada":"ask"},
+            {"company":"Proseware","fit":fit,"canada":"no"}
         ],
         "weeks": [{"week":1,"date":"2026-12-07","hours":5},{"week":2,"date":"2026-12-14","hours":5}],
-        "loop_coverage":{"system_design":[1],"behavioral":[2],"deep_dive":[1,2]}
+        "loop_coverage":{"system_design":[1],"behavioral":[2],"deep_dive":[1,2]},
+        "learning_rules":[{"rule":"Space each topic","cite":"A cited study","source":"https://rules.example.com/spacing"}],
+        "measures":[
+            {"metric":"Study hours per week","baseline":"0 h","target":"5 h","pivot":"under 3 h","command":"careerbrew jobs metric hours-week"},
+            {"metric":"Weekly page","baseline":"none","target":"read weekly","pivot":"missed 2 weeks","command":"careerbrew jobs week --json"}
+        ]
     });
     let mut proof = clean.clone();
     proof["companies"][0]["canada_url"] = json!("http://jobs.example.com/CANARYPROOF");
@@ -77,6 +83,7 @@ fn switch_checks_keep_bad_rows_and_name_each_problem() {
                 "problems": switch["problems"],
                 "plan_problems": switch["plan_problems"],
                 "ranked": port_home::column(&switch["ranked"], "company"),
+                "excluded": port_home::column(&switch["excluded"], "company"),
                 "coverage_weeks": switch["loop_coverage"].as_array().unwrap().iter()
                     .map(|row| row["weeks"].clone()).collect::<Vec<_>>(),
                 "measure_commands": port_home::column(&switch["measures"], "command"),
@@ -107,19 +114,20 @@ fn a_saved_impact_answers_the_question_about_shipped_work() {
             "\n"
         ),
     );
-    let task = ("work/tasks.yaml", "tasks:\n- id: t001\n  title: Retry failed synthetic exports\n  status: open\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  measured_impact: {result: failed exports 40 to 3 per day, evidence: ['https://example.com/pr/1']}\n");
-    for (id, answered) in [("impact-asked", false), ("impact-answered", true)] {
-        let mut files = vec![
+    for (id, evidence, answered) in [
+        ("impact-asked", "https://example.com/pr/2", false),
+        ("impact-answered", "https://example.com/pr/1", true),
+    ] {
+        let task = format!("tasks:\n- id: t001\n  title: Cut synthetic support workload\n  status: open\n  impact: 3\n  urgency: 3\n  estimate_h: 1\n  measured_impact: {{result: failed exports 40 to 3 per day, evidence: ['{evidence}']}}\n");
+        let files = vec![
             (".plaintext", ""),
             (
                 "settings.yaml",
                 "timezone: Etc/UTC\nquestions_per_day: 10\n",
             ),
             result,
+            ("work/tasks.yaml", &*task.leak()),
         ];
-        if answered {
-            files.push(task);
-        }
         let mut home = oracle::prepare_setup(&Setup {
             id,
             cli: &[],
@@ -150,6 +158,11 @@ fn a_saved_question_limit_fills_by_feedback_weight() {
     ])
     .unwrap();
     for (id, count, settings) in [
+        (
+            "questions-negative",
+            0,
+            "timezone: Etc/UTC\nquestions_per_day: -1\n",
+        ),
         (
             "questions-zero",
             0,

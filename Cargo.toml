@@ -3,6 +3,13 @@
 members =["xtask", "experiments/hash", "crates/*"]
 resolver = "2"
 
+# Workspace crates keep line tables only: a backtrace still names files and
+# lines, but a debugger shows no variables. For one debug session, build with
+# `CARGO_PROFILE_DEV_DEBUG=2` (docs/ci.md, "Dev build folder size").
+# The test profile inherits this.
+[profile.dev]
+debug = "line-tables-only"
+
 # The exercise integration tests measure real growth in fresh child processes.
 [profile.test.package.careerbrew-exercises]
 opt-level = 2
