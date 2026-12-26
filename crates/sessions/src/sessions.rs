@@ -61,6 +61,8 @@ pub fn load(root: &Path) -> Result<Value> {
             || text(field(session, "project")).is_empty()
             || claim_time(&text(field(session, "started")), *now().offset()).is_none()
             || chrono::NaiveDate::parse_from_str(&text(field(session, "day")), "%Y-%m-%d").is_err()
+            || (!text(field(session, "ended")).is_empty()
+                && claim_time(&text(field(session, "ended")), *now().offset()).is_none())
         {
             return Err(error(
                 "SessionError",
@@ -568,6 +570,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                 let brief = if quiet_first {
                     latest
                         .as_ref()
+                        .filter(|row| text(field(row, "id")) != current_id)
                         .map(|row| text(field(row, "handoff")))
                         .unwrap_or_default()
                 } else {
@@ -592,6 +595,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             } else if quiet_first {
                 current["opening_brief"] = json!(latest
                     .as_ref()
+                    .filter(|row| text(field(row, "id")) != current_id)
                     .map(|row| text(field(row, "handoff")))
                     .unwrap_or_default());
             }
