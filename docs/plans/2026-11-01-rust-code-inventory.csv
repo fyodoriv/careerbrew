@@ -413,7 +413,6 @@ tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domai
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_grader_findings.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_hot_reload.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_interview_prep.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_118.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_141.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -447,7 +446,6 @@ tests/unit/test_issue_371.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_72.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_73.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_74.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issues_43_46.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_learn.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mail_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -644,7 +642,6 @@ web/e2e/profile-update.spec.ts,keep-ui,,Keep browser action and comfort controls
 tests/unit/test_issue_409.py,port,rust-27,Port quiet project and notification lifecycle controls
 web/e2e/project-quiet.spec.ts,keep-ui,,Keep quiet project action and comfort controls in TypeScript
 tests/unit/test_issue_356.py,port,rust-27,Port existing issue controls with their domain slice
-tests/unit/test_issue_385.py,port,rust-27,Port project discovery controls with workday
 tests/unit/test_issue_423_metrics_output.py,port,rust-27,Port metrics output boundary controls
 tests/unit/test_issue_423_plugin_source.py,port,rust-27,Port plugin source boundary controls
 web/e2e/health-setup.spec.ts,keep-ui,,Keep health setup browser controls in TypeScript

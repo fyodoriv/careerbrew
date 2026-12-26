@@ -409,6 +409,8 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         let raw = String::from_utf8(out.stdout).unwrap();
         assert!(!raw.contains("synthetic-foreign-checkout"), "{raw}");
+        assert!(!raw.contains("remote-canary"), "{raw}");
+        assert!(out.stderr.is_empty(), "{:?}", out.stderr);
         serde_json::from_str::<Value>(&raw).unwrap()
     };
     let before = plan();
@@ -421,7 +423,6 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     git(&outside, &["config", "remote.origin.url", remote]);
     fs::remove_file(f.root.join("git-calls")).unwrap();
     let after = plan();
-    assert!(!after.to_string().contains("remote-canary"), "{after}");
     // Each folder's root is asked once in one plan.
     let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
     for line in calls.lines() {
@@ -454,6 +455,12 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     roots.sort_unstable();
     roots.dedup();
     assert_eq!((asked, asked <= 4), (roots.len(), true), "{calls}");
+    for (folder, expected) in [(&own_commands, primary), (&commands, outside.as_path())] {
+        let root = git(folder, &["rev-parse", "--show-toplevel"]);
+        assert_eq!(Path::new(&root), expected);
+        let lookup = format!("-C {} rev-parse --show-toplevel", folder.display());
+        assert!(roots.contains(&lookup.as_str()), "{calls}");
+    }
     assert!(calls.lines().count() <= 15, "{calls}");
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
     assert_eq!(checkouts.len(), 2, "{before}\n{after}");
@@ -469,6 +476,7 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     );
     assert!(existing.iter().all(|row| row["commit"] != *head));
     let steps = after["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 3);
     let source = |name: &str| {
         let step = steps.iter().find(|row| row["step"] == name).unwrap();
         step["source"]["commit"].clone()

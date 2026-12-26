@@ -1,5 +1,5 @@
 //! The mail, day and peer cases of `tests/unit/test_issue_801.py`,
-//! `test_issue_811.py`, `test_issue_812.py`, `test_issues_43_46.py` and
+//! `test_issue_811.py`, `test_issue_812.py`, issues 43 and 46 and
 //! `test_peers.py` (#1812), with no Python. Synthetic data only. Only one test
 //! here uses the web front, which reads process-wide variables.
 mod port_home;
@@ -152,15 +152,21 @@ fn one_change_is_logged_once() {
     let home = Home::new(&[("day/2026-10-16.jsonl", &rows)]);
     home.ok("2026-10-16T16:00:00", &["day", "log"]);
     let log = home.read("day/log-2026-10-16.md");
-    assert_eq!(
-        log.to_lowercase().matches("invoice export").count(),
-        1,
-        "{log}"
-    );
-    assert!(
-        log.contains("feat: invoice export (#41)"),
-        "the PR's line: {log}"
-    );
+    let shipped = log
+        .split_once("**Shipped**\n")
+        .unwrap()
+        .1
+        .split("\n\n")
+        .next()
+        .unwrap();
+    assert_eq!(shipped, "- feat: invoice export (#41)", "{log}");
+}
+
+fn only_task(home: &Home) -> Value {
+    let data = careerbrew_vault::json_yaml::yaml_read(&home.read("work/tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::from_canon(&data);
+    assert_eq!(tasks["tasks"].as_array().unwrap().len(), 1);
+    tasks["tasks"][0].clone()
 }
 
 #[test]
@@ -187,17 +193,11 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
         .concat();
         let said = home.ok(now, &asked);
         assert!(said.contains("waits in the inbox"), "{said}");
-        let added = home.read("work/tasks.yaml");
-        for part in [
-            "status: proposed",
-            "source: agent",
-            "why: PR review asked for it",
-            "added_at:",
-        ] {
-            assert!(added.contains(part), "{part}: {added}");
-        }
-        let inbox = home.read("day/inbox.json"); // the reason shows on the item
-        assert!(inbox.contains("added by agent: PR review asked for it"));
+        let added = only_task(&home);
+        assert_eq!(added["status"], "proposed");
+        assert_eq!(added["source"], "agent");
+        assert_eq!(added["why"], "PR review asked for it");
+        assert!(added["added_at"].as_str().is_some_and(|s| !s.is_empty()));
         let id = said
             .split("(inbox ")
             .nth(1)
@@ -205,20 +205,39 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
             .split(';')
             .next()
             .unwrap();
+        let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+        let item = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap();
+        assert!(item["text"]
+            .as_str()
+            .unwrap()
+            .contains("added by agent: PR review asked for it"));
         let planned = || {
             home.ok(now, &["day", "plan"]); // its output hides titles
-            home.read("day/plan-2026-10-16.json")
-                .contains("Refactor billing")
+            let plan: Value = serde_json::from_str(&home.read("day/plan-2026-10-16.json")).unwrap();
+            plan["schedule"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["task"] == added["id"])
         };
         assert!(!planned());
         let (code, out, err) = home.run_with(now, &owner, &["day", decision, id]);
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(planned(), decision == "accept", "{decision}");
-        let status = home.read("work/tasks.yaml");
+        let task = only_task(&home);
+        assert_eq!(task["id"], added["id"]);
         assert_eq!(
-            status.contains("status: dismissed"),
-            decision == "dismiss",
-            "{status}"
+            task["status"],
+            if decision == "dismiss" {
+                "dismissed"
+            } else {
+                "open"
+            }
         );
     }
 }
@@ -233,11 +252,9 @@ fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
     let task = ["work", "task", "Write the design doc", "--hours", "1"];
     let (code, out, err) = home.run_with(now, &owner, &task);
     assert_eq!(code, 0, "{out}{err}");
-    let tasks = home.read("work/tasks.yaml");
-    assert!(
-        tasks.contains("status: open") && tasks.contains("source: user"),
-        "{tasks}"
-    );
+    let task = only_task(&home);
+    assert_eq!(task["status"], "open");
+    assert_eq!(task["source"], "user");
     let asked = ["work", "task", "Fix flaky test", "--why", "CI failed twice"];
     let said = home.ok(now, &asked);
     let id = said.split("(inbox ").nth(1).unwrap().split(';').next();
@@ -245,8 +262,19 @@ fn an_owner_task_is_planned_at_once_and_the_log_names_the_agent_one() {
     assert_eq!(code, 0, "{out}{err}");
     home.ok(now, &["day", "log"]);
     let log = home.read("day/log-2026-10-16.md");
-    assert!(log.contains("added by agent: CI failed twice"), "{log}");
-    assert!(log.contains("Write the design doc"), "{log}");
+    let plan = log
+        .split_once("## Plan for ")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap();
+    assert!(
+        plan.lines().any(|line| line.contains("Fix flaky test")
+            && line.contains("added by agent: CI failed twice")),
+        "{log}"
+    );
+    assert!(plan.contains("Write the design doc"), "{log}");
 }
 
 // After the checkout moves, `.venv/bin` scripts still name the old folder.
