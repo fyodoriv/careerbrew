@@ -144,6 +144,7 @@ fn since_names_each_state_and_stamps_nothing() {
     );
     state(&report, mail, "reference", "skipped");
     assert!(report.contains("nothing stamped"), "{report}");
+    assert!(report.contains("read these 4 of 5"), "{report}");
     assert!(
         report.contains("careerbrew work project check billing <ref>"),
         "{report}"
@@ -171,7 +172,12 @@ fn since_names_each_state_and_stamps_nothing() {
     // With reading off only local files are compared.
     let off = since(&home, NOW, &recorded(), "UTC", false);
     state(&off, &old, "unchanged", "since");
-    state(&off, "acme/billing", "unknown", "reading business data is off");
+    state(
+        &off,
+        "acme/billing",
+        "unknown",
+        "reading business data is off",
+    );
     state(&off, "doc-prd-1", "unknown", "reading business data is off");
 }
 

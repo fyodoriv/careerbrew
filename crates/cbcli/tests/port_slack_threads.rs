@@ -317,12 +317,14 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
     ] {
         assert!(shown.contains(part), "{part}: {shown}");
     }
-    run(&home, &slack, NOW, &["work", "project", "sync"]);
+    // Notes are business data, so only a terminal sync writes them.
+    let (code, said) = home.tty(NOW, &[], &["work", "project", "sync"]);
+    assert_eq!(code, 0, "{said}");
     let notes = home.read("work/export.md");
     let line = notes
         .lines()
         .find(|l| l.contains("p1792591260000300"))
-        .expect("a note line");
+        .unwrap_or_else(|| panic!("no note line: {said}{notes}"));
     assert!(
         line.contains("slack: Sam Lee: ") && line.ends_with('>'),
         "{line}"
