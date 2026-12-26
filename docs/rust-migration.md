@@ -14305,6 +14305,7 @@ The recorder still holds the console script to the same answer as Python.
 `parity_live` holds the two cases that need the running Python: two writers at once, and Python's own key guard.
 They are deleted with #304.
 The backup homes use an archive that the Rust writer makes, and the plugin homes add the plugin with the native binary.
+The sealed plugin lock names the source folder, so the plugin is added from a copy in the test home, whose path has one length.
 The key scan and the weekly confirmation now run the native `data encrypt` and `drill answer`.
 The web token is random, so its file is compared by name and not by content.
 For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.

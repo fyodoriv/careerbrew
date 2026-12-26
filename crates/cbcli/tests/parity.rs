@@ -71,8 +71,12 @@ fn prepare_recorded(scenario: &'static Scenario) -> Home {
         home.key = home.key.replace("/backup.key", "//backup.key");
     }
     if let Some(source) = plugin {
+        // The sealed lock names the source folder, so its size follows that
+        // path. A copy in the home has one length in every checkout.
+        let copy = home.home.join("plugin-source");
+        copy_tree(&common::repo().join(source), &copy);
         let mut add = std::process::Command::new(BIN);
-        add.args(["plugin", "add", source]);
+        add.args(["plugin", "add"]).arg(&copy);
         base(&mut add, &home);
         let done = add
             .env("CAREERBREW_TEST_NOW", SETUP_NOW)
@@ -81,13 +85,6 @@ fn prepare_recorded(scenario: &'static Scenario) -> Home {
             .unwrap();
         assert!(done.status.success(), "plugin add: {done:?}");
         let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
-        // The lock names the source folder of this checkout, and the recorder
-        // runs in another one: the recorded size would differ.
-        let lock = home.data.join(steps::PLUGIN_LOCK);
-        let text = std::fs::read_to_string(&lock).unwrap();
-        let checkout = common::repo().to_str().unwrap().to_owned();
-        assert!(text.contains(&checkout), "{text}");
-        std::fs::write(&lock, text.replace(&checkout, "/synthetic-checkout")).unwrap();
     }
     if archive {
         let written = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
