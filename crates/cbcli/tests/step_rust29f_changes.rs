@@ -3073,14 +3073,6 @@ fn a_work_turn_runs_a_jira_connector_like_python() {
             "work.collect.error",
             false,
         ),
-        // A ticket with no key stops only the inbox step.
-        (
-            "rust29f-connector-jira-no-key",
-            "{}",
-            JIRA_NO_KEY,
-            "day.source.error",
-            false,
-        ),
     ] {
         let mut h = connected(id, JIRA);
         no_hand_over(&mut h);
@@ -3155,19 +3147,34 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
     assert_ticket(&h, id, true);
 }
 
-/// A Jira source that fails does not stop the source after it.
+/// A Jira source that fails does not stop the source after it. A ticket with
+/// no key also stops only the inbox step of the rebuild that follows.
 #[test]
 fn a_work_turn_goes_on_after_a_failed_jira_connector_like_python() {
     strict(NOW);
-    let id = "rust29f-connector-jira-then-github";
     let github = CONNECTOR.strip_prefix("connectors:\n").unwrap();
-    let mut h = connected(id, &format!("{JIRA}{github}"));
-    no_hand_over(&mut h);
     let expired = "{\"__status\": 401}";
-    jira_replies(&mut h, expired, expired);
-    replies(&mut h, FOUND);
-    age_cursors(&h);
-    connector_turn(&h, id, "work.collect.error", true);
+    for (id, myself, search, row) in [
+        (
+            "rust29f-connector-jira-then-github",
+            expired,
+            expired,
+            "work.collect.error",
+        ),
+        (
+            "rust29f-connector-jira-no-key",
+            "{}",
+            JIRA_NO_KEY,
+            "day.source.error",
+        ),
+    ] {
+        let mut h = connected(id, &format!("{JIRA}{github}"));
+        no_hand_over(&mut h);
+        jira_replies(&mut h, myself, search);
+        replies(&mut h, FOUND);
+        age_cursors(&h);
+        connector_turn(&h, id, row, true);
+    }
 }
 
 /// A GitHub reply names each review address. The token goes only to the
@@ -3210,10 +3217,9 @@ fn a_github_token_stays_on_the_origin_of_its_settings() {
             })
         });
         let h = connected(id, &format!("{CONNECTOR}  api: {api}\n"));
-        let mut command = std::process::Command::new(BIN);
-        command.args(["work", "collect"]);
-        base(&mut command, &h);
-        command.output().unwrap();
+        age_cursors(&h);
+        keep(&h);
+        one_turn(&h, &Side::Native);
         let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
         let events = read("logs/events.jsonl");
         assert!(events.contains(row), "{id}: {events}");
