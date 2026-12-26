@@ -36,7 +36,6 @@ Run commands from the repo root.
 | Install | `uv sync` |
 | Start the app | `uv run careerbrew` |
 | Run one test file on hosted CI | `cargo test --locked -p careerbrew-cli --test step_registry` |
-| List affected Python tests | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected --` |
 | Lint, format check, type check | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` |
 | Full gate on hosted CI | `scripts/check.sh` on the runner. Check results with `gh pr checks <pr>`. |
 | Work the issue queue | `/careerbrew-grind` |

@@ -1,16 +1,28 @@
-//! The style notes on a correct answer. They need `ruff`, which only the
-//! project's environment holds, so this check is apart from the tests that
-//! proofs name (#2037).
+//! The style notes on a correct answer: what `grade` asks `ruff` for, and what it
+//! does with the reply. The learner's code runs in `python3`. A stand-in answers
+//! for `ruff`, so the check needs no project environment (#2463).
 
 use careerbrew_exercises::{catalog, runner};
-use std::path::Path;
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+
+/// Passes each call to `python3`, except the `ruff` call. That one must carry the
+/// learner's code on stdin, and gets one note in `ruff`'s JSON shape.
+const INTERPRETER: &str = r#"#!/bin/sh
+case "$*" in
+  *"-m ruff check"*"--select E,F,B,SIM,C4"*"--output-format json"*)
+    grep -q "import sys" && echo '[{"code":"F401","message":"sys imported but unused"}]' ;;
+  *) exec python3 "$@" ;;
+esac
+"#;
 
 #[test]
 fn a_correct_answer_with_an_unused_import_gets_a_style_note() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let practice = runner::PythonPractice {
-        interpreter: root.join(".venv/bin/python"),
-    };
+    let folder = tempfile::tempdir().unwrap();
+    let interpreter = folder.path().join("python3-with-ruff");
+    fs::write(&interpreter, INTERPRETER).unwrap();
+    fs::set_permissions(&interpreter, fs::Permissions::from_mode(0o755)).unwrap();
+    let practice = runner::PythonPractice { interpreter };
     let exercises = catalog::load(&root.join("knowledge/exercises")).unwrap();
     let ex = exercises
         .iter()

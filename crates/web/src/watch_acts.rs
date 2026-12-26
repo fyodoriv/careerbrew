@@ -213,7 +213,7 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     let action = path.rsplit('/').next()?;
     // The action first: an unknown one leaves the home as it was.
     if !matches!(action, "on" | "off" | "pause" | "resume" | "reload") {
-        return None;
+        return Some(Err((404, "unknown watcher action".into())));
     }
     let running = running(ctx)?;
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();

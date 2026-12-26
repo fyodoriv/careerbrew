@@ -879,9 +879,21 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
 
     let busy = Home::new();
     busy.write("work/tasks.yaml", "tasks: []\n");
+    // A task list takes the work turn, with no project file (#2456).
     let out = busy.run(&["day", "watch", "once"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    assert!(!busy.data().join("day/cursors.json").exists());
+    assert!(out.status.success(), "{out:?}");
+    assert!(busy.python_starts().is_empty());
+    assert_eq!(busy.cycles(), 1);
+
+    // So does an empty feed or evidence file (#1835).
+    for rel in ["work/evidence.jsonl", "work/feed/events.jsonl"] {
+        let home = Home::new();
+        home.write(rel, "");
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{rel}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{rel}");
+        assert_eq!(home.cycles(), 1, "{rel}");
+    }
 }
 
 #[test]

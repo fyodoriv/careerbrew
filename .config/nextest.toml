@@ -9,9 +9,9 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 
 # The first entry that matches a test wins.
 
-# 57 minutes. Slowest green: 1130 s.
+# 57 minutes. Slowest green: 1130 s, when one test walked all five homes. Each test walks one now.
 [[profile.default.overrides]]
-filter = 'binary_id(careerbrew-cli::python_need) & test(=census)'
+filter = 'binary_id(careerbrew-cli::python_need) & test(/^census_/)'
 slow-timeout = { period = "60s", terminate-after = 57 }
 
 # 16 minutes. Slowest green: 226 s to 312 s.
