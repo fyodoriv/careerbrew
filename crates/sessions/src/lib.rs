@@ -154,7 +154,7 @@ pub(crate) mod tests {
 
     /// Pins the clock and `more` until the value drops.
     pub(crate) fn pinned(clock: &str, more: &[(&'static str, &OsStr)]) -> Pinned {
-        let lock = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let lock = Box::leak(Box::new(Mutex::new(()))).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut names: Vec<_> = more.iter().map(|(name, _)| *name).collect();
         names.push("CAREERBREW_NOW");
         let restore = RestoreEnv::capture(&names);
