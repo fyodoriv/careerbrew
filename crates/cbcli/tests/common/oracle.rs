@@ -505,7 +505,7 @@ fn isolated_setup(setup: &Setup) -> Home {
                 );
             } else if *args == ["day", "question", "recheck"] {
                 assert!(home.data.join(".plaintext").exists());
-                let key = format!("files/{}", scenario.id);
+                let key = format!("files/{}/{}", scenario.id, next_case());
                 let saved = answer(&key, start(home, args), || {
                     let mut files = std::collections::BTreeMap::new();
                     for entry in fs::read_dir(home.data.join("day")).unwrap() {
