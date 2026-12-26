@@ -5,6 +5,9 @@
 # Every story file tests/e2e/us-*.sh runs (helpers without the us- prefix do not).
 # E2E_STORIES="us-62-notifications ..." runs only those files (a short hosted
 # run, docs/ci.md). `scripts/e2e.sh check "<names>"` only checks the names.
+# E2E_NO_PYTHON=1 (CI only, #2246) runs the stories with no python3 and no uv on
+# PATH and with no .venv. It is a report: it prints how many story files pass and
+# exits 0.
 # E2E_COLD=1 also re-installs dependencies, like a stranger on a new machine.
 #
 # Story files run in parallel, E2E_JOBS at a time (default: the CPU count;
@@ -110,6 +113,28 @@ trap 'rm -rf "$E2E_LOGS"' EXIT
 export E2E_LOGS
 export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
 
+no_python="${E2E_NO_PYTHON:-}"
+export -n E2E_NO_PYTHON # a story that runs e2e.sh gets the normal run
+if [ "$no_python" = 1 ]; then
+  [ "${CI:-}" = true ] || { echo "e2e: E2E_NO_PYTHON moves .venv away, so it runs on CI only" >&2; exit 2; }
+  # A PATH of one folder of links: every program of the present PATH but Python and uv.
+  mkdir "$E2E_LOGS/path"
+  IFS=: read -r -a path_dirs <<< "$PATH"
+  for dir in "${path_dirs[@]}"; do
+    for program in "$dir"/*; do
+      case "${program##*/}" in python | python[0-9]* | pip | pip[0-9]* | uv | uvx) continue ;; esac
+      link="$E2E_LOGS/path/${program##*/}"
+      { [ -e "$link" ] || [ -L "$link" ] || [ ! -x "$program" ] || [ -d "$program" ]; } || ln -s "$program" "$link"
+    done
+  done
+  export PATH="$E2E_LOGS/path"
+  # Out of the checkout, so that no story reads it as files of the repository.
+  if [ -d .venv ]; then
+    mv .venv "$E2E_LOGS/venv"
+    trap 'mv "$E2E_LOGS/venv" .venv; rm -rf "$E2E_LOGS"' EXIT
+  fi
+fi
+
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
   local log start r
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
@@ -131,7 +156,7 @@ if [ $(( ${#browser[@]} + ${#other[@]} )) -gt 0 ]; then
 fi
 for t in ${serial[@]+"${serial[@]}"}; do run_file "$t"; done
 
-if [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
+if [ "$no_python" != 1 ] && [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
   mkdir -p .metrics
   saved="$(mktemp .metrics/e2e-results.XXXXXX)"
   sep=""
@@ -153,6 +178,23 @@ if [ -s "$E2E_PYTHON_STARTS" ]; then
   cut -f2 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
   echo "e2e: hand-overs by story, command and reason"
   sort "$E2E_PYTHON_STARTS" | uniq -c
+fi
+
+if [ "$no_python" = 1 ]; then
+  passed=0
+  for t in "${tests[@]}"; do
+    log="$E2E_LOGS/$(basename "$t" .sh)"
+    if [ "$(cat "$log.result" 2>/dev/null)" = ok ]; then
+      passed=$((passed + 1))
+    else
+      echo "---- last lines of $t"
+      tail -n 5 "$log.log" 2>/dev/null || echo "(it did not run)"
+    fi
+  done
+  line="e2e: $passed of ${#tests[@]} story file(s) pass without Python"
+  echo "$line"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >> "$GITHUB_STEP_SUMMARY"
+  exit 0
 fi
 
 failed=()

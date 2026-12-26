@@ -55,11 +55,23 @@ chmod +x "$HOME/bin/npm"
 export PATH="$HOME/bin:$PATH"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
-case "${CAREERBREW_E2E_WEB_SERVER:-python}" in
-  python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
+# The release program is the server (#2246). Python runs only for a view Rust does not build, or,
+# off CI, when there is no release build.
+program="$ROOT/target/release/careerbrew-native"
+case "${CAREERBREW_E2E_WEB_SERVER:-release}" in
+  release)
+    if [[ -x "$program" ]]; then
+      if [[ -x "$ROOT/.venv/bin/python" ]]; then
+        export CAREERBREW_NATIVE_PYTHON="${CAREERBREW_NATIVE_PYTHON:-$ROOT/.venv/bin/python}" CAREERBREW_NATIVE_REPO="$ROOT"
+      fi
+      exec "$program" serve --port "${1:-8799}"
+    fi
+    [[ "${CI:-}" != true ]] || { echo "no release program at $program: on CI the web server does not run on Python instead (scripts/build-native.sh)" >&2; exit 1; }
+    exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}"
+    ;;
   native)
     export CAREERBREW_WEB_BIN="${CAREERBREW_WEB_BIN:-$ROOT/target/debug/web-component}"
     exec "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" --serve-native "${1:-8799}"
     ;;
-  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python or native" >&2; exit 2 ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be release or native" >&2; exit 2 ;;
 esac
