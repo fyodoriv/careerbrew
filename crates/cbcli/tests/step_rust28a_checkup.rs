@@ -596,15 +596,15 @@ fn checkup_hands_over_odd_names_under_a_set_io_encoding() {
     assert_refused(&h, &["checkup", "--offline"], "io encoding");
 }
 
-/// A plugin that allows two hosts with other characters.
+/// A plugin that allows hosts with other characters.
 const HOSTS: (&str, &str) = (
     "plugins/synth/careerbrew-plugin.yaml",
-    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_hosts: ['b\u{fc}cher.example', 'a~b.example']\n",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_hosts: ['b\u{fc}cher.example', 'a~b.example', 'a%2fb.example', 'c%2Fd.example']\n",
 );
-/// Two links those entries allow, and one that they do not.
+/// Three links those entries allow, and two that they do not.
 const HOST_LINKS: (&str, &str) = (
     "work/projects.yaml",
-    "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'https://docs.B\u{dc}cher.example/plan'}\n      - {kind: url, ref: 'https://a~b.example/plan'}\n      - {kind: url, ref: 'https://other~b.example/plan'}\n",
+    "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'https://docs.B\u{dc}cher.example/plan'}\n      - {kind: url, ref: 'https://a~b.example/plan'}\n      - {kind: url, ref: 'https://other~b.example/plan'}\n      - {kind: url, ref: 'https://a%2Fb.example/plan'}\n      - {kind: url, ref: 'https://c%2Fd.example/plan'}\n",
 );
 
 #[test]
