@@ -14182,14 +14182,42 @@ Valid verify commands may contain Unicode and control characters other than
 line breaks and NUL. Day update passes the parsed arguments directly to the
 program, as Python does.
 
-### Damaged learn and feed files (#1995)
+### Damaged learn and feed files (#1995, #2275)
 
-`learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
-`work feed transcript` does the same for `settings.yaml`, and for `work/team.yaml` when a reply holds an item that Python keeps: it needs an id, a time and a title, and no `--since` is given.
-With a `work/feed-rules.yaml` the command is handed over, because Python reads the rules first.
-A file that Python may read, such as YAML with a merge key, is still handed over, so both ledger rows stay `port`.
-The file named follows Python's order for read and type errors.
-One difference stays: a `concepts.yaml` mapping with odd content beside a second damaged file can name the second one.
+`learn list` and `work feed transcript` name a file only when Python itself stops on the value.
+The sentence goes to standard output, where Python prints its errors, exit 1, before any write.
+It names the file, the key or line number, what is wrong and the fix.
+`learn list` prints the healthy projects before the damaged one, as Python does.
+
+They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
+
+Python reads each of these forms and this app does not yet.
+They go to Python before any write (`port` rows, #2380):
+
+| Form | Example |
+|---|---|
+| A concept id or section that is a number | `concepts: [{id: 1, section: a}]` |
+| A log concept, mode or result that is a number or `null` | `{"concept": null, "mode": "pretest", "result": "correct"}` |
+| A retest kind that is a number | `{"retest_log": [{"kind": 7}]}` |
+| An empty mapping where a list is usual | `concepts: {}`, `cards: {}`, `{"retest_log": {}}` |
+| A card id that is a decimal number | `cards: [{id: 1.5, topic: core}]` |
+| A level this app does not know | a log row with no `level` |
+| A second card deck | `learn/x/srs/decks/more.yaml` |
+| `sources` as a text or a mapping | `{"sources": "readme"}` |
+| A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
+| YAML that only PyYAML reads | `deck: {<<: *base}` |
+| `NaN`, `Infinity` or a lone surrogate | `{"n": NaN}`, a cut emoji |
+| A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
+| A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
+| A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
+| `feed_tool_sources` as a mapping | |
+| `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
+| A damaged `work/memory-sync.json`, or any damaged saved feed file in a run with `--since` | `[1]` |
+
+Python itself stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
+A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
+A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
+So do a plugin roster or plugin policy of an odd shape.
 
 ### A task with a text `impact`
 
