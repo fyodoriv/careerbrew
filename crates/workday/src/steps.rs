@@ -424,9 +424,12 @@ fn read_resolution(path: &Path, owned: bool) -> Result<Value> {
     resolution_from_head(path, &head)
 }
 
-fn read_owned_resolution(path: &Path, source_directory: Option<&Path>) -> Result<Value> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let head = match careerbrew_setup::workflow::read(path, &repo, source_directory) {
+fn read_owned_resolution(
+    path: &Path,
+    repo: &Path,
+    source_directory: Option<&Path>,
+) -> Result<Value> {
+    let head = match careerbrew_setup::workflow::read(path, repo, source_directory) {
         Ok(bytes) => String::from_utf8(bytes)
             .ok()
             .map(|text| text.chars().take(2000).collect::<String>()),
@@ -498,7 +501,11 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
     Ok(resolution(None, false, String::new(), None))
 }
 
-fn resolve_canonical(step: &str) -> Result<Value> {
+/// The file of an own step: what `repo`'s Agentfile declares, then the user's
+/// agent folders, then installed plugins.
+pub fn resolve_in(step: &str, repo: &Path) -> Result<Value> {
+    // Declared entries hold canonical paths, so `..` in `repo` would hide one.
+    let repo = &repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let step = normalize(step)?;
     let name = step.trim_start_matches('/').replace(':', "/");
     if name.is_empty()
@@ -512,8 +519,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let inventory = careerbrew_setup::workflow::repository(&repo)
+    let inventory = careerbrew_setup::workflow::repository(repo)
         .map_err(|error| crate::error(error.class, error.message))?;
     if !inventory.problems.is_empty() {
         return Ok(resolution(None, false, String::new(), Some("own declared workflow sources are unavailable; repair the owning Agentfile before this step".into())));
@@ -564,7 +570,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
         }
     }
     if let Some((path, source_directory)) = owned.into_iter().next() {
-        return read_owned_resolution(&path, source_directory.as_deref());
+        return read_owned_resolution(&path, repo, source_directory.as_deref());
     }
 
     let roots = vec![
@@ -693,7 +699,7 @@ pub fn resolve_origin(step: &str, origin: &str) -> Result<Value> {
         }
         return Ok(resolution(None, false, String::new(), Some(format!("plugin source unavailable for {step}; repair its declared plugin resource before this step"))));
     }
-    resolve_canonical(step)
+    resolve_in(step, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 pub fn about(step: &Value, resolved: &Value) -> String {
