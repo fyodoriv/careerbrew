@@ -165,10 +165,12 @@ fn team_searches_rotate_through_the_roster() {
         (1..=5).contains(&first),
         "one pull searches at most five: {first}"
     );
-    let mut last = 0;
+    let mut last = first;
     for minutes in [15, 30, 45, 60, 75] {
         let now = format!("2026-10-21T{:02}:{:02}:00", 16 + minutes / 60, minutes % 60);
-        last = pull(&home, &slack, &now).len();
+        let found = pull(&home, &slack, &now).len();
+        assert!(found - last <= 5, "one pull searches at most five: {found}");
+        last = found;
     }
     assert_eq!(last, 12, "every teammate is searched within a few pulls");
 }
@@ -182,7 +184,8 @@ fn one_unreadable_thread_skips_only_that_thread() {
         "to%3Ame",
         &[private, message(PARENT, "U0BEE", "open", "C0ENG")],
     );
-    slack.replies("", &[message("1792591260.000300", "U0ANA", "ok", "C0ENG")]);
+    let said = |ts| message(ts, "U0ANA", "ok", "C0ENG");
+    slack.replies("", &[said("1792591260.000300"), said("1792591270.000400")]);
     slack.put(
         "api_conversations.replies@channel=C0PRIV",
         &json!({"ok": false, "error": "missing_scope"}),
@@ -200,8 +203,8 @@ fn one_unreadable_thread_skips_only_that_thread() {
         .find(|e| e["event"] == "work.feed.replies")
         .unwrap();
     assert_eq!(
-        (&last["status"], &last["skipped"]),
-        (&json!("ok"), &json!(1)),
+        (&last["status"], &last["skipped"], &last["count"]),
+        (&json!("ok"), &json!(1), &json!(2)),
         "{last}"
     );
 
@@ -312,10 +315,19 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
     assert_eq!(code, 0, "{shown}");
     for part in [
         "Sam Lee:",
-        "[export]",
         "https://tickets.example.com/PROJ-7: the flag rollout ticket",
     ] {
         assert!(shown.contains(part), "{part}: {shown}");
+    }
+    for (id, label) in [
+        (reply, "  [export]  "),
+        ("slack:D0SAM:1792591500.000200", "  [no project]  "),
+    ] {
+        let line = shown
+            .lines()
+            .find(|l| l.trim_end().ends_with(&format!("({id})")))
+            .unwrap_or_else(|| panic!("{id}: {shown}"));
+        assert!(line.contains(label), "{line}");
     }
     // Notes are business data, so only a terminal sync writes them.
     let (code, said) = home.tty(NOW, &[], &["work", "project", "sync"]);
@@ -325,9 +337,11 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
         .lines()
         .find(|l| l.contains("p1792591260000300"))
         .unwrap_or_else(|| panic!("no note line: {said}{notes}"));
-    assert!(
-        line.contains("slack: Sam Lee: ") && line.ends_with('>'),
-        "{line}"
+    assert_eq!(
+        line,
+        format!(
+            "- 2026-10-21 slack: Sam Lee: U0ANA in #eng <{BASE}/archives/C0ENG/p1792591260000300?thread_ts={PARENT}&cid=C0ENG>"
+        )
     );
 }
 

@@ -316,8 +316,6 @@ __pycache__/
 !/crates/cbcli/tests/board.rs
 !/crates/cbcli/tests/byte_order_mark.rs
 !/crates/cbcli/tests/handovers.rs
-!/crates/cbcli/tests/port_project_since.rs
-!/crates/cbcli/tests/port_slack_threads.rs
 !/crates/cbcli/tests/sponsors_count.rs
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs

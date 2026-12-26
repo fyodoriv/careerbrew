@@ -153,11 +153,15 @@ fn since_names_each_state_and_stamps_nothing() {
     let events = home.read("logs/events.jsonl");
     let event: Value =
         serde_json::from_str(events.lines().rfind(|l| l.contains("\"since\"")).unwrap()).unwrap();
+    let mut fields = event.as_object().unwrap().clone();
+    for stamp in ["ts", "ms", "v"] {
+        fields.remove(stamp);
+    }
     assert_eq!(
-        (&event["event"], &event["status"], &event["count"]),
-        (&json!("work.project"), &json!("ok"), &json!(3))
+        Value::Object(fields),
+        json!({"event": "work.project", "status": "ok", "action": "since", "count": 3}),
+        "content-free"
     );
-    assert!(!event.to_string().contains("acme"), "content-free: {event}");
 
     // A source read and stamped after its last change is unchanged.
     stamp(
@@ -338,6 +342,7 @@ fn times_are_compared_as_times_not_as_strings() {
 fn since_refuses_a_status_and_unknown_names_and_is_listed_for_agents() {
     let home = home();
     add(&home, &[("repo", "acme/billing")]);
+    let before = home.read("work/projects.yaml");
     for (args, part) in [
         (
             &["billing", "--since", "--status", "x"][..],
@@ -353,10 +358,7 @@ fn since_refuses_a_status_and_unknown_names_and_is_listed_for_agents() {
         assert_eq!(code, 2, "{out}");
         assert!(out.contains(part), "{out}");
     }
-    assert!(
-        !home.read("work/projects.yaml").contains("checked_at: '"),
-        "nothing stamped"
-    );
+    assert_eq!(home.read("work/projects.yaml"), before, "nothing stamped");
     let catalog = home.json(NOW, &["actions", "--json"]);
     let rows = catalog
         .as_array()
@@ -375,4 +377,38 @@ fn since_refuses_a_status_and_unknown_names_and_is_listed_for_agents() {
         .as_str()
         .unwrap()
         .contains("stamp only the sources you read"));
+}
+
+/// Python's `_after(stamp, None)`: with no time to compare, an old child counts.
+#[test]
+fn absorbing_a_tracker_keeps_a_child_older_than_its_last_check() {
+    let issue = json!({"key": "PROJ-7", "fields": {"summary": "Epic", "status": {"name": "In Progress"}, "updated": "2026-10-01T00:00:00.000+0000"}});
+    let children = json!({"issues": [{"key": "PROJ-70", "fields": {"summary": "Old step", "status": {"name": "Done"}, "updated": "2026-10-01T00:00:00.000+0000"}}]});
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("jira.example.com");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("rest_api_3_issue_PROJ-7.json"),
+        issue.to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("rest_api_3_search_jql.json"),
+        children.to_string(),
+    )
+    .unwrap();
+    let fixtures = dir.path().to_str().unwrap();
+    let home = home();
+    home.write("work/billing-notes.md", "# billing\n");
+    add(&home, &[("tracker", "PROJ-7")]);
+    stamp(&home, NOW, fixtures, "PROJ-7");
+    let envs = [
+        ("CAREERBREW_HTTP_FIXTURES", fixtures),
+        ("CB_T", "synthetic"),
+    ];
+    let args = ["work", "project", "absorb", "billing", "PROJ-7"];
+    let (code, out) = home.tty(NOW, &envs, &args);
+    assert_eq!(code, 0, "{out}");
+    let notes = home.read("work/billing-notes.md");
+    assert!(notes.contains("child PROJ-70: Done"), "{out}{notes}");
 }
