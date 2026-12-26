@@ -4548,6 +4548,17 @@ A dismissed notice with an event name that is not text still hands over.
 - Pivot: 1 difference that 2 fix rounds do not remove; then the turn keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+`start` with `run_pages` off is native too.
+It writes no run page and no `report.write` event.
+It prints each step, the getting started line, the first five inbox items and the stale sources as text.
+It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+
+- Hypothesis: a start in a home with run pages off needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in the three new text starts.
+- Pivot: 1 difference that 2 fix rounds do not remove; then `run_pages` off keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.

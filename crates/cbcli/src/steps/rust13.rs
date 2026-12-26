@@ -2920,7 +2920,10 @@ fn printed(row: &Canon, keys: &[&str]) -> Canon {
         let printed = (wanted && careerbrew_day::inbox::truthy(value))
             .then(|| careerbrew_day::py_str_ordered(value))
             .flatten();
-        (key.clone(), printed.map_or_else(|| value.clone(), Canon::Str))
+        (
+            key.clone(),
+            printed.map_or_else(|| value.clone(), Canon::Str),
+        )
     });
     Canon::Map(pairs.collect())
 }
@@ -3354,7 +3357,7 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = inbox_lines(&open, &groups, group, show, terms)?;
+    let mut stdout = inbox_lines(&open, &groups, group, show, terms, INBOX_LIMIT)?;
     if expired > 0 && group.is_none() {
         stdout.push_str(&say_text(
             &format!(
@@ -3449,12 +3452,13 @@ const INBOX_LIMIT: usize = 100;
 
 /// `_say_inbox`: one line for each group, then each other item. A terminal
 /// with no plugin also gets the texts, the links and what each answer does.
-fn inbox_lines(
+pub(super) fn inbox_lines(
     open: &[Canon],
     groups: &[Canon],
     group: Option<&str>,
     show: bool,
     terms: &[String],
+    limit: usize,
 ) -> Option<String> {
     use super::rust14::{get, int};
     let member = |item: &Canon| {
@@ -3479,7 +3483,7 @@ fn inbox_lines(
             items
         }
         None => {
-            for row in groups.iter().take(INBOX_LIMIT) {
+            for row in groups.iter().take(limit) {
                 let id = cstr(row, "id")?;
                 let count = int(get(row, "count"))?;
                 let label = if show {
@@ -3506,9 +3510,9 @@ fn inbox_lines(
         }
     };
     // One group is listed whole.
-    if group.is_none() && items.len() > INBOX_LIMIT {
-        more = Some((items.len() - INBOX_LIMIT, items.len()));
-        items.truncate(INBOX_LIMIT);
+    if group.is_none() && items.len() > limit {
+        more = Some((items.len() - limit, items.len()));
+        items.truncate(limit);
     }
     for item in items {
         let id = cstr(item, "id")?;

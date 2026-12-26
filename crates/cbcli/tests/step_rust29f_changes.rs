@@ -1644,3 +1644,37 @@ fn a_turn_names_odd_feed_places_like_python() {
     age_cursors(&h);
     same_turn(&h, "feed places");
 }
+
+/// With `run_pages` off a start writes no page and prints each step, the
+/// getting started line, the inbox and the stale sources as text.
+#[test]
+fn a_start_with_run_pages_off_prints_like_python() {
+    strict(NOW);
+    let typical = started(Setup {
+        id: "rust29f-text-start",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    same(&typical, ARGS, false, "text start");
+    let fresh = started(Setup {
+        id: "rust29f-text-start-fresh",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    std::fs::remove_file(fresh.data.join("profile.yaml")).unwrap();
+    same(&fresh, ARGS, false, "text start with no profile");
+    let used = started(Setup {
+        id: "rust29f-text-start-used",
+        cli: &[
+            &["init"],
+            &["config", "set", "run_pages", "false"],
+            &["work", "project", "add", "demo", "--title", "Demo project"],
+            &["work", "project", "source", "demo", "doc", "notes/demo.md"],
+        ],
+        files: &[PLAIN],
+    });
+    let tasks = used.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    same(&used, ARGS, false, "text start in daily use");
+}

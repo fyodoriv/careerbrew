@@ -111,6 +111,7 @@ pub(super) fn start(
         blockers: Vec::new(),
         next: Vec::new(),
         terms,
+        today: (String::new(), 0),
     };
     let link = match begin(ctx, vault, &store, ready, &mut run, watch_at) {
         Ok(link) => link,
@@ -192,6 +193,7 @@ fn fill(
         day.blockers, day.risks
     );
     run.done.push(log_item);
+    run.today = (tomorrow.clone(), day.blockers);
     run.blockers = day
         .overdue
         .iter()
