@@ -252,6 +252,10 @@ fn snapshot(root: &std::path::Path) -> Vec<(std::path::PathBuf, std::time::Syste
     let mut files = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
+        // Python's files_version excludes the server's web.view event log.
+        if path.file_name().is_some_and(|name| name == "logs") && root.ends_with("data") {
+            continue;
+        }
         if path.is_dir() {
             files.extend(snapshot(&path));
         } else {
