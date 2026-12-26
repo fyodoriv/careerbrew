@@ -707,6 +707,7 @@ fn the_usual_start_with_run_pages_off_prints_like_python() {
         },
         false,
     );
+    native_checkout(&mut h);
     h.aliases.push((port.to_string(), "<port>"));
     same(&h, &["start"], true, "usual pages off");
     same(
