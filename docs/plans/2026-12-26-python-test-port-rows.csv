@@ -1,12 +1,9 @@
 file,status,port_rows,other_blockers,confidence
 tests/unit/test_daylog.py,partly,691 693 701 702 171 172 178 179 339 705 784 700 875 907,refuse rows: day.log day.inbox day.plan connect config.set; proof gap; py web routes,medium
 tests/unit/test_issue_259.py,partly,895 899 790,refuse rows: day.check day.update day.run plugin.add; bad plugin-manifest verify/timeout handover,medium
-tests/unit/test_issue_263.py,covered,899,refuse rows: day.history day.render day.update day.run; day update on unreadable-day history runs Python,medium
-tests/unit/test_issue_265.py,partly,171 172 178 179 801 844,refuse rows: day.end day.loop day.wrap; proof gap; Python day watcher timed wrap passes,medium
 tests/unit/test_issue_268.py,partly,903 700 875 907,refuse rows: day.inbox day.handoff work.promise; proof gap; py web promises view,low
 tests/unit/test_issue_330.py,covered,,refuse rows: day.update plugin.refresh; day start --update-only always Python (console.py): self_update.run,high
 tests/unit/test_issue_331.py,covered,844 801 903,refuse rows: day.send day.run work.project; PM learn/send handover helpers,low
-tests/unit/test_issue_389_outcomes.py,partly,903 844 801,refuse rows: day.send day.pm-sent work.promise; proof gap; web action run in-process,low
 tests/unit/test_issue_406.py,partly,171 172 178 179 707 785 750 858,refuse rows: work.standup work.live.status day.watch; proof gap; py web views,medium
 tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
 tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
