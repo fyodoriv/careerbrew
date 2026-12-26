@@ -2534,6 +2534,16 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
+/// True when Python prints this JSON number as it is written: a whole
+/// number, or a decimal in the form of `repr`.
+fn printed_alike(written: &str) -> bool {
+    written.len() <= 200
+        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            || written
+                .parse::<f64>()
+                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+}
+
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready_for_add, Ingest};
     use careerbrew_feed::feed;
@@ -2572,15 +2582,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         if lacks {
             break;
         }
+        // Python takes the `str` of a number. Rust holds the number as the
+        // line writes it, so only the form that Python prints is served.
         for key in ["id", "at", "title"] {
-            row.get(key)?.as_str()?;
+            match row.get(key)? {
+                Value::String(_) => {}
+                Value::Number(number) if printed_alike(&number.to_string()) => {}
+                _ => return None,
+            }
         }
         for key in [
             "actor",
             "actor_id",
             "source",
             "kind",
-            "title",
             "text",
             "url",
             "thread",

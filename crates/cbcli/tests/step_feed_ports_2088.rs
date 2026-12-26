@@ -125,6 +125,61 @@ fn a_bad_time_is_quoted_as_python_quotes_it() {
     );
 }
 
+/// Python stores the `str` of a number id or title, and reads a number time
+/// as its text: `20261021` is a date, `5` is refused.
+#[test]
+fn a_number_in_a_line_is_stored_as_python_prints_it() {
+    let cases: &[(&str, &'static str)] = &[
+        (
+            "whole",
+            "{\"id\":42,\"at\":\"2026-10-21T10:00:00Z\",\"title\":-7}\n",
+        ),
+        (
+            "decimal-and-large",
+            "{\"id\":100000000000000000000,\"at\":\"2026-10-21T10:00:00Z\",\"title\":2.5}\n{\"id\":1.5,\"at\":\"2026-10-21T11:00:00Z\",\"title\":1e+20}\n",
+        ),
+        ("date-as-number", "{\"id\":\"a\",\"at\":20261021,\"title\":\"A\"}\n"),
+        ("short-time", "{\"id\":\"a\",\"at\":5,\"title\":\"A\"}\n"),
+        ("decimal-time", "{\"id\":\"a\",\"at\":1.5,\"title\":\"A\"}\n"),
+    ];
+    for (case, lines) in cases {
+        let h = home(
+            &format!("2088-number-{case}"),
+            &[("in/events.jsonl", lines)],
+        );
+        let file = h.data.join("in/events.jsonl");
+        assert_same(
+            &h,
+            &["work", "feed", "add", file.to_str().unwrap()],
+            true,
+            case,
+        );
+    }
+}
+
+/// Python prints these another way than the line writes them.
+#[test]
+fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
+    for (case, id) in [
+        ("yes", "true"),
+        ("list", "[\"a\"]"),
+        ("zeros", "1.50"),
+        ("power", "1E3"),
+    ] {
+        let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n");
+        let h = home(
+            &format!("2088-handover-{case}"),
+            &[("in/events.jsonl", Box::leak(line.into_boxed_str()))],
+        );
+        let file = h.data.join("in/events.jsonl");
+        common::assert_refused_unwritten(
+            &h,
+            &["work", "feed", "add", file.to_str().unwrap()],
+            case,
+        );
+    }
+}
+
 #[test]
 fn a_day_log_runs_beside_the_live_feed_records() {
     let mut h = home(
