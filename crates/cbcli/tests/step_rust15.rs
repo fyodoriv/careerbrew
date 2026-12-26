@@ -3003,34 +3003,33 @@ fn focus_and_the_pm_commands_serve_hand_written_files() {
 }
 
 /// Python reads today's plan only in free work time. After hours the log
-/// keeps its advice over a plan that it cannot use.
+/// keeps its advice over a plan that it cannot use. A first `day end` prints
+/// a write time, so its cases are in `work_day_live.rs`.
 #[test]
 fn the_day_log_keeps_its_advice_after_hours() {
     strict("2026-11-20T22:00:00");
-    for command in ["log", "end"] {
-        let home = prepare_setup(&Setup {
-            id: "after-hours-plan",
-            cli: &[],
-            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
-        });
-        plant(
-            &home,
-            "work/tasks.yaml",
-            "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
-        );
-        plant(
-            &home,
-            "day/plan-2026-11-20.json",
-            r#"{"schedule": "later"}"#,
-        );
-        assert_same(&home, &["day", command], true, "after hours");
-    }
+    let home = prepare_setup(&Setup {
+        id: "after-hours-plan",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+    });
+    plant(
+        &home,
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
+    );
+    plant(
+        &home,
+        "day/plan-2026-11-20.json",
+        r#"{"schedule": "later"}"#,
+    );
+    assert_same(&home, &["day", "log"], true, "after hours");
 }
 
-/// The log and the end build a plan over one that no command can use, and a
-/// snoozed item is no question (#1995).
+/// The log builds a plan over one that no command can use, and a snoozed
+/// item is no question (#1995). `day end`: see `work_day_live.rs`.
 #[test]
-fn the_day_log_and_end_rebuild_an_unusable_plan() {
+fn the_day_log_rebuilds_an_unusable_plan() {
     strict(NOW);
     let plan = "day/plan-2026-11-20.json";
     for (rel, text) in [
@@ -3049,15 +3048,13 @@ fn the_day_log_and_end_rebuild_an_unusable_plan() {
             r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
         ),
     ] {
-        for command in ["log", "end"] {
-            let home = prepare_setup(&Setup {
-                id: "unusable-plan",
-                cli: &[],
-                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
-            });
-            plant(&home, rel, text);
-            assert_same(&home, &["day", command], true, text);
-        }
+        let home = prepare_setup(&Setup {
+            id: "unusable-plan",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "log"], true, text);
     }
 }
 
@@ -3079,7 +3076,8 @@ fn work_focus_serves_an_unread_inbox() {
     assert_same(&home, &["work", "focus"], true, "unread inbox");
 }
 
-/// A day command reads these hand-written shapes as Python does.
+/// A day command reads these hand-written shapes as Python does. Two more run
+/// `day end` in `work_day_live.rs`.
 #[test]
 fn the_day_commands_serve_hand_written_shapes() {
     strict(NOW);
@@ -3098,12 +3096,6 @@ fn the_day_commands_serve_hand_written_shapes() {
             "log",
         ),
         (inbox, row(r#""status": "open", "type": "proposal""#), "log"),
-        (
-            inbox,
-            row(r#""status": "open", "type": "note", "text": "x""#),
-            "end",
-        ),
-        ("day/work-2026-11-20.json", "[]".to_owned(), "end"),
     ];
     for row in [
         "{}",
