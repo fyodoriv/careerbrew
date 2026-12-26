@@ -669,10 +669,12 @@ fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
     };
     match field(goal, "date") {
         Some(Canon::Str(d)) if !d.is_empty() => {
-            let date = NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?;
-            if date.format("%Y-%m-%d").to_string() != *d {
-                return None;
-            }
+            let Some(date) = NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                .ok()
+                .filter(|date| date.format("%Y-%m-%d").to_string() == *d)
+            else {
+                return crate::blame::blame("saved goal has an invalid date");
+            };
             Some(J::Int((date - today).num_days().max(0)))
         }
         _ => Some(J::Null),

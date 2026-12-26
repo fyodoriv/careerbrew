@@ -297,7 +297,7 @@ fn asked_days(target: &str) -> Option<i64> {
         || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
         || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
     {
-        return None;
+        return crate::blame::blame("days value is not a whole number");
     }
     let days = digits
         .replace('_', "")
