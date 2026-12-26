@@ -1371,7 +1371,8 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
 /// turns the watcher off, so a hand-over ends the loop. True for a hand-over.
 fn turn_starts_python(h: &Home) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let script = h.home.join("python");
+    // Not a Python name: the replay check counts every such run.
+    let script = h.home.join("stand-in");
     let ran = h.home.join("python-ran");
     std::fs::write(
         &script,
