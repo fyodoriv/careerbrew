@@ -10,7 +10,7 @@
 //! turn is one Python process (`careerbrew.day.watch --turn`), and
 //! `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
-use super::refresh::pop_up;
+use super::refresh::{pop_up, pop_up_args, show};
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
     watch_ready, watch_running,
@@ -703,19 +703,30 @@ fn suggest(
             .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
             .ok()?;
     }
-    let said = if nudge.kind == "gate" {
+    show(&suggestion_popup(
+        nudge.kind,
+        &nudge.title,
+        &nudge.text,
+        terms,
+    ))
+}
+
+/// The `osascript` arguments of a next-step pop-up: the message is redacted,
+/// cut at 180 characters and passed as one argument, never part of the script.
+pub fn suggestion_popup(kind: &str, title: &str, text: &str, terms: &[String]) -> Vec<String> {
+    let said = if kind == "gate" {
         "Next: close the open prep gate in today's plan.".to_owned()
-    } else if nudge.title.is_empty() {
-        format!("Next: \u{2014} {}", nudge.text)
+    } else if title.is_empty() {
+        format!("Next: \u{2014} {text}")
     } else {
-        format!("Next: {} \u{2014} {}", nudge.title, nudge.text)
+        format!("Next: {title} \u{2014} {text}")
     };
     let said: String = crate::steps::say_text(&said, terms)
         .trim_end_matches('\n')
         .chars()
         .take(180)
         .collect();
-    pop_up(&said)
+    pop_up_args(&said)
 }
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
@@ -1258,4 +1269,29 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
     let _ = pop_up(
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
+}
+
+#[cfg(test)]
+mod popup_tests {
+    /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
+    /// `sensitive-terms.txt` leave a suggestion pop-up.
+    #[test]
+    fn a_suggestion_pop_up_hides_the_terms_of_your_files() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("profile.yaml"), "employer: CANARYCORP\n").unwrap();
+        std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\n").unwrap();
+        let terms = crate::say_terms(&root).unwrap();
+        let title = "migrate PROJECTZEBRA for CANARYCORP";
+        let args = super::suggestion_popup("task", title, "Work on t001 now.", &terms);
+        let all = args.join(" ");
+        assert!(all.contains("Next: migrate"), "{all}");
+        assert!(
+            !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
+            "{all}"
+        );
+    }
 }
