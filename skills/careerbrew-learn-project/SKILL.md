@@ -9,13 +9,12 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 careerbrew keeps all learning state under `learn/<project>/` in its private data
 folder, encrypted. Never write notes, decks, or staging folders into the repo being
-learned. Run every command from the careerbrew repo
-(`careerbrew …` from anywhere else; `scripts/setup.sh` installs that command).
+learned. Run `careerbrew …` from any folder (`scripts/setup.sh` installs that command).
 
 ## Ready-made course: AI engineering
 
 When the user wants to learn AI engineering, do not write new concepts.
-Follow `docs/ai-engineering.md`: run `knowledge/curricula/ai-engineering/start.sh <folder>`, then the two commands it prints (never add `--consume`), then `learn next ai-engineering`.
+Follow `"$(careerbrew where)/docs/ai-engineering.md"`: run `"$(careerbrew where)/knowledge/curricula/ai-engineering/start.sh" <folder>`, then the two commands it prints (never add `--consume`), then `learn next ai-engineering`.
 
 ## Pick the depth
 

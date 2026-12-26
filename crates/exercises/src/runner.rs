@@ -11,8 +11,9 @@
 use crate::{decide, py};
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -423,14 +424,28 @@ pub struct PythonPractice {
     pub interpreter: PathBuf,
 }
 
+/// What a person without Python 3 reads instead of a practice run.
+pub const NO_PRACTICE_PYTHON: &str =
+    "practice exercises need Python 3: install python3 so it is on PATH, then run the command again.";
+
 impl PythonPractice {
+    /// The checkout's `.venv` (it also has ruff), else `python3` from `PATH`.
+    /// The runner starts from an empty folder, so the path is absolute.
+    pub fn find(repo: &Path) -> Option<Self> {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::iter::once(repo.join(".venv/bin/python"))
+            .chain(std::env::split_paths(&path).map(|folder| folder.join("python3")))
+            .filter(|file| {
+                file.metadata()
+                    .is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
+            })
+            .find_map(|file| std::path::absolute(file).ok())
+            .map(|interpreter| Self { interpreter })
+    }
+
     /// The isolated interpreter program that runs one solution.
     pub fn language(&self) -> Result<Language, String> {
-        let harness = include_str!("../../../src/careerbrew/tutor/exercises.py")
-            .split_once("HARNESS = r\"\"\"")
-            .and_then(|(_, rest)| rest.split_once("\"\"\""))
-            .map(|(body, _)| body)
-            .ok_or("missing practice harness")?;
+        let harness = include_str!("harness.txt");
         Ok(Language {
             program: self.interpreter.clone(),
             args: vec!["-I".into(), "-c".into(), harness.into()],

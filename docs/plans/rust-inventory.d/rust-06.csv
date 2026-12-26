@@ -4,8 +4,6 @@ crates/vault/src/transfer.rs,port,rust-06,Component adapters for the seven backu
 crates/vault/src/synthetic_transfer.rs,port,rust-06,Synthetic archive and sync differential workload
 crates/vault/src/bin/vault-sync.rs,port,rust-06,Synthetic-only native backup sync candidate binary
 tests/oracles/rust06.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-06 differential gate
-xtask/src/rust06.rs,keep-native,rust-00,Custom rust-06 semantic and cross-engine verification runner
-xtask/tests/rust06.rs,keep-native,rust-00,rust-06 registration and evidence identity controls
 crates/vault/src/restic.rs,keep-native,rust-00,Restic local repository transport
 crates/vault/src/snapshots.rs,keep-native,rust-00,Backup policy and staged restore publication
 tests/oracles/legacy_archive.py,keep-native,rust-00,Historical Python archive oracle for synthetic recovery checks
