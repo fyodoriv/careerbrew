@@ -324,14 +324,23 @@ pub struct RuleProposal {
 /// a rule of the owner covers.
 pub fn rule_proposals(rows: &[Value], notices: &[Value], rules: &[Value]) -> Vec<RuleProposal> {
     let word = |row: &Value, name: &str| text(field(row, name));
+    // Python's `str(x or "")`: a false value reads as empty.
+    let said = |row: &Value, name: &str| {
+        let value = field(row, name);
+        if truthy(value) {
+            text(value)
+        } else {
+            String::new()
+        }
+    };
     let group = |row: &Value| {
-        let channel = word(row, "channel");
+        let channel = said(row, "channel");
         let (name, value) = if channel.is_empty() {
-            ("from", word(row, "from"))
+            ("from", said(row, "from"))
         } else {
             ("channel", channel)
         };
-        (word(row, "source"), name, value)
+        (said(row, "source"), name, value)
     };
     let not_marked = |row: &&Value| word(row, "ask_mark") != "not-ask";
     let by_id = rows
@@ -1691,7 +1700,7 @@ pub fn open_asks_ranked(rows: &[Value], include_personal: bool, entries: &[Value
             let key = keys.get(&id).cloned().unwrap_or_default();
             let at = text(field(row, "at"));
             needs_user(row)
-                && text(field(row, "ask_mark")).is_empty()
+                && !truthy(field(row, "ask_mark"))
                 && (include_personal || !truthy(field(row, "personal")))
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })
