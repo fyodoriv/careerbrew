@@ -507,6 +507,21 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "notices nested deeper than Rust reads",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    format!(
+                        "{{\"items\": [], \"popups\": [], \"x\": {}{}}}",
+                        "[".repeat(130),
+                        "]".repeat(130)
+                    ),
+                ),
+            ],
+        ),
+        (
             "a work start that is not a time",
             vec![
                 ("work/tasks.yaml", open.clone()),

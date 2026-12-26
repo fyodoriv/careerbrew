@@ -1447,7 +1447,11 @@ impl Refresh {
                 }
             };
             let written = match inbox {
-                Some(inbox) => inbox.write(ctx, store),
+                // The plan already knows that Python's inbox step fails.
+                Some(inbox) => match inbox.failed {
+                    Some(class) => Err(class),
+                    None => inbox.write(ctx, store),
+                },
                 None => Err("ValueError"),
             };
             let (p, q) = match written {
@@ -1525,11 +1529,17 @@ impl Refresh {
                 ],
             );
         } else if let Err(error) = crate::steps::rust14::watch_notify(ctx) {
+            // Python's reader fails on broken notices with its JSON error.
+            let class = if crate::steps::rust13::watch::broken_notices(store, root) {
+                "JSONDecodeError"
+            } else {
+                error.class
+            };
             emit_fields(
                 root,
                 "day.source.error",
                 &[
-                    ("error", Canon::Str(error.class.to_ascii_lowercase())),
+                    ("error", Canon::Str(class.to_ascii_lowercase())),
                     ("source_kind", key("notify")),
                     ("story", key("us-62")),
                 ],
