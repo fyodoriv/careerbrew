@@ -269,13 +269,14 @@ const NOT_YAML: &str = "the file is not JSON or YAML";
 fn proof_yaml(text: &str) -> Option<Result<Canon, ()>> {
     use careerbrew_vault::pyyaml_read::{read, NoValue};
     // A backslash in a plain, single-quoted or block scalar is literal.
-    // Only retry a failed parse when JSON grammar guarantees double quotes.
     let parsed = read(text).or_else(|why| {
-        if text.contains("\\u") && careerbrew_vault::json_yaml::is_python_json(text) {
-            read(&mark_surrogates(text, false))
-        } else {
-            Err(why)
+        if !text.contains("\\u") {
+            return Err(why);
         }
+        let marked =
+            careerbrew_vault::pyyaml_read::retry_quoted(text, |s| mark_surrogates(s, false))
+                .ok_or(why)?;
+        read(&marked)
     });
     match parsed {
         Ok(data) => Some(Ok(data)),

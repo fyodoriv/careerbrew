@@ -15175,7 +15175,9 @@ in the date field supplies its calendar day. JSONL imports use the vault JSON
 reader so a non-finite value in unused metadata cannot discard the row.
 The native replay requires all 20 recorded file cases to match Python.
 
-A plain YAML scalar keeps literal backslashes. On a JSON line, a valid pair
+Only double-quoted YAML scalars interpret surrogate escapes. Plain,
+single-quoted and block text keep literal backslashes even in the same
+document as a double-quoted escape. On a JSON line, a valid pair
 of surrogate escapes still decodes together if another field has a lone
 surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.

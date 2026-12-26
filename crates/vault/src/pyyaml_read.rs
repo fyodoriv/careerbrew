@@ -158,6 +158,38 @@ fn commented_header(event: &EventData, from: &str) -> bool {
 
 const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
 
+/// Rewrite only double-quoted scalars when a surrogate prevents parsing.
+/// Scan with valid escapes of the same width to keep byte offsets intact.
+pub fn retry_quoted(text: &str, rewrite: impl Fn(&str) -> String) -> Option<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let masked = text.replace("\\ud", "\\ue").replace("\\uD", "\\uE");
+    quietly(|| {
+        let mut input = masked.as_bytes();
+        let mut scanner = Scanner::new();
+        scanner.set_input_string(&mut input);
+        let mut out = String::new();
+        let mut last = 0;
+        for token in scanner {
+            let token = token.ok()?;
+            if matches!(
+                token.data,
+                TokenData::Scalar {
+                    style: ScalarStyle::DoubleQuoted,
+                    ..
+                }
+            ) {
+                let start = token.start_mark.index as usize;
+                let end = token.end_mark.index as usize;
+                out.push_str(text.get(last..start)?);
+                out.push_str(&rewrite(text.get(start..end)?));
+                last = end;
+            }
+        }
+        out.push_str(text.get(last..)?);
+        Some(out)
+    })?
+}
+
 /// Inside brackets PyYAML takes a `?` with no space or no key after it another
 /// way than the parser. The events drop it, so read it from the tokens.
 fn explicit_flow_key(text: &str) -> bool {
