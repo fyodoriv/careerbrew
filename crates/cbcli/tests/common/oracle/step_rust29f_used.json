@@ -398,6 +398,12 @@
       "served": true,
       "start": "4d8b6d966a20aae9b99fc83cc2cc13bd5dd5a36c8350ccf9c5e0f45a7c84645b"
     },
+    "cache-name/rust29f-used-git-map-name": {
+      "answer": [
+        "fc1cd062319cdc1fa102f5ba.json"
+      ],
+      "start": "2e19c42b5dafc5b23773f2c5d45bde8444fe58617ef5479ff79838cf1d63e23c"
+    },
     "refresh/pages on, saved": {
       "answer": {
         "args": [
