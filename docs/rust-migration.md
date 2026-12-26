@@ -4602,6 +4602,30 @@ A feed with marked events or ask marks no longer hands over, and three marks fro
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+The watcher turn and `start` serve a saved feed place of any type too.
+They print it as Python does, and no longer hand over for it.
+A dismissed notice with an event name that is not text still hands over.
+
+- Hypothesis: a feed place of another type needs no Python in a turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: the turn equals Python's in the new case.
+- Pivot: 1 difference that 2 fix rounds do not remove; then the turn keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+`start` with `run_pages` off is native too.
+It writes no run page and no `report.write` event.
+It prints each step, the getting started line, the first five inbox items and the stale sources as text.
+It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
+A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
+The read of the inbox before the writes had pinned the clock in a form that the step refuses.
+
+- Hypothesis: a start in a home with run pages off needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.
+- Success: 0 differences from Python in the four new text starts.
+- Pivot: 1 difference that 2 fix rounds do not remove; then `run_pages` off keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.
@@ -8276,7 +8300,8 @@ now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
 any clock, with today's plan missing or kept: it writes the same plan file
 and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
 value Python could read another way (a non-string id or title, a duplicate
-id, a non-integer impact, a non-number urgency or estimate, a due that is not
+id, an impact of 1e15 or more, an urgency or estimate that is not a number or
+a text, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
@@ -14250,13 +14275,28 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
+An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
+A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
 These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
-- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key;
-- a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
-- a text `urgency` or `estimate_h`.
+- a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
+- an `urgency` or `estimate_h` that is a bool, a list or a mapping;
+- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
+
+### A promotion replan with linked outputs (#1995)
+
+`changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
+It reads through the link.
+A rewrite renames the new file over the link, so the target keeps its old text.
+An append goes into the target.
+This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
+The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
+These are still handed over:
+
+- a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
+- a dangling output link, or one to the wrong kind of file;
+- a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python
 
@@ -14363,6 +14403,20 @@ An answer this port cannot list, such as a ticket with no key, ends with `could 
 - Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### IPv6 collector, the missing time zone and the #339 map row (#2375, #1995, #2088)
+
+The telemetry preview said it would send to `http://[::1]:<port>`, and the send then refused.
+The policy now reads the host of a bracketed address without its brackets and port, as Python does.
+A machine with no readable time zone already runs `review` natively, on UTC, and names the `timezone` setting once; a test now proves it.
+`map_2088_339.rs` proves the cases of `test_issue_339.py` that the row lacked, apart from the Python action runner.
+The send also posts to its collector over plain HTTP, as Python does, once the host policy allows the host.
+
+- Hypothesis: each open case of the three rows has a native proof or a named reason.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_map_b2_inputs step_map_2088_unowned_b map_2088_339"`.
+- Success: 1 request reaches the IPv6 collector, and at most 1 of the 23 cases stays unproven.
+- Pivot: 2 or more cases need a port; then leave them on Python and name each one.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.
@@ -14444,6 +14498,8 @@ A hand-over writes nothing (#2262):
 `day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
 `day run` and `day update` do the same for today's and yesterday's file (#2413); `day question add` still hands those two over.
 On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
+`day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
+Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
 
 ## Stories run the native program (#2246)
 
@@ -14556,6 +14612,28 @@ A new connection to an `http://` address of another machine is refused before th
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
 
+### A new notes file behind a link is sealed (#2431)
+
+The store compared only the text of a path for a file that was not there yet.
+A notes file named through a link or `..` then stayed unencrypted inside the data folder.
+`careerbrew_vault::store::resolve` now resolves such a path as Python's `Path.resolve()` does.
+
+- Hypothesis: one resolve step in the store seals each new file inside the data folder.
+- Measurement: the hosted `seal_linked_notes` suite.
+- Success: 0 unsealed new files.
+- Pivot: at 1 caller that writes around the store, fix that caller too.
+- Anchor: [`Path.resolve`](https://docs.python.org/3/library/pathlib.html#pathlib.Path.resolve).
+
+`work project sync` now serves a new memory file named through a link or `..`, and it seals the file.
+The guard `new_notes_are_certain` of the train is gone.
+
+The data root and the path go through one function: `resolve`, then each existing part as the disk spells it.
+So a data root typed in another letter case on macOS stays sealed, also for a caller that hands over a canonical path.
+This seals more than Python does for a notes path typed in another case.
+A path through a loop of links is sealed, where Python stops with an error.
+The notes writer uses the same test.
+The macOS test runs in the nightly workflow only.
+
 ## Record peer, sealing and day end suites (#2247)
 
 `peer_inputs`, `sealing_boundary`, `machine_readiness` and `day_end` compare with recorded Python answers, so their replay starts no Python command.
@@ -14600,13 +14678,15 @@ These four no longer hand over to Python:
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link whose sent part holds `/.`, `%2e`, a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link whose sent part holds a `.` or `..` path part (also written `%2e`), a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
-- Any link with a character outside printable ASCII.
+- Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
 
 Python drops the `#fragment` before it sends, and so does native.
 A space before the `#` is refused unsent, as Python does.
+A letter outside ASCII there is refused unsent too (`UnicodeEncodeError`); a chat link is encoded and read.
+A name that starts with a dot, such as `.github`, is read.
 Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
 Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
 A reply of an unexpected shape still hands over after its request, and Python then sends it again.
@@ -14675,3 +14755,17 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## The browser seed is native (#2246)
+
+`xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
+Each step is one `careerbrew` command, run by the release program.
+Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
+A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
+`web_seed.py` keeps the two Python servers of the suite.
+The `python_need` census still seeds with Python, so its homes do not change.
+
+- **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
+- **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
+- **Pivot**: more than 10 pictures differ.
+- **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
