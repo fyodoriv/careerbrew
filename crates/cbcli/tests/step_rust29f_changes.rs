@@ -83,13 +83,20 @@ fn served(h: &Home, id: &str, seen: &Observed) {
     for change in ["added", "changed", "removed"] {
         assert!(rows.contains(change), "{id}: {rows}");
     }
-    for rel in [
-        "day/inbox.json",
-        "day/log-2026-11-30.md",
-        "day/plan-2026-11-30.json",
-    ] {
-        assert!(!kept_text(h, rel).trim().is_empty(), "{id}: {rel}");
-    }
+    let inbox: serde_json::Value = serde_json::from_str(&kept_text(h, "day/inbox.json")).unwrap();
+    let items = inbox["items"].as_array().unwrap();
+    assert!(
+        items.iter().all(|item| item["id"] != "retired-question"),
+        "{id}: {inbox}"
+    );
+    let log = kept_text(h, "day/log-2026-11-30.md");
+    assert!(log.starts_with("# Work log 2026-11-30\n"), "{id}: {log}");
+    assert!(log.contains("\n## Done today\n"), "{id}: {log}");
+    let plan: serde_json::Value =
+        serde_json::from_str(&kept_text(h, "day/plan-2026-11-30.json")).unwrap();
+    assert_eq!(plan["day"], "2026-11-30", "{id}: {plan}");
+    assert!(plan["schedule"].is_array(), "{id}: {plan}");
+    assert!(plan["unplaced"].is_array(), "{id}: {plan}");
     let marks: serde_json::Value = serde_json::from_str(&kept_text(h, "prep/stale.json")).unwrap();
     assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
 }
@@ -109,6 +116,18 @@ fn a_company_change_marks_its_prep_stale() {
             cli: &[ARGS],
             files,
         });
+        // Seed readable but outdated files so unchanged setup output fails.
+        plant(
+            &h,
+            &[
+                (
+                    "day/inbox.json",
+                    r#"{"items":[{"id":"retired-question","type":"question","kind":"impact","status":"open","text":"A question that no longer applies","created_at":"2026-11-29T09:00:00+00:00"}]}"#,
+                ),
+                ("day/log-2026-11-30.md", "# Previous work log\n"),
+                ("day/plan-2026-11-30.json", "{}"),
+            ],
+        );
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
         let want = run(&h, ARGS, &Side::Native, false);
@@ -233,8 +252,9 @@ fn a_mark_saved_in_between_stays() {
     restore(&h);
     let stale = h.data.join("prep/stale.json");
     std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    let events = h.data.join("changes/events.jsonl");
     let held =
-        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&stale)).unwrap();
+        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&events)).unwrap();
     let before = kept_text(&h, "changes/snapshot.json");
     let mut cmd = std::process::Command::new(BIN);
     cmd.args(ARGS);
@@ -244,7 +264,7 @@ fn a_mark_saved_in_between_stays() {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    // The snapshot is written first; then the run waits for the marks' lock.
+    // The snapshot is written first; then the run waits for the event log's lock.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while kept_text(&h, "changes/snapshot.json") == before {
         assert!(std::time::Instant::now() < deadline, "no snapshot write");
