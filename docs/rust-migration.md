@@ -14313,10 +14313,16 @@ A rewrite renames the new file over the link, so the target keeps its old text.
 An append goes into the target.
 This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
 The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
+A linked `changes` or `prep` folder and a linked `prep/stale.json` are written through, too (#1835).
+A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written.
+Only the level that the replan prints is read, so another level can be in any form.
 These are still handed over:
 
-- a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
 - a dangling output link, or one to the wrong kind of file;
+- a ladder text field that is an empty list or mapping, `0.0`, or a mapping of two or more keys with one that is no text;
+- a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder or level name that holds a `..` part;
+- a `start` whose refresh replans with a linked `changes` or `prep` folder (only the `changes` command serves those links);
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python

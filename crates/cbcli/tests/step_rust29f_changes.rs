@@ -78,6 +78,9 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
