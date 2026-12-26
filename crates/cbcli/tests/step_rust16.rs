@@ -361,6 +361,7 @@ fn day_wrap_matches_python() {
 #[test]
 fn selected_team_schedule_matches_python() {
     strict("2026-11-20T15:45:00");
+    oracle::pin_zone();
     const TASK: (&str, &str) = (
         "work/tasks.yaml",
         "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
