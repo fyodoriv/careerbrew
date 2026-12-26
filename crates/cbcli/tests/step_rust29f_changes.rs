@@ -2459,26 +2459,60 @@ fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
     keep(&h);
     h
 }
+/// Replay the same failing Python input. The native check must stop before
+/// the first preview line or write, including for a row past the preview.
+fn check_missing_kind(h: &Home, label: &str, item: usize) -> String {
+    let start = oracle::start(h, UNREFRESHED);
+    let mut recorded = oracle::answer(
+        &format!("refresh/{label}"),
+        serde_json::json!([start, false]),
+        || {
+            let python = run(h, UNREFRESHED, &Side::Python, false);
+            serde_json::json!({"python":oracle::result(&python)})
+        },
+    );
+    let python = oracle::observed(recorded["python"].take());
+    assert_eq!(python.code, Some(2), "{label}");
+    assert_ended_unwritten(h, UNREFRESHED, 1, label);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, h);
+    let result = cmd.args(UNREFRESHED).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    let expected=format!("error: day/inbox.json, item {item}, key kind: kind must be text (fix: restore it from a backup). Nothing was changed.\n");
+    assert_eq!(result.stderr, expected.as_bytes());
+    python.stdout
+}
 
-/// A damaged list must stop even on a terminal or past the five preview rows.
 #[test]
 fn a_text_start_checks_every_question_before_printing() {
     strict(NOW);
-    for count in [1, 5] {
-        let mut rows:Vec<_>=(0..count).map(|n|serde_json::json!({"id":format!("q{n}"),"type":"question","status":"open","kind":"k","text":"t"})).collect();
-        rows.push(serde_json::json!({"id":"q9","type":"question","status":"open","text":"t"}));
-        let h = with_list(
-            "text-no-kind",
-            "day/inbox.json",
-            &serde_json::json!({"items":rows}).to_string(),
-        );
-        let mut cmd = std::process::Command::new(BIN);
-        base(&mut cmd, &h);
-        let result = cmd.args(UNREFRESHED).output().unwrap();
-        assert_eq!(result.status.code(), Some(1));
-        assert!(result.stdout.is_empty());
-        assert_eq!(String::from_utf8(result.stderr).unwrap(),format!("error: day/inbox.json, item {}, key kind: kind must be text (fix: restore it from a backup). Nothing was changed.\n",count+1));
-    }
+    let item =
+        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
+    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
+    let good = item(r#""id":"q1","#);
+    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
+
+    let h = with_list(
+        "rust29f-text-no-kind",
+        "day/inbox.json",
+        &inbox(&[good, no_kind.clone()]),
+    );
+    let said = check_missing_kind(&h, "text start with an item with no kind", 2);
+    assert!(said.contains("getting started: "), "{said}");
+    assert!(said.contains("question q1"), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+
+    // Past the five listed rows, Python prints every line and then stops.
+    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
+    rows.push(no_kind);
+    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&h);
+    let said = check_missing_kind(&h, "text start with a sixth item with no kind", 6);
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+    assert!(said.contains("change a default: "), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
 }
 
 #[test]
