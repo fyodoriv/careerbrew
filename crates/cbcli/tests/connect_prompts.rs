@@ -6,8 +6,11 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const NOW: &str = "2026-10-20T09:00:00";
@@ -48,59 +51,162 @@ fn fake_security(home: &Home) -> String {
     format!("{}:/usr/bin:/bin", bin.display())
 }
 
-/// Run on a controlling terminal: type `lines`, then the token once the
-/// prompt has turned the echo off.
-fn connect(home: &Home, args: &[&str], lines: &str) -> (i32, String) {
-    let path = fake_security(home);
-    let (mut master, slave) = terminal();
-    let mut command = Command::new(BIN);
-    command
-        .args(args)
-        .env_clear()
-        .env("PATH", path)
-        .env("HOME", &home.base)
-        .env("USER", "synth-user")
-        .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
-        .env("CAREERBREW_NOW", NOW)
-        .env("CAREERBREW_HTTP_FIXTURES", home.base.join("http"))
-        .env("DO_NOT_TRACK", "1")
-        .stdin(slave.try_clone().unwrap())
-        .stdout(slave.try_clone().unwrap())
-        .stderr(Stdio::from(slave.try_clone().unwrap()));
-    // SAFETY: only async-signal-safe calls, to give the child its terminal.
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
+/// A command on its own controlling terminal.
+struct Talk {
+    child: Child,
+    master: File,
+    slave: File,
+    seen: Arc<Mutex<Vec<u8>>>,
+    reader: JoinHandle<()>,
+}
+
+impl Talk {
+    fn start(home: &Home, program: &Path, args: &[&str]) -> Self {
+        let path = fake_security(home);
+        let (master, slave) = terminal();
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .env_clear()
+            .env("PATH", path)
+            .env("HOME", &home.base)
+            .env("USER", "synth-user")
+            .env("TZ", "UTC")
+            .env("CAREERBREW_HOME", &home.data)
+            .env("CAREERBREW_NOW", NOW)
+            .env("CAREERBREW_NATIVE_BIN", BIN)
+            .env("CAREERBREW_HTTP_FIXTURES", home.base.join("http"))
+            .env("DO_NOT_TRACK", "1")
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave.try_clone().unwrap())
+            .stderr(Stdio::from(slave.try_clone().unwrap()));
+        // SAFETY: only async-signal-safe calls, to give the child its terminal.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = command.spawn().unwrap();
+        drop(command);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (mut from, kept) = (master.try_clone().unwrap(), seen.clone());
+        let reader = std::thread::spawn(move || {
+            let mut part = [0; 1024];
+            // Linux reports EIO once the child has closed the terminal.
+            while let Ok(size @ 1..) = from.read(&mut part) {
+                kept.lock().unwrap().extend_from_slice(&part[..size]);
             }
-            Ok(())
         });
+        Self {
+            child,
+            master,
+            slave,
+            seen,
+            reader,
+        }
     }
-    let mut child = command.spawn().unwrap();
-    drop(command);
-    master.write_all(lines.as_bytes()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
+
+    fn output(&self) -> String {
+        String::from_utf8_lossy(&self.seen.lock().unwrap()).replace("\r\n", "\n")
+    }
+
+    fn until(&mut self, what: &str, ready: impl Fn(&Self) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !ready(self) {
+            if Instant::now() >= deadline {
+                let _ = self.child.kill();
+                panic!("no {what}: {}", self.output());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn echo(&self) -> bool {
         // SAFETY: tcgetattr initializes the termios of the open terminal.
         let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-        assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
-        if attrs.c_lflag & libc::ECHO == 0 {
-            master.write_all(format!("{TOKEN}\n").as_bytes()).unwrap();
-            break;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            panic!("no hidden token prompt");
-        }
-        std::thread::sleep(Duration::from_millis(10));
+        assert_eq!(
+            unsafe { libc::tcgetattr(self.slave.as_raw_fd(), &mut attrs) },
+            0
+        );
+        attrs.c_lflag & libc::ECHO != 0
     }
-    drop(slave);
-    let mut output = Vec::new();
-    // Linux reports EIO once the child has closed the terminal.
-    let _ = master.read_to_end(&mut output);
-    let code = child.wait().unwrap().code().unwrap_or(-1);
-    (code, String::from_utf8_lossy(&output).replace("\r\n", "\n"))
+
+    fn type_in(&mut self, text: &str) {
+        self.master.write_all(text.as_bytes()).unwrap();
+    }
+
+    /// Type once the token prompt has turned the echo off.
+    fn hidden(&mut self, text: &str) {
+        self.until("hidden token prompt", |talk| !talk.echo());
+        self.type_in(text);
+    }
+
+    /// The exit status, all output, and whether the echo is on again.
+    fn end(mut self) -> (ExitStatus, String, bool) {
+        self.until("end", |talk| talk.reader.is_finished() || talk.exited());
+        let status = self.child.wait().unwrap();
+        let echo = self.echo();
+        let out_of = self.seen.clone();
+        drop(self.slave);
+        self.reader.join().unwrap();
+        let out = String::from_utf8_lossy(&out_of.lock().unwrap()).replace("\r\n", "\n");
+        (status, out, echo)
+    }
+
+    /// True once the child has ended; `wait` still collects it.
+    fn exited(&self) -> bool {
+        // SAFETY: WNOWAIT leaves the child for `wait`; `info` is writable.
+        let mut info = unsafe { std::mem::zeroed::<libc::siginfo_t>() };
+        let flags = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+        let found = unsafe { libc::waitid(libc::P_PID, self.child.id(), &mut info, flags) };
+        // SAFETY: the pid field is zero while the child runs.
+        found == 0 && unsafe { info.si_pid() } != 0
+    }
+}
+
+/// Run the binary: type `lines`, then `token` at the hidden prompt.
+fn typed(home: &Home, args: &[&str], lines: &str, token: &str) -> (i32, String) {
+    let mut talk = Talk::start(home, Path::new(BIN), args);
+    talk.type_in(lines);
+    talk.hidden(&format!("{token}\n"));
+    let (status, out, _) = talk.end();
+    (status.code().unwrap_or(-1), out)
+}
+
+fn connect(home: &Home, args: &[&str], lines: &str) -> (i32, String) {
+    typed(home, args, lines, TOKEN)
+}
+
+fn fixture(home: &Home, path: &str, body: &str) {
+    let file = home.base.join("http").join(path);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, body).unwrap();
+}
+
+fn nothing_saved(home: &Home) {
+    assert!(!home.data.join("work/connectors.yaml").exists());
+    assert!(!home.base.join("security.txt").exists());
+}
+
+/// Every file under `folder` that holds the token.
+fn holding_token(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
+        if kind.is_dir() {
+            holding_token(&path, found);
+        } else if kind.is_file()
+            && std::fs::read(&path)
+                .unwrap()
+                .windows(TOKEN.len())
+                .any(|part| part == TOKEN.as_bytes())
+        {
+            found.push(path);
+        }
+    }
 }
 
 #[test]
@@ -144,8 +250,109 @@ fn a_typed_token_that_fails_the_check_is_not_saved() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("2. user: "), "{out}");
     assert!(out.contains("FAIL  "), "{out}");
-    assert!(!home.data.join("work/connectors.yaml").exists());
-    assert!(!home.base.join("security.txt").exists());
+    assert!(!out.contains(TOKEN), "{out}");
+    nothing_saved(&home);
+}
+
+/// The usual command is the Python console: it must not hold the prompts back.
+#[test]
+fn the_console_shows_the_prompts_of_the_native_connect() {
+    let console = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/careerbrew");
+    if !console.exists() {
+        return;
+    }
+    let home = Home::new(&[]);
+    let mut talk = Talk::start(&home, &console, &["connect", "jira", "--no-verify"]);
+    talk.until("base url prompt", |talk| {
+        talk.output().contains("2. base url: ")
+    });
+    talk.type_in("https://example.atlassian.net\n");
+    talk.until("email prompt", |talk| talk.output().contains("2. email: "));
+    talk.type_in("you@example.com\n");
+    talk.hidden(&format!("{TOKEN}\n"));
+    let (status, out, _) = talk.end();
+    assert_eq!(status.code(), Some(0), "{out}");
+    assert!(!out.contains(TOKEN), "{out}");
+    assert!(home.data.join("work/connectors.yaml").exists(), "{out}");
+}
+
+#[test]
+fn an_empty_token_is_not_saved() {
+    let home = Home::new(&[]);
+    for token in ["", "   "] {
+        let (code, out) = typed(&home, &["connect", "pagerduty"], "", token);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("no token typed, nothing was saved"), "{out}");
+        nothing_saved(&home);
+    }
+}
+
+#[test]
+fn a_typed_token_that_passes_the_check_is_saved_and_kept_nowhere_else() {
+    let home = Home::new(&[]);
+    fixture(
+        &home,
+        "api.pagerduty.com/users/me.json",
+        r#"{"user": {"name": "Zoë Synthetic"}}"#,
+    );
+    let (code, out) = connect(&home, &["connect", "pagerduty"], "");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("token works for Zoë Synthetic"), "{out}");
+    assert!(!out.contains(TOKEN), "{out}");
+    let mut found = Vec::new();
+    holding_token(&home.base, &mut found);
+    assert_eq!(found, [home.base.join("security.txt")]);
+}
+
+#[test]
+fn a_failed_settings_write_says_where_the_token_is() {
+    let home = Home::new(&[]);
+    let work = home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let (code, out) = connect(&home, &["connect", "pagerduty", "--no-verify"], "");
+    std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains(
+            "the token is in the Keychain (keychain:careerbrew.pagerduty), but the settings were not saved: "
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("nothing was saved"), "{out}");
+    assert!(!out.contains(TOKEN), "{out}");
+    assert!(home.base.join("security.txt").exists());
+}
+
+#[test]
+fn a_new_plain_http_address_is_refused_before_the_token() {
+    for args in [
+        &["connect", "jira"][..],
+        &["connect", "jira", "--no-verify"],
+    ] {
+        let home = Home::new(&[]);
+        let mut talk = Talk::start(&home, Path::new(BIN), args);
+        talk.type_in("http://jira.example.com\nyou@example.com\n");
+        let (status, out, _) = talk.end();
+        assert_eq!(status.code(), Some(1), "{out}");
+        assert!(out.contains("connect needs an https:// address"), "{out}");
+        assert!(!out.contains("Paste the jira token"), "{out}");
+        nothing_saved(&home);
+    }
+}
+
+#[test]
+fn ctrl_c_and_ctrl_d_at_the_token_prompt_give_the_echo_back() {
+    for (key, signal) in [("\u{3}", Some(libc::SIGINT)), ("\u{4}", None)] {
+        let home = Home::new(&[]);
+        let mut talk = Talk::start(&home, Path::new(BIN), &["connect", "pagerduty"]);
+        talk.hidden(key);
+        let (status, out, echo) = talk.end();
+        assert_eq!(status.signal(), signal, "{out}");
+        assert!(signal.is_some() || status.code() == Some(1), "{out}");
+        assert!(echo, "{out}");
+        nothing_saved(&home);
+    }
 }
 
 #[test]

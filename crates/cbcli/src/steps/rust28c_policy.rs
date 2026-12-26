@@ -182,7 +182,7 @@ fn plugin_defaults(kind: &str) -> Option<Vec<(String, String)>> {
 
 fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_sources::{http, transport};
-    use std::io::IsTerminal;
+    use std::io::{ErrorKind, IsTerminal};
     let kind = args.text("kind")?;
     let (page, looks_like, needs, scope) = guide(kind)?;
     // `plugins.effective_policy()` comes before any prompt, token read or
@@ -308,12 +308,44 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     cfg.extend(answers);
+    // A new token never travels in the clear. A saved `http://` connector is
+    // read as before.
+    if (asks || !args.flag("no_verify")) && cfg.iter().any(clear_text_address) {
+        out.push_str(&super::say_text(HTTPS_ONLY, terms));
+        args.accept(&["no_verify"]); // Nothing to verify.
+        return served(out, 1);
+    }
     let Some(reference) = reference else {
         let prompt = format!("3. Paste the {kind} token (input hidden): ");
         flush(&mut out);
-        let Ok(token) = rpassword::prompt_password(prompt) else {
-            return input_ended(out);
+        let typed = rpassword::prompt_password(prompt);
+        // The rest of a pasted text must not reach the shell.
+        drop_typed_ahead();
+        let token = match typed {
+            Ok(token) => token,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::UnexpectedEof | ErrorKind::Interrupted
+                ) =>
+            {
+                super::rust04::error_row(ctx, "connect", "eoferror");
+                return input_ended(out);
+            }
+            Err(error) => {
+                out.push_str(&super::say_text(
+                    &format!("error: the hidden input could not be read ({error}), so nothing was saved (fix: run it in your terminal)"),
+                    terms,
+                ));
+                return failed(out);
+            }
         };
+        // An empty answer must not replace a saved token. Python saves it.
+        if token.trim().is_empty() {
+            out.push_str(&super::say_text("no token typed, nothing was saved", terms));
+            args.accept(&["no_verify"]); // Nothing to verify.
+            return served(out, 1);
+        }
         let done = check_and_save(
             args,
             ctx,
@@ -323,6 +355,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             cfg,
             token.trim(),
             None,
+            true,
             &mut out,
         );
         return done.or_else(|| unreadable_answer(terms, kind, out));
@@ -354,7 +387,13 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ));
             return failed(out);
         }
-        Err(_) if asks => return unreadable_answer(terms, kind, out),
+        Err(error) if asks => {
+            out.push_str(&super::say_text(
+                &format!("error: {}, so nothing was saved", error.message),
+                terms,
+            ));
+            return failed(out);
+        }
         Err(_) => return None,
     };
     let done = check_and_save(
@@ -366,6 +405,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         cfg,
         &token,
         Some((reference, backend)),
+        asks,
         &mut out,
     );
     match done {
@@ -386,6 +426,7 @@ fn check_and_save(
     mut cfg: Vec<(String, Cfg)>,
     token: &str,
     reference: Option<(&str, &str)>,
+    asked: bool,
     out: &mut String,
 ) -> Option<Outcome> {
     let no_verify = args.flag("no_verify");
@@ -424,6 +465,7 @@ fn check_and_save(
             }
         }
     }
+    let typed = reference.is_none();
     let (reference, backend) = match reference {
         Some((reference, backend)) => (reference.to_owned(), backend),
         None => {
@@ -445,8 +487,24 @@ fn check_and_save(
             (format!("keychain:{service}"), "keychain")
         }
     };
-    cfg.push(("token".into(), Cfg::Text(reference)));
-    save_connector(kind, cfg)?;
+    cfg.push(("token".into(), Cfg::Text(reference.clone())));
+    if let Err(why) = save_connector(kind, cfg) {
+        // Without a prompt nothing is written yet, so Python takes the run.
+        if !asked {
+            return None;
+        }
+        let kept = if typed {
+            format!("the token is in the Keychain ({reference}), but ")
+        } else {
+            String::new()
+        };
+        out.push_str(&super::say_text(
+            &format!("error: {kept}the settings were not saved: {why} (fix that, then run connect again)"),
+            terms,
+        ));
+        super::rust04::error_row(ctx, "connect", "oserror");
+        return failed(std::mem::take(out));
+    }
     out.push_str(&super::say_text(
         &format!(
             "connector {kind} saved with secret reference {backend} (no token stored in files)"
@@ -532,6 +590,29 @@ fn ask(out: &mut String, prompt: &str) -> Option<String> {
     match std::io::stdin().read_line(&mut line) {
         Ok(0) | Err(_) => None,
         Ok(_) => Some(line),
+    }
+}
+
+/// What a new connection says for a plain HTTP address (ledger row `connect`).
+const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again and give the https:// address).";
+
+/// True for an `http://` address of another machine.
+fn clear_text_address((key, value): &(String, Cfg)) -> bool {
+    let Cfg::Text(text) = value else {
+        return false;
+    };
+    matches!(key.as_str(), "base_url" | "api")
+        && careerbrew_sources::http::parse_url(text).is_ok_and(|url| {
+            url.scheme == "http" && !matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1")
+        })
+}
+
+/// Drop what was typed or pasted after the hidden line.
+fn drop_typed_ahead() {
+    use std::os::fd::AsRawFd;
+    if let Ok(terminal) = std::fs::File::open("/dev/tty") {
+        // SAFETY: the descriptor is open for this call.
+        unsafe { libc::tcflush(terminal.as_raw_fd(), libc::TCIFLUSH) };
     }
 }
 
@@ -715,7 +796,7 @@ fn outlook_device(
         });
     }
     connector.push(("token".into(), Cfg::Text(format!("keychain:{SERVICE}"))));
-    if oauth::write_reconnect(false).is_err() || save_connector("outlook", connector).is_none() {
+    if oauth::write_reconnect(false).is_err() || save_connector("outlook", connector).is_err() {
         out.push_str(&say(
             "error: could not save the Outlook connection after storing the refresh token",
         ));
@@ -734,9 +815,6 @@ enum Cfg {
     Int(i64),
 }
 
-/// `_save_connector`: drop the old entry of this kind, append the new one,
-/// and write `work/connectors.yaml` with `store.write_yaml`. None when the
-/// file holds a shape Python would read another way.
 /// False when `work/connectors.yaml` is no file or has a shape only Python
 /// reads.
 fn connectors_file() -> Option<()> {
@@ -760,16 +838,21 @@ fn connectors_file() -> Option<()> {
         .then_some(())
 }
 
-fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
+/// `_save_connector`: drop the old entry of this kind, append the new one,
+/// and write `work/connectors.yaml` with `store.write_yaml`. Err says why
+/// nothing was written.
+fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Result<(), String> {
     use careerbrew_vault::canon::Canon;
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    const SHAPE: &str = "work/connectors.yaml is not a file careerbrew can rewrite";
+    let vault = careerbrew_vault::transfer::Context::from_env()
+        .map_err(|error| format!("the data folder cannot be opened: {}", error.message))?;
     let store = vault.store();
     let path = vault.root.join("work").join("connectors.yaml");
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return None,
+        Ok(_) => return Err(SHAPE.to_owned()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+        Err(error) => return Err(error.to_string()),
     }
     let empty = || {
         Canon::Map(vec![(
@@ -777,10 +860,12 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
             Canon::List(Vec::new()),
         )])
     };
-    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = store.read_yaml(&path, empty(), true).ok()?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).map_err(|error| error.to_string())?;
+    let data = store
+        .read_yaml(&path, empty(), true)
+        .map_err(store_reason)?;
     let Canon::Map(mut top) = data else {
-        return None;
+        return Err(SHAPE.to_owned());
     };
     let entry = Canon::Map(
         cfg.into_iter()
@@ -799,11 +884,11 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
     let mut kept = Vec::new();
     if let Some(at) = at {
         let Canon::List(items) = &top[at].1 else {
-            return None;
+            return Err(SHAPE.to_owned());
         };
         for item in items {
             let Canon::Map(pairs) = item else {
-                return None;
+                return Err(SHAPE.to_owned());
             };
             let same = pairs.iter().any(|(k, v)| {
                 matches!((k, v), (Canon::Str(k), Canon::Str(v)) if k == "kind" && v == kind)
@@ -819,14 +904,27 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
         None => top.push((Canon::Str("connectors".into()), Canon::List(kept))),
     }
     if store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true)
+            .map_err(store_reason)?;
     }
-    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::create_dir_all(path.parent().ok_or(SHAPE)?).map_err(|error| error.to_string())?;
     // `store.write_yaml` is `yaml.safe_dump(data, sort_keys=False,
     // allow_unicode=True)`: the PyYAML port, not the vault's own writer.
-    let text = crate::pyyaml::safe_dump(&Canon::Map(top))?;
-    store.write_text(&path, &text).ok()?;
-    Some(())
+    let text = crate::pyyaml::safe_dump(&Canon::Map(top)).ok_or(SHAPE)?;
+    store.write_text(&path, &text).map_err(store_reason)?;
+    Ok(())
+}
+
+/// A failed store call, in words.
+fn store_reason(error: careerbrew_vault::atomic::StoreError) -> String {
+    use careerbrew_vault::atomic::StoreError;
+    match error {
+        StoreError::NoKey => "the data key is missing".to_owned(),
+        StoreError::Vault => "the data key does not open this file".to_owned(),
+        StoreError::Utf8 => "the file is not UTF-8 text".to_owned(),
+        StoreError::Codec(what) => what.to_owned(),
+        StoreError::Io(error) => error.to_string(),
+    }
 }
 
 /// `connectors.verify`'s answer.
@@ -930,7 +1028,11 @@ fn name_in(
 ) -> Option<String> {
     match map.and_then(|m| m.get(key)) {
         None => Some(fallback.to_owned()),
-        Some(serde_json::Value::String(text)) if text.is_ascii() => Some(text.clone()),
+        Some(serde_json::Value::String(text))
+            if text.is_ascii() || super::unowned::utf8_stdout() =>
+        {
+            Some(text.clone())
+        }
         Some(_) => None,
     }
 }

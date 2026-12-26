@@ -798,3 +798,4 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,refuse,
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
+connect,"connect needs an https:// address, so nothing was saved (fix: run connect again and give the https:// address).",crates/cbcli/src/steps/rust28c_policy.rs::connect,state,refuse,

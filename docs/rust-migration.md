@@ -14075,3 +14075,9 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+The console keeps the real streams for `connect` on a terminal, so the prompts show with the normal `careerbrew` command.
+An empty token is not saved (Python saves it).
+A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
+When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
+Input typed or pasted after the token line is dropped.

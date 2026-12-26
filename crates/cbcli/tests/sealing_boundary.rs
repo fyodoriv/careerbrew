@@ -458,8 +458,7 @@ fn a_dangling_folder_alias_leaves_the_project_and_target_unwritten() {
     assert!(!target.exists());
 }
 
-/// A relative folder belongs to Python. The checkout is the working folder,
-/// so a log made by mistake would show up in it.
+/// A relative folder is read from the current one (#2099).
 #[test]
 fn a_relative_folder_is_made_and_saved_as_typed() {
     let home = home();
