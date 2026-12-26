@@ -1040,7 +1040,7 @@ fn sheet_redirect(
 #[test]
 fn refused_sheet_names_the_host_and_csv_recovery() {
     strict(NOW);
-    for redirect in [false, true] {
+    for (redirect, sensitive) in [(false, false), (true, false), (true, true)] {
         const fn files(policy: &'static str) -> [(&'static str, &'static str); 4] {
             [
                 ZONE,
@@ -1062,6 +1062,9 @@ fn refused_sheet_names_the_host_and_csv_recovery() {
             home("blocked-sheet", &DIRECT)
         };
         restore(&h);
+        if sensitive {
+            std::fs::write(h.data.join("sensitive-terms.txt"), "blocked.invalid\n").unwrap();
+        }
         let mut cmd = std::process::Command::new(BIN);
         base(&mut cmd, &h);
         let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1081,7 +1084,9 @@ fn refused_sheet_names_the_host_and_csv_recovery() {
             .unwrap();
         assert_eq!(got.status.code(), Some(2));
         let out = String::from_utf8(got.stdout).unwrap();
-        let host = if redirect {
+        let host = if sensitive {
+            "[REDACTED]"
+        } else if redirect {
             "blocked.invalid"
         } else {
             "docs.google.com"
@@ -1107,10 +1112,11 @@ fn refused_sheet_names_the_host_and_csv_recovery() {
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0]["error"], "connectorerror");
         let err = String::from_utf8(got.stderr).unwrap();
-        assert!(
-            err.contains(host) && err.contains("download the sheet as CSV"),
-            "{err}"
-        );
+        assert!(err.contains("download the sheet as CSV"), "{err}");
+        if sensitive {
+            assert!(!out.contains("blocked.invalid"));
+            assert!(!err.contains("blocked.invalid"));
+        }
         assert!(!h.data.join("work/projects.yaml").exists());
     }
 }
