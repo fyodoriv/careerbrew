@@ -64,22 +64,36 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
-    let result = dispatch(name, args, ctx, &terms)?;
+    // What an install's `git` and `npm` printed, already redacted.
+    let mut shown = String::new();
+    let result = dispatch(name, args, ctx, &terms, &mut shown)?;
+    let mut answer = redacted(name, args, result, &terms)?;
+    answer.stdout.insert_str(0, &shown);
+    Some(answer)
+}
+
+fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {
     // A script writes its own output; there is nothing left to redact.
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
     if result.code == 2 {
-        return super::said(result, &terms, super::Said::One);
+        return super::said(result, terms, super::Said::One);
     }
     // Mode prints the path verbatim. The ops commands use print for JSON.
     if name == "ops.mode" || args.flag("json") {
         return Some(result);
     }
-    super::said(result, &terms, super::Said::Lines)
+    super::said(result, terms, super::Said::Lines)
 }
 
-fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn dispatch(
+    name: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    shown: &mut String,
+) -> Option<Outcome> {
     if !same_repo() {
         return None;
     }
@@ -248,7 +262,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 let upstream = manifest["upstream"].as_str()?;
                 fs::create_dir_all(&home).ok()?;
                 // From this write onward no exit may send the run to Python.
-                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                if let Err(message) = fetch_checkout(&home, upstream, pin, terms, shown) {
                     return error(&message);
                 }
             }
@@ -262,7 +276,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
-                if let Err(message) = install_dependencies(&home, &data) {
+                if let Err(message) = install_dependencies(&home, &data, terms, shown) {
                     return error(&message);
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
@@ -440,7 +454,7 @@ pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, 
     let Some(Some(due)) = scan_due(ctx, store) else {
         return;
     };
-    if record_scan(ctx, store, due, notify).is_none() {
+    if record_scan(ctx, store, due, notify, SCAN_TIMEOUT).is_none() {
         // The turn goes on, so a row that the scan named must not stay.
         crate::handover::clear_blame();
         super::unowned::emit_fields(
@@ -466,6 +480,7 @@ fn record_scan(
     store: &careerbrew_vault::store::Store<'_>,
     due: Due,
     notify: Notify,
+    limit: Duration,
 ) -> Option<()> {
     let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
@@ -478,7 +493,7 @@ fn record_scan(
     let mut row = vec![(text("day"), text(&due.day)), (text("at"), text(&due.at))];
     let mut added = None;
     let ran = if home.join("package.json").is_file() {
-        run_scan(&home, &ctx.root.join("career-ops"), SCAN_TIMEOUT)
+        run_scan(&home, &ctx.root.join("career-ops"), limit)
     } else {
         Err("not-installed")
     };
@@ -820,17 +835,50 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     }))
 }
 
-fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    let exit = Command::new("npm")
+/// Python puts no limit on an install. A day ends one that hangs.
+const INSTALL_LIMIT: Duration = Duration::from_secs(86_400);
+
+/// The `step` of `career_ops.install`: a terminal run shares this process's
+/// streams; a web run keeps the child's output, redacted as `say` does.
+fn install_step(
+    mut command: Command,
+    what: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let failed = || format!("could not run {what}");
+    let exit = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        let (output, exit) = run_captured(command, INSTALL_LIMIT).ok_or_else(failed)?;
+        let text = String::from_utf8_lossy(&output)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if !text.is_empty() {
+            let text = text.strip_suffix('\n').unwrap_or(&text);
+            shown.push_str(&super::say_text(text, terms));
+        }
+        exit.ok_or_else(|| format!("{what} did not end"))?
+    } else {
+        command.status().map_err(|_| failed())?
+    };
+    if exit.success() {
+        return Ok(());
+    }
+    let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+    Err(format!("{what} failed with exit {code}"))
+}
+
+fn install_dependencies(
+    home: &Path,
+    data: &Path,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut command = Command::new("npm");
+    command
         .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
-        .current_dir(home)
-        .status()
-        .map_err(|_| "could not run npm install")?;
-    if !exit.success() {
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        return Err(format!("npm install failed with exit {code}"));
-    }
+        .current_dir(home);
+    install_step(command, "npm install", terms, shown)?;
     let asks = data.join("data/.community-asks");
     let disable = || -> std::io::Result<()> {
         fs::create_dir_all(&asks)?;
@@ -844,19 +892,17 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 }
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
-fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
-    let step = |what: &str, args: &[&str]| {
-        let exit = Command::new("git")
-            .arg("-C")
-            .arg(home)
-            .args(args)
-            .status()
-            .map_err(|_| format!("could not run {what}"))?;
-        if exit.success() {
-            return Ok(());
-        }
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        Err(format!("{what} failed with exit {code}"))
+fn fetch_checkout(
+    home: &Path,
+    upstream: &str,
+    pin: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut step = |what: &str, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(home).args(args);
+        install_step(command, what, terms, shown)
     };
     if !home.join(".git").exists() {
         step("git init", &["init", "--quiet"])?;
@@ -1519,31 +1565,87 @@ mod tests {
     #[test]
     fn a_scan_past_its_limit_is_killed_and_named_timeout() {
         assert_eq!(super::SCAN_TIMEOUT.as_secs(), 1200);
-        // `npm` comes from `PATH`, so the test runs again in a child.
+        // The install and `npm` come from the environment, so the test runs
+        // again in a child with a home of its own.
         let Ok(dir) = std::env::var("SLOW_SCAN_TEST_HOME") else {
             use std::os::unix::fs::PermissionsExt;
             let home = tempfile::tempdir().unwrap();
-            let npm = home.path().join("npm");
-            // The second process shows that the whole group is killed.
-            let script = "#!/bin/sh\n(sleep 4; : >\"$HOME/late\") &\nsleep 30\n";
-            std::fs::write(&npm, script).unwrap();
-            std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let at = |rel: &str| home.path().join(rel);
+            for folder in ["records", "checkout", "bin"] {
+                std::fs::create_dir_all(at(folder)).unwrap();
+            }
+            std::fs::write(at("checkout/package.json"), "{}").unwrap();
+            // `ran` shows that the run happened; `late`, that a second
+            // process outlived the kill of the group.
+            let script = "#!/bin/sh\n: >\"$HOME/ran\"\n(sleep 4; : >\"$HOME/late\") &\nsleep 30\n";
+            std::fs::write(at("bin/npm"), script).unwrap();
+            let run = std::fs::Permissions::from_mode(0o700);
+            std::fs::set_permissions(at("bin/npm"), run).unwrap();
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", std::thread::current().name().unwrap()])
                 .env_clear()
                 .env("HOME", home.path())
-                .env("PATH", format!("{}:/usr/bin:/bin", home.path().display()))
+                .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
                 .env("SLOW_SCAN_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", at("records"))
+                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
                 .status()
                 .unwrap();
             assert!(status.success());
+            assert!(at("ran").exists());
             std::thread::sleep(std::time::Duration::from_secs(5));
-            assert!(!home.path().join("late").exists());
+            assert!(!at("late").exists());
             return;
         };
-        let dir = PathBuf::from(dir);
-        let ran = super::run_scan(&dir, &dir, std::time::Duration::from_secs(1));
-        assert_eq!(ran, Err("timeout"));
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.clone(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
+        let due = scan_due(&ctx, &store).unwrap().unwrap();
+        let limit = std::time::Duration::from_secs(1);
+        record_scan(&ctx, &store, due, |_, _| Some(()), limit).unwrap();
+        let status = daily_scan(&ctx, &root.join("career-ops"))
+            .unwrap()
+            .ok()
+            .unwrap()
+            .json;
+        assert_eq!(status["last"]["result"], "failed");
+        assert_eq!(status["last"]["error"], "timeout");
+        assert_eq!(
+            (&status["ok_days"], &status["failed_days"]),
+            (&json!(0), &json!(1))
+        );
+    }
+
+    #[test]
+    fn the_watch_turn_gives_the_scan_its_whole_limit() {
+        // No run can see the limit without waiting 20 minutes, so this reads
+        // the two calls in the source, above the tests.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps/rust19ops.rs");
+        let source = std::fs::read_to_string(path).unwrap();
+        let (code, _) = source.split_once("\nmod tests {").unwrap();
+        let code: String = code.split_whitespace().collect();
+        for call in [
+            "record_scan(ctx,store,due,notify,SCAN_TIMEOUT)",
+            r#"run_scan(&home,&ctx.root.join("career-ops"),limit)"#,
+        ] {
+            assert_eq!(code.matches(call).count(), 1, "{call}");
+        }
     }
 
     #[test]
