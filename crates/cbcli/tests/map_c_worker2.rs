@@ -152,6 +152,18 @@ fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
     }
 }
 
+fn billing_source(home: &Home) -> Value {
+    let records = careerbrew_setup::value::yaml_read(&home.read("work/projects.yaml")).unwrap();
+    let [source] = records["projects"]["billing"]["sources"]
+        .as_array()
+        .unwrap()
+        .as_slice()
+    else {
+        panic!("expected one saved billing source")
+    };
+    source.clone()
+}
+
 #[test]
 fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
@@ -200,17 +212,24 @@ fn an_absent_document_alias_can_read_or_stamp_only_its_saved_document() {
     assert!(out.contains("has no source"), "{out}");
     assert_eq!(snapshot(), before);
     home.ok(NOW, &["work", "project", "reference", "billing", alias]);
-    let tagged = home.read("work/projects.yaml");
-    assert!(tagged.contains("reference: true") && tagged.contains("checked_at: null"));
+    let tagged = billing_source(&home);
+    assert_eq!(tagged["reference"], true);
+    assert_eq!(tagged.get("checked_at"), Some(&Value::Null));
+    assert_eq!(tagged["status"], "");
+    assert_eq!(tagged["ref"], actual.to_str().unwrap());
     home.ok(
         NOW,
         &[
             "work", "project", "check", "billing", alias, "--status", "Reviewed",
         ],
     );
-    let updated = home.read("work/projects.yaml");
-    assert!(updated.contains("status: Reviewed") && !updated.contains("checked_at: null"));
-    assert_eq!(updated.matches("kind: doc").count(), 1);
+    let checked = billing_source(&home);
+    assert_eq!(checked["ref"], actual.to_str().unwrap());
+    assert_eq!(checked["kind"], "doc");
+    assert_eq!(checked["status"], "Reviewed");
+    assert!(checked["checked_at"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
 }
 
 #[test]
@@ -404,11 +423,49 @@ fn absorption_reads_only_the_requested_pull_request_or_issue() {
             notes.contains("Synthetic billing ledger") && notes.contains(description),
             "{notes}"
         );
-        let records = home.read("work/projects.yaml");
-        assert!(
-            records.contains(&url) && !records.contains("kind: repo"),
-            "{records}"
+        let source = billing_source(&home);
+        assert_eq!(source["kind"], "url");
+        assert_eq!(source["ref"], url);
+
+        // Record every requested URL, including ones with no fixture file.
+        use careerbrew_voice::http::{Fixture, Reply};
+        let proxy = Fixture::start(vec![Reply::Json(200, fs::read(&reply).unwrap())]).unwrap();
+        let api = "http://github.example.com";
+        let other=Home::new(&[
+            ("settings.yaml","timezone: Etc/UTC\n"),
+            ("work/connectors.yaml","connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM', api: 'http://github.example.com'}]\n")
+        ]);
+        other.ok(
+            NOW,
+            &[
+                "work",
+                "project",
+                "add",
+                "billing",
+                "--memory",
+                "work/notes.md",
+            ],
         );
+        let item = format!("https://github.example.com/acme/billing/{link}");
+        let (code, out, err) = other.run_with(
+            NOW,
+            &[
+                ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
+                ("http_proxy", &proxy.url()),
+                token,
+            ],
+            &["work", "project", "absorb", "billing", &item],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let requests = proxy.seen();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "GET");
+        assert_eq!(
+            requests[0].path,
+            format!("{api}/repos/acme/billing/{}", path.replace('_', "/"))
+        );
+        assert_eq!(billing_source(&other)["ref"], item);
+        assert!(other.read("work/notes.md").contains(description));
     }
 }
 
@@ -716,16 +773,20 @@ fn a_document_reached_by_a_folder_link_is_checked_as_the_saved_file() {
     assert!(since.contains("of 1 "), "{since}");
     assert_eq!(home.read("work/projects.yaml"), added);
     home.ok(NOW, &["work", "project", "reference", "billing", alias]);
-    assert!(home.read("work/projects.yaml").contains("reference: true"));
+    assert_eq!(billing_source(&home)["reference"], true);
     home.ok(
         NOW,
         &[
             "work", "project", "check", "billing", alias, "--status", "Reviewed",
         ],
     );
-    let checked = home.read("work/projects.yaml");
-    assert!(checked.contains("status: Reviewed") && !checked.contains("checked_at: null"));
-    assert_eq!(checked.matches("kind: doc").count(), 1);
+    let checked = billing_source(&home);
+    assert_eq!(checked["ref"], actual.to_str().unwrap());
+    assert_eq!(checked["kind"], "doc");
+    assert_eq!(checked["status"], "Reviewed");
+    assert!(checked["checked_at"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
 }
 
 #[test]
@@ -758,6 +819,9 @@ fn an_item_is_never_read_with_the_connector_of_another_host() {
             "work/notes.md",
         ],
     );
+    #[cfg(target_os = "linux")]
+    let watch =
+        watch_reads(&replies.join("github.other.example.com/repos_acme_billing_pulls_41.json"));
     let (code, out, err) = home.run_with(
         NOW,
         &[
@@ -782,4 +846,6 @@ fn an_item_is_never_read_with_the_connector_of_another_host() {
         "{code}: {all}"
     );
     assert!(!all.contains("Synthetic other ledger"), "{all}");
+    #[cfg(target_os = "linux")]
+    assert_reads(watch, 0);
 }

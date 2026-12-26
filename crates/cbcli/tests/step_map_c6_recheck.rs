@@ -1,4 +1,4 @@
-//! Part C of the unit test map (#2088): what `test_issue_394.py` checks of the
+//! Part C of the unit test map (#2088): checks for the
 //! question recheck besides `step_map_c4_review.rs`: the stored record, the
 //! command's stdio and time limit, and each GitHub request. Synthetic data.
 
@@ -168,7 +168,13 @@ fn origin(tls: Arc<rustls::ServerConfig>, script: Arc<Mutex<Script>>) -> String 
                 head += &std::mem::take(&mut line);
             }
             let first = head.lines().next().unwrap_or_default().to_owned();
-            let auth = head.contains(&format!("Bearer {TOKEN}"));
+            let values: Vec<_> = head
+                .lines()
+                .filter_map(|line| line.split_once(':'))
+                .filter(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                .map(|(_, value)| value.trim())
+                .collect();
+            let auth = values == [format!("Bearer {TOKEN}")];
             let (status, body, delay) = {
                 let mut script = script.lock().unwrap();
                 script.seen.push((first, auth));
