@@ -11,7 +11,7 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
-use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
+use common::{native_checkout, strict, with_env, Home, Setup};
 use oracle::{compare_live, prepare_setup, recording};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
