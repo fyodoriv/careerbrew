@@ -581,8 +581,22 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
 #[test]
 fn only_the_graph_and_bridge_invites_reach_the_interview_group() {
     use careerbrew_sources::{mail, transport::Transport};
-    common::strict("2026-10-25T12:00:00Z");
-    let token = "env:CAREERBREW_TEST_CONTENT";
+    if std::env::var_os("SYNTHETIC_MAIL_READER").is_none() {
+        let home = mail_home("personal", "accounts: []\n");
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        common::base(&mut child, &home);
+        let out = child
+            .args([
+                "--exact",
+                "only_the_graph_and_bridge_invites_reach_the_interview_group",
+            ])
+            .env("SYNTHETIC_MAIL_READER", "synthetic")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        return;
+    }
+    let token = "env:SYNTHETIC_MAIL_READER";
     let net = Transport::Network { deadline: None };
     let since = "2026-10-18T12:00:00Z";
     let graph = Fixture::start(vec![reply(
