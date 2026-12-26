@@ -276,6 +276,8 @@ fn watch_once_counts_a_new_note_and_status_shows_it() {
     day.home.env.retain(|(key, _)| key != "CAREERBREW_NOW");
     std::fs::remove_file(day.home.data.join("settings.yaml")).unwrap();
     day.run(&["init"]);
+    // A native turn keeps new evidence in a home with work.
+    day.tasks(&[("Synthetic fitting task", 3, 0.5)]);
     day.run(&["work", "note", "feat: x", "--tags", "delivery"]);
     let once = day.run(&["day", "watch", "once"]);
     assert!(once.contains("1 new result"), "{once}");
