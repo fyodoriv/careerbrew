@@ -867,8 +867,12 @@ start,"A start with `run_pages` off whose watcher or web app cannot start, or wh
 start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
-start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
-start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
+start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
+start;day.watch,A watcher turn or start with a connector of another kind than github or jira.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
+start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1835
+start;day.watch,"A watcher turn or start with a github or jira connector whose settings are not text, an http address on another host, or a bad or out-of-range days.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
+start;day.watch,A watcher turn or start with a connector while a proxy is set that only Python can use.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,state,port,#2327
+start;day.watch,"A watcher turn or start with a Jira source whose assigned-tickets search does not pass its checks (plugin policy, proxy, token).",crates/cbcli/src/steps/rust13_watch.rs::plan,state,port,#1835
 start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,A home with a configured source and no work.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995

@@ -14784,11 +14784,17 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
-## A watcher turn runs your `github` connector (#1835)
+## A watcher turn runs `github` and `jira` connectors (#1835, #2526)
 
 A home with a connector handed every watcher turn and every start with a refresh to Python.
-With your own `github` connector, both now run the step of `work collect`.
-The connector settings must be text: `token`, `user` and the optional `api` (an `https` address, or `http` with the host `127.0.0.1` or `localhost`); `days` must be a number.
+With a `github` or `jira` connector, your own or a plugin's, both now run the step of `work collect`.
+The connector settings must be text: `token`, then `user` and the optional `api` for `github`, or `base_url` and the optional `email` and `jql` for `jira`.
+An address is `https`, or `http` with the host `127.0.0.1` or `localhost`; `days` must be a number.
+Each saved row keeps its connector's origin, also in `work collect` (#2526).
+
+With a `jira` source, the inbox rebuild of the turn asks for the open tickets assigned to you, as Python's does.
+The first Jira source of `evidence.sources_list()` is asked once, after the writes; its token and policy checks run before them.
+If those checks fail, the turn goes to Python, which skips the tickets.
 
 What Python's turn does with a connector, and where it is now:
 

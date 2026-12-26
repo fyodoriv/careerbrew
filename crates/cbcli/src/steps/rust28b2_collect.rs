@@ -236,8 +236,8 @@ enum Want {
     Gh(Source),
     Git(GitSource),
     Command(CommandSource),
-    /// A connector (rust-29b): its kind and its map.
-    Connector(String, Canon),
+    /// A connector (rust-29b): its kind, its map and its origin.
+    Connector(String, Canon, String),
 }
 
 struct CommandSource {
@@ -1211,7 +1211,7 @@ pub(super) fn git_sources(
     // Every source is checked before git runs for the first one.
     let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
-        .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
+        .partition(|(_, item)| super::rust29b_connectors::turn_ready(item));
     read.connectors = !connectors.is_empty();
     let sources = items
         .into_iter()
@@ -1382,7 +1382,8 @@ fn collect(
             "git" => wanted.push(Want::Git(git_source(item, origin)?)),
             "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
-                wanted.push(Want::Connector(other.to_owned(), item.clone()));
+                let kind = other.to_owned();
+                wanted.push(Want::Connector(kind, item.clone(), origin.clone()));
             }
             other if RUN_KINDS.contains(&other) => return None,
             _ => {}
@@ -1394,7 +1395,7 @@ fn collect(
     // personal flag nor the evidence (always `mine`) reads, so a roster
     // that `team.load` reads cleanly changes nothing.
     let feed_judged = wanted.iter().any(
-        |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
+        |want| matches!(want, Want::Connector(kind, ..) if kind == "slack" || kind == "pagerduty"),
     );
     if feed_judged && (!absent(&root.join("work/feed-rules.yaml")) || !team_reads(root)) {
         return None;
@@ -1422,14 +1423,14 @@ fn collect(
             _ => return None,
         }
         if wanted.iter().any(|want| {
-            matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
+            matches!(want, Want::Connector(kind, cfg, _) if super::rust29b_connectors::needs_python(kind, cfg))
         }) {
             return None;
         }
         // Outlook signs in with its own client.
         if wanted
             .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
+            .any(|want| matches!(want, Want::Connector(kind, ..) if kind == "outlook"))
             && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
         {
             return None;
@@ -1527,11 +1528,11 @@ fn collect(
                 collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
             ),
             Want::Command(src) => ("command", collect_command(src, refreshed)),
-            Want::Connector(kind, cfg) => match refusal(kind, connectors.as_deref()) {
+            Want::Connector(kind, cfg, origin) => match refusal(kind, connectors.as_deref()) {
                 Some(text) => (kind.as_str(), Err(text)),
                 None => {
                     let conn = conn.as_mut()?;
-                    let result = conn.run(cfg, kind, refreshed);
+                    let result = conn.run(cfg, kind, origin, refreshed);
                     events.append(&mut conn.events);
                     (
                         kind.as_str(),

@@ -127,8 +127,14 @@ impl Conn {
         })
     }
 
-    /// `connectors.run` for one source (`origin` is "user").
-    pub(super) fn run(&mut self, cfg: &Canon, kind: &str, refreshed: &mut bool) -> R<Vec<Canon>> {
+    /// `connectors.run` for one source; each row keeps its `origin`.
+    pub(super) fn run(
+        &mut self,
+        cfg: &Canon,
+        kind: &str,
+        origin: &str,
+        refreshed: &mut bool,
+    ) -> R<Vec<Canon>> {
         // `if "token" in cfg: secrets.backend_of(cfg["token"])`.
         if let Some(token) = get(cfg, "token") {
             let Canon::Str(reference) = token else {
@@ -136,7 +142,7 @@ impl Conn {
             };
             backend_of(reference)?;
         }
-        let items = match kind {
+        let mut items = match kind {
             "github" => self.github(cfg)?,
             "jira" => self.jira(cfg)?,
             "slack" => self.slack(cfg)?,
@@ -146,6 +152,15 @@ impl Conn {
             "pagerduty" => self.pagerduty(cfg)?,
             _ => return Err(Fail::Refuse),
         };
+        for row in &mut items {
+            let Canon::Map(pairs) = row else { continue };
+            let held = pairs
+                .iter_mut()
+                .find(|(key, ..)| matches!(key, Canon::Str(key) if key == "origin"));
+            if let Some(held) = held {
+                held.1 = Canon::Str(origin.to_owned());
+            }
+        }
         let count = i64::try_from(items.len()).map_err(|_| Fail::Refuse)?;
         self.events.push(Ev::Run(kind.to_owned(), count));
         Ok(items)
@@ -1071,24 +1086,34 @@ fn this_machine(netloc: &str) -> bool {
     })
 }
 
-/// True for a connector a watcher turn runs: the person's own `github` one,
-/// with settings read here as Python reads them, so no setting stops the turn
+/// True for a connector a watcher turn runs: a `github` or `jira` one, with
+/// settings read here as Python reads them, so no setting stops the turn
 /// after its first write.
-pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
+pub(super) fn turn_ready(cfg: &Canon) -> bool {
     let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
-    let api = match get(cfg, "api") {
-        None => true,
-        Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {
+    let absent_or_text = |key: &str| matches!(get(cfg, key), None | Some(Canon::Str(_)));
+    let safe = |address: &str| {
+        split_url(address).is_some_and(|parts| {
             parts.scheme == "https" || (parts.scheme == "http" && this_machine(&parts.netloc))
-        }),
-        Some(_) => false,
+        })
     };
-    origin == "user"
-        && matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "github")
-        && text("token")
-        && text("user")
-        && api
-        && days(cfg, "days", 365).is_ok()
+    let settings = match get(cfg, "kind") {
+        Some(Canon::Str(kind)) if kind == "github" => {
+            text("user")
+                && match get(cfg, "api") {
+                    None => true,
+                    Some(Canon::Str(api)) => safe(api),
+                    Some(_) => false,
+                }
+        }
+        Some(Canon::Str(kind)) if kind == "jira" => {
+            matches!(get(cfg, "base_url"), Some(Canon::Str(base)) if safe(base))
+                && (matches!(get(cfg, "email"), Some(Canon::Null)) || absent_or_text("email"))
+                && absent_or_text("jql")
+        }
+        _ => false,
+    };
+    settings && text("token") && days(cfg, "days", 365).is_ok()
 }
 
 /// `_fixture_path`'s file name: the path without its outer slashes, each run
@@ -1388,22 +1413,21 @@ mod turn_tests {
     }
 
     #[test]
-    fn a_turn_runs_only_your_own_connector_on_a_safe_address() {
-        assert!(turn_ready(&connector(&[]), "user"));
-        assert!(!turn_ready(&connector(&[]), "sample-plugin"));
+    fn a_turn_runs_a_connector_only_on_a_safe_address() {
+        assert!(turn_ready(&connector(&[])));
         for api in [
             "http://127.0.0.1:1",
             "http://localhost",
             "https://example.invalid",
         ] {
-            assert!(turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+            assert!(turn_ready(&connector(&[("api", api)])), "{api}");
         }
         for api in [
             "http://127.0.0.1.example.invalid",
             "http://127.0.0.1:1@example.invalid",
             "http://example.invalid",
         ] {
-            assert!(!turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+            assert!(!turn_ready(&connector(&[("api", api)])), "{api}");
         }
     }
 }

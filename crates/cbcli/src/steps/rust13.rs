@@ -3144,7 +3144,7 @@ impl TicketSearch {
     /// The first installed Jira source provides assignments before inbox
     /// writes. It asks once, and the caller never hands over after it: None
     /// is an answer this port cannot list.
-    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+    fn send(&self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
         let (answer, body) =
             match self
                 .transport
