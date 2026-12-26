@@ -416,7 +416,8 @@ fn an_expired_sign_in_shows_the_reconnect_step_and_a_new_one_clears_it() {
     let out = home.piped(&["day", "plan"]);
     assert_eq!(out.status.code(), Some(0), "{}", said(&out));
     let plan = home.read("data/day/plan-2026-10-19.json");
-    let plan: serde_json::Value = serde_json::from_str(&plan).unwrap_or_else(|_| panic!("{}", said(&out)));
+    let plan: serde_json::Value =
+        serde_json::from_str(&plan).unwrap_or_else(|_| panic!("{}", said(&out)));
     assert_eq!(
         plan["calendar_errors"],
         serde_json::json!(["Reconnect Outlook: run `careerbrew connect outlook` in your terminal"])
