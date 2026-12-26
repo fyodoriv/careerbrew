@@ -1578,7 +1578,7 @@ pub(super) fn plugin_file(rel: &str) -> bool {
 /// Whether `day history` may meet plugin files. Python names a plugin's
 /// declared step by its plugin and number, and Rust reads no plugin steps,
 /// so a plugin with `work_steps` is Python's.
-fn history_plugins(ctx: &Ctx) -> Option<bool> {
+fn history_plugins(ctx: &Ctx, steps: bool) -> Option<bool> {
     if !ctx.plugins_present() {
         return Some(false);
     }
@@ -1592,10 +1592,11 @@ fn history_plugins(ctx: &Ctx) -> Option<bool> {
                 .entry
                 .get("origin")
                 .is_some_and(serde_json::Value::is_string)
-                && plugin
-                    .manifest
-                    .get("work_steps")
-                    .is_none_or(serde_json::Value::is_null)
+                && (steps
+                    || plugin
+                        .manifest
+                        .get("work_steps")
+                        .is_none_or(serde_json::Value::is_null))
         })
         .then_some(true)
 }
@@ -1643,6 +1644,8 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
                     | "day/work-history.json"
                     | "day/.work-history.json.lock"
             )
+            // A damaged history that the writer moved aside; nothing reads it.
+            || rel.starts_with("day/work-history.json.unreadable-")
             || super::rust15::initial_list_ok(root, &rel)
             || (plugins && plugin_file(&rel));
         if !known && super::rust15::day_input(&rel) {
@@ -1705,6 +1708,12 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
+/// True unless `dir` is missing or empty. `day run` leaves an empty
+/// `plugins` folder in a home with no plugin.
+fn holds_entries(dir: &Path) -> bool {
+    dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1732,14 +1741,18 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .as_object()
         .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
         && super::rust15::init_settings_ok(&settings)
-        && history_plugins(ctx)
+        && history_plugins(ctx, false)
             .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
     let declared = if small {
         vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
-    } else if ctx.plugins_present() || root.join("plugins").exists() {
-        // A home with a plugin is served in the small form only.
+    } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
+        // Plugin files with no lock are an interrupted install.
         return None;
     } else {
+        // A plugin's work steps are named as `plan.build` declares them.
+        if ctx.plugins_present() {
+            history_plugins(ctx, true)?;
+        }
         super::rust15::declared_steps(ctx)?
     };
     if root.join("machine.yaml").exists() {

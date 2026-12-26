@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-10-16T10:00"
 if [ -z "${CAREERBREW_NATIVE_BIN:-}" ]; then
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+  native_build || fail "careerbrew-native did not build"
   export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
 fi
 # A story has no terminal: the binary is told it has one for the owner's own view.

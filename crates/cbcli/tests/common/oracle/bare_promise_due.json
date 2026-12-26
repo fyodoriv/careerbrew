@@ -1,0 +1,152 @@
+{
+  "cases": {
+    "a_feed_ledger_with_bare_dates_is_served_and_not_written#0": {
+      "args": [
+        "work",
+        "promise",
+        "list",
+        "--json"
+      ],
+      "label": "work promise list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 238 49bf81f461f800d3",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 495 20ba3b77f7179153",
+          "work/feed/feed-cycle.json 234 6d088c333f1ff27c",
+          "work/feed/originals.jsonl 390 75114ea3afabca34",
+          "work/projects.yaml 454 d57a43394137ec9f"
+        ],
+        "stdout": "{\"promises\": [{\"name\": \"promise-4fde10e7\", \"due\": \"2026-11-06\", \"overdue\": false, \"made_at\": \"2026-11-02T08:05:00Z\", \"event\": \"slack:D1:2\", \"url\": \"https://slack.example.com/archives/D1/p2\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+      },
+      "served": true,
+      "start": "f6f0261ede5ba5c5f6df11d3a90a1f600c0ec929bf5262a254e4718b1025eae1"
+    },
+    "a_feed_ledger_with_bare_dates_is_served_and_not_written#1": {
+      "args": [
+        "day",
+        "handoff",
+        "show",
+        "--today",
+        "--json"
+      ],
+      "label": "day handoff show --today --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 238 49bf81f461f800d3",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 495 20ba3b77f7179153",
+          "work/feed/feed-cycle.json 234 6d088c333f1ff27c",
+          "work/feed/originals.jsonl 390 75114ea3afabca34",
+          "work/projects.yaml 454 d57a43394137ec9f"
+        ],
+        "stdout": "{\"day\": \"2026-11-02\", \"verify_live_before_acting\": true, \"items\": [{\"id\": \"promise-4fde10e7\", \"section\": \"promises\", \"live\": true, \"link\": \"https://slack.example.com/archives/D1/p2\"}], \"open_questions\": 0}\n"
+      },
+      "served": true,
+      "start": "01a1c6003733cc6012ae15238ee6b15a0a1457692c47f691c32b050d58d4467d"
+    },
+    "a_hand_formatted_ledger_with_a_bare_date_is_served_and_not_written#0": {
+      "args": [
+        "work",
+        "promise",
+        "list",
+        "--json"
+      ],
+      "label": "work promise list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/projects.yaml 172 2afd7d6c2de73d8c"
+        ],
+        "stdout": "{\"promises\": [{\"name\": \"p-one\", \"due\": \"2026-11-19\", \"overdue\": false, \"made_at\": \"\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+      },
+      "served": true,
+      "start": "b506afc51b4732816adbabf12daaa49e4b89678427e2b8c747dbc45cd095c460"
+    },
+    "a_hand_formatted_ledger_with_a_bare_date_is_served_and_not_written#1": {
+      "args": [
+        "day",
+        "handoff",
+        "show",
+        "--today",
+        "--json"
+      ],
+      "label": "day handoff show --today --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/projects.yaml 172 2afd7d6c2de73d8c"
+        ],
+        "stdout": "{\"day\": \"2026-11-02\", \"verify_live_before_acting\": true, \"items\": [{\"id\": \"p-one\", \"section\": \"promises\", \"live\": true}], \"open_questions\": 0}\n"
+      },
+      "served": true,
+      "start": "4fe82d75e619f92644f3c7fdd3191dbdc5b6c426f58092bcf2de16a9cc8bb921"
+    },
+    "a_pyyaml_ledger_with_a_bare_date_is_served_and_not_written#0": {
+      "args": [
+        "work",
+        "promise",
+        "list",
+        "--json"
+      ],
+      "label": "work promise list --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/projects.yaml 213 7c97cb7e37a53614"
+        ],
+        "stdout": "{\"promises\": [{\"name\": \"p-one\", \"due\": \"2026-11-19\", \"overdue\": false, \"made_at\": \"2026-11-02T08:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {}, \"next\": \"research\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+      },
+      "served": true,
+      "start": "3305c3f544af1d2e8ae9d245d5b58864818598631bcce03094b5f2b58325ff7b"
+    },
+    "a_pyyaml_ledger_with_a_bare_date_is_served_and_not_written#1": {
+      "args": [
+        "day",
+        "handoff",
+        "show",
+        "--today",
+        "--json"
+      ],
+      "label": "day handoff show --today --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/projects.yaml 213 7c97cb7e37a53614"
+        ],
+        "stdout": "{\"day\": \"2026-11-02\", \"verify_live_before_acting\": true, \"items\": [{\"id\": \"p-one\", \"section\": \"promises\", \"live\": true}], \"open_questions\": 0}\n"
+      },
+      "served": true,
+      "start": "8fc7f3c1af6d4094d918df3d805f9729284e3a8b41b988343185ee324ec4515a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

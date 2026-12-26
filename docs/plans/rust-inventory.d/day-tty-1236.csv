@@ -1,2 +1,2 @@
-crates/cbcli/tests/step_day_run_tty.rs,keep-native,rust-00,Live terminal parity for day run
+crates/cbcli/tests/step_day_run_tty.rs,keep-native,rust-00,Recorded terminal parity for day run
 crates/cbcli/tests/common/day_home.rs,keep-native,rust-00,Synthetic day start home shared by the day run cases

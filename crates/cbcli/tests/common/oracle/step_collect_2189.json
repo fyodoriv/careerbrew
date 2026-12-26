@@ -1,0 +1,73 @@
+{
+  "cases": {
+    "terminal/work_collect_reads_command_note_fields_like_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "collect"
+          ],
+          "command note text and cutoff"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.collect\";new\": 6;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.memory.out\";notes\": 5;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "notes/synth.md 300 be977d008a2a1067",
+            "plugins.lock.json 100 390dc8e4a384727f",
+            "plugins/synth/careerbrew-plugin.yaml 95 342fdea236df698e",
+            "plugins/synth/evidence.yaml 52 06d726eb930f0fe4",
+            "plugins/synth/rows.jsonl 654 1c172b103ea637c4",
+            "settings.yaml 35 b9d1fc057ec69422",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 1273 40bed26e676dbe22",
+            "work/memory-sync.json 922 7e2337c6d06a7fab",
+            "work/projects.yaml 98 069bf5646e8e70e8"
+          ],
+          "stdout": "evidence: 6 new, 6 total, 0 source error(s)\nproject memory: 5 note(s) written to 1 project(s)\n"
+        }
+      },
+      "start": "f343c95513184b58a426b9fdf8c42173dd8127d778a9c5afd7966322d9709fd0"
+    },
+    "work_collect_reads_reports_created_by_a_source#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "report created while collecting",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4631 4adde5ae29cf5f90",
+          "out/reports/latest.json 919 593ca0255a06214a",
+          "out/reports/work-collect-20261120-090000-8.html 4631 4adde5ae29cf5f90",
+          "out/reports/work-collect-20261120-090000-8.json 919 593ca0255a06214a",
+          "out/reports/work-collect-20261120-090000.json 31 289bbeae5be799ce",
+          "plugins.lock.json 100 390dc8e4a384727f",
+          "plugins/synth/careerbrew-plugin.yaml 95 342fdea236df698e",
+          "plugins/synth/collect.sh 209 cbc989032d1f6698",
+          "plugins/synth/evidence.yaml 51 51536bb27ebf472f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 182 464c1506bb29700f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000-8.html\nwork-collect: ok: evidence: 1 new, 1 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "b5cfe5d8f2e64f4e97c25ea821d20b6175e6a769011b499030cdda23d76d3c99"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

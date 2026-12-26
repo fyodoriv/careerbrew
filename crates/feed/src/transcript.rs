@@ -103,13 +103,23 @@ fn content_text(content: &Value) -> String {
     }
 }
 
+/// The lines of `str.splitlines`; a `\r\n` only adds an empty one.
+pub fn python_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c| {
+        matches!(
+            c,
+            '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}'
+                ..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+    })
+}
+
 fn parse(value: &str) -> Value {
     if let Ok(data) = serde_json::from_str(value) {
         return data;
     }
     Value::Array(
-        value
-            .lines()
+        python_lines(value)
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
             .collect(),
     )
@@ -224,7 +234,7 @@ pub fn event(object: &Value, source: &str) -> Result<Option<Value>> {
     item.insert("at".into(), at(&timestamp)?);
     item.insert(
         "title".into(),
-        json!(text(Some(&title)).lines().next().unwrap_or_default()),
+        json!(python_lines(&text(Some(&title))).next().unwrap_or_default()),
     );
     item.insert("text".into(), body);
     item.insert("original".into(), object.clone());
@@ -352,6 +362,95 @@ pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String
     Ok(found.into_iter().map(|(_, text)| text).collect())
 }
 
+/// Whether every call id and copied event field has a type that Python saves
+/// as this crate does (#2140). `str()` of a bool, a list, a map or a decimal
+/// is other text there, and some truth tests differ.
+pub fn plain_types(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
+    let content = String::from_utf8_lossy(&std::fs::read(expand(path))?).into_owned();
+    for raw in python_lines(&content).filter_map(read_row) {
+        let row = normalized(&raw);
+        let ids = blocks(&row, "tool_use")
+            .into_iter()
+            .map(|block| field(&block, "id").cloned())
+            .chain(
+                blocks(&row, "tool_result")
+                    .into_iter()
+                    .map(|block| field(&block, "tool_use_id").cloned()),
+            );
+        for id in ids {
+            if !matches!(&id, None | Some(Value::Null))
+                && !matches!(&id, Some(Value::String(id)) if !id.is_empty())
+            {
+                return Ok(false);
+            }
+        }
+    }
+    for (source, text) in replies_by_source(path, pairs)? {
+        let data = unwrap(&parse(&text));
+        // A raw search reply goes through `feed.raw_events` instead.
+        if feed::raw_events(&data, &source)?.is_none() && !candidates(&data).iter().all(plain_event)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn plain_event(object: &Value) -> bool {
+    let (ident, at, title) = (
+        pick(object, "id"),
+        pick(object, "at"),
+        pick(object, "title"),
+    );
+    // Python saves no event without all three.
+    if ident.is_null() || at.is_null() || title.is_null() {
+        return true;
+    }
+    let name = |value: &Value| value.is_string() || value.is_i64() || value.is_u64();
+    let text_or_null = |value: &Value| value.is_string() || value.is_null();
+    let time = match &at {
+        Value::Number(number) => number.as_f64().is_some_and(|n| n >= 0.0),
+        // `float()` also takes spaces and underscores. Past `time_t`,
+        // `datetime.fromtimestamp` stops.
+        Value::String(value) => {
+            value.trim() == value
+                && !value.contains('_')
+                && value
+                    .parse::<f64>()
+                    .map_or(true, |n| (0.0..9.2e18).contains(&n))
+        }
+        _ => false,
+    };
+    name(&ident)
+        && name(&title)
+        && time
+        && [
+            "kind",
+            "actor_id",
+            "url",
+            "thread",
+            "channel",
+            "from",
+            "status",
+            "importance",
+        ]
+        .iter()
+        .all(|key| field(object, key).is_none_or(text_or_null))
+        && ["to_me", "personal"]
+            .iter()
+            .all(|key| field(object, key).is_none_or(|value| value.is_boolean() || value.is_null()))
+        && field(object, "tags").is_none_or(|tags| {
+            tags.as_array()
+                .is_some_and(|tags| tags.iter().all(Value::is_string))
+        })
+        && field(object, "project").is_none_or(|project| match project {
+            Value::Object(map) => ["title", "name"]
+                .iter()
+                .all(|key| map.get(*key).is_none_or(text_or_null)),
+            other => text_or_null(other),
+        })
+}
+
 /// Whether `store` would keep at least one event of this transcript, so that
 /// it reads the rules and the team roster. A reply with no items does not count.
 pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
@@ -376,7 +475,7 @@ fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(Str
     let bytes = std::fs::read(&path)?;
     let mut tools = BTreeMap::new();
     let mut texts = Vec::new();
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };
@@ -444,7 +543,7 @@ pub fn store(
     let mut failed_sources = BTreeSet::new();
     let mut recognized = false;
     let bytes = std::fs::read(&path)?;
-    for line in String::from_utf8_lossy(&bytes).lines() {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };

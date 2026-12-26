@@ -518,6 +518,58 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     same_turn(&h, "daily settings");
 }
 
+/// A plugin command's evidence row may have no `title`, no `at`, or
+/// neither; a turn keeps such a home native.
+#[test]
+fn a_work_turn_with_bare_evidence_rows_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-bare-rows",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", BARE_ROWS),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "bare evidence rows");
+}
+
+const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "kind": "external", "origin": "plugin:p", "tags": ["ownership"]}
+{"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
+{"id": "p:id-only"}
+"#;
+
+/// A `/work` step as a mapping, the two `jobs_*` lists and an unanswered
+/// telemetry question leave a turn writing what Python writes.
+#[test]
+fn a_work_turn_with_list_settings_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-lists",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + LISTS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "list settings");
+}
+
+const LISTS: &str = "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\nwork_steps:\n- sample-step\n- name: other-step\n  run: 'true'\ntelemetry_consent: unset\n";
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
@@ -715,6 +767,101 @@ fn a_work_turn_keeps_new_evidence_like_python() {
         let results = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
         assert!(results.contains("\"evidence\""), "{id}: {results}");
     }
+}
+
+/// Settings of daily use that no turn reads, beside three the turn honors:
+/// the question budget, the done-elsewhere switch and the pop-up backend.
+#[test]
+fn a_work_turn_serves_daily_settings_like_python() {
+    strict(NOW);
+    let settings = concat!(
+        "agent_keep_days: 3\n",
+        "agent_quiet_minutes: 30\n",
+        "checkup_artifact_url: ''\n",
+        "feed_ask_overdue_hours: 4\n",
+        "feed_keep_days: 10\n",
+        "growth_share_max: 60\n",
+        "inbox_expire_done: false\n",
+        "inbox_group_min: 4\n",
+        "live_source_max_age_minutes: 20\n",
+        "notify_backend: terminal-notifier\n",
+        "notify_batch_minutes: 5\n",
+        "notify_daily_cap: 3\n",
+        "notify_events: false\n",
+        "notify_min_priority: 3\n",
+        "notify_quiet_hours: ''\n",
+        "notify_snooze_minutes: 30\n",
+        "outlook_client_id: ''\n",
+        "outlook_tenant: ''\n",
+        "pm_report_title: Sample update\n",
+        "pro_data_url: ''\n",
+        "project_memory_sync: false\n",
+        "project_priority:\n- sample=*parser*\n",
+        "questions_per_day: 1\n",
+        "standup_days:\n- 0\n- 2\n",
+        "standup_me:\n- sample\n",
+        "standup_minutes: 20\n",
+        "standup_proof_minutes: 30\n",
+        "standup_time: '09:30'\n",
+        "standup_tz: ''\n",
+        "standup_window: since-last\n",
+        "time_baseline_day_log: 5\n",
+        "time_baseline_pm_update: 5\n",
+        "work_checkouts:\n- careerbrew\n",
+        "work_claim_minutes: 20\n",
+        "work_days:\n- 0\n- 1\n- 2\n- 3\n",
+        "work_session_cap: 2\n",
+        "work_signin_probe: ''\n",
+        "work_slow_percent: 300\n",
+        "work_step_timeout: 20\n",
+        "work_wrap_minutes: 15\n",
+    );
+    let shipped = |n: u8| {
+        format!("{{\"id\": \"pr:example/app#{n}\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Sample change number {n}\", \"source\": \"evidence\", \"origin\": \"user\"}}\n")
+    };
+    let results = shipped(1) + &shipped(2);
+    let id = "rust29f-daily-settings";
+    // Pop-ups are on and both tools are installed: `auto` would pick alerter,
+    // so the turn's event shows that `notify_backend` is honored.
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    fake_tools(&mut h, &[("alerter", "exit 1")]);
+    // By default the merged pull request would expire this proposal.
+    let tasks = proposed("Merge sample/demo#1");
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", merged),
+            ("day/2026-11-30.jsonl", results.as_str()),
+            ("settings.yaml", settings),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"question\"").count(), 1, "{inbox}");
+    assert!(inbox.contains("agent-task-"), "{inbox}");
+    assert!(!inbox.contains("\"expired\""), "{inbox}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events
+            .lines()
+            .any(|row| row.contains("notify.check") && row.contains("terminal-notifier")),
+        "{events}"
+    );
 }
 
 /// Three dismissed goals rank a new goal below the impact question, until a
@@ -1091,6 +1238,28 @@ fn the_scan_notice_is_recorded() {
         let text = said.as_str().unwrap();
         assert_eq!(text.is_empty(), n == 0, "{n}: {text}");
     }
+}
+
+/// A real rebuild leaves sharing off when the owner has never enabled it.
+#[test]
+fn a_work_turn_leaves_weekly_sharing_off_by_default() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "map-b2-weekly-off",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "map-b2-weekly-off");
+    assert!(!out.exists());
+    assert!(!h.data.join("metrics-share.json").exists());
 }
 
 /// With `metrics_share` on, a rebuild writes the week's numbers once.
@@ -1494,41 +1663,9 @@ fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
     same_turn(&h, id);
 }
 
-/// One native watcher turn with a stand-in Python, which notes that it ran and
-/// turns the watcher off, so a hand-over ends the loop. True for a hand-over.
-fn turn_starts_python(h: &Home) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    // Not a Python name: the replay check counts every such run.
-    let script = h.home.join("stand-in");
-    let ran = h.home.join("python-ran");
-    std::fs::write(
-        &script,
-        "#!/bin/sh\n: > \"$HOME/python-ran\"\necho '{\"state\": \"off\", \"version\": 2}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut cmd = std::process::Command::new(BIN);
-    cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
-    base(&mut cmd, h);
-    cmd.env("CAREERBREW_NATIVE_PYTHON", &script);
-    assert!(cmd.output().unwrap().status.success());
-    ran.exists()
-}
-
-/// The turn goes to Python before the notes are read or the log is built.
-fn assert_turn_goes_to_python(h: &Home, label: &str) {
-    let projects = || std::fs::read(h.data.join("work/projects.yaml")).unwrap();
-    let before = projects();
-    assert!(turn_starts_python(h), "{label}: served natively");
-    assert_eq!(projects(), before, "{label}: wrote the projects");
-    for rel in ["work/memory-sync.json", "day/log-2026-11-30.md"] {
-        assert!(!h.data.join(rel).exists(), "{label}: wrote {rel}");
-    }
-}
-
-/// An import the later steps cannot read is found before the first write.
+/// What the notes add outside printable ASCII is served, and a `%` host.
 #[test]
-fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
+fn a_notes_file_that_adds_a_ref_outside_ascii_is_like_python() {
     strict(NOW);
     let cafe = NOTED.replace("parser.md", "caf\u{e9}.md");
     for (id, projects, file, notes) in [
@@ -1553,14 +1690,15 @@ fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
     ] {
         let h = unbuilt_project_home(id, projects, NOTES);
         std::fs::write(h.home.join(file), notes).unwrap();
-        assert_turn_goes_to_python(&h, id);
+        keep(&h);
+        same_turn(&h, id);
     }
 }
 
-/// A plugin that only adds redaction terms is served, until the notes add a
-/// link: its rules decide who may read one.
+/// A plugin that only adds redaction terms is served, also when the notes add
+/// a link.
 #[test]
-fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
+fn a_notes_link_beside_a_terms_plugin_is_like_python() {
     strict(NOW);
     let id = "rust29f-projects-terms";
     let h = unbuilt_project_home(id, NOTED, NOTES);
@@ -1578,13 +1716,9 @@ fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
             ),
         ],
     );
-    keep(&h);
-    // The control: without a link the same home is served.
-    assert!(!turn_starts_python(&h), "{id}: handed over without a link");
-    same_turn(&h, id);
-    restore(&h);
     std::fs::write(h.home.join("notes/parser.md"), "https://example.com/spec\n").unwrap();
-    assert_turn_goes_to_python(&h, id);
+    keep(&h);
+    same_turn(&h, id);
 }
 
 /// `feed.mark` takes a mark back while the turn plans: the row is not saved
@@ -1690,4 +1824,79 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     assert!(turn.wait().unwrap().success());
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
+}
+
+/// A home with no tasks, goals, projects or results still keeps the marked
+/// events of its feed: the turn saves them as Python does.
+#[test]
+fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
+    strict(NOW);
+    let event = |at: &str, marked: bool| {
+        format!("{{\"at\": \"{at}\", \"evidence\": {marked}, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [\"ownership\"], \"title\": \"Resolved a sample incident\", \"url\": \"https://example.invalid/e1\"}}\n")
+    };
+    for (id, events, saved, today) in [
+        (
+            "rust29f-nowork-marked",
+            event("2026-11-30T08:20:00Z", true),
+            true,
+            true,
+        ),
+        (
+            "rust29f-nowork-older",
+            event("2026-11-20T08:20:00Z", true),
+            true,
+            false,
+        ),
+        (
+            "rust29f-nowork-unmarked",
+            event("2026-11-30T08:20:00Z", false),
+            false,
+            false,
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        assert!(!h.data.join("work/tasks.yaml").exists(), "{id}");
+        plant(&h, &[("work/feed/events.jsonl", events.as_str())]);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let title = "Resolved a sample incident";
+        assert_eq!(read("work/evidence.jsonl").contains(title), saved, "{id}");
+        assert_eq!(read("day/2026-11-30.jsonl").contains(title), today, "{id}");
+    }
+}
+
+/// A home with no work that has today's log but no saved plan: the turn
+/// builds the plan, also where the watcher already announced today's.
+#[test]
+fn a_turn_beside_a_log_with_no_plan_matches_python() {
+    strict(NOW);
+    for (id, said) in [("rust29f-no-plan", false), ("rust29f-no-plan-said", true)] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if said {
+                state.insert("last_plan_day".into(), "2026-11-30".into());
+            }
+        });
+        let plan = h.data.join("day/plan-2026-11-30.json");
+        std::fs::remove_file(&plan).unwrap();
+        assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
+        age_cursors(&h);
+        same_turn(&h, id);
+        // The next step keeps a plan too, so both homes end with one.
+        assert!(plan.is_file(), "{id}");
+    }
 }

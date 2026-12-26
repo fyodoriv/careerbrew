@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# e2e: weight: 30  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: weight: 120  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # US-64: a view opened again answers from the server's memory, a read never looks like new data,
 # and a write by any process still shows within one poll of /api/changes. The server warms the work
 # views at start and after new data, so their first open answers from memory too (issue #142).
 source "$(dirname "$0")/lib.sh"
-# 1. The rules, against a real server: hit on repeat, miss after a write, a setting, the clock, or a POST;
+# 1. The rules, against the native web server: hit on repeat, miss after a write, a setting, the clock, or a POST;
 #    the cached-repeat time limit for /api/daylog; the content-free web.api event; an idle watcher cycle
 #    moves no version, and a cycle that adds a result or a notification still does.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_api_cache.py tests/unit/test_watch_idle.py tests/unit/test_web_blocks.py 2>&1)" || { echo "$out"; fail "response cache tests"; }
-expect "$out" " passed" "cache hits, invalidation, the cached-repeat limit, idle watcher cycles, block endpoints, the warmer, and the tab key"
+out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-web --test response_cache &&
+  cargo test --locked -p careerbrew-web --lib -- response_cache route_names_never_hold &&
+  cargo test --locked -p careerbrew-cli --test port_api_cache &&
+  cargo test --locked -p careerbrew-cli --test day_log a_repeated_api_daylog_read; } 2>&1)" || { echo "$out"; fail "native response cache tests"; }
+expect_tests "$out" a_view_is_reused_until_one_of_its_inputs_changes a_write_during_a_build_keeps_that_body_out_of_the_cache \
+  a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded route_names_never_hold_a_path_parameter \
+  the_day_log_and_the_views_that_plan_from_now_answer_from_memory a_repeated_api_daylog_read_rewrites_no_file
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_watch_idle.py tests/unit/test_web_blocks.py 2>&1)" || { echo "$out"; fail "response cache tests"; }
+expect "$out" " passed" "idle watcher cycles, block endpoints, the warmer, and the tab key"
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).

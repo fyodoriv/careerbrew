@@ -296,6 +296,16 @@ impl Summary {
 /// `report.all_summaries()`: every kept summary, newest first. None when
 /// Python could read, keep or order one differently.
 pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
+    summaries_with_seq(folder, |value| match value {
+        Json::Number(text) => text.parse().ok(),
+        _ => None,
+    })
+}
+
+pub(super) fn summaries_with_seq(
+    folder: &Path,
+    read_seq: impl Fn(&Json) -> Option<i64>,
+) -> Option<Vec<Summary>> {
     let mut rows = Vec::new();
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
@@ -341,11 +351,7 @@ pub(crate) fn summaries(folder: &Path) -> Option<Vec<Summary>> {
             None => pairs.push(("id".to_owned(), Json::Str(stem.to_owned()))),
         }
         let json = Json::Object(pairs);
-        let seq = match json.get("seq") {
-            None => 0,
-            Some(Json::Number(text)) if !text.contains('.') => text.parse().ok()?,
-            Some(_) => return None,
-        };
+        let seq = json.get("seq").map_or(Some(0), &read_seq)?;
         let at = match json.get("at") {
             None => String::new(),
             Some(Json::Str(text)) => text.clone(),

@@ -492,17 +492,20 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "an evidence row with no time",
+            "an evidence time with no zone",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"title\": \"t\", \"at\": \"2026-01-05T08:00:00\"}\n".to_owned(),
+                ),
             ],
         ),
         (
             "a setting the turn reads and does not serve",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("settings.yaml", "notify_backend: osascript\n".to_owned()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
             ],
         ),
         (
@@ -1616,4 +1619,236 @@ fn a_watcher_turn_makes_the_daily_send() {
         assert_eq!(home.cycles(), 2, "{answer}");
         assert_eq!(received.try_iter().count(), sends, "{answer}");
     }
+}
+
+/// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
+/// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
+/// with the reason it hands over. Else one saved value keeps every later turn
+/// on Python (#1835). `notify_events: true` hands over by value.
+#[test]
+fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
+    const HANDED_OVER: &[&str] = &[];
+    let read = |path: &str| fs::read_to_string(repo().join(path)).unwrap();
+    let section = |text: &str, from: &str, to: &str| {
+        let rest = text.split_once(from).expect(from).1;
+        rest.split_once(to).expect(to).0.to_owned()
+    };
+    let config = read("src/careerbrew/config.py");
+    let defaults = section(&config, "\nDEFAULTS", "\n}");
+    let keys: Vec<&str> = defaults
+        .lines()
+        .filter_map(|line| line.strip_prefix("    \"")?.split_once("\":"))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(keys.len() > 60, "{keys:?}");
+    let steps = read("crates/cbcli/src/steps/rust29f_refresh.rs");
+    let served = section(&steps, "const GAP_KEYS: &[&str] = &[", "];");
+    let forgotten: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !served.contains(&format!("\"{key}\"")) && !HANDED_OVER.contains(key))
+        .collect();
+    assert!(forgotten.is_empty(), "{forgotten:?}");
+    // The day log of a turn reads the settings too: each name is one it
+    // reads or one in its `UNREAD` list.
+    let loader = read("crates/day/src/loader.rs");
+    let known = section(&loader, "const UNREAD: &[&str] = &[", "];")
+        + &section(&loader, "match key.as_str() {", "k if UNREAD.contains");
+    let unknown: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !known.contains(&format!("\"{key}\"")))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+}
+
+/// The values `config set` writes that once handed each work turn over: the
+/// job drill order, the last funnel, a `/work` step as a mapping, and an
+/// unanswered telemetry question (#1835).
+#[test]
+fn a_work_turn_serves_list_and_step_settings() {
+    let home = Home::new();
+    // The home of a turn that is known to need no Python.
+    for input in record()["work_turns"]["shipped"]["inputs"]
+        .as_array()
+        .unwrap()
+    {
+        let text = |name: &str| input[name].as_str().unwrap().to_owned();
+        home.write(&text("path"), &text("text"));
+    }
+    let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+    home.write(
+        "settings.yaml",
+        &(settings
+            + "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\n\
+               work_steps:\n- sample-step\n- name: other-step\n  run: 'true'\n\
+               telemetry_consent: unset\n"),
+    );
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    assert_eq!(home.cycles(), 1);
+}
+
+/// A sealed file on a machine with no key is whole, so the turn hands over
+/// and Python says to restore the key.
+#[test]
+fn a_turn_hands_over_a_sealed_file_with_no_key() {
+    let home = Home::new();
+    let data = home.data();
+    let key = home.dir.path().join("other.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    let tasks = data.join("work/tasks.yaml");
+    fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    store
+        .write_text(&tasks, "- id: t1\n  title: Sample\n")
+        .unwrap();
+    home.write(".plaintext", "");
+    fs::remove_file(&key).unwrap();
+    let sealed = fs::read(&tasks).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    home.turn();
+    assert_eq!(home.python_starts().len(), 1);
+    assert_eq!(fs::read(&tasks).unwrap(), sealed);
+    assert!(!data.join("day/log-2026-12-03.md").exists());
+}
+
+/// test_hot_reload.py: stored results and a pause survive a code reload. A
+/// note written while paused is stored only after resume, each once (#2088).
+#[test]
+fn a_reloaded_paused_watcher_collects_only_after_resume() {
+    let inputs = record()["work_turns"]["shipped"]["inputs"][0].clone();
+    let home = Home::new();
+    home.write(
+        inputs["path"].as_str().unwrap(),
+        inputs["text"].as_str().unwrap(),
+    );
+    let note = |id: &str| {
+        format!(
+            "{{\"id\": \"{id}\", \"at\": \"2026-12-03T09:30:00-05:00\", \
+             \"kind\": \"note\", \"title\": \"Synthetic note\"}}\n"
+        )
+    };
+    home.write("work/evidence.jsonl", &note("note:before"));
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(fs::File::create(&log).unwrap());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let results = |id: &str| {
+        fs::read_to_string(home.data().join("day/2026-12-03.jsonl"))
+            .unwrap_or_default()
+            .matches(id)
+            .count()
+    };
+    until("the first note is stored", || results("note:before") == 1);
+    let paused_pass = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
+        until("a paused pass", || {
+            watcher.signal("-USR1");
+            std::thread::sleep(Duration::from_millis(200));
+            said(&log, "watcher: paused") > before
+        });
+    };
+    home.set_state("paused");
+    paused_pass(&watcher);
+    home.write(
+        "work/evidence.jsonl",
+        &(note("note:before") + &note("note:after")),
+    );
+    fs::write(code.join("a.py"), "a = 1\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || reloaded(&home));
+    paused_pass(&watcher);
+    assert_eq!(home.state()["state"], "paused");
+    assert_eq!((results("note:before"), results("note:after")), (1, 0));
+    home.set_state("on");
+    until("the second note is stored", || {
+        watcher.signal("-USR1");
+        std::thread::sleep(Duration::from_millis(200));
+        results("note:after") == 1
+    });
+    let first = home.cycles();
+    until("a second cycle", || {
+        watcher.signal("-USR1");
+        home.cycles() > first
+    });
+    assert_eq!((results("note:before"), results("note:after")), (1, 1));
+    assert!(home.python_starts().is_empty());
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+}
+
+/// test_hot_reload.py: a reload signal off hours reloads and runs no cycle.
+#[test]
+fn a_reload_signal_off_hours_runs_no_cycle() {
+    let home = Home::new();
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_RELOAD_PRECHECK", "true"),
+            ("CAREERBREW_NOW", "2026-12-03T23:00:00"),
+        ],
+    );
+    until("the loop settles", || {
+        home.state()["started_at"].is_string()
+    });
+    watcher.signal("-USR2");
+    until("the reload", || reloaded(&home));
+    assert_eq!(home.state()["reloads"], 1);
+    assert_eq!(home.state()["last_cycle"], Value::Null);
+    assert_eq!(home.cycles(), 0);
+}
+
+/// The new image logs its start once it handles signals.
+fn reloaded(home: &Home) -> bool {
+    home.events()
+        .iter()
+        .any(|event| event["event"] == "day.watch.start" && event["status"] == "reloaded")
+}
+
+/// test_issue_238.py: a turn learns the sent PM update once, from the
+/// owner's message in the work feed (#2088).
+#[test]
+fn a_turn_learns_the_sent_update_once() {
+    let tasks = record()["work_turns"]["shipped"]["inputs"][0]["text"].clone();
+    let home = Home::new();
+    home.write("work/tasks.yaml", tasks.as_str().unwrap());
+    home.write("settings.yaml", "pm_slack: '#team-updates'\n");
+    let draft = "sample: delivered an example change.";
+    let sent = format!("{draft} Led the planning meeting.");
+    let shown = serde_json::json!({"raw": draft, "shown": draft});
+    home.write("day/pm-shown-2026-12-03.json", &shown.to_string());
+    let event = serde_json::json!({"id": "slack:C1:1.2", "source": "slack", "kind": "message",
+        "at": "2026-12-03T09:00:00-05:00", "actor": "me", "channel": "team-updates",
+        "thread": "slack:C1:1.2", "title": "You wrote in #team-updates"});
+    home.write("work/feed/events.jsonl", &format!("{event}\n"));
+    let original = serde_json::json!({"id": "slack:C1:1.2", "text": sent});
+    home.write("work/feed/originals.jsonl", &format!("{original}\n"));
+    let history = || fs::read_to_string(home.data().join("day/pm-edits.jsonl")).unwrap();
+    home.turn();
+    let first = history();
+    let written = || {
+        fs::metadata(home.data().join("day/pm-edits.jsonl"))
+            .and_then(|meta| meta.modified())
+            .unwrap()
+    };
+    let once = written();
+    home.turn();
+    assert_eq!((history(), written()), (first.clone(), once));
+    assert_eq!(first.lines().count(), 1, "{first}");
+    let row: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(
+        (&row["from"], &row["body"]),
+        (&Value::from("sent"), &Value::from(sent))
+    );
+    assert!(home.python_starts().is_empty());
 }

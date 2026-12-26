@@ -1,0 +1,15 @@
+{
+  "cases": {
+    "missing-key": {
+      "answer": [
+        "error: the key at <base>/key/backup.key is missing but data files are encrypted (fix: restore the key from your password manager)\n",
+        "",
+        [
+          "command\": \"data.decrypt\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ]
+      ],
+      "start": "b586daa1adb1d5653f7949a33ca8ece3115936a4fa259267f17fcfe8754634f2"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

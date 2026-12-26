@@ -14,7 +14,6 @@ web/e2e/pm-copy.spec.ts
 web/playwright.config.ts
 web/package.json
 web/package-lock.json
-tests/unit/test_issue_185_pm.py
 tests/unit/test_issue_238.py
 tests/unit/test_issue_336.py
 tests/unit/test_pm_sent_reconciliation.py

@@ -760,8 +760,7 @@ mod priority {
         defaults: Option<Canon>,
     }
 
-    fn settings(ctx: &Ctx) -> Option<Settings> {
-        let vault = work::vault()?;
+    fn settings(ctx: &Ctx, vault: careerbrew_vault::transfer::Context) -> Option<Settings> {
         let pairs = editable_settings(&ctx.root, &vault.store())?;
         let defaults = ctx.team_layers()?.remove(KEY).map(|(value, _)| value);
         Some(Settings {
@@ -1029,7 +1028,15 @@ mod priority {
     }
 
     pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        let settings = settings(ctx)?;
+        let vault = work::vault()?;
+        if matches!(name, "work.priority.set" | "work.priority.remove") {
+            if let Err(message) =
+                careerbrew_vault::settings::rewrite_preflight(&ctx.root, &vault.store())?
+            {
+                return Some(super::super::rust05::settings_refusal(message));
+            }
+        }
+        let settings = settings(ctx, vault)?;
         let es = entries(get(&settings.pairs, KEY).or(settings.defaults.as_ref()))?;
         match name {
             "work.priority.show" => {
