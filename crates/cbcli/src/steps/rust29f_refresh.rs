@@ -1031,19 +1031,30 @@ fn usage() -> (f64, f64) {
 
 /// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most).
 pub(super) fn pop_up(message: &str) -> Option<()> {
+    show(&pop_up_args(message))
+}
+
+/// The message stays one argument: it is never part of the script.
+pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+    [
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title \"careerbrew\"",
+        "-e",
+        "end run",
+        message,
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+pub(super) fn show(args: &[String]) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
     let mut child = std::process::Command::new(which("osascript")?)
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "display notification (item 1 of argv) with title \"careerbrew\"",
-            "-e",
-            "end run",
-            message,
-        ])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

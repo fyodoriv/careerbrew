@@ -429,7 +429,10 @@ fn indie_run_refuses_on_a_corporate_machine() {
         &[INDIE_SETTINGS, PLAIN, ("machine.yaml", "role: corporate\n")],
     );
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        assert_same(&h, args, false, "indie.run corporate");
+        assert!(
+            assert_same(&h, args, true, "indie.run corporate"),
+            "{args:?}"
+        );
         assert_eq!(oracle::control(&h, args).code, Some(2), "{args:?}");
         for side in [Side::Native, Side::Python, Side::Console] {
             if !oracle::recording() && !matches!(side, Side::Native) {

@@ -585,6 +585,14 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
+            "a gh source beside a github connector",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/sources.yaml", "sources:\n- kind: gh\n  repo: sample/app\n".to_owned()),
+                ("work/connectors.yaml", "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n".to_owned()),
+            ],
+        ),
+        (
             "a connector of another kind",
             vec![
                 ("work/tasks.yaml", open.clone()),

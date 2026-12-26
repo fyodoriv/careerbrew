@@ -14,7 +14,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::{
     ffi::OsStrExt,
-    fs::{OpenOptionsExt, PermissionsExt},
+    fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
 };
 use std::path::{Path, PathBuf};
 
@@ -413,12 +413,15 @@ impl Backups<'_> {
                 }
             }
         }
-        let replace_empty = match fs::symlink_metadata(&destination) {
-            Ok(meta) if meta.is_dir() => {
-                check_unused_destination(&destination)?;
-                true
-            }
-            Err(failure) if failure.kind() == io::ErrorKind::NotFound => false,
+        // A `.cbk` file restores into a folder that holds files, as in Python.
+        // A restic snapshot needs an empty one: its tree replaces the folder.
+        let (replace_empty, used) = match fs::symlink_metadata(&destination) {
+            Ok(meta) if meta.is_dir() => match check_unused_destination(&destination) {
+                Ok(_) => (true, false),
+                Err(_) if reference.is_none() => (false, true),
+                Err(refusal) => return Err(refusal),
+            },
+            Err(failure) if failure.kind() == io::ErrorKind::NotFound => (false, false),
             _ => return Err(restore_destination_error()),
         };
         let name = destination
@@ -431,7 +434,12 @@ impl Backups<'_> {
         let parent = resolve(parent);
         let dest = parent.join(name);
         let root = resolve(&ctx.root);
-        if dest.starts_with(&root) || root.starts_with(&dest) {
+        // The text of a path can miss the same folder under another spelling.
+        if dest.starts_with(&root)
+            || root.starts_with(&dest)
+            || within(&dest, &root)
+            || within(&root, &dest)
+        {
             return Err(error(
                 "choose a new restore folder outside the active vault",
             ));
@@ -441,6 +449,33 @@ impl Backups<'_> {
             if !cloud.is_empty() {
                 return Err(error(format!("restore destination is in a cloud-synced folder ({cloud}); choose a local folder on a corporate machine")));
             }
+        }
+        if used {
+            // Every refusal and every new file comes before a target changes.
+            let prepared = backup::prepare_legacy(&file, &dest, &ctx.key_file, &ctx.root, role)
+                .map_err(|failure| legacy_error(failure, &file))?;
+            // The marker comes before the records, so a stop leaves none unmarked.
+            // A link to a missing file is no marker.
+            if corporate && fs::metadata(dest.join("machine.yaml")).is_err() {
+                self.mark_corporate(&dest)?;
+            }
+            let left = prepared
+                .leftovers
+                .iter()
+                .filter_map(|path| path.strip_prefix(&dest).ok())
+                .map(|path| typed.join(path))
+                .collect::<Vec<_>>();
+            let count = prepared
+                .publish()
+                .map_err(|failure| legacy_error(failure, &file))?;
+            let mut answer = self.restored(count, typed)?;
+            for path in left {
+                answer.push_str(&format!(
+                    "left by a stopped restore, not touched: {} (delete it when no restore runs)\n",
+                    path.display()
+                ));
+            }
+            return Ok(answer);
         }
         let repo = reference
             .map(|(path, id)| {
@@ -468,14 +503,7 @@ impl Backups<'_> {
         };
         snapshot_stage::private_dir(&publication).map_err(|_| restore_destination_error())?;
         if corporate {
-            let store = ctx.store();
-            let info = store.read_yaml(&ctx.root.join("machine.yaml"), Canon::Null, true)?;
-            if !matches!(map_get(&info, "role"), Some(Canon::Str(role)) if role == "corporate") {
-                return Err(error("the machine role changed during the restore"));
-            }
-            store
-                .write_yaml(&publication.join("machine.yaml"), &info)
-                .map_err(|_| restore_destination_error())?;
+            self.mark_corporate(&publication)?;
         }
         let count = if let Some((repo, id)) = repo {
             repo.restore(id, &scratch)
@@ -493,17 +521,7 @@ impl Backups<'_> {
             count
         } else {
             backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, role)
-                .map_err(|failure| {
-                    use backup::BackupError;
-                    let message = match failure {
-                        BackupError::Io => UNREADABLE_ARCHIVE.into(),
-                        BackupError::ReadArchive | BackupError::InvalidNames =>
-                            "could not read the backup archive; verify it and choose a readable backup file".into(),
-                        BackupError::RestoreDestination => UNREADABLE_DESTINATION.into(),
-                        _ => failure.message(&file),
-                    };
-                    TransferError::new(failure.python_kind(), message)
-                })?
+                .map_err(|failure| legacy_error(failure, &file))?
         };
         fs::set_permissions(&publication, fs::Permissions::from_mode(0o700))
             .map_err(|_| restore_destination_error())?;
@@ -513,8 +531,24 @@ impl Backups<'_> {
             return Err(error("restore parent changed during the restore"));
         }
         publish(&publication, &dest, replace_empty)?;
+        self.restored(count, typed)
+    }
+
+    fn restored(&self, count: usize, typed: &Path) -> Result<String, TransferError> {
         self.emit("backup.restore", "files", count)?;
         Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", typed.display()))
+    }
+
+    fn mark_corporate(&self, folder: &Path) -> Result<(), TransferError> {
+        let store = self.context.store();
+        let marker = self.context.root.join("machine.yaml");
+        let info = store.read_yaml(&marker, Canon::Null, true)?;
+        if !matches!(map_get(&info, "role"), Some(Canon::Str(role)) if role == "corporate") {
+            return Err(error("the machine role changed during the restore"));
+        }
+        store
+            .write_yaml(&folder.join("machine.yaml"), &info)
+            .map_err(|_| restore_destination_error())
     }
 
     fn check_tree(&self, root: &Path, dir: &Path, corporate: bool) -> Result<usize, TransferError> {
@@ -574,6 +608,19 @@ impl Backups<'_> {
             ]),
         )
     }
+}
+
+fn legacy_error(failure: backup::BackupError, file: &Path) -> TransferError {
+    use backup::BackupError;
+    let message = match failure {
+        BackupError::Io => UNREADABLE_ARCHIVE.into(),
+        BackupError::ReadArchive | BackupError::InvalidNames => {
+            "could not read the backup archive; verify it and choose a readable backup file".into()
+        }
+        BackupError::RestoreDestination => UNREADABLE_DESTINATION.into(),
+        _ => failure.message(file),
+    };
+    TransferError::new(failure.python_kind(), message)
 }
 
 fn mismatch() -> TransferError {
@@ -803,6 +850,12 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
     repo.init().map_err(|failure| restic_error("init", failure))
 }
 
+/// Whether `path` or a folder above it is `folder` itself, by device and inode.
+fn within(path: &Path, folder: &Path) -> bool {
+    let id = |path: &Path| fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()));
+    id(folder).is_some_and(|want| path.ancestors().any(|above| id(above) == Some(want)))
+}
+
 fn check_unused_destination(dest: &Path) -> Result<bool, TransferError> {
     let mut finder_metadata = false;
     for entry in fs::read_dir(dest).map_err(|_| restore_destination_error())? {
@@ -869,4 +922,20 @@ fn rename_exclusive(stage: &Path, dest: &Path) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_found_under_another_spelling() {
+        let base = std::env::temp_dir().join(format!("cb-within-{}", std::process::id()));
+        fs::create_dir_all(base.join("data/work")).unwrap();
+        std::os::unix::fs::symlink(base.join("data"), base.join("alias")).unwrap();
+        assert!(within(&base.join("alias/new"), &base.join("data")));
+        assert!(within(&base.join("data/work"), &base.join("alias")));
+        assert!(!within(&base.join("other"), &base.join("data")));
+        fs::remove_dir_all(base).unwrap();
+    }
 }

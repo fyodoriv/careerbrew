@@ -20,6 +20,8 @@ expect "$out" " passed" "idle watcher cycles, block endpoints, the warmer, and t
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).
 timing="$(xtask_tool api-timing)"
+CAREERBREW_WEB_SEED_BIN="$(xtask_tool web-seed)"  # api-timing serves under a made-up HOME, where cargo must not run
+export CAREERBREW_WEB_SEED_BIN
 out="$(cd "$ROOT" && "$timing" --check 2>&1)" || { echo "$out"; fail "cached views on the e2e seed"; }
 echo "$out"
 expect "$out" "/api/daylog" "the day log was timed"
