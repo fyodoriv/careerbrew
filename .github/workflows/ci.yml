@@ -135,7 +135,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      steps: docs leaks format lint handover-ledger rust-fmt rust-inventory
+      steps: docs leaks format lint handover-ledger unit-test-map rust-fmt rust-inventory
       skip_release: true
       pr_suites: true
       gitleaks_asset: linux_x64

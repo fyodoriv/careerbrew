@@ -42,6 +42,19 @@ pub fn evidence_source_probe(day: &str, between: &dyn Fn()) -> Option<usize> {
     rust28a::evidence_source(&ctx, &vault.store(), day.parse().ok()?, between)
 }
 
+/// The checkup's telemetry line (`checkup.sh` with no `.venv`): no command of
+/// its own, so it is not counted and writes nothing.
+pub fn telemetry_brief(env: &Env) -> Option<String> {
+    let reg = Registry::load().ok()?;
+    let ctx = Ctx {
+        env,
+        root: careerbrew_live::root().ok()?,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    rust24::brief_line(&ctx)
+}
+
 /// Read in-memory launcher input. It retains the bytes for a pre-write
 /// handover. A direct invocation can read its own nonterminal stdin.
 fn stdin_text() -> Option<String> {

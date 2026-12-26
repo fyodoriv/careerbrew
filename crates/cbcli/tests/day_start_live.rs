@@ -1,4 +1,4 @@
-//! Two `day start` cases from `step_rust28b.rs` that still compare with live
+//! `day start` cases from `step_rust28b.rs` that still compare with live
 //! Python (#2247). Python and the binary must read one checkout here: the
 //! recorder runs them from two, so these answers cannot be recorded yet.
 // The helpers are a copy of that suite's; these two tests use only some.
@@ -320,6 +320,9 @@ fn while_plan_waits_for_feed(
     })
 }
 
+/// Stays live (run 51973943309): recorded from the pinned tree, Python names
+/// `plugin:demo` in `day run --json` where the binary names files of its own
+/// checkout.
 #[test]
 fn local_plugin_with_team_settings_matches_python_day_plans() {
     strict(NOW);

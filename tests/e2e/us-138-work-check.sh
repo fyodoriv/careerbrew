@@ -9,6 +9,8 @@ if [ -z "${CAREERBREW_NATIVE_BIN:-}" ]; then
 fi
 # A story has no terminal: the binary is told it has one for the owner's own view.
 owner() { HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_NATIVE_REPO="$ROOT" CAREERBREW_NATIVE_STDOUT_TTY=1 "$CAREERBREW_NATIVE_BIN" "$@"; }
+source "$(dirname "$0")/web-api.sh"
+trap 'web_api_stop; rm -rf "$SCRATCH"' EXIT
 cb init >/dev/null
 
 expect "$(cb work check list)" "no checks yet" "an empty list names the command that adds one"
@@ -73,8 +75,9 @@ done
 cb day watch once >/dev/null
 cb day log >/dev/null
 expect "$(data_cat day/log-2026-10-16.md)" "check overdue: metrics read (due 2026-10-08), 2 pending" "a housekeeping line"
-api="$("$ROOT/.venv/bin/python" -c 'import json; from urllib.parse import urlsplit; from careerbrew import server; print(json.dumps(server.view(urlsplit("/api/checks"))))')"
-expect "$api" '"name": "metrics read"' "/api/checks gives the rows"
+web_api_start
+api="$(web_api GET /api/checks | jq -r '.checks[] | "name: \(.name)", tostring')"
+expect "$api" 'name: metrics read' "/api/checks gives the rows"
 expect "$api" "CANARY-PENDING-1" "the owner's web app shows pending items"
 # `--date` plans with the checks of that day, not of today.
 refute "$(data_cat day/plan-2026-10-16.json)" "status pass" "a fresh check is not due today"
@@ -82,7 +85,9 @@ cb day plan --date 2026-10-30 >/dev/null
 expect "$(data_cat day/plan-2026-10-30.json)" "check due: status pass" "the dated plan names what is due then"
 
 # The web app gives the program's own reason and exit code for a refused action.
-web() { "$ROOT/.venv/bin/python" -c 'import json,sys; from careerbrew import actions; r = actions.run(sys.argv[1], json.loads(sys.argv[2])); print(r["exit"]); print(r["output"])' "$@"; }
+web() { # web <action> <values>: the exit code, then the output
+  web_api POST "/api/actions/$1" "$(jq -cn --argjson values "$2" '{values: $values}')" | jq -r '.exit, .output'
+}
 out="$(web work.check.add '{"name": "web check", "every": "2 weeks"}')"
 [ "$(head -1 <<<"$out")" = "2" ] || fail "a refused web action exits 2"
 expect "$out" "--every takes a number" "the web app says why"

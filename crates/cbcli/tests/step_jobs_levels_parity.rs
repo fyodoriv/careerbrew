@@ -4,8 +4,9 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+use careerbrew_vault::canon::Canon;
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::{answer, assert_same, prepare_setup};
 use serde_json::{json, Value};
 
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -166,19 +167,111 @@ fn a_saved_file_only_python_holds_is_shown_and_kept() {
             "a real character of the stand-in range",
         ),
     ];
-    // A fetch would rewrite the file, so only these, with no lone surrogate,
-    // are fetched natively.
-    let fetched = [
-        "a surrogate pair beside a number too large",
-        "a real character of the stand-in range",
-    ];
+    let odd = content(
+        &json!({"companies": [{"companySlug": "example-co", "levels": [
+            {"level": "\u{1f600}", "secondaryLevelName": "\u{e001}\u{10f000}", "medianTotalCompensation": 1},
+        ]}]}),
+    );
     for (files, label) in cases {
-        let mut runs = vec![&["jobs", "levels"][..], &["jobs", "levels", "--json"]];
-        if fetched.contains(&label) {
-            runs.push(&ARGS);
+        for reply in [&reply(), &odd] {
+            for args in [
+                &["jobs", "levels"][..],
+                &["jobs", "levels", "--json"],
+                &ARGS,
+            ] {
+                assert_same(&home(files, reply), args, true, label);
+            }
         }
-        for args in runs {
-            assert_same(&home(files, &reply()), args, true, label);
+    }
+}
+
+/// A saved levels.fyi reply with a lone surrogate, beside a saved band file
+/// with characters that Python sorts after it.
+#[test]
+fn a_saved_reply_with_a_lone_surrogate_is_merged_as_python_does() {
+    let home = home(
+        &[
+            PLAIN,
+            (
+                "jobs/pay-bands.json",
+                r#"{"\uff41":{"location":"x","family":"y","levels":[]},"a":"\ue000"}"#,
+            ),
+        ],
+        &reply(),
+    );
+    let key = |part: &str| Canon::Str(part.into());
+    let parts = [
+        key("levels"),
+        key("get-salaries-by-company-level"),
+        key(
+            r#"{"companySlugs": ["example-co"], "jobFamilySlug": "software-engineer", "locationSlug": "united-states"}"#,
+        ),
+    ];
+    let entry = r#"{"at": 4000000000, "value": {"companies": [{"companySlug": "example-co", "levels": [{"level": "L\ud800", "secondaryLevelName": ["\udc00'"], "medianTotalCompensation": 5}]}, {"companySlug": "z\ud800", "levels": [{"level": "1", "medianTotalCompensation": 2}]}, {"companySlug": "z\ue000", "levels": [{"level": "2", "medianTotalCompensation": 3}]}]}}"#;
+    for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+        let path = careerbrew_vault::helpers::cache_path(&data, &parts).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, entry).unwrap();
+    }
+    let args = [
+        "jobs",
+        "levels",
+        "Example Co",
+        "--token",
+        "env:LEVELS_TOKEN",
+    ];
+    assert_same(&home, &args, true, "a saved reply");
+}
+
+/// The saved reply has expired, and the new one holds a lone surrogate too:
+/// the cache is replaced and the bands are merged. The new entry holds the
+/// wall clock, so the recorded Python answer leaves the time out.
+#[test]
+fn an_expired_reply_with_a_lone_surrogate_is_replaced_as_python_does() {
+    let args = [
+        "jobs",
+        "levels",
+        "Example Co",
+        "--token",
+        "env:LEVELS_TOKEN",
+    ];
+    let key = |part: &str| Canon::Str(part.into());
+    let parts = [
+        key("levels"),
+        key("get-salaries-by-company-level"),
+        key(
+            r#"{"companySlugs": ["example-co"], "jobFamilySlug": "software-engineer", "locationSlug": "united-states"}"#,
+        ),
+    ];
+    let old = r#"{"at": 0, "value": {"companies": [{"companySlug": "old\ud800", "levels": [{"level": "1", "medianTotalCompensation": 1}]}]}}"#;
+    // The surrogate is escaped in the text of the reply, or in the reply itself.
+    for (name, escape) in [("in the text", r"\\ud800"), ("in the reply", r"\ud800")] {
+        let new = content(
+            &json!({"companies": [{"companySlug": "example-co", "levels": [
+                {"level": "LONE", "secondaryLevelName": "\u{e000}", "medianTotalCompensation": 7},
+            ]}]}),
+        );
+        let home = home(&[PLAIN], &new);
+        let reply = home
+            ._dir
+            .path()
+            .join("replies/mcp.levels.fyi/get-salaries-by-company-level.sse");
+        let text = std::fs::read_to_string(&reply).unwrap();
+        std::fs::write(&reply, text.replace("LONE", &format!("L{escape}"))).unwrap();
+        for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+            let path = careerbrew_vault::helpers::cache_path(&data, &parts).unwrap();
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, old).unwrap();
         }
+        let seen = |side: &Side| {
+            let got = observe(&home, &args, side);
+            let cache = careerbrew_vault::helpers::cache_path(&home.data, &parts).unwrap();
+            let cache = std::fs::read_to_string(cache).unwrap();
+            let bands = std::fs::read_to_string(home.data.join("jobs/pay-bands.json")).unwrap();
+            let value = &cache[cache.find("\"value\"").unwrap()..];
+            json!({"code": got.code, "stdout": got.stdout, "cache": value, "bands": bands})
+        };
+        let want = answer(name, json!([old, escape]), || seen(&Side::Python));
+        assert_eq!(seen(&Side::Native), want, "{name}");
     }
 }

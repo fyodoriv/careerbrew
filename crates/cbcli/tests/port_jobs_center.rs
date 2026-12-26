@@ -1197,6 +1197,13 @@ fn broken_switch_views() {
     let got = center(&home, NOW)["switch"].clone();
     let said = got["problems"][0].as_str().unwrap();
     assert!(said.contains("nesting deeper than 100 levels"), "{said}");
+    // Text that holds no object is a broken file, as in Python, however deep.
+    for text in ["[".repeat(200_000), format!(" \n{deep}")] {
+        home.write(SWITCH, &text);
+        let got = center(&home, NOW)["switch"].clone();
+        let want = json!(["the file is not a version 1 job-switch object"]);
+        assert_eq!(got["problems"], want, "{got}");
+    }
     // A surrogate pair is one character; a half pair is not read.
     let pair =
         r#"{"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "main": "\ud83d\ude00"}]}"#;

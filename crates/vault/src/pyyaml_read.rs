@@ -36,6 +36,24 @@ const TAB: char = '\u{e000}';
 /// value may hold this many nodes and bytes of text together.
 const MAX_SIZE: usize = 8_000_000;
 
+/// The value [`read`] gives, when JSON holds all of it: no date, no number
+/// that is not finite or over 64 bits, and no key that is not text.
+pub fn read_json_like(text: &str) -> Option<Canon> {
+    fn holds(value: &Canon) -> bool {
+        match value {
+            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
+            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
+            Canon::Float(number) => number.is_finite(),
+            Canon::List(items) => items.iter().all(holds),
+            Canon::Map(pairs) => pairs
+                .iter()
+                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
+            Canon::Date(_) | Canon::DateTime(_) => false,
+        }
+    }
+    read(text).ok().filter(holds)
+}
+
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);

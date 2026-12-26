@@ -126,6 +126,9 @@ fn commands() -> Cases {
         // The census pings the port it chose.
         ("serve", &["serve"]),
         ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
+        // The `watcher` row measures a whole cycle. This row asks for status,
+        // also when a step test runs `day watch once`.
+        ("day.watch", &["day", "watch", "status"]),
         (
             "day.question.add",
             &["day", "question", "add", "/synth-missing", "q"],
@@ -276,7 +279,7 @@ fn measure(cases: &Cases, kind: &str) -> String {
         };
         web += row(&mut table, &command, kind, reason);
     }
-    // day.watch in the step tests asks for status. Starting the separate
+    // The day.watch row asks for status. Starting the separate
     // loop is the operation in us-23-day-watch.sh.
     writers::restore(&h);
     let reason = watcher(&h, kind);

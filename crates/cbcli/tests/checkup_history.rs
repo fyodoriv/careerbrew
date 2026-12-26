@@ -223,8 +223,8 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     std::os::unix::fs::symlink(real_git, root.join("path/git")).unwrap();
     // The build folder is inside this checkout: git must not find it.
     let ceiling = root.canonicalize().unwrap();
-    let invoke = |args: &[&str]| {
-        let out = Command::new(&program)
+    let call = |args: &[&str]| {
+        Command::new(&program)
             .args(args)
             .env_clear()
             .env("HOME", root.join("home"))
@@ -235,7 +235,10 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
             .env("TZ", "UTC")
             .current_dir(root.join("plugin"))
             .output()
-            .unwrap();
+            .unwrap()
+    };
+    let invoke = |args: &[&str]| {
+        let out = call(args);
         assert!(out.status.success(), "{out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
@@ -259,4 +262,26 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
             "last acme checkup: Mon Oct 19 09:00 (green)\n  plugin at {head}: 1 commit(s) since, now at {now}\n"
         )
     );
+
+    // A relative repo path is read from the caller's folder.
+    let nested = plugin.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    git(&nested, &["init", "-q"]);
+    commit(&nested, None);
+    let inner = git(&nested, &["rev-parse", "--short", "HEAD"]);
+    assert!(invoke(&["record", "acme", "green", "nested"]).is_empty());
+    let record = fs::read(root.join("state/checkups/acme.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(record["commits"], json!({"nested": inner}));
+    let path = nested.canonicalize().unwrap();
+    let last = invoke(&["last", "acme", path.to_str().unwrap()]);
+    assert!(last.contains(&format!(
+        "nested at {inner}: 0 commit(s) since, now at {inner}"
+    )));
+
+    // The plugin gets the program's own exit codes.
+    let unknown = call(&["nope", "acme"]);
+    assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
+    assert!(String::from_utf8_lossy(&unknown.stderr).starts_with("usage: checkup-runs"));
+    assert_eq!(call(&["record", "acme", "ok"]).status.code(), Some(1));
 }
