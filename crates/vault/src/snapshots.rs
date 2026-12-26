@@ -459,10 +459,23 @@ impl Backups<'_> {
             if corporate && fs::metadata(dest.join("machine.yaml")).is_err() {
                 self.mark_corporate(&dest)?;
             }
+            let left = prepared
+                .leftovers
+                .iter()
+                .filter_map(|path| path.strip_prefix(&dest).ok())
+                .map(|path| typed.join(path))
+                .collect::<Vec<_>>();
             let count = prepared
                 .publish()
                 .map_err(|failure| legacy_error(failure, &file))?;
-            return self.restored(count, typed);
+            let mut answer = self.restored(count, typed)?;
+            for path in left {
+                answer.push_str(&format!(
+                    "left by a stopped restore, not touched: {} (delete it when no restore runs)\n",
+                    path.display()
+                ));
+            }
+            return Ok(answer);
         }
         let repo = reference
             .map(|(path, id)| {

@@ -2,6 +2,7 @@
 # The test programs of careerbrew-cli that a short `native-cli` run names (docs/ci.md, "Run only some suites").
 #   check SUITE...   fail with near names when a name is no suite
 #   replay SUITE...  print the named suites that replay recorded answers
+#   pr-line          print the suites the `Suites:` line of PR_BODY names, or nothing
 #   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
 # Run from the repository root; `changed` also works from a subfolder.
 set -euo pipefail
@@ -9,7 +10,7 @@ export LC_ALL=C
 tests=crates/cbcli/tests
 steps=crates/cbcli/src/steps
 
-usage() { echo "usage: $0 check SUITE... | replay SUITE... | changed [BASE]" >&2; exit 2; }
+usage() { echo "usage: $0 check SUITE... | replay SUITE... | pr-line | changed [BASE]" >&2; exit 2; }
 
 all_suites() {
     local file
@@ -147,6 +148,16 @@ case "$mode" in
             fi
         done
         echo "${replayed[*]-}"
+        ;;
+    pr-line)
+        # The text of a pull request is untrusted input: it comes in a variable and is never run.
+        line="$(grep -a '^Suites:' <<< "${PR_BODY:-}" | tr -d '\r' || true)"
+        [[ -n $line ]] || exit 0
+        [[ $line != *$'\n'* ]] || { echo 'Keep one "Suites:" line in the pull request text' >&2; exit 2; }
+        read -r -a requested <<< "${line#Suites:}"
+        (( ${#requested[@]} <= 5 )) || { echo 'Name at most five suites in the "Suites:" line' >&2; exit 2; }
+        read_names "${line#Suites:}"
+        echo "${names[*]}"
         ;;
     changed)
         (( $# <= 1 )) || usage

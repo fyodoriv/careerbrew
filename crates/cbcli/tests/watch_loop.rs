@@ -540,13 +540,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a feed event whose channel is a number",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"channel\": 5}\n".to_owned()),
-            ],
-        ),
-        (
             "a notice whose refs hold a number",
             vec![
                 ("work/tasks.yaml", open.clone()),

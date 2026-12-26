@@ -1,0 +1,410 @@
+{
+  "cases": {
+    "a_broken_rules_file_never_breaks_the_inbox#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-none",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 10 603e9ce6ef03f5d0",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "bc5f6b068abaa6fa21cd2af095ee752d4d98b6763d47c4c35114e8a35c7cb912"
+    },
+    "a_broken_rules_file_never_breaks_the_inbox#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-broken",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 43 d13333c7b4b6d5c7",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "183d47eac70957b5a25f63626226968b8d2074a5a4558ff9b94c47cdedd78cde"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-empty-file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 0 cbf29ce484222325",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "096b1008a2342921316b5158501c0a38f45be9b66b6c4bfec4da8d6120a5e123"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-comment",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 14 6bb2036e88b4a67f",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "b07ec046bbe0051fac0616efcc1355ba7d7eb59b116368a35a0d58ba5eed6c92"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-empty-map",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 3 c735ad1983dc7ddd",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "582f0724a9c63f6658726135eb32718edada4b409442d58d778ca8cdcad808e1"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-other-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 12 d0a8c17437a311bb",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "3ed7362fcd2da280bbb2a4a188c2a406390ff32f78481e8f4799cb83df3531a5"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 12 c0c99f123e71cc03",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "ec1894f6972fab0120a252092f72b9eacf93b98b40d086aafdb2c3cfecc98e19"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 13 030457fa6e52e602",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "f01cf5ede3d04800f829541d176a6a4715284b888b12244edea281b99ede83cc"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#6": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-top-list",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 6 17ff0b88090c5c02",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "cdf782033cd9a456d8e25fefd69da2702388f6a25839f98c50181d5f2f9a5904"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#7": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-number-value",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 43 7d493de0b5cf79bd",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "cb156641407a621f3cce9dd25a58ef4905fb30276f171e6f03a6994ad6388e59"
+    },
+    "a_file_with_no_list_of_rules_reads_as_python_reads_it#8": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-no-action",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 21b70e2e8d334037",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 30 4ffa7390c442b46e",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "33d5ea13191b9cb5465933a971ffe9709fde6aa977b6e4990e9663a15270dbf0"
+    },
+    "a_rules_file_that_is_not_yaml_goes_to_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-not-yaml",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.inbox\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 8 a941ab9c4e972843",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "abb8cc5985be75b003c6ea1e5fe9d0c083751ccfedf404c155bd0fd91de5a69b"
+    },
+    "an_owner_rule_for_a_place_stops_the_same_proposal#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-channel",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 68 1990c1c677ebca6f",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0087aef98b48ce61b8323100ac4976731483421d392fcde1ff85ace2a7ff9909"
+    },
+    "an_owner_rule_for_a_place_stops_the_same_proposal#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-sender",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1171 f1e0082a5d2d9338",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 57 b0812e17b4857738",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "cc0737624ac012801188a3243e1bb4ae0ec3ef05a8dfd29b4d20fb7bedb1cf3d"
+    },
+    "an_owner_rule_for_a_place_stops_the_same_proposal#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-noise",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 55 2860e192db823e3d",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "83e0647df4a35d5668db37dd9f130a1639ee84489b1cd247c293ea3ee80cf57f"
+    },
+    "an_owner_rule_for_a_place_stops_the_same_proposal#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1748 33a44a188efcd846",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 67 52eda3daba8a80c7",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-7dcf77f2   feed-rule  (accept or dismiss)\nproposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "09e4ec1887079cd341d11bcdafda519a2c6532063541dc297612225d4b77f850"
+    },
+    "an_owner_rule_for_a_place_stops_the_same_proposal#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-odd-name",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 92 2134496e8c78bc2b",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "dec521a5b2dd480f22484bd773584cf47d50fbfa68dba6fecfa7dda837bb718a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
