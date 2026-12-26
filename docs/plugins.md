@@ -159,7 +159,7 @@ Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_mi
 | Part | What it holds |
 |---|---|
 | `ladders/gitlab-backend.yaml` | one public company ladder (GitLab's Dev framework for backend engineers) mapped to careerbrew's `intermediate`, `senior` and `staff` levels, with the three source pages in its header and a `changelog` line |
-| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `tests/unit/test_pro_data_sample.py` fails when they drift |
+| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `crates/cbcli/tests/pinned_outputs.rs` fails when they drift |
 
 Install it from the folder with `careerbrew plugin add knowledge/research/pro-data-sample`, or from a signed release tag as in "Install a signed Git release" above. Then `careerbrew config set ladder gitlab-backend` and `careerbrew config set target_level senior` use the ladder. The descriptions paraphrase the public pages. The evidence counts (`expect`) are careerbrew's estimates, not GitLab's.
 
@@ -279,7 +279,7 @@ without failing required coverage. Owner source names still win over plugins.
 
 ## Reply drafts a plugin step writes
 
-A plugin step that writes chat reply drafts uses careerbrew's draft rules instead of its own (issue #269, US-98). It runs `careerbrew draft fit` on the thread's newest state, then saves with `careerbrew draft replace`, or reads its chat tool's draft back and runs `careerbrew draft check`. Python plugin code can call `careerbrew.work.drafts.replace(target, text, backend)` with a backend of three calls (`clear`, `save`, `read`) around its chat tool. The step declares `uses: slack-draft:<target>` so the runner keeps two writers of one target in different stages (issue #258).
+A plugin step that writes chat reply drafts uses careerbrew's draft rules instead of its own (issue #269, US-98). It runs `careerbrew draft fit` on the thread's newest state, then saves with `careerbrew draft replace`, or reads its chat tool's draft back and runs `careerbrew draft check`. Python plugin code that calls `careerbrew.work.drafts.replace(target, text, backend)` (a backend of three calls: `clear`, `save`, `read`) stops working when the package goes; use the two commands. The step declares `uses: slack-draft:<target>` so the runner keeps two writers of one target in different stages (issue #258).
 
 ## Run history of a plugin checkup
 
@@ -294,6 +294,13 @@ It works from any folder and needs neither Python nor cargo to run.
 A repo left out means the folder the command runs in.
 Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
 The older `uv run python -m careerbrew.checkup_runs` form, with the same words, still works until the plugin switches. It needs cargo, and its first run and a run after a pull can take minutes. It goes away with the Python package (issue #1986).
+
+## When Python goes
+
+A plugin may run its own command with a named interpreter, such as `uv run python <plugin script>`.
+It may not import `careerbrew`: the Python package goes away (issue #1986).
+Call the `careerbrew` command instead.
+Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `"$(careerbrew where)/target/release/checkup-runs"`.
 
 ## Problems a plugin command finds
 
@@ -406,6 +413,7 @@ A plugin's `commands/` folder is the source of truth for its slash commands, nev
 
 - `plugin add` and `careerbrew plugin refresh` declare the exact installed canonical command files in a private Agentfile under the data root and run agentbrew from that ownership scope. Agentbrew emits both host formats; no second command copy is created.
 - To change a command, edit it in the plugin's source, then run `careerbrew plugin refresh`. Agentbrew must support individual command-file sources; missing or failed sync is an error, not success.
+- If Agentbrew fails while removing the last command plugin, run `careerbrew plugin refresh` after repairing Agentbrew. Refresh saves the empty command list before retrying sync. An empty list needs no client readiness check.
 - Do not edit the installed copy: the next refresh replaces it.
 - Every load re-checks the installed manifest with the same rules as `plugin add`. An invalid one stops the command with `installed plugin <name> has an invalid manifest`: run `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <name>`.
 - Do not copy a command by hand into `.claude/commands/`, `~/.claude/commands/`, or another agent's folder. A hand copy drifts from the plugin. One in `.claude/commands/` with the same name also blocks `plugin add`, because careerbrew never overwrites a command it does not own.

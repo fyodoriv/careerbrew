@@ -91,7 +91,7 @@ pub fn snapshot(plugin: bool) -> Home {
     home
 }
 
-// Mirror the signed release fixture in test_plugin_releases.py. The signed
+// Mirror the signed release fixture of the old Python test. The signed
 // installer itself still needs Python. Use the native folder installer on
 // the verified release and fill in the release fields from _fetch_release.
 fn install(h: &Home) {

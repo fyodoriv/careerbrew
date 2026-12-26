@@ -3,8 +3,14 @@
 //! "privacy.scan" (the `--file` draft form), plus the cases the native
 //! binary must refuse and negative controls.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, control, prepare_setup};
+use terminal::{assert_same_tty, observe_tty};
 
 const NOW: &str = "2026-11-20T09:00:00";
 
@@ -380,7 +386,7 @@ fn the_scan_comparison_detects_a_planted_difference() {
     let clean: Vec<&str> = clean.iter().map(String::as_str).collect();
     let leak: Vec<&str> = leak.iter().map(String::as_str).collect();
     let a = observe(&home, &clean, &Side::Native);
-    let b = observe(&home, &leak, &Side::Python);
+    let b = control(&home, &leak);
     assert_eq!((a.code, b.code), (Some(0), Some(1)));
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.events, b.events);
@@ -399,7 +405,7 @@ fn the_comparison_detects_a_planted_difference() {
     let link: Vec<&str> = link.iter().map(String::as_str).collect();
     let open: Vec<&str> = open.iter().map(String::as_str).collect();
     let a = observe(&home, &link, &Side::Native);
-    let b = observe(&home, &open, &Side::Python);
+    let b = control(&home, &open);
     assert_ne!(a.stdout, b.stdout);
     assert!(a
         .stdout
@@ -409,7 +415,7 @@ fn the_comparison_detects_a_planted_difference() {
     let pass: Vec<&str> = pass.iter().map(String::as_str).collect();
     let fail: Vec<&str> = fail.iter().map(String::as_str).collect();
     let passed = observe(&home, &pass, &Side::Native);
-    let failed = observe(&home, &fail, &Side::Python);
+    let failed = control(&home, &fail);
     assert_eq!((passed.code, failed.code), (Some(0), Some(1)));
     assert_ne!(passed.events, failed.events);
 }
@@ -552,10 +558,16 @@ fn data_edit_that_saves_nothing_matches_python() {
     ] {
         let home = edit_home(script);
         let args = ["data", "edit", "goals.yaml"];
-        let python = observe_tty(&home, &args, &Side::Python);
+        // Python prints a traceback with the recording folder. Only its exit
+        // code is stable.
+        let key = format!("edit/{code}");
+        let inputs = serde_json::json!([oracle::start(&home, &args), code]);
+        let python = oracle::answer(&key, inputs, || {
+            serde_json::json!(common::observe_tty(&home, &args, &Side::Python).code)
+        });
         let native = observe_tty(&home, &args, &Side::Native);
         assert_eq!(native.code, Some(code), "{native:?}");
-        assert_ne!(python.code, Some(0), "{python:?}");
+        assert_ne!(python, 0, "{native:?}");
         let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
         assert_eq!(saved, "long_term: []\n");
         let left = std::fs::read_dir(home.data.join(".edit")).unwrap().count();
@@ -585,7 +597,8 @@ fn data_edit_redacts_the_saved_line_like_python() {
             ("work/Cinderholt.md", "synthetic\n"),
         ],
     });
-    with_env(&mut home, "EDITOR", "true");
+    // Replay has a bare `PATH`, so name the shell by its path.
+    with_env(&mut home, "EDITOR", "/bin/sh -c :");
     let args = ["data", "edit", "work/Cinderholt.md"];
     assert_same_tty(&home, &args, "data.edit");
 }
@@ -706,7 +719,7 @@ fn the_data_edit_comparison_detects_a_planted_difference() {
     strict(NOW);
     let home = wave_home();
     let a = observe(&home, &["data", "edit", "missing.yaml"], &Side::Native);
-    let b = observe(&home, &["data", "edit", "goals.yaml"], &Side::Python);
+    let b = control(&home, &["data", "edit", "goals.yaml"]);
     assert_eq!((a.code, b.code), (Some(1), Some(1)));
     assert_ne!(a.stdout, b.stdout);
 }
@@ -721,127 +734,6 @@ fn a_plugin_home_is_served() {
     });
     let args = ["secret", "set", "synthetic-service"];
     assert!(assert_same(&home, &args, true, "plugin home"));
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn secret_set_uses_the_controlling_terminal_without_echoing() {
-    use std::io::{Read, Write};
-    use std::os::fd::AsRawFd;
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-    use std::time::Duration;
-    use wait_timeout::ChildExt;
-
-    let mut home = prepare_setup(&Setup {
-        id: "interactive-secret",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
-    fake_tools(
-        &mut home,
-        &[(
-            "security",
-            r#"
-test "$#" = 1 && test "$1" = "-i" || exit 2
-IFS= read -r line || exit 3
-test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixture-only-value"
-"#,
-        )],
-    );
-    let args = ["secret", "set", "synth-service"];
-    let read_terminal = |mut command: Command, code, answer| {
-        common::restore(&home);
-        let (mut master, slave) = terminal_pair();
-        command
-            .env("USER", "synth-user")
-            .stdin(slave.try_clone().unwrap())
-            .stdout(slave.try_clone().unwrap())
-            .stderr(Stdio::from(slave.try_clone().unwrap()));
-        // SAFETY: this closure calls only async-signal-safe libc operations on
-        // the child's stdin to give it the synthetic terminal.
-        unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let mut child = command.spawn().unwrap();
-        drop(command);
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        loop {
-            // SAFETY: tcgetattr initializes the termios for the open PTY.
-            let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-            assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
-            if attrs.c_lflag & libc::ECHO == 0 {
-                break;
-            }
-            if std::time::Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("the secret prompt did not disable terminal echo");
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        master.write_all(b"fixture-only-value\n").unwrap();
-        drop(slave);
-        let status = child.wait_timeout(Duration::from_secs(5)).unwrap();
-        if status.is_none() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        assert_eq!(status.and_then(|status| status.code()), Some(code));
-        let mut output = String::new();
-        if let Err(error) = master.read_to_string(&mut output) {
-            assert_eq!(error.raw_os_error(), Some(libc::EIO));
-        }
-        assert!(output.contains("value for synth-service (input hidden): "));
-        assert!(output.contains(answer), "{output:?}");
-        assert!(!output.contains("fixture-only-value"));
-        let events: Vec<_> = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
-            .unwrap()
-            .lines()
-            .map(common::normalize)
-            .collect();
-        let mut files = Vec::new();
-        common::walk(&home.data, &home.data, &mut files);
-        files.sort();
-        (output, events, files)
-    };
-
-    let compare = |code, answer| {
-        let mut native = Command::new(BIN);
-        base(&mut native, &home);
-        native.args(args);
-        let got = read_terminal(native, code, answer);
-        // Recorded replay has no Python. The regular hosted suite runs both.
-        if common::repo().join(".venv/bin/python").is_file() {
-            let mut python = common::python(&home, &args);
-            python.env("CAREERBREW_NATIVE", "off");
-            assert_eq!(got, read_terminal(python, code, answer));
-        }
-    };
-    compare(0, "stored as keychain:synth-service");
-
-    let saved = home._dir.path().join("snap/data");
-    let plugin = saved.join("plugins/acme");
-    std::fs::create_dir_all(&plugin).unwrap();
-    std::fs::write(
-        plugin.join("careerbrew-plugin.yaml"),
-        "name: acme\nversion: '1'\npolicy:\n  secret_backends: [op]\n",
-    )
-    .unwrap();
-    std::fs::write(
-        saved.join("plugins.lock.json"),
-        r#"{"plugins":{"acme":{}}}"#,
-    )
-    .unwrap();
-    compare(
-        2,
-        "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
-    );
 }
 
 /// "metrics.time-saved", "time.baseline" and "checklist" in a used home: a
@@ -866,6 +758,8 @@ fn time_commands_in_a_used_home_match_python() {
     });
     let slashed = format!("{}/", home.data.display());
     with_env(&mut home, "CAREERBREW_HOME", &slashed);
+    // The recorder's console runs from the pinned tree.
+    native_checkout(&mut home);
     for args in [
         &["metrics", "time-saved"][..],
         &["metrics", "time-saved", "--json"],

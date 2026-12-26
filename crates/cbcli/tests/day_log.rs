@@ -223,10 +223,10 @@ fn a_refusal_inside_the_check_writes_no_data() {
 /// with `careerbrew connect slack`, as in Python's `_slack_source()`.
 #[test]
 fn the_draft_knows_a_slack_source_of_the_owner() {
-    let slack = "- {kind: slack, token: 'env:SYNTHETIC_SLACK'}\n";
+    let slack = "- {kind: slack, token: 'op://synthetic/update/slack'}\n";
     let jira = "- {kind: jira, token: 'env:SYNTHETIC_JIRA'}\n";
     let email = "timezone: America/New_York\npm_send_via: email\n";
-    let plain = "timezone: America/New_York\n";
+    let plain = "timezone: America/New_York\npm_slack: '#synthetic-pm'\n";
     // (settings, file, text, wanted `slack_configured`)
     let cases = [
         (
@@ -261,11 +261,22 @@ fn the_draft_knows_a_slack_source_of_the_owner() {
         files.insert("settings.yaml".into(), json!(settings));
         files.insert(file.into(), json!(text));
         let (root, _) = home_of(&json!({ "files": files }), &base);
+        use std::os::unix::fs::PermissionsExt;
+        let marker = base.join("secret-read");
+        let tool = base.join("op");
+        std::fs::write(&tool, "#!/bin/sh\n: > \"$HOME/secret-read\"\nexit 1\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
         let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+            .env("PATH", format!("{}:/usr/bin:/bin", base.display()))
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(0), "{file} {text}: {out:?}");
+        assert!(!marker.exists(), "building the PM view read a credential");
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("op://synthetic"));
         let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+        if settings == plain {
+            assert_eq!(view["pm"]["to"], "#synthetic-pm");
+        }
         assert_eq!(
             view["pm"]["slack_configured"],
             json!(wanted),

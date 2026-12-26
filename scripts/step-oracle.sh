@@ -10,7 +10,7 @@ source scripts/oracle-suite.sh
 
 # Derive the default list from the tests, even when recording a missing file.
 step_suites() {
-    grep -El '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"/step_*.rs |
+    grep -El '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"/*.rs |
         sed -e 's|.*/||' -e 's/\.rs$//' | LC_ALL=C sort
 }
 
@@ -150,8 +150,8 @@ fi
 validate_suites() {
     local tests=$1 fixtures=$2 names=$3 suite inputs
     for suite in "${suites[@]}"; do
-        if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]]; then
-            echo 'Invalid suite name. Expected ^step_[a-zA-Z0-9_]+$' >&2
+        if [[ ! "$suite" =~ ^[a-zA-Z0-9_]+$ ]]; then
+            echo 'Invalid suite name. Expected ^[a-zA-Z0-9_]+$' >&2
             return 2
         fi
         if ! grep -Fxq "$suite" "$names"; then

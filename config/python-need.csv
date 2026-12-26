@@ -1484,7 +1484,7 @@ day.dismiss-all,seeded,native,handled
 day.end,seeded,native,handled
 day.handoff,seeded,native,handled
 day.history,seeded,native,handled
-day.inbox,seeded,python,exit-64
+day.inbox,seeded,native,handled
 day.log,seeded,native,handled
 day.loop,seeded,native,handled
 day.next,seeded,native,handled

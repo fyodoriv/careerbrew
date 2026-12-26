@@ -1,0 +1,305 @@
+{
+  "cases": {
+    "drill_next_with_the_topic_starts_with_the_worked_example#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "AI drill topics",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 79 a35bc896ecd48fb5"
+        ],
+        "stdout": "[learn] ai-sd-support-1-worked · topic: llm system design · round: system-design\nLesson: Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case.\nQuestion: Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why.\nRubric (binary): scope: Stated the goal, what counts as a failure, and what is out of scope; scoring: Said how answers are scored before and after launch; data: Said which data the model sees, how it is fetched, and how to check it; flow: Drew the model and tool flow with limits on steps, tools and permissions; numbers: Gave cost and speed numbers that change a decision; failure: Covered failure, fallback and when a person reviews or takes over\ngrade with: careerbrew drill answer ai-sd-support-1-worked --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "09e3811997ea56db2b67dada9933377dfeb7eb2f2ecaae56b68fa481065633b0"
+    },
+    "drill_tracks_use_only_the_current_goal_and_saved_target#0": {
+      "args": [
+        "drill",
+        "next",
+        "--json"
+      ],
+      "label": "staff",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 29 2b46d7671307982f",
+          "tutor/gap-items.yaml 112 721583f2f2ce6e2a"
+        ],
+        "stdout": "{\n  \"id\": \"aaa-staff\",\n  \"topic\": \"staff system design\",\n  \"round\": \"system-design\",\n  \"rubric\": \"behavioral\",\n  \"prompt\": \"Explain\",\n  \"origin\": \"generated\",\n  \"mode\": \"learn\",\n  \"criteria\": [\n    {\n      \"id\": \"star\",\n      \"text\": \"Followed STAR with a clear situation and task\"\n    },\n    {\n      \"id\": \"ownership\",\n      \"text\": \"Focused on own actions (\\\"I\\\"), not the team's\"\n    },\n    {\n      \"id\": \"result\",\n      \"text\": \"Gave a measurable result\"\n    },\n    {\n      \"id\": \"tradeoff\",\n      \"text\": \"Named a trade-off or conflict and how it was resolved\"\n    },\n    {\n      \"id\": \"learning\",\n      \"text\": \"Ended with a lesson or what they would do differently\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "f1221f5d4aa0bdbb0cb5dacbdb0f2cc6e5ba23d65eb229b21dbd6d9db8efabef"
+    },
+    "drill_tracks_use_only_the_current_goal_and_saved_target#1": {
+      "args": [
+        "drill",
+        "next",
+        "--json"
+      ],
+      "label": "promotion",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 78 ef24c0483c48b351"
+        ],
+        "stdout": "{\n  \"id\": \"arrays-two-pointers-1\",\n  \"topic\": \"data structures\",\n  \"round\": \"coding\",\n  \"rubric\": \"coding\",\n  \"teach\": \"Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\",\n  \"prompt\": \"Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\",\n  \"origin\": \"base\",\n  \"mode\": \"learn\",\n  \"criteria\": [\n    {\n      \"id\": \"clarify\",\n      \"text\": \"Asked clarifying questions or stated assumptions and edge cases before coding\"\n    },\n    {\n      \"id\": \"approach\",\n      \"text\": \"Explained a brute-force idea and an improved approach before coding\"\n    },\n    {\n      \"id\": \"correct\",\n      \"text\": \"Final code is correct on normal and edge cases\"\n    },\n    {\n      \"id\": \"complexity\",\n      \"text\": \"Stated correct time and space complexity\"\n    },\n    {\n      \"id\": \"test\",\n      \"text\": \"Walked through at least one test case by hand\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "e5385c9d7c05dda866b64edb9563cc7355cec1741d798649ee193eaf1680c505"
+    },
+    "drill_tracks_use_only_the_current_goal_and_saved_target#2": {
+      "args": [
+        "drill",
+        "next",
+        "--json"
+      ],
+      "label": "expired",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 94 e843bc4403b42dac"
+        ],
+        "stdout": "{\n  \"id\": \"arrays-two-pointers-1\",\n  \"topic\": \"data structures\",\n  \"round\": \"coding\",\n  \"rubric\": \"coding\",\n  \"teach\": \"Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\",\n  \"prompt\": \"Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\",\n  \"origin\": \"base\",\n  \"mode\": \"learn\",\n  \"criteria\": [\n    {\n      \"id\": \"clarify\",\n      \"text\": \"Asked clarifying questions or stated assumptions and edge cases before coding\"\n    },\n    {\n      \"id\": \"approach\",\n      \"text\": \"Explained a brute-force idea and an improved approach before coding\"\n    },\n    {\n      \"id\": \"correct\",\n      \"text\": \"Final code is correct on normal and edge cases\"\n    },\n    {\n      \"id\": \"complexity\",\n      \"text\": \"Stated correct time and space complexity\"\n    },\n    {\n      \"id\": \"test\",\n      \"text\": \"Walked through at least one test case by hand\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "10d70cfb824d5d35094ea1050bb93a9b1f6b8e378cf4cf33cfec01fad70b631c"
+    },
+    "only_the_owner_removes_a_goal#0": {
+      "args": [
+        "goals",
+        "remove",
+        "Grow at work"
+      ],
+      "label": "an agent",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 211 3fceaf7abbb98775"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true,
+      "start": "1f51e71f23d51ec935e19ba1add39f0c2d4bb2d111142271d8140231cf0e32a9"
+    },
+    "only_the_owner_removes_a_goal#1": {
+      "args": [
+        "goals",
+        "remove",
+        "grow  AT work"
+      ],
+      "label": "grow  AT work",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 723 f2150349f18e5489",
+          "goals.yaml 204 87d3d74fe6f389bf"
+        ],
+        "stdout": "goal removed: Grow at work. Upcoming goal: Promotion case. Today is re-planned.\n"
+      },
+      "served": true,
+      "start": "2f8c1ec8ff551823e12845ffed616507f6fbee0c78ab67451828b920526921ea"
+    },
+    "only_the_owner_removes_a_goal#2": {
+      "args": [
+        "goals",
+        "remove",
+        "grow at work"
+      ],
+      "label": "grow at work",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1043 ecc640f0253a6fa7",
+          "goals.yaml 351 55bfe0fec0c4b9ec"
+        ],
+        "stdout": "goal removed: Promotion case. Upcoming goal: Grow at work. Today is re-planned.\n"
+      },
+      "served": true,
+      "start": "4f9c06159979c4320e692909dcf34cd1faf0b2a20756f0ad0dcf21bb3a310994"
+    },
+    "only_the_owner_removes_a_goal#3": {
+      "args": [
+        "goals",
+        "remove",
+        "nothing"
+      ],
+      "label": "nothing",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 211 3fceaf7abbb98775"
+        ],
+        "stdout": "no saved goal has that name. Your goals: Promotion case; Grow at work\n"
+      },
+      "served": true,
+      "start": "a9fe0b5c4efaee2663f7bda5d1a7344c91f2bc16150ab94f982febc3c3eb3840"
+    },
+    "the_goal_list_names_the_goal_that_drives_lessons#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals show at work",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 211 3fceaf7abbb98775",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "→ Promotion case [promotion] · 2027-03-01\n  Grow at work [grow]\nupcoming: Promotion case [promotion] · 101 day(s) left · 20 min/day\nfocus: your promotion case\nlessons follow: Grow at work [grow] · 30 min/day · growing at your current job\n"
+      },
+      "served": true,
+      "start": "07bde75251e6a80111aca866deecde41250d6d6d75d01be9f63a67c168fe6a11"
+    },
+    "the_goal_list_names_the_goal_that_drives_lessons#1": {
+      "args": [
+        "goals",
+        "set",
+        "Grow at work",
+        "--kind",
+        "grow",
+        "--topics",
+        "ai engineering",
+        "--minutes",
+        "45"
+      ],
+      "label": "goals set at work",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 2;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1043 4fdc21f52af3ae31",
+          "goals.yaml 365 0b36a1f6bf28ede0",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "goal added to the queue: Grow at work. Promotion case stays current until 2027-03-01. Your lessons already follow the new goal. Today re-planned: 3 study block(s) first.\n"
+      },
+      "served": true,
+      "start": "9c7ff14a45b19c13a5932db1857fccc5c853ecb566917dad8703ae5dd116d597"
+    },
+    "the_topic_puts_the_ai_patterns_first#0": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "plain",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 65 8d6905da5d2f869e"
+        ],
+        "stdout": "next: Lesson: arrays and hashing\nwhy: You are about to start arrays and hashing exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "02fa63dbe5465c0462d1a6f93cfe67a4fc0947e0f346fb1d5293095b3f209c97"
+    },
+    "the_topic_puts_the_ai_patterns_first#1": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "ai-job",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 79 a35bc896ecd48fb5"
+        ],
+        "stdout": "next: Lesson: Python for AI work\nwhy: You are about to start python for ai work exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "2457c8bc2ecb22fa3780cdde1f3bc6dd3c08bc8706a9091f47a2d4512678db9e"
+    },
+    "the_topic_puts_the_ai_patterns_first#2": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "ai-learn",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 74 232916bfcba9c925"
+        ],
+        "stdout": "next: Lesson: Python for AI work\nwhy: You are about to start python for ai work exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "2c0c9c7df62342960ad2e3fe743a85f4a4aaf30e22b1ea51551e69457557ade1"
+    },
+    "the_topic_puts_the_ai_patterns_first#3": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "ai-custom",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 75 483a935c5eecd5b8"
+        ],
+        "stdout": "next: Lesson: Python for AI work\nwhy: You are about to start python for ai work exercises; learn the idea first.\n"
+      },
+      "served": true,
+      "start": "9b0b03a6c1bddf7433430823183e1a4c2b16f2b907f86bc0319a8fe0492619cd"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

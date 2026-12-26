@@ -8,12 +8,10 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The version from the same package manifest Python's metadata reads.
+/// The careerbrew version: this crate's Cargo version. `scripts/release.sh`
+/// moves it together with `pyproject.toml`.
 pub fn project_version() -> &'static str {
-    include_str!("../../../pyproject.toml")
-        .lines()
-        .find_map(|line| line.strip_prefix("version = "))
-        .map_or("0.0.0", |value| value.trim().trim_matches('"'))
+    env!("CARGO_PKG_VERSION")
 }
 
 /// Fixed words only. Never accept a path or even an arbitrary identifier.
