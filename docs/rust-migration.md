@@ -497,7 +497,10 @@ On 26 December 2026 the owner clarified that a value the app can save must remai
 For example, the number `20261208` and the text `2026-W50-2` both mean 8 December 2026.
 Both add three urgency points when due within two days.
 Null, false, zero, empty text, an empty list and an empty mapping all mean no deadline.
-Week and Today reject binary values, sets and nonempty collections before reading the view cache.
+The saved task reader also accepts legacy values that the API would decline for a new task.
+Day plan, Day next, Week and Today display timestamps, lists and mappings through `planner::saved_texts`.
+A value that Python reads and displays is never damage. If it has no calendar date, it adds no urgency.
+The separate port for binary values, sets, nested dates and mappings with equivalent keys remains open in #1995.
 For `minutes_per_day`, the diagnostic reader keeps underscores even in unquoted YAML numbers so the message can explain why to write `30` for `3_0`.
 Inbox proposal ids must be distinct from existing task ids regardless of file order.
 The day watcher checks the plan inputs before each turn. `day watch status` checks the same inputs and shows the repair until the file is fixed.

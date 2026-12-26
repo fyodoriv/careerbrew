@@ -1395,9 +1395,8 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
 pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
-    let reader = if log { Reader::Log } else { Reader::Planner };
     if let Some(problem) =
-        saved_inputs::tasks(store, root, reader).or_else(|| saved_inputs::goals(store, root))
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
     {
         return Some(damaged_stop(problem));
     }

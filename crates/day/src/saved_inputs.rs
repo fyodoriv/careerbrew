@@ -5,10 +5,8 @@ use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Reader {
-    Log,
-    Planner,
+    Day,
     Inbox { show: bool },
-    Web,
 }
 
 /// A record opened without creating a key or taking a write lock.
@@ -106,31 +104,21 @@ pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
             }
             continue;
         }
-        if reader != Reader::Web {
-            if !matches!(get("id"), Some(Canon::Str(s)) if !s.is_empty()) {
-                return problem(
-                    "id",
-                    "id must be nonempty text",
-                    "give the task a unique text id",
-                );
-            };
-            if !matches!(get("title"), Some(Canon::Str(_))) {
-                return problem(
-                    "title",
-                    "title must be text",
-                    "write the task title in quotes",
-                );
-            }
+        // Legacy due values are displayable even when they add no urgency.
+        // planner::saved_texts handles their original YAML types.
+        if !matches!(get("id"), Some(Canon::Str(s)) if !s.is_empty()) {
+            return problem(
+                "id",
+                "id must be nonempty text",
+                "give the task a unique text id",
+            );
         }
-        if let Some(due) = get("due") {
-            let invalid = match reader {
-                Reader::Planner => !matches!(due, Canon::Null | Canon::Str(_) | Canon::Date(_)),
-                Reader::Web => matches!(due, Canon::Map(_) | Canon::List(_)),
-                _ => false,
-            };
-            if invalid && !crate::planner::api_due(due) {
-                return problem("due", "due must be a date", "write the date as 2026-12-31");
-            }
+        if !matches!(get("title"), Some(Canon::Str(_))) {
+            return problem(
+                "title",
+                "title must be text",
+                "write the task title in quotes",
+            );
         }
     }
     None
