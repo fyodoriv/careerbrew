@@ -190,3 +190,48 @@ fn day_watch_status_redacts_plugin_terms_in_the_summary() {
         .stdout
         .contains("[REDACTED]"));
 }
+
+/// The controls (#2345). `pause` writes the clock, so only its refusal is
+/// compared here; `watch_controls.rs` holds its success.
+const ON_STATE: (&str, &str) = (
+    "day/watch.json",
+    r#"{"state":"on","version":2,"pid":123,"reloads":2,"cpu_history":[]}"#,
+);
+
+#[test]
+fn day_watch_controls_without_a_watcher() {
+    strict(NOW);
+    for (id, files) in [
+        ("controls-fresh", &[ZONE, PLAIN] as &'static [_]),
+        ("controls-on", &[ZONE, PLAIN, ON_STATE]),
+        (
+            "controls-old",
+            &[ZONE, PLAIN, ("day/watch.json", "{\"state\": \"paused\"}")],
+        ),
+        (
+            "controls-terms",
+            &[ZONE, PLAIN, ON_STATE, ("sensitive-terms.txt", "watcher\n")],
+        ),
+    ] {
+        let h = home(id, files);
+        for action in ["off", "resume", "reload"] {
+            let args = ["day", "watch", action];
+            assert_same(&h, &args, false, &format!("{id} {action}"));
+        }
+        let args = ["day", "watch", "off", "--interval", "5"];
+        assert_same(&h, &args, false, &format!("{id} off interval"));
+    }
+}
+
+#[test]
+fn a_folder_as_the_loop_file_refuses_every_control() {
+    strict(NOW);
+    let h = home(
+        "controls-folder",
+        &[ZONE, PLAIN, ON_STATE, ("day/watch.loop.lock/keep", "")],
+    );
+    for action in ["on", "off", "pause", "resume", "reload"] {
+        let args = ["day", "watch", action];
+        assert_same(&h, &args, false, &format!("folder {action}"));
+    }
+}
