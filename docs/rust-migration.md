@@ -14290,6 +14290,8 @@ The daily send compares that `app_version`, `os` and `arch` are there, not their
 The record-install case compares the events without the duration digits, as before.
 `parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
 They read every command of the registry, so they are deleted with #304 too.
+The pinned Python predates the error lines of a failed save at the telemetry question.
+So the Python half of that case stays live in `argparse_parity`, and the native half needs no recording.
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
