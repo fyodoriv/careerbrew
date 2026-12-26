@@ -3132,7 +3132,7 @@ impl TicketSearch {
         {
             return None;
         }
-        let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+        let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
             return None;
         }
@@ -3171,11 +3171,10 @@ impl TicketSearch {
     /// writes. It asks once, and the caller never hands over after it: None
     /// is an answer this port cannot list.
     fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+        // Python's 30 seconds start at the request, after the password tool.
+        let transport = self.transport.within(std::time::Duration::from_secs(30));
         let (answer, body) =
-            match self
-                .transport
-                .get_json_text(&self.url, &self.headers, self.allowed.as_deref())
-            {
+            match transport.get_json_text(&self.url, &self.headers, self.allowed.as_deref()) {
                 Ok(answer) => answer,
                 Err(_) => return Some(Vec::new()),
             };

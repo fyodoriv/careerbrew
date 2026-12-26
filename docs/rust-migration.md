@@ -14998,5 +14998,3 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
-
-||||||| merged common ancestors
