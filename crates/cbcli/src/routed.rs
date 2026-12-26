@@ -33,6 +33,29 @@ pub const COMMANDS: &[&str] = &[
     "backup.verify",
 ];
 
+/// `path` without its `.` steps, as `pathlib.Path` reads it.
+fn without_dot_steps(path: &str) -> String {
+    let kept: Vec<&str> = path.split('/').filter(|step| *step != ".").collect();
+    match kept.join("/") {
+        empty if empty.is_empty() && path.starts_with('/') => "/".to_owned(),
+        empty if empty.is_empty() => ".".to_owned(),
+        folded => folded,
+    }
+}
+
+/// Python reads these variables through `pathlib`, so `/./` and a leading
+/// `./` name the same folder there. Rewrite them in this process before
+/// anything reads them. Call it in `main`, before a thread starts.
+pub fn fold_dot_steps() {
+    for key in ["HOME", "CAREERBREW_HOME", "CAREERBREW_KEY_FILE"] {
+        if let Ok(value) = std::env::var(key) {
+            if value.split('/').any(|step| step == ".") {
+                std::env::set_var(key, without_dot_steps(&value));
+            }
+        }
+    }
+}
+
 /// True when `pathlib.Path` prints `path` unchanged.
 fn plain_path(path: &str) -> bool {
     !(path.contains("//")
@@ -339,5 +362,31 @@ pub fn export_home(args: &[String], caps: &events::Caps) {
     }
     if let Some(home) = &caps.home {
         std::env::set_var("CAREERBREW_HOME", home);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_dot_steps;
+
+    /// Each pair is what `str(pathlib.PurePosixPath(path))` prints, but for
+    /// a doubled or trailing slash, which stays for the slash checks.
+    #[test]
+    fn dot_steps_fold_as_pathlib_folds_them() {
+        for (path, folded) in [
+            ("/x/./data", "/x/data"),
+            ("./x", "x"),
+            ("/x/.", "/x"),
+            ("/.", "/"),
+            ("./", "."),
+            (".", "."),
+            ("~/./data", "~/data"),
+            ("//x/./y", "//x/y"),
+            ("/x/./", "/x/"),
+            ("/x/../y", "/x/../y"),
+            ("/x/.config", "/x/.config"),
+        ] {
+            assert_eq!(without_dot_steps(path), folded, "{path}");
+        }
     }
 }

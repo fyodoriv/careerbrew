@@ -33,7 +33,7 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-const PRACTICE: &str = include_str!("../../src/careerbrew/tutor/exercises.py");
+const PRACTICE: &str = include_str!("../../crates/exercises/src/harness.txt");
 const EQUIVALENT: &str = "scripts/mutate-exercises-equivalent.yaml";
 const MEMORY_BYTES: u64 = 768 * 1024 * 1024;
 
@@ -289,11 +289,7 @@ pub fn mutants(source: &str) -> Result<Vec<Mutant>, String> {
 // ---------- running a mutant ----------
 
 fn harness() -> Result<&'static str, String> {
-    PRACTICE
-        .split_once("HARNESS = r\"\"\"")
-        .and_then(|(_, rest)| rest.split_once("\"\"\""))
-        .map(|(body, _)| body)
-        .ok_or_else(|| "missing practice harness".into())
+    Ok(PRACTICE)
 }
 
 fn set_limits(cpu: u64) -> std::io::Result<()> {

@@ -13,6 +13,13 @@ const START: &str = "2026-11-20T09:00:00+00:00";
 /// The one call a reused refresh makes: are the web pages still whole?
 const PAGES_CHECK: &str = "bash scripts/build-web.sh --check";
 
+fn built_in_commands() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../commands")
+        .canonicalize()
+        .unwrap()
+}
+
 struct Fixture {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -274,6 +281,24 @@ fn a_later_update_discovers_a_new_checkout_with_the_same_remote() {
     assert_eq!(refreshed[1]["for"], serde_json::json!(["setting"]));
     assert_eq!(refreshed[1]["status"], "current");
     assert_eq!(fetches(&f.calls()), 2, "refresh each checkout of a remote");
+
+    // Update-only omits duplicate_of from its report. Plain start emits it.
+    let commands = built_in_commands();
+    let out = f.run_at(
+        START,
+        &["day", "start", "--json"],
+        &[
+            ("SHELL", "/bin/sh"),
+            ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let start: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rows = start["refresh"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{start}");
+    assert_eq!(rows[0]["path"], f.checkout.to_str().unwrap());
+    assert_eq!(rows[0]["duplicate_of"], "");
+    assert_eq!(rows[1]["duplicate_of"], rows[0]["path"]);
 }
 
 #[test]
@@ -293,11 +318,12 @@ fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
     assert!(linked.join(".git").is_file());
     let nested = linked.join("ceiling/leaf");
     fs::create_dir_all(&nested).unwrap();
-    let alias = f.root.join("alias");
-    std::os::unix::fs::symlink(&nested, &alias).unwrap();
+    let command = nested.join("command.md");
+    fs::write(&command, "# Synthetic command\n").unwrap();
+    let alias = f.root.join("alias.md");
+    std::os::unix::fs::symlink(&command, &alias).unwrap();
     let settings = format!(
-        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}', '{}']\n",
-        nested.display(),
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\n",
         alias.display()
     );
     fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
@@ -313,6 +339,13 @@ fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
     let ceiling = linked.join("ceiling");
     let without = report(&[("GIT_CEILING_DIRECTORIES", ceiling.to_str().unwrap())], 0);
     assert_eq!(without["refresh"].as_array().unwrap().len(), 1, "{without}");
+    fs::remove_file(alias).unwrap();
+    let no_alias = report(&[], 0);
+    assert_eq!(
+        no_alias["refresh"].as_array().unwrap().len(),
+        1,
+        "{no_alias}"
+    );
 }
 
 #[test]
@@ -384,6 +417,29 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         assert_eq!(step(&before), "");
         assert_eq!(step(&after), *head);
     }
+
+    git(
+        &f.root,
+        &["init", "-q", "--bare", "--template=", "foreign.git"],
+    );
+    git(&outside, &["remote", "add", "origin", "../foreign.git"]);
+    git(&outside, &["push", "-q", "-u", "origin", "HEAD"]);
+    let builtin = built_in_commands();
+    let update = f.start_at(
+        START,
+        &["--json", "--force"],
+        &[
+            ("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap()),
+            ("CAREERBREW_COMMANDS_DIR", builtin.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(update.status.code(), Some(0), "{update:?}");
+    let update: Value = serde_json::from_slice(&update.stdout).unwrap();
+    assert_eq!(update["ok"], true, "{update}");
+    let rows = update["refresh"].as_array().unwrap();
+    let discovered: Vec<_> = rows.iter().filter(|row| row["after"] == *head).collect();
+    assert_eq!(discovered.len(), 1, "{update}");
+    assert_eq!(discovered[0]["for"], aliases);
 }
 
 #[test]

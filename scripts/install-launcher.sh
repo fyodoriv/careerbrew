@@ -2,8 +2,19 @@
 # Install the `careerbrew` command (issue #304): a small launcher in ~/.local/bin that runs careerbrew from this
 # checkout, wherever it lives. Commands and skills call `careerbrew ...` and read files from `$(careerbrew where)`,
 # so no file hardcodes ~/apps/careerbrew. Safe to run again.
-# Usage: scripts/install-launcher.sh [checkout]   (CAREERBREW_BIN_DIR overrides ~/.local/bin)
+# Usage: scripts/install-launcher.sh [--native|--python] [checkout]   (CAREERBREW_BIN_DIR overrides ~/.local/bin)
+# --native starts target/release/careerbrew-native, so a start needs no Python (#2245); --python is the way back.
+# With neither, the installed launcher keeps its mode; a new one is python.
 set -euo pipefail
+asked=""
+case "${1:-}" in
+  --native | --python) asked="${1#--}"; shift ;;
+  -*) echo "usage: scripts/install-launcher.sh [--native|--python] [checkout]" >&2; exit 2 ;;
+esac
+if [ $# -gt 1 ]; then
+  echo "usage: scripts/install-launcher.sh [--native|--python] [checkout]" >&2
+  exit 2
+fi
 root="$(cd "${1:-$(dirname "$0")/..}" && pwd -P)"
 bin_dir="${CAREERBREW_BIN_DIR:-$HOME/.local/bin}"
 launcher="$bin_dir/careerbrew"
@@ -19,16 +30,68 @@ if [ -e "$launcher" ] && ! grep -qF "$marker" "$launcher"; then
   exit 0
 fi
 
+was=python
+if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
+mode="${asked:-$was}"
+# Only an explicit switch needs the program now: a refresh must not fail while a build is replacing it.
+if [ "$asked" = native ] && [ ! -x "$root/target/release/careerbrew-native" ]; then
+  echo "not installed: no program $root/target/release/careerbrew-native; run scripts/build-native.sh first" >&2
+  exit 1
+fi
+
+# record <event> <python|native>: one content-free row in the local event log (docs/observability.md).
+record() {
+  [ "${CAREERBREW_EVENTS:-}" != off ] || return 0
+  logs="${CAREERBREW_HOME:-$root/private}/logs"
+  case "$logs" in "~/"*) logs="$HOME/${logs#??}" ;; esac
+  mkdir -p "$logs" 2>/dev/null || return 0
+  { printf '{"event": "%s", "status": "%s", "ts": "%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$logs/events.jsonl"; } 2>/dev/null || :
+}
+
 mkdir -p "$bin_dir"
 tmp="$(mktemp "$bin_dir/.careerbrew.XXXXXX")"
 cat >"$tmp" <<EOF
 #!/bin/sh
 $marker
 root='$root'
-if [ "\${1:-}" = where ]; then printf '%s\n' "\$root"; exit 0; fi
-exec uv run --project "\$root" careerbrew "\$@"
+mode=$mode
+EOF
+# Quoted: nothing below is expanded at install time.
+cat >>"$tmp" <<'EOF'
+if [ "${1:-}" = where ]; then printf '%s\n' "$root"; exit 0; fi
+program="$root/target/release/careerbrew-native"
+# A missing program (a build replaces it, or failed) leaves Python answering.
+way=python
+# The kill switch, read as Python reads it: any letter case, spaces around it.
+kill="${CAREERBREW_NATIVE:-}"
+if [ -n "$kill" ]; then kill="$(printf '%s' "$kill" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')"; fi
+if [ "$mode" = native ] && [ "$kill" != off ] && [ -x "$program" ]; then way=native; fi
+# One content-free row for each start: which side started, and when (docs/observability.md).
+if [ "${1:-}" != --version ] && [ "${CAREERBREW_EVENTS:-}" != off ]; then
+  logs="${CAREERBREW_HOME:-$root/private}/logs"
+  case "$logs" in "~/"*) logs="$HOME/${logs#??}" ;; esac
+  if [ -d "$logs" ]; then
+    { printf '{"event": "cli.start", "status": "%s", "ts": "%s"}\n' "$way" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$logs/events.jsonl"; } 2>/dev/null || :
+  fi
+fi
+if [ "$way" = native ]; then
+  # The stored help pages are 80 columns wide.
+  for word; do case "$word" in -h | --help) COLUMNS=80; export COLUMNS ;; esac; done
+  # The checkout's other programs (careerbrew-sponsors-count) are found by name, as under uv.
+  PATH="$(dirname "$program")${PATH:+:$PATH}"
+  CAREERBREW_NATIVE_REPO="$root"
+  export PATH CAREERBREW_NATIVE_REPO
+  exec "$program" "$@"
+fi
+exec uv run --project "$root" careerbrew "$@"
 EOF
 chmod 755 "$tmp"
 mv "$tmp" "$launcher"
-echo "installed: $launcher -> $root"
+# A switch of the mode is counted too: a row with status python is one switch back.
+if [ "$mode" != "$was" ]; then record cli.launcher "$mode"; fi
+if [ "$mode" = native ]; then
+  echo "installed: $launcher -> $root (native; way back: scripts/install-launcher.sh --python)"
+else
+  echo "installed: $launcher -> $root"
+fi
 case ":$PATH:" in *":$bin_dir:"*) ;; *) echo "note: add $bin_dir to PATH so agents and shells find \`careerbrew\`" ;; esac

@@ -22,18 +22,6 @@ fn question(home: &Home, recheck: &str) {
     );
 }
 
-fn recheck(home: &Home, env: &[(&str, &str)]) -> Value {
-    let (code, output, err) = home.run_with(NOW, env, &["day", "question", "recheck", "--json"]);
-    assert_eq!(code, 0, "{output}{err}");
-    assert!(
-        err.is_empty() && !output.contains("Synthetic confidential question"),
-        "{output}{err}"
-    );
-    let answer: Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(answer["checked"], 1);
-    answer
-}
-
 #[test]
 fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
     for (exit, bucket) in [(0, "ask"), (1, "dropped")] {
@@ -41,7 +29,7 @@ fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
         let probe = home.base.join("probe");
         let called = home.base.join("called");
         fs::write(&probe, format!(
-            "[ \"$#\" = 4 ] && [ \"$2\" = 'two words' ] && [ \"$3\" = '>' ] && [ \"$4\" = not-a-shell ] || exit 7\nprintf called >> \"$1\"\nexit {exit}\n"
+            "[ \"$#\" = 4 ] && [ \"$2\" = 'two words' ] && [ \"$3\" = '>' ] && [ \"$4\" = not-a-shell ] || exit 7\nprintf called >> \"$1\"\nprintf 'synthetic probe stdout'\nprintf 'synthetic probe stderr' >&2\nexit {exit}\n"
         )).unwrap();
         question(
             &home,
@@ -62,7 +50,17 @@ fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
         let path = home.data.join(QUESTIONS);
         let before = careerbrew_vault::seal(&key, original.as_bytes()).unwrap();
         fs::write(&path, &before).unwrap();
-        let answer = recheck(&home, &[]);
+        let (code, output, err) = home.run(NOW, &["day", "question", "recheck", "--json"]);
+        assert_eq!(code, 0, "{output}{err}");
+        assert!(err.is_empty(), "{err}");
+        assert!(
+            !output.contains("Synthetic confidential question"),
+            "{output}"
+        );
+        assert!(!output.contains("not-a-shell"), "{output}");
+        assert!(!output.contains("synthetic probe stdout"), "{output}");
+        let answer: Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(answer["checked"], 1);
         let after = fs::read(&path).unwrap();
         assert!(after.starts_with(careerbrew_vault::MAGIC));
         let stored = careerbrew_vault::open(Some(&key), &after).unwrap();
@@ -79,9 +77,12 @@ fn legacy_question_probes_receive_literal_arguments_and_close_only_on_one() {
             assert_eq!(answer[bucket][0]["state"], "open");
             assert_eq!(answer[bucket][0]["recheck"], "command");
             assert_eq!(after, before);
+            assert_eq!(stored["questions"][0]["closed"], "");
+            assert_eq!(stored["questions"][0]["closedAt"], "");
         } else {
             assert_eq!(answer[bucket][0]["why"], "recheck: closed (exit 1)");
-            assert_ne!(after, before);
+            assert_eq!(stored["questions"][0]["closed"], "recheck: closed (exit 1)");
+            assert_eq!(stored["questions"][0]["closedAt"], NOW);
         }
     }
 }

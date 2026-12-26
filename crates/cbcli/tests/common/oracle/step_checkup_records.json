@@ -1,0 +1,280 @@
+{
+  "cases": {
+    "a_half_tenth_age_leaves_the_stalest_source_to_python#0": {
+      "answer": {
+        "args": [
+          "checkup",
+          "--offline"
+        ],
+        "control": {
+          "code": 1,
+          "events": [
+            "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+            "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "checkup.json 58 912e13470fe1c8e1",
+            "settings.yaml 35 b9d1fc057ec69422",
+            "work/projects.yaml 178 1fb33f25e575cc24"
+          ],
+          "stdout": "FAIL  project sources fresh (2 stale; stalest: garden repo first)  -> read it, then careerbrew work project check garden first\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+        }
+      },
+      "start": "e36a9b9d1fdbc9a52c43acab77434406d83bf15290a27e7a96d1beccf3271c04"
+    },
+    "an_unchecked_repository_with_an_agent_reader_is_left_to_the_agent#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "plugin handles the stale repository",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "plugins.lock.json 526 11187a4013a02a35",
+          "plugins/demo-route-policy/careerbrew-plugin.yaml 290 b7197d0467e20af6",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 64 ce3858390334b135"
+        ],
+        "stdout": "pass  project sources fresh (0 stale; 1 more the agent reads itself (agent_reads))\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true,
+      "start": "3368c60f1cac13c6df971b96f141f1c25f135c52fc97a4cb636b6370bc0ae4aa"
+    },
+    "an_unchecked_url_outside_allowed_hosts_is_a_reference#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "URL subject to host policy",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "plugins.lock.json 488 9834a52b867e3b70",
+          "plugins/test-policy/careerbrew-plugin.yaml 123 57095359e194b525",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 77 eb0367ab4468da75"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true,
+      "start": "9c9a18d8327373109194c5f0e723b966d0e66243c7c7352b9f55debb3f434a26"
+    },
+    "host-policy-lock": {
+      "answer": "{\n  \"plugins\": {\n    \"test-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<home>/policy-plugin\",\n      \"name\": \"test-policy\",\n      \"origin\": \"plugin:test-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"08579ee5304208ffe1438c843070971881d96cd91d48d43ffb21ccc357b37b2f\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "e5ad0cd111250fe4a2ed011107432da63e005ca71adf9cda1f7043df6cd8f927"
+    },
+    "plugin/checkup-agent-reader": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-route-policy\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-policy-1249\",\n      \"name\": \"demo-route-policy\",\n      \"origin\": \"plugin:demo-route-policy\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"45be6599a4fac394289912db7732f63d2be859eb5613fefdf803179a0e011da8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "7e3dde987a1023b90c0b12b7967dcd93eb0af6628349bdea498512e698f5f53b"
+    },
+    "stored_projects_and_goals_match_the_python_report#0": {
+      "args": [
+        "checkup"
+      ],
+      "label": "coverage",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/projects.yaml 248 809138233a342142"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true,
+      "start": "5068a14dfabe3524559a444575f3725f910e37c401a3f95d1e75bc36f4366c83"
+    },
+    "stored_projects_and_goals_match_the_python_report#1": {
+      "args": [
+        "checkup"
+      ],
+      "label": "coverage",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "goals.yaml 122 c07aafa47bd8c132",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true,
+      "start": "9d6b119cfcc943ba8b6c9e8aa26b7bbff9c104fd91a102edefc679951ef34b42"
+    },
+    "stored_projects_and_goals_match_the_python_report#2": {
+      "args": [
+        "checkup"
+      ],
+      "label": "coverage",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "goals.yaml 122 c07aafa47bd8c132",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/projects.yaml 248 809138233a342142"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true,
+      "start": "415ce9d0906e7d330c1506c247b52581cbcfe3b62a8a8f1606f638ae0a0c640c"
+    },
+    "stored_projects_and_goals_match_the_python_report#3": {
+      "args": [
+        "checkup"
+      ],
+      "label": "lock is a folder",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "goals.yaml 122 c07aafa47bd8c132",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock/entry 0 cbf29ce484222325"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\nFAIL  collect  -> IsADirectoryError\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "3491c32208914aa3588009d1906a331123d6c2066fdcfacb1e7cb775b6ae0665"
+    },
+    "stored_projects_and_goals_match_the_python_report#4": {
+      "args": [
+        "checkup"
+      ],
+      "label": "sources not read",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 319 f2876fd1efd34230"
+        ],
+        "stdout": "FAIL  project sources fresh (2 stale; stalest: sample doc unseen; refreshed 0, proposed 0 new source(s))  -> read it, then careerbrew work project check sample unseen\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "5edc843bd065f6cb5396216a25f23c97e739b040444e338d2e79557f674bb3c6"
+    },
+    "stored_projects_and_goals_match_the_python_report#5": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "oldest source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 138 36c6d293907c3b04"
+        ],
+        "stdout": "FAIL  project sources fresh (2 stale; stalest: sample doc unseen)  -> read it, then careerbrew work project check sample unseen\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "359b97e0db128ad64e1890c8fbe4f78175e473c12db6bc23b8f6e33e87e3fd64"
+    },
+    "stored_projects_and_goals_match_the_python_report#6": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "index as notes",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 58 04bc2637135c5532"
+        ],
+        "stdout": "FAIL  project notes paths (sample point at a MEMORY.md index)  -> careerbrew work project memory sample <folder or file>\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "74398451746f6b37c05a6760cf385d945df3401dbb0664519dc3aea8604d6b7c"
+    },
+    "stored_projects_and_goals_match_the_python_report#7": {
+      "args": [
+        "checkup"
+      ],
+      "label": "the refresh repairs this ref",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 192 9eefbc76f483b6ae"
+        ],
+        "stdout": "FAIL  project sources fresh (1 stale; stalest: sample chat C0123; refreshed 0, proposed 0 new source(s))  -> read it, then careerbrew work project check sample C0123\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "510d38c603502f57c0f9c3be46142b3bed94483f55f37011f4276388a6463fc5"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
