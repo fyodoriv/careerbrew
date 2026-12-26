@@ -303,6 +303,27 @@ fn plan_write_fails(home: &Home) {
     assert_eq!(count("day.plan"), 0, "{rows:?}");
 }
 
+/// A queue saved without `set_at` under a stored title keeps that day, so an
+/// edit never restarts a `grow` ramp.
+fn a_queue_save_keeps_the_day_a_goal_was_set() {
+    const GROW: &[(&str, &str)] = &[
+        PLAIN,
+        PERSONAL,
+        (
+            "goals.yaml",
+            "queue:\n- {id: g, kind: grow, title: Grow, set_at: '2026-01-05T09:00:00+00:00'}\n",
+        ),
+    ];
+    let home = home("web-goals-grow", &[], GROW);
+    restore(&home);
+    let body = json!({"queue": [{"kind": "grow", "title": "Grow", "minutes_per_day": 60}]});
+    let (status, answer) =
+        native_post(&home, "UTC", GOALS, &body.to_string()).expect("served natively");
+    assert_eq!(status, 200, "{answer}");
+    let saved = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+    assert!(saved.contains("2026-01-05T09:00:00+00:00"), "{saved}");
+}
+
 fn plan_keeps_the_offset_from_before_the_clock_change() {
     const FALL_BACK: &[(&str, &str)] = &[
         PLAIN,
@@ -356,6 +377,7 @@ fn goal_saves_match_the_python_handler() {
     same(&sealed, "UTC", true, ALL);
     plan_write_fails(&filled);
     plan_keeps_the_offset_from_before_the_clock_change();
+    a_queue_save_keeps_the_day_a_goal_was_set();
     let legacy = home("web-goals-legacy", &[], &[PLAIN, PERSONAL, LEGACY]);
     same(&legacy, "UTC", false, &[LONG, UP_LEARN]);
     same(&legacy, "UTC", false, &[UP_NONE]);

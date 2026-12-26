@@ -458,20 +458,16 @@ fn a_dangling_folder_alias_leaves_the_project_and_target_unwritten() {
     assert!(!target.exists());
 }
 
-/// A relative folder belongs to Python. The checkout is the working folder,
-/// so a log made by mistake would show up in it.
+/// A relative folder is read from the current one (#2099).
 #[test]
-fn a_relative_folder_writes_nothing() {
+fn a_relative_folder_is_made_and_saved_as_typed() {
     let home = home();
     let repo = passing_checkout(&home.base);
     let (code, text) = home.run_in(&repo, &["work", "project", "add", "demo"]);
     assert_eq!(code, Some(0), "{text}");
-    let records = home.root.join("work/projects.yaml");
-    let before = std::fs::read(&records).unwrap();
     let (code, text) = home.run_in(&repo, &["work", "project", "memory", "demo", "notes/"]);
-    assert_eq!(code, Some(64), "{text}");
-    assert!(!repo.join("notes").exists());
-    assert_eq!(std::fs::read(&records).unwrap(), before);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(repo.join("notes/demo-research-log.md").is_file());
 }
 
 /// Python makes the log under the project lock, so a lock that cannot be

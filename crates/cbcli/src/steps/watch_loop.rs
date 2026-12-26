@@ -247,6 +247,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let results = root.join(format!("day/{today}.jsonl"));
     if root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
+        || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
         return work_turn(ctx, &vault, &examples);
@@ -553,6 +554,7 @@ fn work_turn(
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(today));
     if !planned {
         crate::steps::rust28c::task_plan_with(ctx, Some(today), &extra)?;
+        refresh::local_calendar(ctx, &store, today.parse().ok()?)?;
     }
     crate::steps::rust28c::next_step(ctx, &extra, false)?;
     let stats = match cycle.run(ctx, &store, &extra) {
@@ -585,6 +587,9 @@ fn plan_work(
 ) -> Option<()> {
     let root = ctx.root.as_path();
     let built = crate::steps::rust28c::task_plan_with(ctx, Some(today), extra)?;
+    // Python's build logs each missing calendar.
+    let (_, notes) = refresh::local_calendar(ctx, store, today.parse().ok()?)?;
+    crate::steps::rust28c::calendar_note_events(ctx, notes.iter().map(String::as_str));
     let path = root.join(format!("day/plan-{today}.json"));
     let record = careerbrew_projects::checks::add_to_plan(built.record, root, today)?;
     {
@@ -649,6 +654,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The projects and the record of their memory files.
+        || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
+        || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
