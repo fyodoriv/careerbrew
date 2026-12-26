@@ -41,6 +41,10 @@ on:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
         default: false
+      no_python:
+        description: after the e2e parts, run the stories again with no python3 and no uv (a report)
+        type: boolean
+        default: false
       rust_cache:
         description: reuse compiled Rust dependencies (turn off for a control run)
         type: boolean
@@ -55,6 +59,10 @@ concurrency:
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
     || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
+
+# Parallel read-only Git calls must leave the index stable for the terms scan.
+env:
+  GIT_OPTIONAL_LOCKS: "0"
 
 jobs:
   restic:
@@ -131,7 +139,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      steps: docs leaks format lint handover-ledger rust-fmt rust-inventory
+      steps: docs leaks format lint handover-ledger unit-test-map rust-fmt rust-inventory
       skip_release: true
       pr_suites: true
       gitleaks_asset: linux_x64
@@ -207,6 +215,8 @@ jobs:
       stories: ${{ inputs.part == 'e2e' && inputs.suites != 'all' && inputs.suites || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
+      # The stories without Python (#2246): every night, and by hand with the switch.
+      no_python: ${{ github.event_name == 'schedule' || inputs.no_python == true }}
       unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}

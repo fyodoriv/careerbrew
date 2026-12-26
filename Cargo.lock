@@ -496,11 +496,13 @@ name = "careerbrew-sources"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
  "icalendar",
+ "idna",
  "imap",
  "iso8601",
  "libc",
@@ -510,6 +512,7 @@ dependencies = [
  "rustls",
  "rustls-native-certs",
  "serde_json",
+ "tempfile",
  "ureq",
  "url",
 ]
@@ -625,7 +628,6 @@ dependencies = [
  "html-escape",
  "indexmap",
  "libc",
- "num-bigint",
  "regex",
  "serde",
  "serde_json",
@@ -648,6 +650,7 @@ dependencies = [
  "glob",
  "indexmap",
  "regex",
+ "rustix",
  "serde_json",
  "sha2",
  "tempfile",
@@ -677,6 +680,7 @@ dependencies = [
 name = "careerbrew-xtask"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-day",
  "careerbrew-policy",
  "careerbrew-setup",
  "careerbrew-vault",

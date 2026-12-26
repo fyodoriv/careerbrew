@@ -37,7 +37,7 @@ pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
         "/api/promises" => promises(ctx).map(Ok),
         "/api/priority" => priority(ctx).map(Ok),
-        "/api/checklist" => checklist(ctx).map(Ok),
+        "/api/checklist" => checklist(ctx, true).map(Ok),
         "/api/time-saved" => time_saved(ctx).map(Ok),
         _ => None,
     }
@@ -766,7 +766,12 @@ fn decided(ctx: &Context) -> Option<bool> {
     Some(any)
 }
 
-fn checklist(ctx: &Context) -> Option<J> {
+/// `/api/checklist` with no write, for a check that may still hand over.
+pub fn checklist_unwritten(ctx: &Context) -> Option<J> {
+    checklist(ctx, false)
+}
+
+fn checklist(ctx: &Context, write: bool) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
     }
@@ -779,7 +784,9 @@ fn checklist(ctx: &Context) -> Option<J> {
     let pm =
         value_truthy(value_of(&values, "pm_slack")) || value_truthy(value_of(&values, "pm_email"));
     let hidden = !value_truthy(value_of(&values, "first_run_checklist"));
-    make_dirs(ctx, &["work", "day"])?;
+    if write {
+        make_dirs(ctx, &["work", "day"])?;
+    }
     let marks = [connect, watch, task, goal, decide, pm];
     let done = marks.iter().filter(|d| **d).count() as i64;
     let steps = STEPS

@@ -369,6 +369,9 @@ fn a_task_is_done_once_and_one_outlier_is_capped() {
     assert_eq!(rows.lines().count(), 1, "{rows}");
     let row: Value = serde_json::from_str(rows.trim()).unwrap();
     assert_eq!(row["value"].as_f64(), Some(10.0), "{rows}");
+    home.ok(NOW, &["day", "plan"]);
+    let plan: Value = serde_json::from_str(&home.read("day/plan-2026-12-02.json")).unwrap();
+    assert!(plan["calibration"].as_f64().unwrap() <= 10.0);
 }
 
 #[test]
@@ -612,6 +615,31 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
     }
 }
 
+/// `test_corporate_with_a_refused_plugin_and_a_job_goal_still_never_runs_job_switch`:
+/// the native program makes no plan, and names the repair of the plugin.
+#[test]
+fn a_corporate_machine_with_a_refused_plugin_runs_no_job_switch() {
+    let home = Home::new(&[
+        QUIET,
+        CORPORATE,
+        (
+            "goals.yaml",
+            "queue:\n- {title: Onsite, kind: job-search}\n",
+        ),
+        (
+            "plugins.lock.json",
+            "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+        ),
+        ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+    ]);
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let (code, out) = said(&home, &[], argv);
+        assert_eq!(code, 2, "{argv:?}: {out}");
+        assert!(out.contains("careerbrew plugin remove"), "{argv:?}: {out}");
+        assert!(!out.contains("job-switch"), "{argv:?}: {out}");
+    }
+}
+
 #[test]
 fn a_corporate_machine_never_reads_a_damaged_job_search() {
     for body in ["{", "not json"] {
@@ -764,6 +792,7 @@ fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
             let envs = [("CAREERBREW_ENCRYPT", encrypt)];
             ledger_refused(&home, &envs, &args, "inside the data folder");
             assert!(!dest.exists(), "{}", dest.display());
+            assert!(folder.read_dir().unwrap().next().is_none());
         }
     }
     // Python also allows the folders it never encrypts.

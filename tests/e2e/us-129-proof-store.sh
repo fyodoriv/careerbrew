@@ -42,7 +42,7 @@ expect "$(cb work proofs list --role led --json)" '"round": 3' "the newest judge
 expect "$(cb work proofs list --month 2026-10)" "proofs: 1" "query by month"
 expect "$(cb work proofs list --project parser --status merged --role led --verdict pass)" "proofs: 1" "query by project, status, role and verdict"
 expect "$(cb work proofs list --status shipped)" "proofs: 0" "a status with no proof"
-ID="$(cb work proofs list --role led --json | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.load(sys.stdin)["proofs"][0]["id"])')"
+ID="$(cb work proofs list --role led --json | jq -er '.proofs[0].id')"
 
 # 5. An unjudged source row is stored, and the use views leave it out.
 printf '[{"claim": "%s a raw pull request row", "status": "open", "sources": [{"url": "https://github.com/example/shop/pull/31", "fetched_at": "2026-12-10T09:00:00+00:00"}]}]' "$CLAIM" >"$SCRATCH/raw.json"

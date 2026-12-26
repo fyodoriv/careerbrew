@@ -1,1 +1,1 @@
-crates/cbcli/tests/step_sealed_learning.rs,keep-native,rust-00,Check sealed approvals and learning writes against recorded Python results
+crates/cbcli/tests/step_sealed_learning.rs,keep-native,rust-00,Replay sealed approval and learning results and check that a bad key leaves bytes intact

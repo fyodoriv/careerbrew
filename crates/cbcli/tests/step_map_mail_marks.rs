@@ -839,6 +839,9 @@ fn a_conflicting_session_names_the_recovery_commands_in_order() {
     on(&home, "work session handoff sess-old next:~resume", 0);
     on(&home, "work session end sess-old", 0);
     open(&home, "billing", "sess-new");
+    let reopened = listed(&home, NINE);
+    assert_eq!(reopened.len(), 1);
+    assert_eq!(reopened[0]["id"], "sess-new");
 }
 
 #[test]
@@ -864,12 +867,22 @@ fn a_session_past_the_cap_is_refused_with_the_fix() {
 fn an_open_session_keeps_the_day_loop_open_until_it_ends() {
     let home = sessions_home(false);
     open(&home, "billing", "sess-loop");
+    let status = || json_of(&home, NINE, "day loop status --json");
+    let opened = status();
+    let running: Vec<_> = opened["running"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["kind"].as_str().unwrap(), row["id"].as_str().unwrap()))
+        .collect();
+    assert_eq!(running, [("session", "sess-loop")]);
     says(
         &on(&home, "day loop end", 1),
         &["careerbrew work session end sess-loop"],
     );
     on(&home, "work session handoff sess-loop next:~merge", 0);
     on(&home, "work session end sess-loop", 0);
+    assert_eq!(status()["running"], json!([]));
     on(&home, "day loop end", 0);
     on(
         &home,
@@ -912,8 +925,11 @@ fn a_sessions_steps_are_agent_events_under_its_project() {
         "work agent event billing-bot drafting --session sess-b",
         0,
     );
-    let shown = on(&home, "work agent show --json", 0);
-    says(&shown, &["\"run\": \"sess-b\"", "\"project\": \"billing\""]);
+    let shown = json_of(&home, NINE, "work agent show --json");
+    let run = &shown["runs"][0];
+    assert_eq!(run["agent"], "billing-bot");
+    assert_eq!(run["run"], "sess-b");
+    assert_eq!(run["project"], "billing");
     let both = "work agent event billing-bot x --session sess-b --project ledger";
     says(&on(&home, both, 2), &["leave out --run and --project"]);
     let unknown = "work agent event billing-bot x --session no-such";
@@ -1056,7 +1072,11 @@ fn session_questions_land_in_the_one_batched_ask() {
     let home = sessions_home(true);
     open(&home, "billing", "sess-q");
     open(&home, "ledger", "sess-r");
-    on(&home, "work session ask sess-q Merge? --recheck true", 0);
+    on(
+        &home,
+        "work session ask sess-q Merge? --option merge --option wait --pick wait --recheck true",
+        0,
+    );
     let marker = home.dir.path().join("open");
     std::fs::write(&marker, "").unwrap();
     let ask = format!(
@@ -1082,6 +1102,8 @@ fn session_questions_land_in_the_one_batched_ask() {
     let saved: Value = serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap();
     assert_eq!(saved["questions"][0]["step"], "session:sess-q", "{saved}");
     assert_eq!(saved["questions"][0]["source"], "agent", "{saved}");
+    assert_eq!(saved["questions"][0]["options"], json!(["merge", "wait"]));
+    assert_eq!(saved["questions"][0]["pick"], "wait");
 }
 
 #[test]
@@ -1120,6 +1142,12 @@ fn end_needs_a_handoff_then_archives_and_releases_claims() {
     let all = json_of(&home, NINE, "work session list --all --json");
     let archive = all["sessions"].as_array().unwrap();
     assert_eq!(archive.len(), 2, "{all}");
+    let mut ids: Vec<_> = archive
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["sess-e", "sess-f"]);
     for row in archive {
         assert_eq!(row["state"], "ended");
         assert!(row["handoff"].as_str().unwrap().starts_with("next: "));

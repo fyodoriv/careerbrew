@@ -21,20 +21,30 @@ cases="$(ev --list)" || fail "the native runner lists the cases"
 n="$(jq '[.[] | select(has("cli") | not)] | length' <<< "$cases")"
 [ "$n" -ge 20 ] || fail "at least 20 LLM-judged cases exist to label (found $n)"
 
-# Replay the retired Python runner against the same cases and the same fake judge.
-# Its cache and labels belong to this replay, so neither can change the native run.
-git -C "$ROOT" show ad7f8335ca7c061cea7a408f8be35ebe130c2520:evals/run.py > "$SCRATCH/reference-run.py" ||
-  fail "the pinned Python runner is available in the full test checkout"
-(cd "$ROOT" && EVALS_CACHE="$SCRATCH/reference-cache" EVALS_LABELS="$SCRATCH/reference-labels.jsonl" \
-  EVALS_LLM=1 "$ROOT/.venv/bin/python" "$SCRATCH/reference-run.py") > "$SCRATCH/reference-report" ||
-  fail "the Python report succeeds on the fake judge"
-: > "$SCRATCH/requests.log"
-
 # Happy: EVALS_LLM=1 answers and judges every input/expect case on the local route, one criterion per call.
 out="$(EVALS_LLM=1 ev 2>/dev/null)" || { printf '%s\n' "$out" >&2; fail "EVALS_LLM=1 evals/run.sh exits 0 while the judge is not trusted yet"; }
-printf '%s\n' "$out" > "$SCRATCH/native-report"
-diff -u "$SCRATCH/reference-report" "$SCRATCH/native-report" ||
-  fail "the Python and Rust reports agree"
+# The pinned runner and package are separate because the package outlived the runner.
+jq -ej 'select(.revision == "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+  and .runner == "ad7f8335ca7c061cea7a408f8be35ebe130c2520") | .report | strings' \
+  "$ROOT/crates/voice/tests/common/oracle/us66.json" > "$SCRATCH/reference-report" ||
+  fail "the recorded judge report has the reviewed revisions"
+printf '%s\n' "$out" | diff -u "$SCRATCH/reference-report" - ||
+  fail "the native report matches the recorded Python report"
+# The whole report, line by line. The fake judge fails a criterion that says "exactly one" and passes the rest.
+answer_model="$(awk '$2 == "answer" { print $3; exit }' "$SCRATCH/requests.log")"
+judge_model="$(awk '$2 == "judge" { print $3; exit }' "$SCRATCH/requests.log")"
+skills=("$ROOT"/skills/*/SKILL.md)
+jq -r --arg answer "$answer_model" --arg judge "$judge_model" --arg skills "${#skills[@]}" '
+  [.[] | select(has("cli") | not)] as $llm
+  | [$llm[] | . as $case | ([.expect[] | split("\n")[0] | contains("exactly one")] | index(true)) as $at
+      | select($at != null) | "  \($case.id): judged fail (criterion \($at + 1): FAIL, fake judge) [judge not trusted yet]"] as $failed
+  | "llm: \($llm | length) case(s) answered on route local (\($answer)) and judged on route local (\($judge)): \(($llm | length) - ($failed | length)) pass, \($failed | length) fail, 0 unknown",
+    $failed[],
+    "judge agreement: no owner labels yet (route local (\($judge)))",
+    "decision: COLLECT: 0/20 labels; label more with `evals/run.sh show` and `evals/run.sh label <case> pass|fail`",
+    "evals: \($skills) skills, \(length - ($llm | length)) CLI cases run, \($llm | length) LLM-judged cases judged, 0 failure(s)"
+' <<<"$cases" > "$SCRATCH/expected-report"
+printf '%s\n' "$out" | diff -u "$SCRATCH/expected-report" - || fail "the report is what the cases and the fake judge give"
 expect "$out" "llm: $n case(s) answered on route local" "every input/expect case is answered on the local route"
 expect "$out" "$n LLM-judged cases judged, 0 failure(s)" "every case is judged; an untrusted judge fails nothing"
 expect "$out" "start-session-proposes-one-step: judged fail (criterion 2: FAIL, fake judge) [judge not trusted yet]" "a judged failure names its criterion"

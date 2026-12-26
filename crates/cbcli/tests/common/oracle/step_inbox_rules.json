@@ -264,6 +264,99 @@
       "served": true,
       "start": "33d5ea13191b9cb5465933a971ffe9709fde6aa977b6e4990e9663a15270dbf0"
     },
+    "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-rare-date",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 95 35efb967a3d3d566",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "1603150455bde1a019091da97e03b88cc5159fc55c9d43a562d45fb92dec5968"
+    },
+    "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-rare-number-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 85 e6fec93fc371be1f",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "5ac860182f52f9b8af9a8941f6baddcb573c4ada43b9411002cf3b58cd95b28e"
+    },
+    "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-rare-huge-number",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1166 ad53726f4362eb93",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 105 0b09a225ee6ed6b7",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": "proposal feed-rule-a8aa8e30   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "2910798694d0abb37bfa76c34dc1259b126a4028b2a182fb86cb38653b055c2b"
+    },
+    "a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "rules-tab-indent",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.inbox\";error\": \"scannererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 54 9e76a0ca51667a30",
+          "work/feed/events.jsonl 841 595a7f63a8d1cefe"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "e841eb498637f9db68f1e3438c6d83d5587659fca8ae73d56e12a6b23d140beb"
+    },
     "a_rules_file_in_rare_yaml_reads_as_python_reads_it#0": {
       "args": [
         "day",
@@ -428,6 +521,62 @@
       },
       "served": true,
       "start": "a90d05bc5b78424a58a30e8b6e97d8b33cbe02e9be930260a5cf25d82870f4b9"
+    },
+    "accept_keeps_a_rules_file_in_rare_yaml_as_python_does#0": {
+      "args": [
+        "day",
+        "accept",
+        "feed-rule-7dcf77f2"
+      ],
+      "label": "accept-merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 2;count\": 2;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1801 fee3a1c71c7a2a83",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 200 5bd905de1d4c924a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1604 9936b325a3e45ab5",
+          "work/feed/originals.jsonl 202 05153f0775d90e4d"
+        ],
+        "stdout": "feed-rule-7dcf77f2 accepted\n"
+      },
+      "served": true,
+      "start": "d19a32f47eb3774da0516803c2f25613a048e8f2b424b57a89c9333534d36aa6"
+    },
+    "accept_keeps_a_rules_file_in_rare_yaml_as_python_does#1": {
+      "args": [
+        "day",
+        "accept",
+        "feed-rule-7dcf77f2"
+      ],
+      "label": "accept-alias",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 2;count\": 2;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1801 fee3a1c71c7a2a83",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/feed-rules.yaml 185 8b269c97d0d8486d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 1604 9936b325a3e45ab5",
+          "work/feed/originals.jsonl 202 05153f0775d90e4d"
+        ],
+        "stdout": "feed-rule-7dcf77f2 accepted\n"
+      },
+      "served": true,
+      "start": "eba377154db348a7f36ad21291bc488dac648fadfd1f482d814b9ba6e021d74a"
     },
     "an_owner_rule_for_a_place_stops_the_same_proposal#0": {
       "args": [

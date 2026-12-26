@@ -186,6 +186,19 @@ mod tests {
         assert_eq!(weight_of(None), 1.0);
         assert_eq!(weight_of(Some(&counts(3, 0))), 1.0);
         assert_eq!(weight_of(Some(&counts(0, 1))), 0.667);
+        assert_eq!(weight_of(Some(&counts(0, 4))), 0.333);
         assert_eq!(weight_of(Some(&counts(0, 40))), WEIGHT_MIN);
+    }
+
+    #[test]
+    fn dismissing_ten_suggestions_together_counts_once() {
+        let items: Vec<_> = (0..10).map(|n| careerbrew_vault::json_yaml::json_read(
+            &format!(r#"{{"id":"p-{n}","kind":"plugin","origin":"plugin:demo","status":"dismissed","decided_group":"all","decided_at":"2026-10-20T10:00:{n:02}Z"}}"#)
+        ).unwrap()).collect();
+        let now = "2026-10-21T00:00:00Z".parse().unwrap();
+        let result = inbox_counts(&items, None, now).unwrap();
+        let counts = &result[&("plugin".into(), "plugin:demo".into())];
+        assert_eq!((counts.accepted, counts.dismissed), (0, 1));
+        assert_eq!(weight_of(Some(counts)), 0.667);
     }
 }

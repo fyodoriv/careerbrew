@@ -28,7 +28,7 @@ on:
         type: string
         default: ""
       pr_suites:
-        description: also run the suites that the "Suites:" line of the pull request text names
+        description: the draft job; run the suites of the "Suites:" line of the pull request text, then clippy for the changed crates
         type: boolean
         default: false
       stories:
@@ -39,6 +39,10 @@ on:
         description: the e2e share (E2E_SHARD) or CLI test share (NATIVE_SHARD) i/n, empty for a whole part
         type: string
         default: ""
+      no_python:
+        description: after an e2e part, run its stories again with no python3 and no uv (a report)
+        type: boolean
+        default: false
       gitleaks_asset:
         type: string
         required: true
@@ -168,14 +172,14 @@ jobs:
         run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
 
       - name: Cache compiled Rust dependencies
-        if: ${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}
+        if: ${{ (inputs.rust_cache || inputs.pr_suites) && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: careerbrew-1040
           # The CLI test shares compile the same programs, so they share one key.
           # The replay part compiles a part of them: it reads that key and never writes it.
           key: >-
-            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' ||
+            ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' ||
             format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}
           env-vars: ImageOS ImageVersion
           cache-bin: false
@@ -224,6 +228,20 @@ jobs:
           echo "${SHA256}  $tarball" | shasum -a 256 -c -
           tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
           cargo nextest --version
+
+      - name: Pin native Lefthook for Git hook qualification
+        if: startsWith(inputs.rust_group, 'xtask')
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=Linux_x86_64; digest=4fbf89eb7748c6aed84d833ee1a29edac48fae614468ca9a82896ec32f2800b6 ;;
+            macOS-ARM64) asset=MacOS_arm64; digest=049c648578c056a180519c4d8c31d5436dbb9df74369b2e29611aae99d7e9b36 ;;
+            *) exit 1 ;;
+          esac
+          bin="$RUNNER_TEMP/lefthook"
+          curl -fsSL --retry 5 "https://github.com/evilmartians/lefthook/releases/download/v2.2.2/lefthook_2.2.2_$asset" -o "$bin"
+          echo "$digest  $bin" | shasum -a 256 -c -
+          chmod 700 "$bin"
+          echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
 
       - name: Replay release checks without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
@@ -330,6 +348,7 @@ jobs:
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
 
       - name: Gate part (scripts/check.sh)
+        id: gate
         if: inputs.rust_group != 'cli-replay'
         env:
           CHECK_STEPS: ${{ inputs.steps }}
@@ -342,6 +361,19 @@ jobs:
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
 
+      # A report, never a gate: it prints how many story files pass (#2246).
+      - name: Stories without Python (report)
+        if: ${{ !cancelled() && inputs.no_python && inputs.steps == 'e2e' && steps.gate.outcome != 'skipped' }}
+        timeout-minutes: 30
+        continue-on-error: true
+        env:
+          E2E_NO_PYTHON: "1"
+          E2E_SHARD: ${{ inputs.shard }}
+          E2E_STORIES: ${{ inputs.stories }}
+        # Each folder that holds an interpreter: the pass stands in for them, absolute paths too.
+        run: |
+          E2E_NO_PYTHON_DIRS="$(tr : ' ' <<<"$PATH") /usr/bin /usr/local/bin $(echo /opt/hostedtoolcache/Python/*/*/bin "${UV_PYTHON_INSTALL_DIR:-/nonexistent}"/*/bin)" scripts/e2e.sh
+
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request
         if: steps.pr.outputs.suites != ''
@@ -350,6 +382,11 @@ jobs:
           RUST_TEST_GROUP: cli-nextest
           NATIVE_SUITES: ${{ steps.pr.outputs.suites }}
         run: scripts/check.sh
+
+      # Last, so the quick answers and the suites come first.
+      - name: Clippy for the changed crates
+        if: inputs.pr_suites
+        run: scripts/clippy-changed.sh
 
       # Counts only, and no artifact: `scripts/metrics.sh proof <run-id>` reads them from the log.
       - name: README proof report (scripts/metrics.sh proof print)

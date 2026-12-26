@@ -4,6 +4,8 @@ mod port_home;
 use careerbrew_day::inbox::{agent_task_item, offer};
 use careerbrew_vault::canon::Canon;
 use port_home::Home;
+#[cfg(target_os = "linux")]
+use port_home::{assert_reads, watch_reads};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -235,6 +237,81 @@ fn a_source_alias_shared_by_two_kinds_cannot_stamp_either() {
 }
 
 #[test]
+fn a_fragment_reference_only_matches_the_saved_fragment() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let first = "https://github.com/acme/billing/pull/41#discussion_r1";
+    let second = "https://github.com/acme/billing/pull/41#discussion_r2";
+    let item = first.split_once('#').unwrap().0;
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(NOW, &["work", "project", "source", "billing", "url", item]);
+    home.ok(NOW, &["work", "project", "reference", "billing", item]);
+    let saved = home.read("work/projects.yaml").replace(item, first);
+    home.write("work/projects.yaml", &saved);
+    let (code, out, err) = home.run(
+        NOW,
+        &["work", "project", "reference", "billing", second, "--off"],
+    );
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("has no source"), "{out}");
+    assert_eq!(home.read("work/projects.yaml"), saved);
+}
+
+#[test]
+
+fn the_exact_saved_fragment_can_be_unmarked_without_changing_the_url() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let item = "https://github.com/example/billing/pull/41";
+    let saved_ref = format!("{item}#discussion_r1");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(NOW, &["work", "project", "source", "billing", "url", item]);
+    home.ok(NOW, &["work", "project", "reference", "billing", item]);
+    let path = "work/projects.yaml";
+    let prior = home.read(path).replace(item, &saved_ref);
+    home.write(path, &prior);
+    let before: Value = careerbrew_setup::value::yaml_read(&prior).unwrap();
+    let before = &before["projects"]["billing"]["sources"][0];
+    assert_eq!(before["ref"], saved_ref);
+    assert_eq!(before["reference"], true);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "reference",
+            "billing",
+            &saved_ref,
+            "--off",
+        ],
+    );
+    let saved: Value = careerbrew_setup::value::yaml_read(&home.read(path)).unwrap();
+    let sources = saved["projects"]["billing"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{saved}");
+    assert_eq!(sources[0]["ref"], saved_ref);
+    assert_eq!(sources[0]["reference"], false);
+}
+
+#[test]
+fn absorption_with_reading_off_saves_exactly_one_item_source() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let item = "https://github.com/example/billing/pull/41";
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    for _ in 0..2 {
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("CAREERBREW_NATIVE_STDOUT_TTY", "0")],
+            &["work", "project", "absorb", "billing", item],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    let saved: Value =
+        careerbrew_setup::value::yaml_read(&home.read("work/projects.yaml")).unwrap();
+    let sources = saved["projects"]["billing"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{saved}");
+    assert_eq!(sources[0]["kind"], "url");
+    assert_eq!(sources[0]["ref"], item);
+}
+
+#[test]
 fn absorption_reads_only_the_requested_pull_request_or_issue() {
     for (link, path, id, merged, description) in [
         (
@@ -261,8 +338,9 @@ fn absorption_reads_only_the_requested_pull_request_or_issue() {
         ]);
         let replies = home.base.join("replies");
         fs::create_dir_all(replies.join("api.github.com")).unwrap();
+        let reply = replies.join(format!("api.github.com/repos_acme_billing_{path}.json"));
         fs::write(
-            replies.join(format!("api.github.com/repos_acme_billing_{path}.json")),
+            &reply,
             json!({"number":id,"title":"Synthetic billing ledger","state":"closed",
                 "merged_at":merged, "updated_at":"2026-10-19T08:00:00Z"})
             .to_string(),
@@ -280,16 +358,18 @@ fn absorption_reads_only_the_requested_pull_request_or_issue() {
             ],
         );
         let url = format!("https://github.com/acme/billing/{link}");
+        let fixture = ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap());
+        let token = ("CB_SYNTH_ITEM", "synthetic");
+        #[cfg(target_os = "linux")]
+        let watch = watch_reads(&reply);
         let (code, out, err) = home.run_with(
             NOW,
-            &[
-                ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
-                ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap()),
-                ("CB_SYNTH_ITEM", "synthetic"),
-            ],
+            &[("CAREERBREW_NATIVE_STDOUT_TTY", "1"), fixture, token],
             &["work", "project", "absorb", "billing", &url],
         );
         assert_eq!(code, 0, "{out}{err}");
+        #[cfg(target_os = "linux")]
+        assert_reads(watch, 1);
         let notes = home.read("work/notes.md");
         assert!(
             notes.contains("Synthetic billing ledger") && notes.contains(description),
@@ -301,6 +381,47 @@ fn absorption_reads_only_the_requested_pull_request_or_issue() {
             "{records}"
         );
     }
+}
+
+#[test]
+fn absorption_with_reading_off_saves_only_the_item_and_skips_the_connector() {
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (
+            "work/connectors.yaml",
+            "connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM'}]\n",
+        ),
+    ]);
+    let replies = home.base.join("replies");
+    fs::create_dir_all(replies.join("api.github.com")).unwrap();
+    let path = replies.join("api.github.com/repos_acme_billing_pulls_41.json");
+    fs::write(
+        &path,
+        r#"{"number":41,"title":"Synthetic protected title","state":"open"}"#,
+    )
+    .unwrap();
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    let url = "https://github.com/acme/billing/pull/41";
+    #[cfg(target_os = "linux")]
+    let watch = watch_reads(&path);
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("CAREERBREW_NATIVE_STDOUT_TTY", "0"),
+            ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap()),
+            ("CB_SYNTH_ITEM", "synthetic"),
+        ],
+        &["work", "project", "absorb", "billing", url],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    #[cfg(target_os = "linux")]
+    assert_reads(watch, 0);
+    let saved = home.read("work/projects.yaml");
+    assert!(
+        saved.contains(url) && !saved.contains("kind: repo"),
+        "{saved}"
+    );
+    assert!(!saved.contains("Synthetic protected title"), "{saved}");
 }
 
 #[test]
@@ -345,8 +466,12 @@ fn syncing_notes_matches_only_the_exact_item_number() {
             &["work", "project", "sync"],
         );
         assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains("memory out: 1 new note(s) in 1 project(s)"),
+            "{out}"
+        );
         let notes = home.read("work/notes.md");
-        assert!(notes.contains("Exact numbered item"), "{notes}");
+        assert_eq!(notes.matches("Exact numbered item").count(), 1, "{notes}");
         assert!(!notes.contains("Wrong numbered item"), "{notes}");
     }
 }

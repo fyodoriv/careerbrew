@@ -5,6 +5,11 @@
 # Every story file tests/e2e/us-*.sh runs (helpers without the us- prefix do not).
 # E2E_STORIES="us-62-notifications ..." runs only those files (a short hosted
 # run, docs/ci.md). `scripts/e2e.sh check "<names>"` only checks the names.
+# E2E_NO_PYTHON=1 (CI only, #2246) runs the stories with a stand-in for python3 and
+# uv, on PATH and in .venv. It also stands in for each interpreter of the folders
+# that E2E_NO_PYTHON_DIRS names, so an absolute path is refused too. It is a
+# report: it prints how many story files pass and exits 0. A story that tried to
+# start Python, or that was handed over, never counts.
 # E2E_COLD=1 also re-installs dependencies, like a stranger on a new machine.
 #
 # Story files run in parallel, E2E_JOBS at a time (default: the CPU count;
@@ -109,16 +114,77 @@ E2E_LOGS="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-e2e-logs.XXXXXX")"
 trap 'rm -rf "$E2E_LOGS"' EXIT
 export E2E_LOGS
 export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
+: > "$E2E_LOGS/.e2e-runner" # tests/e2e/lib.sh writes logs only into a folder with this mark
+
+# The hand-overs of a story that tests/e2e/handovers.tsv does not hold, as lines of that file.
+unlisted() { # unlisted <story> <its hand-overs>
+  local line
+  sort -u "$2" | while IFS= read -r line; do
+    grep -qxF -- "$1"$'\t'"$line" tests/e2e/handovers.tsv 2>/dev/null || printf '%s\t%s\n' "$1" "$line"
+  done
+}
+export -f unlisted
+
+no_python="${E2E_NO_PYTHON:-}"
+export -n E2E_NO_PYTHON # a story that runs e2e.sh gets the normal run
+if [ "$no_python" = 1 ]; then
+  [ "${CI:-}" = true ] || { echo "e2e: E2E_NO_PYTHON moves .venv away, so it runs on CI only" >&2; exit 2; }
+  # The stand-in notes who tried to start Python, so a story that drops the exit status is still left out.
+  mkdir "$E2E_LOGS/no-python"
+  stand_in="$E2E_LOGS/no-python/python3"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$0" >> "%s/${E2E_STORY:-no-story}.python"\nexit 127\n' "$E2E_LOGS" > "$stand_in"
+  chmod +x "$stand_in"
+  for name in python uv uvx; do cp "$stand_in" "$E2E_LOGS/no-python/$name"; done
+  export PATH="$E2E_LOGS/no-python:$PATH"
+  replaced=()
+  restore_python() {
+    local i owner
+    for ((i = ${#replaced[@]} - 1; i >= 0; i--)); do
+      owner=()
+      [ -w "$(dirname "${replaced[i]}")" ] || owner=(sudo -n)
+      ${owner[@]+"${owner[@]}"} mv -f "${replaced[i]}.e2e-off" "${replaced[i]}"
+    done
+    # Out of the checkout, so that no story reads it as files of the repository.
+    if [ -d "$E2E_LOGS/venv" ]; then
+      rm -rf .venv
+      mv "$E2E_LOGS/venv" .venv
+    fi
+  }
+  trap 'restore_python; rm -rf "$E2E_LOGS"' EXIT
+  for dir in ${E2E_NO_PYTHON_DIRS:-}; do
+    for program in "$dir"/python "$dir"/python[0-9]* "$dir"/uv "$dir"/uvx; do
+      case "$program" in *-config | *.e2e-off) continue ;; esac
+      [ -x "$program" ] && [ ! -d "$program" ] && [ ! -e "$program.e2e-off" ] && [ "$dir" != "$E2E_LOGS/no-python" ] || continue
+      owner=()
+      [ -w "$dir" ] || owner=(sudo -n)
+      ${owner[@]+"${owner[@]}"} mv "$program" "$program.e2e-off"
+      replaced+=("$program")
+      ${owner[@]+"${owner[@]}"} cp "$stand_in" "$program"
+    done
+  done
+  if [ -d .venv ]; then
+    mv .venv "$E2E_LOGS/venv"
+    mkdir -p .venv/bin
+    for name in python python3 careerbrew; do cp "$stand_in" ".venv/bin/$name"; done
+    for program in "$E2E_LOGS"/venv/bin/python[0-9]*; do # also python3.12
+      [ ! -L "$program" ] && [ ! -e "$program" ] || cp "$stand_in" ".venv/bin/${program##*/}"
+    done
+  fi
+fi
 
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
-  local log start r
+  local log start r found
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
-  if bash "$1" > "$log.log" 2>&1; then
+  if E2E_STORY="$(basename "$1" .sh)" bash "$1" > "$log.log" 2>&1; then
     r=ok
   else
     local child_status=$?
     r=FAIL
     printf '%s\n' "$child_status" > "$log.status"
+  fi
+  if [ "${CI:-}" = true ] && [ -s "$log.handovers" ] && found="$(unlisted "$(basename "$1" .sh)" "$log.handovers")" && [ -n "$found" ]; then
+    r=FAIL
+    printf 'FAIL: the native program handed over (exit 64) and tests/e2e/handovers.tsv does not hold:\n%s\n' "$found" >> "$log.log"
   fi
   echo "$r" > "$log.result"
   echo "e2e: $r $1 ($(( $(date +%s) - start )) s)"
@@ -131,7 +197,7 @@ if [ $(( ${#browser[@]} + ${#other[@]} )) -gt 0 ]; then
 fi
 for t in ${serial[@]+"${serial[@]}"}; do run_file "$t"; done
 
-if [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
+if [ "$no_python" != 1 ] && [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
   mkdir -p .metrics
   saved="$(mktemp .metrics/e2e-results.XXXXXX)"
   sep=""
@@ -151,6 +217,32 @@ if [ -s "$E2E_PYTHON_STARTS" ]; then
   cut -f1 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
   echo "e2e: commands that started Python"
   cut -f2 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
+  echo "e2e: hand-overs by story, command and reason"
+  sort "$E2E_PYTHON_STARTS" | uniq -c
+fi
+
+if [ "$no_python" = 1 ]; then
+  passed=0
+  for t in "${tests[@]}"; do
+    log="$E2E_LOGS/$(basename "$t" .sh)"
+    # A listed hand-over counts too: a story can drop the status of the Python call that failed.
+    if [ -s "$log.python" ] || [ -s "$log.handovers" ]; then
+      echo "---- $t used Python: left out"
+    elif [ "$(cat "$log.result" 2>/dev/null)" = ok ]; then
+      passed=$((passed + 1))
+    else
+      echo "---- last lines of $t"
+      tail -n 5 "$log.log" 2>/dev/null || echo "(it did not run)"
+    fi
+  done
+  if [ -s "$E2E_LOGS/no-story.python" ]; then
+    echo "e2e: Python was started with no story name, so no story file counts"
+    passed=0
+  fi
+  line="e2e: $passed of ${#tests[@]} story file(s) pass without Python"
+  echo "$line"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >> "$GITHUB_STEP_SUMMARY"
+  exit 0
 fi
 
 failed=()

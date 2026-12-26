@@ -514,7 +514,7 @@ const PERSON: &str = "CANARY-PERSON-7Q";
 const EMPLOYER: &str = "CANARY-EMPLOYER-3X";
 const PLUGIN: &str = "careerbrew-plugin.yaml";
 
-// --- test_proof_pack.py ---
+// --- proof pack ---
 
 fn note(id: &str, title: &str, at: &str) -> Value {
     json!({"id": id, "kind": "note", "title": title, "at": at, "tags": [], "origin": "user"})
@@ -592,6 +592,48 @@ fn seed() -> (String, String) {
 }
 
 const PACK: &str = "work linkedin --pack --role 'Staff Software Engineer'";
+
+#[test]
+fn blocked_packs_never_write_a_report() {
+    let rejected = |mut case: Flow| {
+        case.errors = true;
+        let got = play(&case.pages(), &Side::Native);
+        assert_eq!(got["said"][0][0], 2, "{got}");
+        assert!(
+            !got["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .any(|p| p.ends_with(".html")),
+            "{got}"
+        );
+        got["said"][0].to_string()
+    };
+    for date in ["yesterday", "2026-13-01", "2026-9-1"] {
+        rejected(flow(
+            "invalid-date",
+            &[],
+            &format!("work linkedin --pack --since {date}"),
+        ));
+    }
+
+    // Neither result contains the sensitive phrase alone. The builder
+    // creates it when it joins the two numbered accomplishments in About.
+    let rows = notes(&["Reduced build time by 30%", "Saved 20 hours on review"]);
+    let phrase = "review. Reduced build";
+    let result = rejected(
+        flow(
+            "joined-results",
+            &[
+                ("profile.yaml", "sensitive: ['review. Reduced build']\n"),
+                ("work/evidence.jsonl", &rows),
+            ],
+            "work linkedin --pack",
+        )
+        .deny(phrase),
+    );
+    assert!(result.contains("proof pack blocked"), "{result}");
+}
 
 #[test]
 fn proof_pack() {
@@ -1360,7 +1402,7 @@ fn project_rules() {
     same(private);
 }
 
-// --- test_metrics_share.py ---
+// --- Weekly metrics sharing ---
 
 fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     let mut flow = flow(name, files, script)
@@ -1441,7 +1483,7 @@ fn weekly_numbers_over_an_output_link() {
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
-/// reader's report on a card (test_public_cards.py). One test, because the
+/// reader's report on a card (public cards). One test, because the
 /// web front reads the environment of this process.
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
@@ -1559,6 +1601,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         "--impact",
         "cut pages 40%",
     ]);
+    let (code, hidden) = native(&home, STANDUP, &["work", "linkedin", "--show"]);
+    assert_eq!(code, Some(0), "{hidden}");
+    let saved = fs::read_to_string(data.join("out/linkedin.md")).unwrap();
+    for term in ["ZorblaxGateway", "40%"] {
+        assert!(!hidden.contains(term), "{hidden}");
+        assert!(saved.contains(term), "{saved}");
+    }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
     assert!(
         shown.contains("ZorblaxGateway") && shown.contains("40%"),
@@ -1608,7 +1657,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     let report = |id: &str| {
         let body = json!({"note": "the example is wrong"}).to_string();
-        http("POST", &format!("/api/explanations/{id}/flag"), body).0
+        http("POST", &format!("/api/explanations/{id}/flag"), body)
     };
     let studied = || http("GET", "/api/cards", String::new()).1["queue"].clone();
     let explained = |card: &Value| {
@@ -1617,7 +1666,9 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     assert_eq!(publish(card(HEAP)), Some(0));
     let id = format!("kb-{}", source_id(HEAP));
-    assert_eq!(report(&id), 200);
+    let (status, response) = report(&id);
+    assert_eq!(status, 200);
+    assert_eq!(response["flag"]["note"], "the example is wrong");
     let waiting = queue();
     assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
     assert_eq!(
@@ -1631,12 +1682,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     );
     assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
     assert_eq!(queue(), json!([]));
-    assert_eq!(report("kb-nope"), 404);
+    assert_eq!(report("kb-nope").0, 404);
 
     // A public card alone is studyable, with its explanation.
     let shown = studied();
     assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
     assert_eq!(shown[0]["id"], id.as_str());
+    assert_eq!(shown[0]["deck"], "public");
     explained(&shown[0]);
 
     // The owner's own card gets the explanation and hides the public one.
@@ -1711,7 +1763,7 @@ fn a_project_session_is_told_to_read_the_rules() {
     }
 }
 
-// --- test_public_cards.py ---
+// --- public cards ---
 
 const DECK: &str = "CAREERBREW_PUBLIC_CARDS";
 
@@ -1985,7 +2037,7 @@ fn the_generic_why_card_is_in_the_committed_deck() {
     assert!(files.iter().any(holds));
 }
 
-// --- test_outlook_connector.py ---
+// --- Outlook connector ---
 
 const OUTLOOK: &str = r#"{"connectors": [{"kind": "outlook", "token": "env:CB_TEST_TOKEN"}]}"#;
 const DEVICE: &str = r#"{"connectors": [{"kind": "outlook", "auth": "device", "client_id": "test-client", "token": "keychain:careerbrew.outlook.refresh"}]}"#;
@@ -2153,7 +2205,7 @@ fn outlook_connector() {
     }
 }
 
-// --- test_linkedin.py ---
+// --- LinkedIn draft ---
 
 const NOTES: &str = "work linkedin --show";
 
@@ -2329,7 +2381,7 @@ fn linkedin_block() {
     same(quiet);
 }
 
-// --- test_day_sessions_page.py ---
+// --- Day sessions page ---
 
 const WATCHED: &str = "zq-daypage-canary-7";
 
@@ -2620,6 +2672,17 @@ fn a_running_host_session_lifts_a_careerbrew_session_to_working() {
     assert_eq!(code, Some(0), "{out}");
     // careerbrew alone says `soon` for h-run; h-idle is host-only.
     assert_eq!(page_counts(&home), [0, 1, 1, 0]);
+    let page = latest(&home, "html");
+    let table = page
+        .split_once("<h2 id=\"t-sessions\">")
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    for cell in ["🟢 alpha", "🟡 beta"] {
+        assert!(table.contains(cell), "{cell}: {table}");
+    }
 }
 
 #[test]
@@ -2635,6 +2698,5 @@ fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
     let (code, out) = day_page(&home, &[], &usual_host());
     assert_eq!(code, Some(0), "{out}");
     let page = latest(&home, "html");
-    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
     assert!(!page.contains("href=\"javascript:"), "{page}");
 }

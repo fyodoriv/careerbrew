@@ -1,5 +1,45 @@
 {
   "cases": {
+    "connector-default-order": {
+      "answer": [
+        {
+          "code": 1,
+          "events": [
+            "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 33 fc6b73858cace75b",
+            "plugins.lock.json 328 48bfc4dc392a85f8",
+            "plugins/base-demo/careerbrew-plugin.yaml 154 76eb58d3bf81b77e",
+            "plugins/other-demo/careerbrew-plugin.yaml 111 41a2a4527d3f89d6",
+            "profile.yaml 36 e8f918a44e47c3df",
+            "settings.yaml 35 b9d1fc057ec69422",
+            "work/connectors.yaml 271 f1cb9daadcaaf5be",
+            "work/sources.yaml 12 fd2d907f303b13ff"
+          ],
+          "stdout": {
+            "sha256": "b7adfae5934b2c6f4da92c60d3b9bd28edf8c6a5c747d437c539de57e8b6e2fb"
+          }
+        },
+        "connectors:\n- kind: jira\n  token: keychain careerbrew.p-bb59a4.jira\n  project: demo\n  base_url: https://jira.example.com\n  board: 42\n  email: a@example.com\n- kind: github\n  token: keychain careerbrew.p-bb59a4.github\n  api: https://api.example.com\n  user: synthetic-login\n"
+      ],
+      "start": "c87a5de034b43ff3d36bf1a6ca8fda01b52660d5b35af8f7dea5dbeccbd408b5"
+    },
+    "failed-plugin-clone": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"machine.new-user\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: could not clone plugin source (fix: check the URL and your git access): synthetic clone failure\n"
+      },
+      "start": "c1ef62c9bf10edddd5fe3db2872ca911e7148ef52624b79e4067e91c52963318"
+    },
     "new_user_after_init_writes_the_same_profile_as_python#0": {
       "args": [
         "machine",
@@ -42,7 +82,7 @@
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "e899293f285f19b3651b16de9e2520ddaae09c8357ea4de8efd05e5c68f58f89"
+      "start": "4218bc2998a299bef472eacc6b635a8657edf2a234c35962cdefd91869674405"
     },
     "new_user_after_init_writes_the_same_profile_as_python#1": {
       "args": [
@@ -82,7 +122,7 @@
         }
       },
       "served": true,
-      "start": "7477cf3dfdf50ea8833740690c1e3a6cba3b2e139ff204d04b866210539e509b"
+      "start": "5845a84c72a4e35fb948420ae84f9e935e716011b4f2c324cb4350820769eb68"
     },
     "new_user_installs_a_plugin_folder_like_python#0": {
       "args": [
@@ -126,7 +166,7 @@
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 1 connector(s), 1 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-e5c691.jira (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "b7bbb97115e5bc1f87284e1636dc9a3ff9d7ba9b31e7f9b79c579055c935b4d8"
+      "start": "61c618a3f78e9106092fc55c78bc9ae4b5c359dcd6be8f61a44de56b5bb2076e"
     },
     "new_user_prints_the_steps_with_pages_off#0": {
       "args": [
@@ -163,7 +203,7 @@
         }
       },
       "served": true,
-      "start": "63fc34bed625ddc227825263ee7a5235de0d252a238dcecb8a8a8b23fb08014c"
+      "start": "591ecf0b85b5df7795422dbd31925b288c7711fda2fee09c9588a8f55d59ee23"
     },
     "new_user_prints_the_steps_with_pages_off#1": {
       "args": [
@@ -202,7 +242,7 @@
         }
       },
       "served": true,
-      "start": "9193ab281842badd88c8c69031b7afdf7bb40ff84b50a95d3c1ad100f9d317b7"
+      "start": "fdd023e2e3a91b0844d69593bb5c0448429e2cf66f6712da0097c8778c853520"
     },
     "new_user_redacts_overlapping_terms_longest_first#0": {
       "args": [
@@ -244,7 +284,7 @@
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 0 connector(s), 0 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 4 next action(s); next: edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "9b1ad93e373be595f895891b8798ea87513bc21bd699af6a85db73415f4c1c92"
+      "start": "0f00f8766964f5954b1da624a73f41281cb421e5d1e75d9849dc8bf24906e36a"
     },
     "new_user_with_an_installed_plugin_writes_the_same_page_as_python#0": {
       "args": [
@@ -285,7 +325,7 @@
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "0711119e8278f02f14d5ec6bc07fb31c9fa22868b43a6d95de62986cf83bec38"
+      "start": "16e607865ebb0d450f66b9b593c1e000303ae6aab7a35f34594e109b0e192a85"
     },
     "new_user_with_no_email_prints_the_error#0": {
       "args": [
@@ -316,7 +356,7 @@
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
       "served": true,
-      "start": "043e73c09ab01a39cdc257e595500ddeca6eb72d2e8909cc7a293bb98d44a622"
+      "start": "bb89c51c3974a2d291acc178a89640af742be34d783981f38b26619c7187c64a"
     },
     "new_user_with_no_email_prints_the_error#1": {
       "args": [
@@ -346,8 +386,100 @@
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
       "served": true,
-      "start": "e47415b33e0d0b01958cda03e13d823e7e0899785f46868320c823c8f5e8084e"
+      "start": "77377ac4d555f60d00a8965c73e4cda281dba0c9b8038845c373b426037e40d8"
+    },
+    "no-company-plugin": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"machine.new-user\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 17 5f8fc17e2c0a9744",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: install the company plugin first: careerbrew plugin add <its git URL or folder>\n"
+      },
+      "start": "3f0b2faec5bcf3e3fca98e49cbd46b077b86ebc9c048afe7d945cfbcd9d8fc63"
+    },
+    "relative-search-root": {
+      "answer": [
+        {
+          "code": 1,
+          "events": [
+            "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 33 fc6b73858cace75b",
+            "plugins.lock.json 496 5bdb498342f28621",
+            "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+            "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+            "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+            "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+            "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+            "profile.yaml 40 6a87446fec528b17",
+            "settings.yaml 54 4b40917a9fa32b33",
+            "work/connectors.yaml 15 7a1995188fb54a37",
+            "work/sources.yaml 134 57a6553ab1e0f897"
+          ],
+          "stdout": {
+            "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
+          }
+        },
+        "sources:\n- kind: git\n  path: apps/alpha\n  authors:\n  - a@example.com\n- kind: git\n  path: apps/group/beta\n  authors:\n  - a@example.com\n"
+      ],
+      "start": "e3f62070f0d100fcd83bab5bd497310a0b35aab7c110ff76f3d1e75c5a1fb2ad"
+    },
+    "selected-team-ladder": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "plugins.lock.json 169 36bdd13758eff67f",
+          "plugins/team-demo/careerbrew-plugin.yaml 88 8da950128d6c16dc",
+          "plugins/team-demo/ladder.yaml 119 21aa435ac37b4736",
+          "plugins/team-demo/teams.yaml 49 609b5b48dd7caaa8",
+          "profile.yaml 36 e8f918a44e47c3df",
+          "settings.yaml 55 521908b38e9b7faa",
+          "work/connectors.yaml 15 7a1995188fb54a37",
+          "work/sources.yaml 12 fd2d907f303b13ff"
+        ],
+        "stdout": {
+          "sha256": "5ce6254ab9cf63d5ec6e782c6dd6bc66ee0077f705d7496900b6988b9e6cd7ab"
+        }
+      },
+      "start": "551c6220d27f4ac89493958bab58afcf3144e4c66fe3aa977a839c28f2a1b055"
+    },
+    "synthetic-remote-plugin": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "ladders/demo.yaml 141 9da38cbfb5946ed2",
+          "machine.yaml 33 fc6b73858cace75b",
+          "plugins.lock.json 497 35a154f8db73a9b3",
+          "plugins/remote-company/careerbrew-plugin.yaml 36 2e6080eada7fbb6f",
+          "profile.yaml 36 e8f918a44e47c3df",
+          "settings.yaml 48 3e8f655f50752087",
+          "work/connectors.yaml 15 7a1995188fb54a37",
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
+        ],
+        "stdout": {
+          "sha256": "f75b5797429ce50c8635be28fd43e8e7df76c0b12d708ef0a9f99ff750f4dd8f"
+        }
+      },
+      "start": "3250d4debb5c489a89239128515d6cd3c10df2acceba2c25644625b2a93aa27e"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

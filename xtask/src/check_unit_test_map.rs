@@ -33,6 +33,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 
     let mut rows = BTreeSet::new();
     let mut covered = BTreeSet::new();
+    let mut retired = BTreeSet::new();
     let mut findings = Vec::new();
     for row in csv.records() {
         let row = row?;
@@ -42,6 +43,9 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
         }
         if &row[1] == "covered" {
             covered.insert(file.to_owned());
+        }
+        if &row[1] == "gone" && file.starts_with("tests/unit/") && file.ends_with(".py") {
+            retired.insert(file.to_owned());
         }
         match (&row[1], row[2].is_empty(), row[3].is_empty()) {
             ("covered" | "partly", false, false) | ("gap" | "gone", true, false) => {}
@@ -57,7 +61,10 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
     for file in files.difference(&rows) {
         findings.push(format!("{file} has no row"));
     }
-    for file in rows.difference(&files) {
+    for file in rows
+        .difference(&files)
+        .filter(|file| !retired.contains(*file))
+    {
         findings.push(format!("{file} is not a Python file under tests/unit"));
     }
     check_proofs(root, &files, &covered, &mut findings)?;
@@ -70,6 +77,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 
 /// A `covered` row lets the Python file go, so each of its test functions
 /// needs a line that names a Rust test or explains a Python-only assertion.
+/// An omitted detail is a note on that proof and cannot replace it.
 fn check_proofs(
     root: &Path,
     files: &BTreeSet<String>,
@@ -94,6 +102,14 @@ fn check_proofs(
             .is_none_or(|all| !all.contains(function))
         {
             findings.push(format!("{PROOFS}: {file} has no test function {function}"));
+        }
+        if let Some(reason) = rust_test.strip_prefix("not carried over:") {
+            if reason.trim().is_empty() {
+                findings.push(format!(
+                    "{PROOFS}: {file} {function} needs an omission reason"
+                ));
+            }
+            continue;
         }
         if rust_test
             .strip_prefix("Python internal:")
@@ -330,6 +346,13 @@ mod tests {
             errors.contains("test_old.py is not a Python file"),
             "{errors}"
         );
+        git(
+            root,
+            &["rm", "--cached", "--", "tests/unit/test_scratch.py"],
+        );
+        let retired = "tests/unit/test_scratch.py,gone,,Retired after native coverage.\n";
+        fs::write(root.join(MAP), format!("{header}{valid}{retired}")).unwrap();
+        assert_eq!(check(root).unwrap(), 1);
     }
 
     #[test]
@@ -368,6 +391,16 @@ mod tests {
             check(root).map_err(|error| error.to_string())
         };
         assert_eq!(proofs(&format!("{one}{two}")), Ok(1));
+        let note = "tests/unit/test_a.py,TestB.test_two,not carried over: exact retry delay\n";
+        assert_eq!(proofs(&format!("{one}{note}{two}")), Ok(1));
+        let error = proofs(&format!("{one}{note}")).unwrap_err();
+        assert!(error.contains("TestB.test_two has no line"), "{error}");
+        let blank = note.replace("exact retry delay", " ");
+        let error = proofs(&format!("{one}{two}{blank}")).unwrap_err();
+        assert!(error.contains("needs an omission reason"), "{error}");
+        let stale = note.replace("TestB.test_two", "test_missing");
+        let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
+        assert!(error.contains("no test function test_missing"), "{error}");
         let internal =
             "tests/unit/test_a.py,TestB.test_two,Python internal: Python import routing\n";
         assert_eq!(proofs(&format!("{one}{internal}")), Ok(1));

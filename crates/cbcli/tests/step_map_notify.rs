@@ -365,6 +365,115 @@ fn a_popup_never_names_your_project_or_the_plugin() {
     );
 }
 
+/// Scripts for the web server and the browser opener, and a thread that
+/// answers the server's ping once the server script runs. The web folder.
+fn stand_in_web(desk: &Desk, port: u16) -> std::path::PathBuf {
+    let base = &desk.home.base;
+    let dist = base.join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "").unwrap();
+    for (name, body) in [
+        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
+        ("open", "echo \"$@\" >> \"$HOME/opened\""),
+        ("xdg-open", "echo \"$@\" >> \"$HOME/opened\""),
+    ] {
+        let path = base.join("bin").join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let seen = base.join("pid");
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        while !seen.is_file() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        for stream in held.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
+        }
+    });
+    dist
+}
+
+fn free_port() -> u16 {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    free.local_addr().unwrap().port()
+}
+
+/// `test_alerter_open_click_opens_the_matching_view_through_the_open_flow`:
+/// the link with the token goes to the browser, and never to the notifier.
+#[test]
+fn an_alerter_open_click_gives_the_token_to_the_browser_only() {
+    let port = free_port();
+    let desk = Desk::new(&format!("serve_port: {port}\nrun_pages: false"));
+    let base = desk.home.base.clone();
+    let dist = stand_in_web(&desk, port);
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    let server = base.join("bin/server");
+    let more = [
+        ("CLICK", "@CONTENTCLICKED"),
+        ("CAREERBREW_WEB_BIN", server.to_str().unwrap()),
+        ("CAREERBREW_WEB_DIST", dist.to_str().unwrap()),
+        ("CAREERBREW_NATIVE_PYTHON", "/bin/sh"),
+    ];
+    let (code, out, err) = desk.run(NOW, &more, &["notify", "check", "--wait"]);
+    let pid = std::fs::read_to_string(base.join("pid")).unwrap_or_default();
+    let _ = std::process::Command::new("/bin/kill")
+        .arg(pid.trim())
+        .status();
+    assert_eq!(code, 0, "{out}{err}");
+    let item = desk.items()[0].clone();
+    let id = item["id"].as_str().unwrap();
+    let saved: Value = serde_json::from_str(&desk.home.read("day/web-token.json")).unwrap();
+    let token = saved["token"].as_str().unwrap();
+    assert!(!token.is_empty());
+    let opened = std::fs::read_to_string(base.join("opened")).unwrap();
+    let want = format!("http://127.0.0.1:{port}/#/notifications/{id}&token={token}");
+    assert_eq!(opened.trim_end(), want);
+    assert_eq!(item["status"], "read");
+    assert!(!desk.log().contains(token) && !desk.log().contains("token="));
+}
+
+/// `test_repeats_in_one_thread_are_one_notification_and_never_pop_twice`.
+#[test]
+fn two_mentions_in_one_thread_are_one_pop_up() {
+    let desk = Desk::new("notify_min_priority: 3");
+    let mention =
+        |id: &str, at: &str| ev(id, "mention", json!({"at": at, "thread": "slack:C2:1.0"}));
+    desk.feed(
+        NOW,
+        &[
+            mention("slack:C2:1.0", FRESH),
+            mention("slack:C2:1.5", "2026-10-21T13:40:00Z"),
+        ],
+    );
+    desk.check(NOW);
+    desk.check(NOW);
+    let items = desk.items();
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["count"], 2, "{items:?}");
+    assert_eq!(desk.calls().len(), 1);
+}
+
+/// `test_alerter_snooze_hides_it_until_the_snooze_ends`.
+#[test]
+fn a_snooze_shows_no_pop_up_until_it_ends() {
+    let desk = Desk::new("notify_snooze_minutes: 60");
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    desk.click(NOW, "Snooze");
+    let item = desk.items()[0].clone();
+    assert_eq!(item["status"], "snoozed", "{item}");
+    let until = item["snooze_until"].as_str().unwrap();
+    assert!(until.starts_with("2026-10-21T11:00"), "{until}");
+    desk.check("2026-10-21T10:30:00-04:00");
+    assert_eq!(desk.calls().len(), 1, "a pop-up during the snooze");
+    desk.check("2026-10-21T11:01:00-04:00");
+    assert_eq!(desk.calls().len(), 2);
+    assert_eq!(desk.items()[0]["status"], "new");
+}
+
 #[test]
 fn a_terminal_notifier_click_runs_notify_open_without_a_token() {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -389,32 +498,8 @@ fn a_terminal_notifier_click_runs_notify_open_without_a_token() {
 
     // The click runs that line. A script stands for the web server.
     let base = &desk.home.base;
-    let dist = base.join("dist");
-    std::fs::create_dir_all(&dist).unwrap();
-    std::fs::write(dist.join("index.html"), "").unwrap();
-    for (name, body) in [
-        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
-        ("open", "echo \"$@\" >> \"$HOME/opened\""),
-        ("xdg-open", "echo \"$@\" >> \"$HOME/opened\""),
-    ] {
-        let path = base.join("bin").join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let dist = stand_in_web(&desk, port);
     let pid = base.join("pid");
-    let seen = pid.clone();
-    std::thread::spawn(move || {
-        use std::io::{Read, Write};
-        while !seen.is_file() {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for stream in held.incoming() {
-            let mut stream = stream.unwrap();
-            let _ = stream.read(&mut [0u8; 4096]);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-        }
-    });
     let out = std::process::Command::new("/bin/sh")
         .args(["-c", &click])
         .env_clear()
