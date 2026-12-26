@@ -1699,6 +1699,27 @@
       "served": true,
       "start": "9e8b3ffd18f1ed22e7d5824a8b2708b44c129f59eef2b7fe75cc40360353dd64"
     },
+    "day_inbox_lists_beside_a_plugin_jira_with_no_token#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"env\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 68 1ba3660b66514ab6",
+          "plugins/demo/evidence.yaml 86 aeba43c7a317f6e4",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "start": "2229c71f4b365e9d18efdacc11884553b366b6cddad0f7c9213e5d5ecd30795e"
+    },
     "day_render_redacts_the_summary_and_keeps_details_on_the_owner_page#0": {
       "args": [
         "day",
@@ -1870,6 +1891,22 @@
       "start": "b70fb949a679a1c388a3f690eadf3ab276622f5c727fa117ab9e780ae04d131b"
     },
     "grant_and_unreadable_policy_defer_before_writing#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "proofs: 0\n"
+      },
+      "start": "e6b0bc49d8349fbd85b88d6998cf19c24ef1fd5e29fc95ee6c9b3324142d21c9"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#1": {
       "args": [
         "work",
         "feed",
@@ -1892,6 +1929,87 @@
       },
       "served": true,
       "start": "13f010c4389bff8e4f2f508c15fd7555fa22d819cb08a21bcac2fb040b31c6af"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#2": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
+      },
+      "start": "9d0fd244e252f9f023cbd2ce6767357b7bea3701a59abb274586cbc5957bfe25"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#3": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"day.active\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": ""
+      },
+      "start": "7dcad067a7031b2416a797a3b04d50c96c5521086c1b4ac0e124ee57564cb756"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#4": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
+      },
+      "start": "b199adbb04a4be945e983ba76f6bcd5eade5bc6894f5f2644f36ec5dc5d97057"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#5": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n"
+      },
+      "start": "e6ce7ebff11d56c61dc21b4cac7c2acf7de4f26e47a7ff3da35974334f25e17a"
+    },
+    "grant_and_unreadable_policy_defer_before_writing#6": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 64 4a97674adf90e625",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "start": "7f17754353fb1516243cd1f8bfd00b9e711151bc5bc175b9ba949bb9493a9677"
     },
     "local_plugin_checkout_stays_with_python_before_plan_writes#0": {
       "args": [
@@ -2226,7 +2344,7 @@
         ],
         "stdout": ""
       },
-      "served": false,
+      "served": true,
       "start": "ecfb65b8e7e934928d581c85a30a463eefde025f109d4b8bfd2ddc2d2ce94144"
     },
     "plugin_term_blocks_peer_export#1": {
@@ -5934,5 +6052,5 @@
       "start": "93e3f3d459ca594db389ca8876e94b7e2e5eca75a577ad620ff81f364d541b78"
     }
   },
-  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

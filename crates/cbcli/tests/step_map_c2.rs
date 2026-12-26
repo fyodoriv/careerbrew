@@ -253,6 +253,22 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 cmd.stdin(fs::File::open(&input).unwrap());
             }
         });
+        if flow.name == "355-owner"
+            && argv == ["day", "run", "--json"]
+            && matches!(side, Side::Native)
+        {
+            let plan: Value = serde_json::from_str(&got.stdout).unwrap();
+            let steps = plan["steps"].as_array().unwrap();
+            let mut rows = [
+                json!({"step":"/careerbrew","status":"done"}),
+                json!({"step":"/refresh","status":"waiting"}),
+                json!({"step":"/external-checkup","status":"waiting"}),
+            ];
+            let ready = careerbrew_workday::stages::ready;
+            assert_eq!(ready(steps, &rows), ["/refresh"]);
+            rows[1]["status"] = json!("done");
+            assert_eq!(ready(steps, &rows), ["/external-checkup"]);
+        }
         let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
         if let Some(id) = shown.into_iter().find(|word| hex_id(word)) {
             last = id.into();
@@ -771,18 +787,89 @@ fn work_steps_get_stages_from_what_they_declare() {
         json!([{"step": "/a", "scope": "a", "after": "/gone"}]),
         plan,
     );
+    let plugin_steps = json!([
+        {"step": "/feed", "longRunning": true},
+        {"step": "/refresh", "scope": "tooling", "uses": ["checkout:~/apps/tooling"]},
+        {"step": "/status-report", "scope": "report", "after": "/refresh"},
+        {"step": "/review", "uses": ["browser:sso"]},
+        {"step": "/drafts", "uses": ["browser:sso", "slack-draft:team"]}
+    ]);
     stages(
         "258-day",
-        json!([
-            {"step": "/feed", "longRunning": true},
-            {"step": "/refresh", "scope": "tooling", "uses": ["checkout:~/apps/tooling"]},
-            {"step": "/status-report", "scope": "report", "after": "/refresh"},
-            {"step": "/review", "uses": ["browser:sso"]},
-            {"step": "/drafts", "uses": ["browser:sso", "slack-draft:team"]}
-        ]),
-        "day run --json
-         day run",
+        plugin_steps.clone(),
+        "day run --json\n         day run",
     );
+    let home = oracle::prepare_setup(&Setup {
+        id: "258-plugin-plan",
+        cli: &[],
+        files: &[],
+    });
+    let plugin = home.data.join("plugins/fixture");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(home.data.join(".plaintext"), "").unwrap();
+    fs::write(
+        home.data.join("plugins.lock.json"),
+        lock("fixture", &"0".repeat(64)),
+    )
+    .unwrap();
+    fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        format!("name: fixture\nversion: 0.1.0\nprovides: {{}}\nwork_steps: {plugin_steps}\n"),
+    )
+    .unwrap();
+    let result = observe_configured(&home, &["day", "run", "--json"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", NOW);
+    });
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let day: Value = serde_json::from_str(&result.stdout).unwrap();
+    let groups: Vec<_> = day["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["steps"])
+        .collect();
+    assert_eq!(
+        json!(groups),
+        json!([
+            ["/careerbrew"],
+            ["/refresh", "/review"],
+            ["/status-report", "/drafts"],
+            ["/feed"]
+        ])
+    );
+    let steps = day["steps"].as_array().unwrap();
+    let expected = [
+        ("/careerbrew", 1),
+        ("/feed", 4),
+        ("/refresh", 2),
+        ("/status-report", 3),
+        ("/review", 2),
+        ("/drafts", 3),
+    ];
+    assert_eq!(steps.len(), expected.len());
+    for (name, stage) in expected {
+        let step = steps
+            .iter()
+            .find(|s| s["step"] == name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(step["stage"], stage, "{name}");
+        assert_eq!(
+            step["from"],
+            if name == "/careerbrew" {
+                "careerbrew"
+            } else {
+                "plugin:fixture"
+            }
+        );
+        assert!(!step["why"].as_str().unwrap().trim().is_empty(), "{name}");
+    }
+    assert!(day["flow"].as_str().unwrap().contains("stages"));
+    assert_eq!(day["handled"], json!({}));
+    let summary = observe_configured(&home, &["day", "run"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", NOW);
+    });
+    assert_eq!(summary.code, Some(0), "{}", summary.stdout);
+    assert!(summary.stdout.contains("stages: 4"), "{}", summary.stdout);
     run(
         "258-handled",
         &[],

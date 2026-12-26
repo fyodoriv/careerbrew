@@ -412,6 +412,29 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
 /// is adopted or written natively, as `server._token` does (#1952).
 #[test]
 fn open_adopts_or_writes_the_token_it_needs() {
+    // Stop immediately before spawn so the replacement cannot overwrite the old state.
+    let setting = Box::leak(format!("serve_port: {}\n", free_port()).into_boxed_str());
+    let state = r#"{"pid":999999,"port":1,"token":"synthetic-old-token-0123456789"}"#;
+    let old = rust_home(
+        "rust28a-before-restart",
+        vec![("settings.yaml", &*setting), PLAIN, ("day/web.json", state)],
+    );
+    std::fs::create_dir_all(old.data.join("logs/web.log")).unwrap();
+    let stopped = run(&old, &fake_browser(&old.home), &["open"], true);
+    assert!(matches!(stopped.code, Some(1 | 2)));
+    let read = |name: &str| {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(old.data.join(name)).unwrap())
+            .unwrap()
+    };
+    assert_eq!(
+        read("day/web.json"),
+        serde_json::json!({"pid":999999,"port":1})
+    );
+    assert_eq!(
+        read("day/web-token.json")["token"],
+        "synthetic-old-token-0123456789"
+    );
+
     for (id, path, text, kept) in [
         (
             "rust28a-token-adopt",
@@ -823,13 +846,13 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // An evidence source keeps `start` in Python.
+        // A `gh` evidence source keeps `start` in Python.
         files: &[
             ZONE,
             PLAIN,
             (
                 "work/sources.yaml",
-                "sources: [{kind: git, path: /nonexistent, authors: [a@example.com]}]\n",
+                "sources: [{kind: gh, author: synthetic}]\n",
             ),
         ],
     });
@@ -1033,16 +1056,13 @@ fn the_rust_server_runs_with_no_python() {
             let (status, body) = get(port, path);
             assert!(status.contains("200"), "{path}: {status} {body}");
         }
+        // Python's own answer, with no Python (#2088).
         let (status, body) = get(port, "/api/week?days=x");
-        assert!(status.contains("502"), "{status}");
-        assert!(body.contains("needs Python"), "{body}");
-        assert!(body.contains("uv sync"), "{body}");
-        // The read names its one cause, not a list of possible ones (#2268).
-        assert!(!body.contains("may be none of these"), "{body}");
-        assert!(
-            body.contains("The days value is not a whole number"),
-            "{body}"
-        );
+        assert!(status.contains("400"), "{status}");
+        assert!(body.contains("invalid literal for int()"), "{body}");
+        // Python's `int` reads digits outside ASCII, and so does native.
+        let (status, body) = get(port, "/api/week?days=%D9%A3");
+        assert!(status.contains("200"), "{status} {body}");
         let pid = child.0.id().to_string();
         assert!(Command::new("/bin/kill")
             .args([signal, &pid])
@@ -1429,7 +1449,8 @@ fn open_waits_for_a_slow_tracked_server() {
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
     let state = format!(
-        "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+        "{{\"build\": \"{}\", \"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+        this_build(),
         std::process::id()
     );
     std::fs::create_dir_all(h.data.join("day")).unwrap();
@@ -1630,15 +1651,37 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     }
 }
 
-/// A Python server as an older version started and saved it: a stand-in that
-/// answers the token on `port`, and its `day/web.json`.
+/// The server of the stand-in: it answers every request on the port that is
+/// its last argument, as a running Python server answers a ping.
+const STAND_IN: &str = r#"use strict;
+use IO::Socket::INET;
+my $server = IO::Socket::INET->new(
+    LocalAddr => '127.0.0.1', LocalPort => $ARGV[-1], Listen => 16, ReuseAddr => 1
+) or die "bind: $!";
+$SIG{PIPE} = 'IGNORE';
+alarm 60;
+while (my $client = $server->accept) {
+    while (defined(my $line = <$client>)) { last if $line =~ /^\r?\n$/ }
+    print $client "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}";
+    close $client;
+}
+"#;
+
+/// A Python server as an older version started and saved it, and its
+/// `day/web.json`. Its command line holds what Python's holds
+/// (`python3 … -m careerbrew serve --port N`). Perl serves, because a replay
+/// run refuses a live Python.
 fn older_python_server(h: &Home, port: u16) -> Child {
-    let launcher = server::launcher(h);
-    let mut cmd = Command::new(launcher);
+    use std::os::unix::process::CommandExt;
+    let script = h._dir.path().join("python-stand-in.pl");
+    std::fs::write(&script, STAND_IN).unwrap();
+    let mut cmd = Command::new("/usr/bin/perl");
+    cmd.arg0("/usr/bin/python3").arg(&script);
     cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
     base(&mut cmd, h);
+    cmd.stdout(std::process::Stdio::null());
     let child = Child(cmd.spawn().unwrap());
-    for _ in 0..100 {
+    for _ in 0..200 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
             break;
         }
@@ -2171,4 +2214,279 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
             );
         }
     }
+}
+
+/// What the program saves as the build of a server it started.
+fn this_build() -> String {
+    let meta = std::fs::metadata(BIN).unwrap();
+    let changed = meta.modified().unwrap();
+    let nanos = changed.duration_since(std::time::UNIX_EPOCH).unwrap();
+    format!("{}-{}", meta.len(), nanos.as_nanos())
+}
+
+/// A home with a stored token where `lsof` names the holder of `port`.
+fn upgrade_home(id: &'static str, port: u16) -> Home {
+    let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home(id, files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    h
+}
+
+/// Waits for a server on `port` and saves it in `day/web.json`, with the
+/// fields `more`.
+fn save_server(h: &Home, pid: u32, port: u16, more: &str) -> String {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let state = format!("{{{more}\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    state
+}
+
+/// A Rust server on `port`, started outside the command under test.
+fn running_server(h: &Home, port: u16) -> Child {
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", &port.to_string()]);
+    base(&mut cmd, h);
+    Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap())
+}
+
+/// A server saved with another build, or with none, is replaced once: the
+/// next `open` keeps the new one (#2011).
+#[test]
+fn open_replaces_a_rust_server_an_older_build_started() {
+    for (id, more) in [
+        ("rust28a-old-build", "\"build\": \"1-1\", "),
+        ("rust28a-no-build", ""),
+    ] {
+        let port = free_port();
+        let h = upgrade_home(id, port);
+        let browser = fake_browser(&h.home);
+        let mut old = running_server(&h, port);
+        save_server(&h, old.0.id(), port, more);
+        let _rust = RustServer(h.data.clone(), port);
+        let mut cmd = Command::new(BIN);
+        cmd.arg("open");
+        base(&mut cmd, &h);
+        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{id}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        let stopped = format!(
+            "stopped the web server an older careerbrew started (pid {}, port {port})",
+            old.0.id()
+        );
+        assert!(said.contains(&stopped), "{id}: {said}");
+        assert!(old.0.try_wait().unwrap().is_some(), "{id}: the old runs");
+        let new = tracked_pid(&h.data);
+        let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+        let build = format!("\"build\": \"{}\"", this_build());
+        assert!(state.contains(&build), "{id}: {state}");
+        assert_eq!(run(&h, &browser, &["open"], true).code, Some(0), "{id}");
+        assert_eq!(tracked_pid(&h.data), new, "{id}");
+    }
+}
+
+/// The new server does not start: the older one keeps running and stays
+/// saved.
+#[test]
+fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-new-fails", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    let state = save_server(&h, old.0.id(), port, "");
+    server::named_front_here(&mut h);
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "/usr/bin/false");
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/usr/bin/false");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("the new web server does not start"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.links.is_empty());
+    assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// An older server that ignores SIGTERM is killed, then replaced.
+#[test]
+fn open_kills_an_older_server_that_ignores_sigterm() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-ignores-term", port);
+    let browser = fake_browser(&h.home);
+    let mut cmd = Command::new("/bin/sh");
+    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
+    cmd.args(["-c", script, BIN, &port.to_string()]);
+    base(&mut cmd, &h);
+    let mut old = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    save_server(&h, old.0.id(), port, "");
+    let term = Command::new("/bin/kill")
+        .args(["-TERM", &old.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(term.success());
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(old.0.try_wait().unwrap().is_none(), "SIGTERM ended it");
+    let _rust = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+    assert_eq!(out.links.len(), 1);
+}
+
+/// A plugin installed while the server runs reaches the next request.
+#[test]
+fn a_running_server_reads_a_plugin_installed_after_its_start() {
+    let h = rust_home(
+        "rust28a-late-plugin",
+        vec![
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLAIN,
+            NATIVE_TOKEN,
+        ],
+    );
+    let (_child, port) = serve_rust(&h);
+    let (status, before) = get(port, "/api/config");
+    assert!(status.contains("200"), "{status} {before}");
+    assert!(!before.contains("15:07"), "{before}");
+    let plugin = h.data.join("plugins/example-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:07'\n",
+    )
+    .unwrap();
+    std::fs::write(plugin.join("teams.yaml"), "team-a: {}\n").unwrap();
+    std::fs::write(
+        h.data.join("plugins.lock.json"),
+        r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+    )
+    .unwrap();
+    let (status, after) = get(port, "/api/config");
+    assert!(status.contains("200"), "{status} {after}");
+    assert!(after.contains("15:07"), "{after}");
+}
+
+/// A saved pid that another program holds now is never signalled, although it
+/// holds the port and answers: `open` leaves it and says so.
+#[test]
+fn open_never_signals_a_saved_pid_that_is_another_program() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-stale-pid", port);
+    let browser = fake_browser(&h.home);
+    let mut cmd = Command::new(server::launcher(&h));
+    cmd.args(["serve", "--port", &port.to_string()]);
+    base(&mut cmd, &h);
+    let mut other = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    let state = save_server(&h, other.0.id(), port, "");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.stdout.contains("so it keeps running"), "{}", out.stdout);
+    assert!(out.links.is_empty());
+    assert!(other.0.try_wait().unwrap().is_none(), "it was signalled");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// Two builds started one after the other end with the newer one, and the
+/// older one does not take the port back.
+#[test]
+fn an_older_build_keeps_the_server_of_a_newer_one() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-two-builds", port);
+    let browser = fake_browser(&h.home);
+    let older = h._dir.path().join("older-build");
+    std::fs::create_dir_all(&older).unwrap();
+    let older = older.join("careerbrew-native");
+    // Another process writes the copy, so no thread here holds it open.
+    let copied = Command::new("/bin/cp")
+        .arg(BIN)
+        .arg(&older)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    let built = std::fs::metadata(BIN).unwrap().modified().unwrap();
+    std::fs::File::open(&older)
+        .unwrap()
+        .set_modified(built - std::time::Duration::from_secs(3600))
+        .unwrap();
+    let open = |program: &Path| {
+        let mut cmd = Command::new(program);
+        cmd.arg("open");
+        base(&mut cmd, &h);
+        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{program:?}: {said}");
+        tracked_pid(&h.data)
+    };
+    let _rust = RustServer(h.data.clone(), port);
+    let first = open(&older);
+    let newer = open(Path::new(BIN));
+    assert_ne!(newer, first);
+    assert_eq!(open(&older), newer);
+    assert_eq!(open(Path::new(BIN)), newer);
+}
+
+/// A log that cannot be opened is found before the older server stops.
+#[test]
+fn open_keeps_an_older_server_when_the_log_cannot_be_opened() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-no-log", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    let state = save_server(&h, old.0.id(), port, "");
+    std::fs::create_dir_all(h.data.join("logs/web.log")).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("the old web server keeps running"),
+        "{}",
+        out.stdout
+    );
+    assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// The trial passes and the real start fails: one line says so and names the
+/// command that starts the server.
+#[test]
+fn open_says_how_to_start_when_the_new_server_fails_after_the_old_stopped() {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-second-fails", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    save_server(&h, old.0.id(), port, "");
+    server::named_front_here(&mut h);
+    let front = h._dir.path().join("front-once");
+    let started = h._dir.path().join("front-started");
+    std::fs::write(
+        &front,
+        format!(
+            "#!/bin/sh\n[ -e '{}' ] && exit 3\n: > '{}'\nunset CAREERBREW_WEB_BIN CAREERBREW_NATIVE\nexec '{BIN}' serve --port \"$3\"\n",
+            started.display(),
+            started.display()
+        ),
+    )
+    .unwrap();
+    let done = Command::new("/bin/chmod").arg("+x").arg(&front).status();
+    assert!(done.unwrap().success());
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/usr/bin/false");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    let line = "the old web server stopped and the new one did not start";
+    assert!(out.stdout.contains(line), "{}", out.stdout);
+    assert!(out.stdout.contains("careerbrew open"), "{}", out.stdout);
+    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert!(out.links.is_empty());
 }

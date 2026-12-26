@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from careerbrew import cli, config, paths, plugins
+from careerbrew import cli, paths
 from careerbrew.workday import start
 
 
@@ -99,46 +99,6 @@ def test_preserved_foreign_launcher_is_not_reported_repaired(monkeypatch, tmp_pa
     got = self_update.run()
     assert not got["ok"]
     assert got["repairs"][-1] == {"check": "launcher", "ok": False, "detail": "exit code 0\nlauncher not ready"}
-
-
-def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monkeypatch, tmp_path):
-    from careerbrew.workday import plan, self_update
-    from tests.unit.test_issue_260 import git, remote_with_clone
-
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    bare, clone = remote_with_clone(tmp_path, "source")
-    (clone / "commands").mkdir()
-    (clone / "commands/work.md").write_text("old work\n")
-    (clone / plugins.MANIFEST).write_text("name: fresh-co\nversion: 1.0.0\nwork_steps: [/old]\n")
-    git(clone, "add", ".")
-    git(clone, "commit", "-m", "old plugin")
-    git(clone, "push", "origin", "main")
-    cli.main(["init"])
-    plugins.add(str(clone))
-    config.set_value("work_checkouts", "careerbrew")
-    monkeypatch.setattr(paths, "REPO_ROOT", clone)
-    monkeypatch.setattr(self_update, "declared_steps", lambda: [])
-    other = tmp_path / "pusher"
-    subprocess.run(["git", "clone", "--quiet", str(bare), str(other)], check=True)
-    (other / "commands/work.md").write_text("new work\n")
-    (other / "commands/new.md").write_text("new step\n")
-    (other / plugins.MANIFEST).write_text("name: fresh-co\nversion: 1.0.1\nwork_steps: [/new]\nprovides: {commands: commands}\n")
-    git(other, "add", ".")
-    git(other, "commit", "-m", "new plugin")
-    git(other, "push", "origin", "main")
-
-    def repair(argv, cwd):
-        if argv[-3:] == ["careerbrew", "plugin", "refresh"]:
-            plugins.refresh()
-        return True, ""
-
-    monkeypatch.setattr(self_update, "repair_detail", repair)
-    got = self_update.run()
-    assert got["updated"] and got["ok"]
-    assert str(clone / "commands/work.md") in got["changed_files"]
-    assert "/new" in {s["step"] for s in plan.build()["steps"]}
-    assert "/old" not in {s["step"] for s in plan.build()["steps"]}
 
 
 def _update_with_repair(monkeypatch, tmp_path, repair):

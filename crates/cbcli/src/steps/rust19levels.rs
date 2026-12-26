@@ -6,13 +6,14 @@ use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::rust16::out;
+use super::rust19held as held;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::py;
 use careerbrew_setup::value::to_canon;
 use careerbrew_sources::{
     http,
-    transport::{secret, ProxyProblem, Transport},
+    transport::{secret, Transport},
     SourceError,
 };
 use careerbrew_vault::{
@@ -47,14 +48,11 @@ pub(super) fn slug_of(company: &str) -> String {
 
 /// The server to call. A test names its own with `CAREERBREW_LEVELS_URL`, and
 /// only an address on this machine is taken: the token goes there.
-fn server() -> String {
-    server_from(std::env::var("CAREERBREW_LEVELS_URL").ok())
-}
-
-fn server_from(named: Option<String>) -> String {
-    named
+fn server_from(named: Option<String>) -> (String, Duration) {
+    let url = named
         .filter(|url| http::parse_url(url).is_ok_and(|parsed| parsed.host == "127.0.0.1"))
-        .unwrap_or_else(|| ENDPOINT.to_owned())
+        .unwrap_or_else(|| ENDPOINT.to_owned());
+    (url, TIMEOUT)
 }
 
 /// The sentences of the refusals, as `config/handover-ledger.csv` has them.
@@ -107,142 +105,32 @@ fn read_saved(vault: &Context, path: &std::path::Path) -> Result<Option<Canon>, 
     })
 }
 
-/// `store.read_json(bands_path(), {}) or {}`, or the refusal to print. None
-/// for a file that Python reads and this client cannot hold.
+/// `read_saved` that also reads a file with lone surrogates, held (`held`),
+/// and says so.
+fn read_any(vault: &Context, path: &std::path::Path) -> Result<Option<(Canon, bool)>, Saved> {
+    match read_saved(vault, path) {
+        Err(Saved::NotHeld) => held::file(vault, path)
+            .map(|value| Some((value, true)))
+            .ok_or(Saved::NotHeld),
+        read => read.map(|value| value.map(|value| (value, false))),
+    }
+}
+
+/// `store.read_json(bands_path(), {}) or {}` and whether its strings are held,
+/// or the refusal to print. None for a file that Python reads and this client
+/// cannot.
 pub(super) fn read_bands(
     vault: &Context,
     ctx: &Ctx,
     terms: &[String],
-) -> Option<Result<Canon, Outcome>> {
-    Some(match read_saved(vault, &bands_path(ctx)) {
-        Ok(Some(value)) if truthy(&value) => Ok(value),
-        Ok(_) => Ok(Canon::Map(vec![])),
+) -> Option<Result<(Canon, bool), Outcome>> {
+    Some(match read_any(vault, &bands_path(ctx)) {
+        Ok(Some((value, is_held))) if truthy(&value) => Ok((value, is_held)),
+        Ok(_) => Ok((Canon::Map(vec![]), false)),
         Err(Saved::NotHeld) => return None,
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
-}
-
-/// A lone surrogate of a saved band file stands here as one private-use
-/// character, from `STAND_IN` for U+D800.
-const STAND_IN: u32 = 0x10F000;
-
-/// A pay-band file with a lone surrogate, which Python reads and `json_read`
-/// refuses, with each one as its stand-in. None for every other file, for one
-/// that also has a character from U+E000 up (a real stand-in character, or one
-/// that would sort differently), and for a surrogate inside a list or a map,
-/// which Python prints with `repr`.
-pub(super) fn python_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
-    let text = vault
-        .store()
-        .read_text(&bands_path(ctx), None, false)
-        .ok()??;
-    let bands = json_read(&held_text(&text)?).ok()?;
-    (!in_a_list_or_map(&bands)).then_some(bands)
-}
-
-/// True when the JSON of `value` holds a stand-in.
-fn holds_stand_in(value: &Canon) -> bool {
-    json_write(value).is_ok_and(|json| json.contains("\\udbfc") || json.contains("\\udbfd"))
-}
-
-/// True when a field that the text answer prints is a list or a map that
-/// holds a stand-in.
-fn in_a_list_or_map(bands: &Canon) -> bool {
-    let fields = |value: &Canon| match value {
-        Canon::Map(fields) => fields.clone(),
-        _ => vec![],
-    };
-    let nested =
-        |value: &Canon| matches!(value, Canon::List(_) | Canon::Map(_)) && holds_stand_in(value);
-    fields(bands).iter().any(|(_, row)| {
-        fields(row).iter().any(|(name, value)| match value {
-            Canon::List(levels) if matches!(name, Canon::Str(name) if name == "levels") => levels
-                .iter()
-                .any(|level| fields(level).iter().any(|(_, value)| nested(value))),
-            _ => nested(value),
-        })
-    })
-}
-
-/// `text` with each lone surrogate escape as its stand-in. None when there is
-/// none, or when the text also has a character from U+E000 up.
-fn held_text(text: &str) -> Option<String> {
-    let unit = |rest: &str| {
-        let hex = rest.strip_prefix("\\u")?.get(..4)?;
-        u32::from_str_radix(hex, 16).ok()
-    };
-    let mut held = String::with_capacity(text.len());
-    let (mut quoted, mut stood_in, mut high) = (false, false, false);
-    let mut rest = text;
-    while let Some(next) = rest.chars().next() {
-        let mut taken = next.len_utf8();
-        high |= next >= '\u{e000}';
-        if quoted && next == '\\' {
-            let pair = matches!(unit(rest), Some(0xd800..=0xdbff))
-                && matches!(rest.get(6..).and_then(unit), Some(0xdc00..=0xdfff));
-            match unit(rest) {
-                _ if pair => {
-                    high = true;
-                    taken = 12;
-                    held.push_str(rest.get(..taken)?);
-                }
-                Some(lone @ 0xd800..=0xdfff) => {
-                    stood_in = true;
-                    taken = 6;
-                    held.push(char::from_u32(STAND_IN + lone - 0xd800)?);
-                }
-                other => {
-                    high |= other.is_some_and(|code| code >= 0xe000);
-                    taken += rest.get(1..)?.chars().next()?.len_utf8();
-                    held.push_str(rest.get(..taken)?);
-                }
-            }
-        } else {
-            quoted ^= next == '"';
-            held.push(next);
-        }
-        rest = rest.get(taken..)?;
-    }
-    (stood_in && !high).then_some(held)
-}
-
-/// JSON written from held bands, with each stand-in back as Python's escape.
-pub(super) fn with_surrogates(mut json: String) -> String {
-    for lone in 0xd800..=0xdfff_u32 {
-        let code = STAND_IN + lone - 0xd800 - 0x10000;
-        let stand_in = format!(
-            "\\u{:04x}\\u{:04x}",
-            0xd800 + (code >> 10),
-            0xdc00 + (code & 0x3ff)
-        );
-        if json.contains(&stand_in) {
-            json = json.replace(&stand_in, &format!("\\u{lone:04x}"));
-        }
-    }
-    json
-}
-
-/// The error Python's `print` raises for a line that holds a lone surrogate.
-pub(super) fn print_error(line: &str) -> Option<String> {
-    let lone = |c: char| {
-        let code = u32::from(c).checked_sub(STAND_IN)?;
-        (code < 0x800).then_some(code + 0xd800)
-    };
-    let (at, first) = line.chars().enumerate().find(|(_, c)| lone(*c).is_some())?;
-    let run = line
-        .chars()
-        .skip(at)
-        .take_while(|c| lone(*c).is_some())
-        .count();
-    let what = if run == 1 {
-        format!("character '\\u{:04x}' in position {at}", lone(first)?)
-    } else {
-        format!("characters in position {at}-{}", at + run - 1)
-    };
-    Some(format!(
-        "'utf-8' codec can't encode {what}: surrogates not allowed"
-    ))
 }
 
 fn bands_path(ctx: &Ctx) -> std::path::PathBuf {
@@ -254,6 +142,16 @@ fn named(unreadable: bool, file: &str) -> String {
     format!("{message}\nfile: {file}")
 }
 
+/// The time a saved batch was written.
+fn saved_at(entry: &Canon) -> Option<f64> {
+    match field(entry, "at") {
+        Some(Canon::Float(at)) => Some(*at),
+        Some(Canon::Int(at)) => at.to_string().parse().ok(),
+        Some(Canon::Bool(at)) => Some(f64::from(u8::from(*at))),
+        _ => None,
+    }
+}
+
 /// The refusal for a saved batch that Python cannot use either, else whether
 /// the batch needs a request.
 fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool, String> {
@@ -263,18 +161,13 @@ fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool
             .and_then(|name| name.to_str())
             .unwrap_or("")
     );
-    let entry = match read_saved(vault, path) {
-        Ok(Some(entry)) => entry,
+    let entry = match read_any(vault, path) {
+        Ok(Some((entry, _))) => entry,
         Ok(None) => return Ok(true),
         Err(why) => return Err(named(!matches!(why, Saved::Broken), &file)),
     };
     let odd = || format!("{CACHE_ODD}\nfile: {file}");
-    let at = match field(&entry, "at") {
-        Some(Canon::Float(at)) => *at,
-        Some(Canon::Int(at)) => at.to_string().parse().map_err(|_| odd())?,
-        Some(Canon::Bool(at)) => f64::from(u8::from(*at)),
-        _ => return Err(odd()),
-    };
+    let at = saved_at(&entry).ok_or_else(odd)?;
     // `time.time() - entry["at"] < ttl`: not-a-number is never fresh.
     if now - at < BANDS_TTL {
         return field(&entry, "value").map(|_| false).ok_or_else(odd);
@@ -322,13 +215,13 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     let cached = !no_cache && !slugs.is_empty();
     // A saved file that only Python can hold goes to it before any command
     // is started.
-    let held = |path: &std::path::Path| !matches!(read_saved(&vault, path), Err(Saved::NotHeld));
-    if !held(&bands_path(ctx)) {
+    let can_read = |path: &std::path::Path| !matches!(read_any(&vault, path), Err(Saved::NotHeld));
+    if !can_read(&bands_path(ctx)) {
         return None;
     }
     if cached {
         for batch in slugs.chunks(BATCH) {
-            if !held(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
+            if !can_read(&helpers::cache_path(&ctx.root, &cache_key(batch)).ok()?) {
                 return None;
             }
         }
@@ -369,15 +262,8 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // cached answer never looks at the proxy, which is the one `urllib` takes
     // (#2274).
     if requested {
-        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
-            None => {}
-            Some(problem) => {
-                let setting = match problem {
-                    ProxyProblem::Stops(setting) => setting,
-                    _ => "your proxy settings".to_owned(),
-                };
-                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
-            }
+        if let Some(problem) = Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+            return super::page_proxy_refusal(problem, "jobs levels", terms).map(Err);
         }
     }
     // From here on every outcome is answered natively.
@@ -396,12 +282,11 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
                 StoreError::Codec("levels")
             })
         };
+        // The reply, and whether its strings are held.
         let reply = if no_cache {
             ask()
         } else {
-            let key = cache_key(batch);
-            helpers::cached(&vault.store(), &key, Some(BANDS_TTL), now, &mut ask)
-                .map(|(value, _)| value)
+            cached_reply(&vault, &ctx.root, &cache_key(batch), &now, &mut ask)
         };
         let saved = match reply {
             Ok(reply) => save(&vault, ctx, &reply, location, family, &names),
@@ -412,6 +297,42 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         }
     }
     Some(Ok(()))
+}
+
+/// `store.cached`, for a reply that can hold lone surrogates on either side.
+fn cached_reply(
+    vault: &Context,
+    root: &std::path::Path,
+    key: &[Canon],
+    now: &dyn Fn() -> f64,
+    ask: &mut dyn FnMut() -> Result<(Canon, bool), StoreError>,
+) -> Result<(Canon, bool), StoreError> {
+    let path = helpers::cache_path(root, key)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if path.exists() {
+        let (entry, is_held) = match held::file(vault, &path) {
+            Some(entry) => (entry, true),
+            None => (vault.store().read_json(&path, Canon::Null, true)?, false),
+        };
+        let at = saved_at(&entry).ok_or(StoreError::Codec("cache-at"))?;
+        if now() - at < BANDS_TTL {
+            let value = field(&entry, "value").ok_or(StoreError::Codec("cache-value"))?;
+            return Ok((value.clone(), is_held));
+        }
+    }
+    let (value, is_held) = ask()?;
+    let entry = Canon::Map(vec![
+        (Canon::Str("at".into()), Canon::Float(now())),
+        (Canon::Str("value".into()), value.clone()),
+    ]);
+    let mut json = json_write(&entry).map_err(|_| StoreError::Codec("json"))?;
+    if is_held {
+        json = held::written(&json);
+    }
+    vault.store().write_text(&path, &json)?;
+    Ok((value, is_held))
 }
 
 /// Python's `bool(value)`.
@@ -430,28 +351,34 @@ fn truthy(value: &Canon) -> bool {
 
 /// Python's `str(value)` of a value read from JSON.
 pub(super) fn py_str(value: &Canon) -> String {
+    str_in(value, false)
+}
+
+/// `py_str` of a value whose strings may be held.
+pub(super) fn str_in(value: &Canon, is_held: bool) -> String {
     match value {
         Canon::Str(text) => text.clone(),
-        other => py_repr(other),
+        other => py_repr(other, is_held),
     }
 }
 
-fn py_repr(value: &Canon) -> String {
+fn py_repr(value: &Canon, is_held: bool) -> String {
     match value {
         Canon::Null => "None".to_owned(),
         Canon::Bool(true) => "True".to_owned(),
         Canon::Bool(false) => "False".to_owned(),
         Canon::Int(number) => number.to_string(),
         Canon::Float(number) => py::float_repr(*number),
+        Canon::Str(text) if is_held => held::repr(text),
         Canon::Str(text) => py::repr(text),
         Canon::List(list) => {
-            let items: Vec<_> = list.iter().map(py_repr).collect();
+            let items: Vec<_> = list.iter().map(|item| py_repr(item, is_held)).collect();
             format!("[{}]", items.join(", "))
         }
         Canon::Map(map) => {
             let items: Vec<_> = map
                 .iter()
-                .map(|(key, item)| format!("{}: {}", py_repr(key), py_repr(item)))
+                .map(|(key, item)| format!("{}: {}", py_repr(key, is_held), py_repr(item, is_held)))
                 .collect();
             format!("{{{}}}", items.join(", "))
         }
@@ -484,7 +411,12 @@ fn key_text(slugs: &[&str], family: &str, location: &str) -> String {
 }
 
 /// One tool call. The token goes only in the `Authorization` header.
-fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Canon, String> {
+/// The reply, and true when its strings are held.
+fn call(
+    arguments: &Value,
+    token: &str,
+    allowed: Option<&[String]>,
+) -> Result<(Canon, bool), String> {
     http::check_host(ENDPOINT, allowed).map_err(|error| error.message)?;
     let transport = Transport::from_env();
     let text = if let Transport::Recorded(root) = &transport {
@@ -505,10 +437,10 @@ fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Ca
             ("Authorization", format!("Bearer {token}")),
         ];
         // The host rule was checked above; a test server is on this machine.
-        let server = server();
+        let (server, timeout) = server_from(std::env::var("CAREERBREW_LEVELS_URL").ok());
         let local = (server != ENDPOINT).then(|| vec!["127.0.0.1".to_owned()]);
         let bytes = transport
-            .within(TIMEOUT)
+            .within(timeout)
             .post_stream_as_urllib(
                 &server,
                 &headers,
@@ -518,7 +450,7 @@ fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Ca
             .map_err(refused)?;
         String::from_utf8_lossy(&bytes).into_owned()
     };
-    parse(&text).map(|value| to_canon(&value))
+    parse(&text).map(|(value, held)| (to_canon(&value), held))
 }
 
 fn refused(error: SourceError) -> String {
@@ -536,19 +468,19 @@ fn refused(error: SourceError) -> String {
 }
 
 /// The tool's JSON result from an event stream or a plain JSON-RPC reply.
-fn parse(text: &str) -> Result<Value, String> {
+fn parse(text: &str) -> Result<(Value, bool), String> {
     let cut = |_| "levels.fyi sent a reply that was cut short or is not JSON".to_owned();
-    let messages: Vec<Value> = if text.trim().starts_with('{') {
-        vec![serde_json::from_str(text.trim()).map_err(cut)?]
+    let messages: Vec<(Value, bool)> = if text.trim().starts_with('{') {
+        vec![held::json(text.trim()).map_err(cut)?]
     } else {
         text.lines()
             .filter_map(|line| line.strip_prefix("data:"))
-            .map(|data| serde_json::from_str(data.trim()).map_err(cut))
+            .map(|data| held::json(data.trim()).map_err(cut))
             .collect::<Result<_, _>>()?
     };
-    let reply = messages
+    let (reply, is_held) = messages
         .iter()
-        .find(|m| m.get("result").is_some() || m.get("error").is_some())
+        .find(|(m, _)| m.get("result").is_some() || m.get("error").is_some())
         .ok_or("levels.fyi sent no JSON-RPC reply")?;
     let clip = |text: &str| text.chars().take(200).collect::<String>();
     if let Some(error) = reply.get("error") {
@@ -557,7 +489,12 @@ fn parse(text: &str) -> Result<Value, String> {
             .unwrap_or(error)
             .as_str()
             .unwrap_or("unknown error");
-        return Err(format!("levels.fyi refused the call: {}", clip(why)));
+        let why = if *is_held {
+            held::raw(why)
+        } else {
+            why.to_owned()
+        };
+        return Err(format!("levels.fyi refused the call: {}", clip(&why)));
     }
     let empty = serde_json::Map::new();
     let result = match &reply["result"] {
@@ -575,6 +512,13 @@ fn parse(text: &str) -> Result<Value, String> {
         .find(|part| part["type"] == "text")
         .and_then(|part| part["text"].as_str())
         .unwrap_or("");
+    // The text of a held reply is read again, as JSON of its own.
+    let body = if *is_held {
+        held::raw(body)
+    } else {
+        body.to_owned()
+    };
+    let body = body.as_str();
     if result
         .get("isError")
         .is_some_and(|flag| truthy(&to_canon(flag)))
@@ -582,9 +526,8 @@ fn parse(text: &str) -> Result<Value, String> {
         return Err(format!("levels.fyi tool error: {}", clip(body)));
     }
     match result.get("structuredContent") {
-        Some(structured) if body.is_empty() => Ok(structured.clone()),
-        _ => serde_json::from_str(body)
-            .map_err(|_| "levels.fyi sent a reply that is not JSON".into()),
+        Some(structured) if body.is_empty() => Ok((structured.clone(), *is_held)),
+        _ => held::json(body).map_err(|_| "levels.fyi sent a reply that is not JSON".into()),
     }
 }
 
@@ -599,13 +542,13 @@ fn field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
 }
 
 /// `str(value)`, and "" for a key that is not there.
-fn plain(value: Option<&Canon>) -> String {
-    value.map_or_else(String::new, py_str)
+fn plain(value: Option<&Canon>, is_held: bool) -> String {
+    value.map_or_else(String::new, |value| str_in(value, is_held))
 }
 
 /// `str(value or "")`.
-fn plain_or_empty(value: Option<&Canon>) -> String {
-    plain(value.filter(|value| truthy(value)))
+fn plain_or_empty(value: Option<&Canon>, is_held: bool) -> String {
+    plain(value.filter(|value| truthy(value)), is_held)
 }
 
 /// Merge one reply into `jobs/pay-bands.json` (`levels.save_bands`): each band
@@ -613,7 +556,7 @@ fn plain_or_empty(value: Option<&Canon>) -> String {
 fn save(
     vault: &Context,
     ctx: &Ctx,
-    reply: &Canon,
+    (reply, held_reply): &(Canon, bool),
     location: &str,
     family: &str,
     names: &[(String, &str)],
@@ -624,11 +567,30 @@ fn save(
     let dir = ctx.root.join("jobs");
     std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
     let path = dir.join("pay-bands.json");
-    let mut saved = read_bands(vault, ctx, &[])
+    let (saved, held_file) = read_bands(vault, ctx, &[])
         .and_then(Result::ok)
         .ok_or(NOT_SAVED)?;
+    // With a lone surrogate on one side, both sides are held.
+    let is_held = *held_reply || held_file;
+    let mut saved = if is_held && !held_file {
+        held::encode_value(&saved)
+    } else {
+        saved
+    };
+    let companies: Vec<Canon> = if is_held && !held_reply {
+        companies.iter().map(held::encode_value).collect()
+    } else {
+        companies.clone()
+    };
+    let keep = |raw: &str| {
+        if is_held {
+            held::encode(raw)
+        } else {
+            raw.to_owned()
+        }
+    };
     let text = |name: &str, value: &str| (Canon::Str(name.into()), Canon::Str(value.into()));
-    for company in companies {
+    for company in &companies {
         let Some(Canon::List(rows)) = field(company, "levels") else {
             continue;
         };
@@ -638,8 +600,11 @@ fn save(
                 let median = field(row, "medianTotalCompensation")
                     .filter(|v| matches!(v, Canon::Int(_) | Canon::Float(_)))?;
                 Some(Canon::Map(vec![
-                    text("level", &plain(field(row, "level"))),
-                    text("name", &plain_or_empty(field(row, "secondaryLevelName"))),
+                    text("level", &plain(field(row, "level"), is_held)),
+                    text(
+                        "name",
+                        &plain_or_empty(field(row, "secondaryLevelName"), is_held),
+                    ),
                     (Canon::Str("median".into()), median.clone()),
                 ]))
             })
@@ -647,21 +612,22 @@ fn save(
         if levels.is_empty() {
             continue;
         }
-        let slug = plain(field(company, "companySlug"));
-        let name = names
-            .iter()
-            .find(|(have, _)| *have == slug)
-            .map_or(slug.as_str(), |(_, name)| name);
+        let slug = plain(field(company, "companySlug"), is_held);
+        let name = match names.iter().find(|(have, _)| keep(have) == slug) {
+            Some((_, name)) => (*name).to_owned(),
+            None if is_held => held::decoded(&slug),
+            None => slug.clone(),
+        };
         let band = Canon::Map(vec![
-            text("location", location),
-            text("family", family),
+            text("location", &keep(location)),
+            text("family", &keep(family)),
             (Canon::Str("levels".into()), Canon::List(levels)),
         ]);
         // Python cannot set a key on a list or a text.
         let Canon::Map(bands) = &mut saved else {
             return Err(BANDS_NOT_A_MAP);
         };
-        for key in BTreeSet::from([slug.clone(), slug_of(name)]) {
+        for key in BTreeSet::from([slug.clone(), keep(&slug_of(&name))]) {
             let key = Canon::Str(key);
             match bands.iter_mut().find(|(have, _)| *have == key) {
                 Some(row) => row.1 = band.clone(),
@@ -669,9 +635,13 @@ fn save(
             }
         }
     }
+    let mut json = json_write(&saved).map_err(|_| NOT_SAVED)?;
+    if is_held {
+        json = held::written(&json);
+    }
     vault
         .store()
-        .write_json_if_changed(&path, &saved)
+        .write_text_if_changed(&path, &json)
         .map_err(|_| NOT_SAVED)?;
     Ok(())
 }
@@ -688,7 +658,7 @@ mod tests {
 
     #[test]
     fn only_this_machine_may_stand_in_for_the_server() {
-        let named = |url: &str| server_from(Some(url.to_owned()));
+        let named = |url: &str| server_from(Some(url.to_owned())).0;
         assert_eq!(named("http://127.0.0.1:9/"), "http://127.0.0.1:9/");
         for url in [
             "http://localhost:9/",
@@ -698,6 +668,12 @@ mod tests {
         ] {
             assert_eq!(named(url), ENDPOINT, "{url}");
         }
-        assert_eq!(server_from(None), ENDPOINT);
+        assert_eq!(
+            server_from(None),
+            (
+                "https://mcp.levels.fyi/".to_owned(),
+                Duration::from_secs(30)
+            )
+        );
     }
 }

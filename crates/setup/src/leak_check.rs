@@ -11,7 +11,7 @@
 
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -325,14 +325,27 @@ pub type Span = (usize, String, String);
 pub struct Report {
     pub files_scanned: usize,
     snapshots: Vec<String>,
-    pub findings: Vec<(String, String)>,
+    /// Preserve index bytes until display so two names cannot merge into one finding.
+    pub findings: Vec<(OsString, String)>,
     /// (path, term id) -> (line, how, matched text); the text is only a
     /// dedupe key like Python's span tuple, and is never printed.
-    pub spans: HashMap<(String, String), Vec<Span>>,
+    pub spans: HashMap<(OsString, String), Vec<Span>>,
 }
 
 impl Report {
-    fn add_terms(&mut self, path: &str, text: &str, terms: &[String], source: &str) {
+    /// Readiness lists each file once, even when several terms matched.
+    /// Distinct raw names may have the same display text.
+    pub fn readiness_files(&self) -> Vec<String> {
+        let mut paths: Vec<_> = self.findings.iter().map(|(path, _)| path).collect();
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+            .into_iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn add_terms(&mut self, path: &OsStr, text: &str, terms: &[String], source: &str) {
         let norm: Vec<char> = normalize(text).chars().collect();
         let mut hits = Vec::new();
         for t in terms {
@@ -346,7 +359,7 @@ impl Report {
         }
         hits.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         for (line, tid, how, got) in hits {
-            let key = (path.to_string(), tid.clone());
+            let key = (path.to_owned(), tid.clone());
             if !self.spans.contains_key(&key) {
                 self.findings.push(key.clone());
             }
@@ -358,9 +371,15 @@ impl Report {
         }
     }
 
-    fn private_path(&mut self, rel: &str) -> bool {
-        if rel.starts_with("private/") || rel.contains("/private/") {
-            let f = (rel.to_string(), "path-under-private".to_string());
+    fn private_path(&mut self, rel: &OsStr) -> bool {
+        if rel
+            .as_bytes()
+            .split(|b| *b == b'/')
+            .rev()
+            .skip(1)
+            .any(|part| part == b"private")
+        {
+            let f = (rel.to_owned(), "path-under-private".to_string());
             if !self.findings.contains(&f) {
                 self.findings.push(f);
             }
@@ -383,7 +402,9 @@ impl Report {
     pub fn shown(&self, show: bool) -> Vec<(String, Option<String>)> {
         let mut out = Vec::new();
         for (path, why) in &self.findings {
-            match self.spans.get(&(path.clone(), why.clone())) {
+            let spans = self.spans.get(&(path.clone(), why.clone()));
+            let path = path.to_string_lossy();
+            match spans {
                 Some(spans) if !spans.is_empty() => {
                     for (line, how, got) in spans {
                         let secret = show.then(|| format!("      line {line}: {got}"));
@@ -682,12 +703,12 @@ fn scan_into(
         return Err("unmerged staged entries cannot be scanned");
     }
     for (name, mode, oid) in staged_entries(&staged_raw)? {
-        let rel = display(&name);
-        if report.private_path(&rel) {
+        let rel = OsStr::from_bytes(&name);
+        if report.private_path(rel) {
             continue;
         }
         let data = staged_blob(repo, &mode, &oid)?;
-        if rel.starts_with("web/visual/__screenshots__/") && rel.ends_with(".png") {
+        if name.starts_with(b"web/visual/__screenshots__/") && name.ends_with(b".png") {
             if mode != "100644" {
                 return Err("unsupported snapshot mode");
             }
@@ -699,10 +720,10 @@ fn scan_into(
                 if terms.is_empty() {
                     break;
                 }
-                report.add_terms(&rel, &String::from_utf8_lossy(content), terms, source);
+                report.add_terms(rel, &String::from_utf8_lossy(content), terms, source);
                 let lower = content.to_ascii_lowercase();
                 for term in terms.iter().filter(|t| utf16_hit(&lower, t)) {
-                    let key = (rel.clone(), term_id(term));
+                    let key = (rel.to_owned(), term_id(term));
                     if !report.spans.contains_key(&key) {
                         report.findings.push(key.clone());
                     }
@@ -713,13 +734,13 @@ fn scan_into(
                     }
                 }
             }
+            report.snapshots.push(display(&name));
             scanned.insert(name);
-            report.snapshots.push(rel);
             continue;
         }
         let text = String::from_utf8(data).map_err(|_| "staged blob is not UTF-8")?;
+        report.add_terms(rel, &text, terms, "staged");
         scanned.insert(name);
-        report.add_terms(&rel, &text, terms, "staged");
     }
     if !staged_only {
         let raw = git(repo, &["ls-files", "-z"])?;
@@ -730,8 +751,8 @@ fn scan_into(
         names.sort_by_key(|n| (display(n), n.to_vec()));
         let root = repo.canonicalize().map_err(|_| "repository path")?;
         for name in names {
-            let rel = display(name);
-            if report.private_path(&rel) {
+            let rel = OsStr::from_bytes(name);
+            if report.private_path(rel) {
                 continue;
             }
             let path = repo.join(OsStr::from_bytes(name));
@@ -763,7 +784,7 @@ fn scan_into(
                 continue;
             };
             scanned.insert(name.to_vec());
-            report.add_terms(&rel, &text, terms, "working");
+            report.add_terms(rel, &text, terms, "working");
         }
     }
     if git(repo, STAGED_DIFF)? != staged_raw
@@ -1533,6 +1554,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn staged_metadata_preserves_filename_bytes() {
+        let mut raw =
+            format!(":000000 100644 {} {} A\0", "0".repeat(40), "a".repeat(40)).into_bytes();
+        raw.extend_from_slice(b"odd-\xff\nname.txt\0");
+        let entries = staged_entries(&raw).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, b"odd-\xff\nname.txt");
+    }
+
+    #[test]
     fn admits_the_visual_test_corpus() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/visual/__screenshots__");
         let mut found = false;
@@ -1592,12 +1623,17 @@ mod tests {
     fn dedupe_keeps_spans_whose_matched_text_differs() {
         let mut r = Report::default();
         let terms = vec!["zqxcanary".to_string()];
-        r.add_terms("a", "zqxcanary zqxcanary zqxc4nary", &terms, "working");
+        r.add_terms(
+            OsStr::new("a"),
+            "zqxcanary zqxcanary zqxc4nary",
+            &terms,
+            "working",
+        );
         let spans = r.spans.values().next().unwrap();
         // Equal (line, how, text) spans collapse; a differing text stays.
         assert_eq!(spans.len(), 2);
         let mut r2 = Report::default();
-        r2.add_terms("a", "zq-xcanary zqx-canary", &terms, "working");
+        r2.add_terms(OsStr::new("a"), "zq-xcanary zqx-canary", &terms, "working");
         assert_eq!(r2.spans.values().next().unwrap().len(), 2);
         assert_eq!(
             r2.lines().iter().filter(|l| l.starts_with("LEAK")).count(),

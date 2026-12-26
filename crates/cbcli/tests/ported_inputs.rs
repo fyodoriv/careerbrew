@@ -528,9 +528,8 @@ fn start_asks_the_telemetry_question_as_python_does() {
     }
 }
 
-/// A save that fails at the question names the file to check. The pinned
-/// Python predates these lines, so its half is live in `argparse_parity`. The file is damaged, or replaced by a folder, while the question
-/// waits.
+/// A save that fails at the question names the file to check.
+/// Damage the file or replace it with a folder while the question waits.
 #[test]
 fn a_failed_save_at_the_telemetry_question_names_the_file() {
     let args = ["start", "--no-watch", "--no-web", "--no-refresh"];

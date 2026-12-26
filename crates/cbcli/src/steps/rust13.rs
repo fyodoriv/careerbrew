@@ -2159,21 +2159,9 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
 /// text PyYAML raises on or may read otherwise, and for a date, a number
 /// that is not finite or a key that is not text.
 fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
-    fn holds(value: &Canon) -> bool {
-        match value {
-            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
-            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
-            Canon::Float(number) => number.is_finite(),
-            Canon::List(items) => items.iter().all(holds),
-            Canon::Map(pairs) => pairs
-                .iter()
-                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
-            Canon::Date(_) | Canon::DateTime(_) => false,
-        }
-    }
     let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
-    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
-    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+    let value = careerbrew_vault::pyyaml_read::read_json_like(&text)?;
+    Some(careerbrew_setup::value::from_canon(&value))
 }
 
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
@@ -2718,8 +2706,9 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 19] = [
+const INBOX_SETTINGS: [&str; 20] = [
     "inbox_expire_done",
+    "inbox_group_min",
     "backup_targets",
     "feed_tool_sources",
     "ladder",
@@ -3195,8 +3184,8 @@ struct TicketSearch {
 
 impl TicketSearch {
     /// Every check of the source that can hand over to Python, then the token,
-    /// which may run a password tool. It sends nothing. `Some(None)` is a
-    /// source Python gets no ticket from: no hand-over may follow the tool.
+    /// which may run a password tool. It sends nothing. `Some(None)` skips
+    /// the source without handing over, including when policy denies Jira.
     fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
@@ -3212,7 +3201,8 @@ impl TicketSearch {
                 .iter()
                 .any(|kind| kind == "jira")
         {
-            return None;
+            // Finish before reading a token, as in the Python fallback.
+            return Some(None);
         }
         let transport = transport::Transport::from_env();
         if transport.requires_proxy_handoff() {
@@ -4108,33 +4098,6 @@ fn task_link(value: &str) -> (String, String, bool) {
     (label.chars().take(80).collect(), url, web)
 }
 
-/// A `YYYY-MM-DD` that `date.fromisoformat` reads.
-fn plain_date(text: &str) -> bool {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let part = &text[from..to];
-        if !part.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        part.parse().ok()
-    };
-    let (Some(y), Some(m), Some(d)) = (num(0, 4), num(5, 7), num(8, 10)) else {
-        return false;
-    };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let len = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => return false,
-    };
-    y >= 1 && (1..=len).contains(&d)
-}
-
 /// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or both
 /// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
@@ -4220,24 +4183,9 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let (Some(impact), Some(urgency)) = (args.int("impact"), args.int("urgency")) else {
         return None;
     };
-    let crate::args::Value::Number(hours) = args.get("hours") else {
+    let crate::args::Value::Number(raw_hours) = args.get("hours") else {
         return None;
     };
-    // Python checks the due date before the hours.
-    if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
-        return blame("due date is not a real date");
-    }
-    let raw = hours;
-    let hours: f64 = hours.parse().ok()?;
-    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
-        // Python also warns about links before it refuses.
-        if args.list("link").is_empty() {
-            if let Err(message) = super::rust09::hours(raw)? {
-                return super::rust09::cli_error(ctx, "work.task", "valueerror", &message);
-            }
-        }
-        return blame("hours are outside 0.05 to 200");
-    }
     let given = args.list("link");
     let mut links = Vec::new();
     let mut stdout = String::new();
@@ -4261,6 +4209,25 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     links.truncate(8);
+    // The CLI warns about links before priorities.add checks the date and hours.
+    let reject = |message: &str| {
+        let mut out = cli_error(ctx, "work.task", "valueerror", message)?;
+        out.stdout.insert_str(0, &stdout);
+        Some(out)
+    };
+    // Python checks the date before the hours, and takes every ISO form.
+    if let Some(due) =
+        due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none())
+    {
+        return reject(&format!(
+            "due must be a date like 2026-10-21, not {}",
+            careerbrew_career::py::repr(due)
+        ));
+    }
+    let hours = match super::rust09::hours(raw_hours)? {
+        Ok(hours) => hours,
+        Err(message) => return reject(&message),
+    };
     let context = vault_context()?;
     let store = context.store();
     let root = ctx.root.as_path();

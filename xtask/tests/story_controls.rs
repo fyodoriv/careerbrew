@@ -582,17 +582,23 @@ fn failed_story_stages_keep_both_streams_and_exit_status() {
 }
 
 #[test]
-fn seeded_launcher_honors_both_backends() {
-    for backend in ["python", "native"] {
+fn seeded_launcher_honors_each_backend() {
+    for backend in ["python", "native", "standalone"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let mut cmd = fixture(dir, "web-seed-and-serve.sh");
         let tools = dir.join("story-source/.venv/bin");
-        stub(
-            &tools.join("python"),
-            r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
-        );
         stub(&tools.join("careerbrew"), "echo python");
+        stub(
+            &dir.join("story-source/target/release/careerbrew-native"),
+            r#"[ "$*" = "serve --port 8799" ] && [ "$CAREERBREW_NATIVE_PYTHON" = off ] && echo standalone"#,
+        );
+        // The native front: it must get the port and the Python handler.
+        let front = dir.join("prebuilt/web-component");
+        stub(
+            &front,
+            r#"case "$*" in "serve --port 8799 --python "*" --dist "*) echo native ;; esac"#,
+        );
         // The prebuilt seed: with it the launcher runs no cargo, and this PATH has none.
         let seed = dir.join("prebuilt/web-seed");
         stub(&seed, "exit 0");
@@ -601,6 +607,8 @@ fn seeded_launcher_honors_both_backends() {
                 .env("PATH", "/usr/bin:/bin")
                 .env("CAREERBREW_WEB_SEED_BIN", &seed)
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
+                .env("CAREERBREW_WEB_BIN", &front)
+                .env("CAREERBREW_SERVE_TOKEN", "synthetic-test-only")
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,
             0,

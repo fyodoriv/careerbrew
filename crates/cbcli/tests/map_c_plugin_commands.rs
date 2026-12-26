@@ -96,6 +96,32 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
             .count(),
         6
     );
+
+    // Keep the directory selection and refresh as files appear and disappear.
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands}\n",
+    )
+    .unwrap();
+    run(&add, 0);
+    let added = source.join("commands/extra.md");
+    assert!(!fragment().contains("commands/extra.md"));
+    fs::write(&added, "# Another synthetic command\n").unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(installed.join("commands/extra.md").is_file());
+    assert!(fragment().contains("commands/extra.md"));
+    fs::remove_file(&added).unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(!installed.join("commands/extra.md").exists());
+    assert!(!fragment().contains("commands/extra.md"));
+    assert!(fragment().contains("commands/new.md"));
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        9
+    );
 }
 
 #[test]
@@ -283,7 +309,7 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     let add = ["plugin", "add", source.to_str().unwrap()];
     let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(out.contains("could not finish installing"), "{out}{err}");
+    assert!(out.contains("common command sync failed"), "{out}{err}");
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
 }
 

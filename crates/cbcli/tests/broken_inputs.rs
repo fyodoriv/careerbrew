@@ -18,8 +18,9 @@ use std::path::Path;
 
 const NOW: &str = "2026-12-03T10:00:00";
 
-/// Used-home commands that start the web app and do not end.
-const SERVERS: &[&str] = &["open", "notify.open"];
+/// Used-home commands that start the web app or the watch loop, which do not
+/// end.
+const SERVERS: &[&str] = &["open", "notify.open", "start", "watcher"];
 
 const OPEN_QUESTION: &str = r#"{"day": "2026-12-03", "handled": {}, "questions": [{"closed": "", "closedAt": "", "createdAt": "2026-12-03T10:00:00-05:00", "id": "q-missing", "options": [], "pick": "", "recheck": "https://example.invalid/check", "source": "agent", "step": "/careerbrew", "text": "Synthetic question"}], "rows": []}"#;
 
@@ -224,6 +225,13 @@ const CASES: &[Case] = &[
     Case {
         name: "indie.run",
         args: &["indie", "run"],
+        files: &[],
+        only: "",
+    },
+    // The form of `start` that ends (#2694).
+    Case {
+        name: "start",
+        args: &["start", "--no-refresh", "--no-web", "--no-watch"],
         files: &[],
         only: "",
     },
@@ -551,6 +559,7 @@ commands! {
     day_start: "day.start",
     day_end: "day.end",
     indie_run: "indie.run",
+    start_that_ends: "start",
     day_check_goal_date: "day.check goal date",
     changes: "changes",
     day_watch: "day.watch",
