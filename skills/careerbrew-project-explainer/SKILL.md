@@ -70,4 +70,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-project-explainer/LESSONS.md`: what worked, what failed, and why. If the behaviour should change, update this skill, the checkers in `src/careerbrew/work/explain.py` and `src/careerbrew/work/prd.py`, and a case in `evals/cases/023-project-explainer.yaml`.
+Append one dated line to `skills/careerbrew-project-explainer/LESSONS.md`: what worked, what failed, and why. If the behaviour should change, update this skill, the checkers in `crates/learn/src/explain.rs` and `crates/learn/src/prd.rs`, and a case in `evals/cases/023-project-explainer.yaml`.
