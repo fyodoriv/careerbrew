@@ -562,9 +562,20 @@ fn late_check_and_recheck(plan: &Value) {
     assert!(!column(&got["next"], "id").contains(&"recheck"), "{got}");
 }
 
+/// The plan target's weekly `pace`, and the week its `from` date gives the
+/// target line: the search started one week before the plan.
+fn assert_target_pace_and_start(home: &Home) {
+    let week = home.json(NOW, &["jobs", "week", "--json"]);
+    assert_eq!(week["pace"]["plan"], json!(5.0));
+    let lines = week["lines"].as_array().expect("lines");
+    let line = lines.iter().find(|line| line["id"] == "past-target");
+    assert_eq!(line.expect("past-target")["from_week"], 5);
+}
+
 fn newer_and_older_files(plan: &Value) {
-    let home = Home::new(&[]);
+    let home = Home::new(&[STARTED]);
     let before = switch(&home, plan);
+    assert_target_pace_and_start(&home);
     let saved = baseline(&home);
     assert_eq!(saved["target_hours"], 15.0);
     assert_eq!(saved["target_weeks"], 3.0);
@@ -573,6 +584,7 @@ fn newer_and_older_files(plan: &Value) {
     let newer = "out/reports/job-switch-2026-12-05.json";
     home.write(newer, &one("Tailspin").to_string());
     let got = center(&home, NOW)["switch"].clone();
+    assert_target_pace_and_start(&home);
     assert_eq!(got["date"], "2026-12-05");
     assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
     for key in [
@@ -650,7 +662,7 @@ fn empty_and_timeline() {
 
 fn openings_and_follow_ups() {
     let home = Home::new(&[GOAL, STARTED]);
-    let summary = "4.2/5\n\n## Machine Summary\n\n```yaml\nposting_location: \"Halifax, NS\"\nadvertised_comp: \"80-90k CAD/year\"\n```";
+    let summary = "4.2/5\n\n## Machine Summary\n\n```yaml\nposting_location: \"Halifax, NS\"\nadvertised_comp: \"80–90k CAD/year\"\n```";
     report(&home, 1, "Northwind", summary);
     report(&home, 2, "Contoso", "4.8/5");
     report(&home, 3, "Fabrikam", "N/A");
@@ -666,7 +678,7 @@ fn openings_and_follow_ups() {
     assert_eq!(first["id"], "1");
     assert_eq!(first["want"], json!(84.0));
     assert_eq!(first["where"], "Halifax, NS");
-    assert_eq!(first["advertised_comp"], "80-90k CAD/year");
+    assert_eq!(first["advertised_comp"], "80–90k CAD/year");
     assert_eq!(open["rows"][1]["spent"], true);
     home.write(
         "jobs/applications.jsonl",
@@ -707,7 +719,7 @@ fn openings_and_follow_ups() {
 }
 
 fn scans() {
-    let inbox = "## Pending\n- [ ] https://jobs.example.com/101 | Northwind\n- [ ] https://jobs.example.com/102 | Contoso\n- [ ] ~~https://jobs.example.com/103~~\n\n## Processed\n- [x] #001 | https://jobs.example.com/100\n";
+    let inbox = "## Pending\n- [ ] https://jobs.example.com/101 | Northwind\n- [ ] https://jobs.example.com/102 | Contoso\n- [ ] ~~https://jobs.example.com/103~~\nnot a posting - [ ] https://jobs.example.com/104\n\n## Processed\n- [x] #001 | https://jobs.example.com/100\n- [!] https://jobs.example.com/105 | could not fetch\n";
     let empty = "## Pending\n\n## Processed\n";
     for (at, inbox, pending, days_old) in [
         (1_796_644_800u64, inbox, 2, 0),
@@ -921,6 +933,10 @@ fn job_switch_checks() {
             .collect();
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "pace {pace:?}");
+        if pace == Some(10) {
+            let plan = home.json(NOW, &["jobs", "plan", "--json"]);
+            assert_eq!(plan["max_week_hours"].as_f64(), Some(10.0));
+        }
     }
     for (weeks, logged, total, used) in [
         (json!([]), [13, 13, 13], 78.0, 50.0),

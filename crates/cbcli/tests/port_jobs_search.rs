@@ -713,10 +713,8 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
             let row: Value = serde_json::from_str(line).unwrap();
             careerbrew_reports::telemetry::to_event(&row, "id", "")
         })
-        .filter(|event| {
-            let name = event["event"].as_str();
-            name.is_some_and(|name| name.starts_with("search."))
-        })
+        // The command's own `cli.run` row aside, nothing else may be sent.
+        .filter(|event| !event.is_null() && event["event"] != "cli.run")
         .collect();
     let names: Vec<&Value> = sent.iter().map(|event| &event["event"]).collect();
     assert_eq!(names, ["search.start", "search.hours"]);
