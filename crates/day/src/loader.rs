@@ -818,16 +818,23 @@ pub fn planner_with_sources(
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
     // Staged rows come from the same file, so the check covers both.
-    if files.tasks {
-        plan::impacts_convert(root, store)?;
-    }
-    let tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
+    let impacts = if files.tasks {
+        plan::impact_texts(root, store)?
+    } else {
+        Default::default()
+    };
+    let mut tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
         plan::tasks_from_rows(rows)?
     } else if files.tasks {
         plan::load(root)?
     } else {
         Vec::new()
     };
+    for task in &mut tasks {
+        if let Some(text) = impacts.get(&task.id) {
+            task.impact.clone_from(text);
+        }
+    }
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
     inputs.calendar = match &day_plan.calendar_snapshot {
         Some(snapshot) => snapshot.clone(),

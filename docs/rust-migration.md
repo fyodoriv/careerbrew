@@ -14114,10 +14114,12 @@ One difference stays: a `concepts.yaml` mapping with odd content beside a second
 ### A task with a text `impact`
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
+A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
 These are still handed over:
 
-- an `impact` that is a list, a mapping, a bool, a decimal number (`4.5`) or an integer beyond 64 bits;
+- an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
 - an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
+- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key;
 - a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
 - a text `urgency` or `estimate_h`.
 
@@ -14214,6 +14216,7 @@ The `seeded` census rows of `start` and the watcher stay: saved files of that ho
 Two checks kept it on Python.
 It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
 Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+A file that cannot be read or is not a mapping, a `connectors` value that is not a list, and a `kind` that is not text go to Python too.
 It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
 
 - Hypothesis: these two checks are why the seeded `day inbox` needs Python.

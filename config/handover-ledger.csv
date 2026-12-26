@@ -762,7 +762,7 @@ connect,The piped Outlook sign-in refusal (the output is not a terminal),crates/
 day.check;day.end;day.history;day.inbox;day.log;day.next;day.plan;day.pm-grade;day.question.add;day.question.check-text;day.question.recheck;day.question.stamp;day.render;day.run;day.send;day.start;day.update,"Run a day command in the home of the browser tests; the cause is only partly known (census home seeded).",crates/cbcli/src/steps/rust15.rs::plan_settings_ok,normal,done,#2165
 notify.check;notify.list,"List or check notifications after a first check saved its queue in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::notify_list,normal,done,#2166
 work.live.status,"Show the live feed after a standup was saved in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2166
-work.focus,"Show the focus page in the home of the browser tests, which reads only the base knowledge set (census home seeded).",crates/cbcli/src/steps/rust28c.rs::run,normal,port,#2166
+work.focus,"Show the focus page in the home of the browser tests, which reads only the base knowledge set (census home seeded).",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2166
 start,"Start the app in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#2167
 watcher,"Run one watch cycle in the home of the browser tests (census home seeded).",crates/cbcli/src/steps/watch_loop.rs::watch_once,normal,port,#2167
 day.inbox,List the inbox when the feed holds an event with a stored agent review.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2156
