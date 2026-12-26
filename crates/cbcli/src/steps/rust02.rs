@@ -197,6 +197,7 @@ fn company(
     let mut initial = None;
     let mut limit = None;
     let mut resolved = None;
+    let mut expected_cursor = None;
     loop {
         let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
             return Ok(policy_failure(sent));
@@ -255,11 +256,13 @@ fn company(
             rust24::json_map(&store, &path).ok_or("the telemetry cursor could not be read")?;
         let bound = rust24::get(&state, "destination") == Some(&Canon::Str(id.clone()));
         let seen = careerbrew_web::consent::cursor(&state, "since");
-        // A new yes during this send moved the cursor past what it may read.
-        if let (Some(end), Some(Canon::Int(offset))) = (limit, &seen.1) {
-            if offset.to_string().parse::<usize>().is_ok_and(|at| at > end) {
-                return Ok(Some((format!("sent {sent} event(s)"), 0)));
-            }
+        // A shorter log can put an unchanged cursor beyond the initial end.
+        // Stop only if another consent decision actually moved the cursor.
+        if expected_cursor
+            .as_ref()
+            .is_some_and(|expected| expected != &seen)
+        {
+            return Ok(Some((format!("sent {sent} event(s)"), 0)));
         }
         let managed = hec.consent == "managed";
         let destination = hec.destination();
@@ -394,7 +397,10 @@ fn company(
             // before anything leaves the machine.
             let Some(token) = resolved.take() else {
                 match sink::token(&hec) {
-                    Ok(token) => resolved = Some(token),
+                    Ok(token) => {
+                        expected_cursor = Some(seen);
+                        resolved = Some(token);
+                    }
                     Err(why) => return failed(sent, why),
                 }
                 continue;
@@ -422,6 +428,7 @@ fn company(
                 1,
             )));
         };
+        expected_cursor = Some((seen.0, Some(Canon::Int(offset.into()))));
         if !saved {
             return Ok(Some((
                 format!("sent {sent} event(s); the collector receipt could not be saved"),
