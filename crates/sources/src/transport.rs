@@ -1379,7 +1379,7 @@ fn request(
         if public.is_none()
             && !plain_http
             && parsed.scheme != "https"
-            && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+            && !matches!(http::policy_host(host), "127.0.0.1" | "localhost" | "::1")
         {
             return Err(SourceError::connector(format!(
                 "plain HTTP is refused, so {host} was not read (fix: use an https address)"

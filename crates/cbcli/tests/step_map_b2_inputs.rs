@@ -60,6 +60,88 @@ fn telemetry_send_stops_at_the_first_collector() {
     );
 }
 
+/// #2375: the preview and the send agree for an IPv6 collector.
+#[test]
+fn telemetry_send_reaches_an_ipv6_loopback_collector() {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::{fs, process::Command};
+
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    fs::create_dir(root.join("logs")).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    fs::write(root.join("machine.yaml"), "role: personal\n").unwrap();
+    fs::write(root.join("settings.yaml"), "telemetry_consent: 'yes'\n").unwrap();
+    fs::write(root.join("telemetry.json"), r#"{"telemetry_consent_time":"2000-01-01T00:00:00Z","install_id":"0123456789abcdef0123456789abcdef"}"#).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let event = serde_json::json!({
+        "ts": careerbrew_cli::events::stamp(now.as_secs()),
+        "event": "cli.run", "command": "review", "status": "ok",
+    });
+    fs::write(root.join("logs/events.jsonl"), format!("{event}\n")).unwrap();
+
+    let listener = std::net::TcpListener::bind("[::1]:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let (mut first, mut length) = (String::new(), 0);
+            reader.read_line(&mut first).unwrap();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            sent.send(first).unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+            reader.get_mut().write_all(answer).unwrap();
+        }
+    });
+    let run = |args: &[&str]| {
+        let ran = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_NOW", "2026-10-25T12:00:00Z")
+            .env("DO_NOT_TRACK", "0")
+            .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+            .env("CAREERBREW_TELEMETRY_URL", &url)
+            .output()
+            .unwrap();
+        assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+        String::from_utf8(ran.stdout).unwrap()
+    };
+    let preview = run(&["telemetry", "send", "--dry-run", "--json"]);
+    assert!(preview.contains("\"would_send\": true"), "{preview}");
+    assert_eq!(received.try_iter().count(), 0);
+    let said = run(&["telemetry", "send"]);
+    let requests = received.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 1, "{said}");
+    assert!(requests[0].starts_with("POST /batch/ "), "{requests:?}");
+}
+
+#[test]
+fn a_bracketed_host_meets_the_allowlist() {
+    let listed = ["fd00::1".to_owned()];
+    let allowed = |url| http::check_host(url, Some(&listed)).is_ok();
+    assert!(allowed("https://[fd00::1]:8443/batch/"));
+    assert!(allowed("https://[fd00::1]/batch/"));
+    assert!(allowed("http://[::1]:8000/batch/"));
+    assert!(!allowed("https://[fd00::2]:8443/batch/"));
+    assert!(!allowed("https://[::1]evil.example/batch/"));
+}
+
 #[test]
 fn connector_redirects_respect_scheme_origin_port_and_all_token_headers() {
     let start = "https://jira.example.com/from";

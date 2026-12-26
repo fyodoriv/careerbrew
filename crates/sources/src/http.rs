@@ -71,7 +71,22 @@ pub fn parse_url(url: &str) -> Result<Url> {
     })
 }
 
+/// The host a policy checks. `parse_url` keeps the brackets and the port of an
+/// IPv6 literal; Python's `hostname` has neither.
+pub fn policy_host(host: &str) -> &str {
+    host.strip_prefix('[')
+        .and_then(|rest| rest.split_once(']'))
+        .filter(|(_, port)| {
+            port.is_empty()
+                || port
+                    .strip_prefix(':')
+                    .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map_or(host, |(literal, _)| literal)
+}
+
 pub fn host_allowed(host: &str, allowed: Option<&[String]>) -> bool {
+    let host = policy_host(host);
     if matches!(host, "127.0.0.1" | "localhost" | "::1") {
         return true;
     }
