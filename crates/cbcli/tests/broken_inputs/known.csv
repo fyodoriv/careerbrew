@@ -1,4 +1,35 @@
 command,file,damage,outcome,issue
+day.pm-grade,records/day/log-2026-12-03.md,not UTF-8,py=2 rust=2 output+events,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: text,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: empty list,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: empty map,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: false,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: huge number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: map in place of a list,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: missing,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: null,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: text,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs: zero,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: empty list,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: empty map,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: false,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: huge number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: missing,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: null,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: second 60,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: small z,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0].at: zero,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: empty list,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: empty map,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: false,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: huge number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: list in place of a map,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: null,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: number,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: text,py=0 rust=0 output,#2217
+day.plan,records/work/checks.yaml,checks[0].runs[0]: zero,py=0 rust=0 output,#2217
 learn.list,records/learn/alpha/concepts.yaml,folder with no read permission,py=2 rust=0 output+events,#2116
 learn.list,records/learn/alpha/log.jsonl,folder with no read permission,py=2 rust=0 output+events,#2116
 learn.list,records/learn/alpha/manifest.json,folder with no read permission,py=2 rust=0 output+events,#2116
