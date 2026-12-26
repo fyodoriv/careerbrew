@@ -70,3 +70,20 @@ fn a_start_with_a_saved_project_order_ranks_as_python() {
     let h = used("terms-order", &[PLAIN, TASKS, ORDER]);
     same(&h, START, false, "terms-order");
 }
+
+/// The file the install writes on a personal machine (#2488).
+const MACHINE: (&str, &str) = ("machine.yaml", "role: personal\nlabel: synthetic\n");
+
+#[test]
+fn a_start_in_a_home_with_a_machine_file_equals_python() {
+    strict(NOW);
+    let h = used("machine-file-start", &[PLAIN, MACHINE]);
+    same(&h, START, false, "machine-file-start");
+}
+
+#[test]
+fn a_watch_cycle_in_a_home_with_a_machine_file_equals_python() {
+    strict(NOW);
+    let h = used("machine-file-cycle", &[PLAIN, MACHINE]);
+    same(&h, ONCE, false, "machine-file-cycle");
+}

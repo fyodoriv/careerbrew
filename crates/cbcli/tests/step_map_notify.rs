@@ -5,6 +5,8 @@
 mod port_home;
 
 use careerbrew_live::notify;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
 use port_home::{Home, Ran};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
@@ -365,16 +367,149 @@ fn a_popup_never_names_your_project_or_the_plugin() {
 
 #[test]
 fn a_terminal_notifier_click_runs_notify_open_without_a_token() {
-    let desk = Desk::new("notify_backend: terminal-notifier");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let desk = Desk::new(&format!(
+        "notify_backend: terminal-notifier\nserve_port: {port}\nrun_pages: false"
+    ));
     desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
     desk.ok(NOW, &["notify", "check"]);
     let calls = desk.calls();
     let id = desk.items()[0]["id"].as_str().unwrap().to_owned();
-    let command = arg(&calls[0], "-execute").replace('\'', "");
+    let click = arg(&calls[0], "-execute").to_owned();
+    let command = click.replace('\'', "");
     assert!(command.ends_with(&format!("notify open {id}")), "{command}");
     assert!(
         command.contains("careerbrew") && !desk.log().contains("token"),
         "{command}"
+    );
+
+    // The click runs that line. A script stands for the web server.
+    let base = &desk.home.base;
+    let dist = base.join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "").unwrap();
+    for (name, body) in [
+        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
+        ("open", "echo \"$@\" >> \"$HOME/opened\""),
+        ("xdg-open", "echo \"$@\" >> \"$HOME/opened\""),
+    ] {
+        let path = base.join("bin").join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let pid = base.join("pid");
+    let seen = pid.clone();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        while !seen.is_file() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        for stream in held.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
+        }
+    });
+    let out = std::process::Command::new("/bin/sh")
+        .args(["-c", &click])
+        .env_clear()
+        .env(
+            "PATH",
+            format!("{}/bin:/usr/bin:/bin:/usr/sbin", base.display()),
+        )
+        .env("HOME", base)
+        .env("CAREERBREW_NOW", NOW)
+        .env("CAREERBREW_WEB_BIN", base.join("bin/server"))
+        .env("CAREERBREW_WEB_DIST", &dist)
+        .env("CAREERBREW_NATIVE_PYTHON", "/bin/sh")
+        .env("DO_NOT_TRACK", "1")
+        .output()
+        .unwrap();
+    let server = std::fs::read_to_string(&pid).unwrap_or_default();
+    let _ = std::process::Command::new("/bin/kill")
+        .arg(server.trim())
+        .status();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let opened = std::fs::read_to_string(base.join("opened")).unwrap();
+    let want = format!("http://127.0.0.1:{port}/#");
+    assert!(
+        opened.starts_with(&want) && opened.contains(&format!("notifications/{id}")),
+        "{opened}"
+    );
+    assert_eq!(desk.items()[0]["status"], "read");
+}
+
+#[test]
+fn the_web_app_lists_and_acts_on_notifications() {
+    let desk = Desk::new("notify_min_priority: 3");
+    desk.propose();
+    // The web app accepts only into a task file in the form it writes.
+    desk.home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Review the rollout checklist\n  status: proposed\n  source: agent\n",
+    );
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    desk.check(NOW);
+    let kind = |view: &Value, kind: &str| {
+        let items = view["items"].as_array().unwrap();
+        items
+            .iter()
+            .find(|row| row["kind"] == kind)
+            .unwrap()
+            .clone()
+    };
+    let view = desk.view(NOW);
+    let (ask, suggestion) = (kind(&view, "dm"), kind(&view, "suggestion"));
+    assert_eq!(
+        suggestion["actions"],
+        json!(["accept", "snooze", "dismiss"])
+    );
+    assert_eq!(ask["actions"], json!(["snooze", "dismiss"]));
+    assert_eq!(ask["link_label"], "Open in Slack");
+    assert_eq!(suggestion["url"], "#/today");
+    assert_eq!(view["status"]["enabled"], true);
+    assert_eq!(view["status"]["unread"], 2);
+    let post = |row: &str, action: &str| {
+        let request = Request {
+            method: "POST".into(),
+            target: format!("/api/notifications/{row}/{action}"),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                ("Content-Type".into(), "application/json".into()),
+                ("Content-Length".into(), "2".into()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(response) = desk.home.front(NOW).handle(&request, b"{}") else {
+            panic!("{action} went to Python");
+        };
+        let body: Value = serde_json::from_slice(&response.body).unwrap();
+        (response.status, body)
+    };
+    let id = |row: &Value| row["id"].as_str().unwrap().to_owned();
+    let (status, after) = post(&id(&ask), "snooze");
+    assert_eq!(
+        (status, &kind(&after, "dm")["status"]),
+        (200, &json!("snoozed"))
+    );
+    let (status, after) = post(&id(&suggestion), "accept");
+    assert_eq!(status, 200, "{after}");
+    assert_eq!(kind(&after, "suggestion")["status"], "done");
+    let (status, refused) = post(&id(&suggestion), "dismiss");
+    assert!(
+        status == 400 && refused.to_string().contains("already done"),
+        "{refused}"
+    );
+    let (status, unknown) = post("n-nope", "read");
+    assert!(
+        status == 400 && unknown.to_string().contains("no notification"),
+        "{unknown}"
     );
 }
 
