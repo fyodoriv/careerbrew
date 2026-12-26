@@ -191,7 +191,17 @@ fn day_plan_and_next_read_a_pin_with_the_local_offset() {
         for args in [&["day", "plan"][..], &["day", "next"]] {
             let home = prepare_setup(&EMPTY_UTC);
             let label = format!("{pin} {}", args.join(" "));
-            assert_same(&home, args, false, &label);
+            assert_same(&home, args, true, &label);
         }
+    }
+}
+
+/// Python keeps another offset in the times it prints, so it keeps the home.
+#[test]
+fn day_plan_hands_over_a_pin_with_another_offset() {
+    strict("2026-11-20T09:00:00+02:00");
+    let home = common::prepare_setup(&EMPTY_UTC);
+    for args in [&["day", "plan"][..], &["day", "next"]] {
+        common::assert_refused_unwritten(&home, args, &args.join(" "));
     }
 }
