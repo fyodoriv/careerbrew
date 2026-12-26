@@ -582,6 +582,8 @@ fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
     std::fs::remove_file(&review).unwrap();
     std::os::unix::fs::symlink(&outside, &review).unwrap();
     assert_eq!(found("/review", &repo), None);
+    // The body read refuses it too, also without a new inventory.
+    assert!(careerbrew_setup::workflow::read(&review, &repo, None).is_err());
 }
 
 #[test]
@@ -628,14 +630,24 @@ fn a_nested_resource_stays_inside_the_declared_scope() {
             "commands/team/other.md",
             "commands/team.v1/review.md",
             "skills/group/deploy/SKILL.md",
+            "skills/group.v1/deploy/SKILL.md",
+            PUBLISHED,
         ],
     );
+    // A nested file resolves, but the folder does not publish it.
+    let published = careerbrew_setup::workflow::repository(&repo).unwrap();
+    let listed = |name: &str| published.entries.iter().any(|e| e.path == repo.join(name));
+    assert!(listed("commands/regular.md") && listed(PUBLISHED));
+    assert!(!listed(nested) && !listed("skills/group/deploy/SKILL.md"));
     assert_eq!(found("/team:review", &repo).unwrap(), repo.join(nested));
     assert_eq!(found("/team::review", &repo).unwrap(), repo.join(nested));
     let dotted = repo.join("commands/team.v1/review.md");
     assert_eq!(found("/team.v1:review", &repo).unwrap(), dotted);
     let skill = repo.join("skills/group/deploy/SKILL.md");
     assert_eq!(found("/group:deploy", &repo).unwrap(), skill);
+    assert_eq!(found("/group::deploy", &repo).unwrap(), skill);
+    let dotted = repo.join("skills/group.v1/deploy/SKILL.md");
+    assert_eq!(found("/group.v1:deploy", &repo).unwrap(), dotted);
 
     let declare = |body: &str| std::fs::write(repo.join("Agentfile.yaml"), body).unwrap();
     // A narrower declaration takes the nested ones out of scope.
@@ -706,6 +718,14 @@ fn a_linked_folder_cannot_leave_the_declared_source() {
     put(&repo.join("commands/team/review.md"));
     let safe = repo.join("commands/team/review.md");
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
+    // The published link alone, declared by name.
+    std::fs::write(
+        repo.join("Agentfile.yaml"),
+        "commands: [./commands/alias.md]\nskillDirectories: [./skills]\n",
+    )
+    .unwrap();
+    assert_eq!(found("/alias", &repo).unwrap(), alias);
+    retargeted(&repo, "commands", "team/review.md");
 }
 
 #[test]
@@ -732,6 +752,41 @@ fn a_linked_skill_folder_cannot_leave_the_declared_source() {
     let safe = team.join("review/SKILL.md");
     put(&safe);
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
+    retargeted(&repo, "skills", "team/review/SKILL.md");
+}
+
+/// The step's folder becomes a link after the step was found and before its
+/// body is read: the read refuses the file.
+fn retargeted(repo: &Path, source: &str, file: &str) {
+    let repo = repo.canonicalize().unwrap();
+    let source = repo.join(source);
+    let read =
+        || careerbrew_setup::workflow::read(&source.join(file), &repo, Some(&source)).is_ok();
+    assert!(read());
+    std::fs::rename(source.join("team"), source.join("kept")).unwrap();
+    std::os::unix::fs::symlink(repo.join("unselected"), source.join("team")).unwrap();
+    assert!(source.join(file).is_file());
+    assert!(!read(), "a retargeted folder was read");
+}
+
+/// A saved step ID from before the `careerbrew-` names still finds its skill.
+#[test]
+fn an_old_step_name_finds_the_namespaced_own_skill() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let roots = std::slice::from_ref(&checkout);
+    let path = |name: &str| steps::resolve(name, roots).unwrap()["path"].clone();
+    let found = path("/careerbrew-learn-project");
+    // A path below the home folder is printed with `~`.
+    let found = found.as_str().unwrap_or_default();
+    assert!(
+        found.ends_with("skills/careerbrew-learn-project/SKILL.md"),
+        "{found}"
+    );
+    assert_eq!(path("/learn-project"), path("/careerbrew-learn-project"));
 }
 
 #[test]
@@ -745,6 +800,7 @@ fn a_missing_step_has_no_file_and_a_bare_mapping_is_named() {
     );
     let missing = steps::resolve_in("/missing", &repo).unwrap();
     assert!(missing["path"].is_null(), "{missing}");
+    assert_eq!(missing["description"], "", "{missing}");
     assert_eq!(missing["user_only"], json!(false), "{missing}");
     assert!(missing["source_error"].is_null(), "{missing}");
 
