@@ -121,3 +121,65 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");
 }
+
+/// A feed ask to you at `time` of today: a notification and no result row.
+fn ask(home: &Home, id: &str, time: &str) {
+    let file = home.base.join("events.jsonl");
+    let event = serde_json::json!({"id": id, "source": "acme", "kind": "dm",
+        "at": format!("2026-10-19T{time}:00"), "title": "Ask", "to_me": true});
+    fs::write(&file, format!("{event}\n")).unwrap();
+    native(home, &["work", "feed", "add", file.to_str().unwrap()]);
+}
+
+fn notices(home: &Home) -> serde_json::Value {
+    serde_json::from_str(&home.read("day/notifications.json")).unwrap()
+}
+
+/// The same turns with feed notifications on, as the Python fixture has them.
+#[test]
+fn with_notifications_on_only_news_moves_a_version() {
+    let home = Home::new(&[("settings.yaml", "notify_events: true\n")]);
+    native(&home, &["start", "--no-watch", "--no-web"]);
+    home.write("work/tasks.yaml", TASKS);
+    home.write("work/evidence.jsonl", &note("note:a", "Ship the synthetic search"));
+    let mut state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
+    state["state"] = "on".into();
+    home.write("day/watch.json", &state.to_string());
+    ask(&home, "acme:1", "08:30");
+    home.write("day/cursors.json", "{}");
+    let results = turn(&home);
+    assert!(results > 0, "the note is a result of today");
+    assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 1);
+
+    let before = versions(&home);
+    assert_eq!(turn(&home), results);
+    assert_eq!(versions(&home), before, "an idle turn");
+
+    home.write("day/cursors.json", "{}");
+    let before = versions(&home);
+    assert_eq!(turn(&home), results);
+    assert_eq!(versions(&home), before, "every source due");
+
+    ask(&home, "acme:2", "08:45");
+    let before = versions(&home);
+    assert_eq!(turn(&home), results, "an ask is no result row");
+    let after = versions(&home);
+    assert_ne!(after.0, before.0, "the live views see the new notification");
+    assert_ne!(after.1, before.1, "the cached views see the new notification");
+    assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 2);
+
+    // A notification of an older version has none of the three fields.
+    let mut old = notices(&home);
+    for row in old["items"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().retain(|name, _| {
+            !["held_refs", "pending_refs", "snoozed_until_by_ref"].contains(&name.as_str())
+        });
+    }
+    home.write(
+        "day/notifications.json",
+        &serde_json::to_string_pretty(&old).unwrap(),
+    );
+    let before = versions(&home);
+    assert_eq!(turn(&home), results);
+    assert_eq!(versions(&home), before, "a legacy notification");
+}
