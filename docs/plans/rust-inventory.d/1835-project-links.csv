@@ -1,2 +1,1 @@
-crates/cbcli/src/checkup_output.rs,keep-native,rust-00,Checkup terminal encoding and print errors (#1835)
-crates/cbcli/tests/step_project_link_rows.rs,keep-native,rust-00,Saved link and checkup output comparisons (#1835)
+crates/cbcli/tests/step_project_link_rows.rs,keep-native,rust-00,Saved link and IPv6 refresh comparisons (#1835)

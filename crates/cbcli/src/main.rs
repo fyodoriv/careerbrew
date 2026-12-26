@@ -162,14 +162,9 @@ fn main() {
     careerbrew_cli::routed::export_home(&args, &env.caps);
     careerbrew_cli::steps::claim_owner_ui();
     let outcome = run(&args, &env);
-    let bytes = if args.first().is_some_and(|arg| arg == "checkup") {
-        careerbrew_cli::checkup_output::bytes(&outcome.stdout)
-    } else {
-        std::borrow::Cow::Borrowed(outcome.stdout.as_bytes())
-    };
     let mut stdout = std::io::stdout().lock();
     if stdout
-        .write_all(&bytes)
+        .write_all(outcome.stdout.as_bytes())
         .and_then(|()| stdout.flush())
         .is_err()
     {

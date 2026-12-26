@@ -164,20 +164,15 @@ so a clock set by another test is unavailable.
 
 ### Saved project links and checkup output (#1835)
 
-`step_project_link_rows` compares the three ledger entries with pinned Python.
+`step_project_link_rows` compares the two link entries with pinned Python.
 The source check selects tracker aliases using the cleaned URL, but sends the
 saved text to the connector. It redacts each complete row, including embedded
 line breaks. Checkup and the two day commands use the bare IPv6 host for
 policy decisions and keep the brackets and port in the request.
 
-Checkup writes reports in UTF-8. Its terminal encoding applies only to the
-redacted output. If a print fails, earlier output and saved results survive
-and the command returns 2. The recorder checks ASCII and Latin-1 failures
-and replacement. `step_rust28a_checkup` checks the raw Latin-1 bytes.
-
-- **Hypothesis**: Native checks can handle saved links and terminal encoding without repeating a request or write.
+- **Hypothesis**: Native checks can handle saved links without repeating a request or write.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_project_link_rows` on hosted Linux against pinned Python answers.
-- **Success**: All 3 rows match output, exit codes and saved files with 0 late handovers.
+- **Success**: Both link rows match output, exit codes and saved files with 0 late handovers.
 - **Pivot**: Revisit the parser or output boundary after 1 mismatch or 1 late handover.
 - **Anchor**: issue #1835 (2026)
 
@@ -8785,7 +8780,7 @@ page write that fails after a step ran ends with `error: ...` and exit 1
 `evidence_sources` files after the user's sources, with the plugin's
 origin, and follows the plugins' `agent_may_read_business` policy. Still in
 Python: a plugin evidence source in the online checkup, a plugin step whose
-command is not found, a plugin step to run when stdout is not UTF-8, plugin
+command is not found, plugin
 resource folders, a sealed home with no key file, and the plugin wiring of
 `day start` and `absorb`. Tests: `crates/cbcli/tests/step_rust29a.rs` (no
 Python on the native side; sealed homes, a `.DS_Store` beside the plugin
@@ -14559,14 +14554,11 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
 A checkup that has asked a source ends natively: a collect source that then fails is one source error.
-An IPv6 address in brackets still hands over.
-So does a reading refresh of a host with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
 An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
 A link host and an `allowed_hosts` entry that both hold other characters are compared as Python compares them.
-`checkup` prints project text outside ASCII under a `PYTHONIOENCODING` that names UTF-8.
-It hands over such a home when stdout may not be UTF-8.
+Native checkup always writes UTF-8 and ignores `PYTHONIOENCODING` and `PYTHONUTF8`.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.

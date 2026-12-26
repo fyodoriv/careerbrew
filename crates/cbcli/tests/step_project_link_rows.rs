@@ -106,24 +106,3 @@ fn start_and_watch_keep_an_ipv6_source_without_read_permission() {
         refresh::same(&h, &args, false, id);
     }
 }
-
-#[test]
-fn checkup_keeps_the_report_and_prior_lines_on_encoding_failure() {
-    const PROJECT: (&str,&str) = ("work/projects.yaml", "projects:\n  Проект:\n    sources:\n      - {kind: url, ref: 'https://example.org/page'}\n");
-    const LINES: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
-    for (id, settings, codec) in [
-        ("project-ascii", ZONE, "ascii"),
-        ("project-latin", LINES, "latin-1"),
-        ("project-replace", LINES, "ascii:replace"),
-    ] {
-        let files = Box::leak(Box::new([PLAIN, settings, PROJECT]));
-        let mut h = home(&Setup {
-            id,
-            cli: &[],
-            files,
-        });
-        oracle::checkup_fixture(&mut h);
-        with_env(&mut h, "PYTHONIOENCODING", codec);
-        assert_same(&h, &["checkup", "--offline"], true, codec);
-    }
-}

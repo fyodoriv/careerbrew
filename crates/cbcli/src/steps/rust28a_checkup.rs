@@ -30,8 +30,7 @@
 //! with a number or null `coverage`, a venv Python built for another CPU
 //! than this binary, a plugin or terms input
 //! `careerbrew_setup::redaction` refuses, a plugin step whose command is
-//! not found, a plugin step to run with a stdout Python would not decode as
-//! UTF-8, a sealed home with no key file, and a clock, zone or data root
+//! not found, a sealed home with no key file, and a clock, zone or data root
 //! Python could read another way.
 //!
 //! Without `--offline` the evidence collect runs too (`checkup.collect_step`,
@@ -829,13 +828,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
         return blocked(NO_TOOL);
     }
-    // Once a plugin command starts, the run is never handed over (Python
-    // would run it again). So every hand-over a later step could need is
-    // decided here: a stdout or child decoding that is not UTF-8.
-    let runs = steps.iter().any(|s| matches!(s, PluginStep::Run { .. }));
-    if runs && !super::super::unowned::utf8_stdout() {
-        return None;
-    }
     let settings = match store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -858,7 +850,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !root_text.is_ascii() {
         return None;
     }
-    let output = crate::checkup_output::Output::current()?;
 
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
@@ -1061,7 +1052,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &terms,
-        output: Some(&output),
+        utf8: true,
     };
     // Coverage and the checkup event are already saved, even without
     // plugin commands. A retry would compute the delta against this run.

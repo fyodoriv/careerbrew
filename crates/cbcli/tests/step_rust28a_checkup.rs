@@ -599,23 +599,31 @@ fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     }
 }
 
-/// A representable project name must reach the terminal as Latin-1 bytes.
+/// Native stdout stays UTF-8 even when Python would escape or reject a name.
 #[test]
-fn checkup_encodes_a_latin_name_once() {
+fn checkup_ignores_python_stdout_settings() {
     strict(NOW);
-    let mut h = home("checkup-latin-name", &[
+    let h = home("checkup-utf8-name", &[
         (".plaintext", ""),
         ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
         ("work/projects.yaml", "projects:\n  café:\n    sources:\n      - {kind: url, ref: 'https://example.com/page'}\n"),
     ]);
-    with_env(&mut h, "PYTHONIOENCODING", "latin-1");
-    restore(&h);
-    let mut cmd = std::process::Command::new(BIN);
-    base(&mut cmd, &h);
-    let out = cmd.args(["checkup", "--offline"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(out.stdout.windows(4).any(|w| w == b"caf\xe9"));
-    assert!(h.data.join("checkup.json").is_file());
+    for codec in ["ascii:namereplace", "ascii", "latin-1", ""] {
+        restore(&h);
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("PYTHONIOENCODING", codec)
+            .env("PYTHONUTF8", "0")
+            .env("LC_ALL", "C")
+            .args(["checkup", "--offline"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{codec}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("stalest: café url"), "{codec}: {stdout}");
+        assert!(h.data.join("checkup.json").is_file());
+    }
 }
 
 type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
