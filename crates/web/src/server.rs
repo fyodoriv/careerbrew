@@ -106,6 +106,10 @@ fn record_forward(root: &Path, req: &Request) {
         ),
         None => (String::from("web.other"), "unmapped"),
     };
+    // TEMPORARY count for #2476, never merged.
+    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open("/tmp/careerbrew-web-handoffs") {
+        let _ = std::io::Write::write_all(&mut file, format!("{name}\t{reason}\t{} {}\n", req.method, req.path()).as_bytes());
+    }
     emit(
         root,
         "web.python_handoff",
