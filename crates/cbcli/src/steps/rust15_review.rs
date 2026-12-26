@@ -346,8 +346,8 @@ fn inventory(command: &str, deadline: Instant) -> Option<Vec<Value>> {
             .is_some_and(|name| name == "review-github-inventory.py")
             && !Path::new(word).exists()
     }) {
-        let checkout = crate::steps::rust28a::checkout_python()?;
-        dir = Some(checkout.parent()?.parent()?.parent()?.to_path_buf());
+        // The checkout itself, never a Python in it: the program needs none.
+        dir = Some(crate::steps::rust28a::checkout_root()?);
         let mut build: Vec<String> = [
             "cargo",
             "run",

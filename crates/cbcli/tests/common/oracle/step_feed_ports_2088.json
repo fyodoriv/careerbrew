@@ -360,6 +360,29 @@
       "served": true,
       "start": "cd75e3199e05ee0b76a0bbca2b323d897f98258fb135fc395b4cf41ae830e127"
     },
+    "a_bad_source_before_a_bad_time_is_python_s_to_name#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "bad source and time",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 61 1e63dd65e537d55c",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: source 'team chat' must be a short lowercase name such as slack or pagerduty\n"
+      },
+      "served": false,
+      "start": "1fe52846c195b6b2e7912daac2f78f5b7a44622006a01dacbe32b031e1293789"
+    },
     "a_collect_judges_by_the_owner_rules#0": {
       "args": [
         "work",
@@ -696,61 +719,158 @@
       "served": true,
       "start": "ec7e7ffac8143b28b7ba8290ee54ebd75af5d4d3cec836acdd84eb9e6a0cbb3a"
     },
-    "a_rules_file_with_a_merge_key_is_served#0": {
+    "a_number_in_a_line_is_stored_as_python_prints_it#0": {
       "args": [
         "work",
         "feed",
-        "pull"
+        "add",
+        "<root>/live/data/in/events.jsonl"
       ],
-      "label": "pull",
+      "label": "whole",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.pull\";new\": 4;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
           "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 49 5aef2f513c6a0fd4",
           "settings.yaml 35 b9d1fc057ec69422",
-          "work/connectors.yaml 60 ac1dca64a45755dd",
-          "work/feed-rules.yaml 97 6c7cc6e60fb22329",
           "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 2309 1e6efe0957d57d2d",
-          "work/feed/feed-cycle.json 316 21e56c13940881dc",
-          "work/feed/originals.jsonl 1702 44d27b02346649f2"
+          "work/feed/events.jsonl 427 8ebe8a365e623cc6",
+          "work/feed/feed-cycle.json 228 0816e2a05700da65",
+          "work/feed/originals.jsonl 140 a6a2b842d2ec0abc"
         ],
-        "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
       "served": true,
-      "start": "ff76b8185a72ae4b3e55a37f0c2dcc8c759b72a974fa8063a8189335b56dd497"
+      "start": "2fb7f33fc367616ca6f1d8e740a320344991a6d403ceec16e9c2bcdf5db06abe"
     },
-    "a_rules_file_with_a_merge_key_is_served#1": {
+    "a_number_in_a_line_is_stored_as_python_prints_it#1": {
       "args": [
         "work",
-        "collect"
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
       ],
-      "label": "collect",
+      "label": "decimal-and-large",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"connector.run\";items\": 2;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 122 c7409c9b0aa0ebc3",
           "settings.yaml 35 b9d1fc057ec69422",
-          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/connectors.yaml 60 ac1dca64a45755dd",
-          "work/evidence.jsonl 611 9f0ea0ebbfb488a4",
-          "work/feed-rules.yaml 97 6c7cc6e60fb22329"
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 878 d43f095edbfb2d51",
+          "work/feed/feed-cycle.json 258 86d8dea64ffce17e",
+          "work/feed/originals.jsonl 324 34d230e4cde64839"
         ],
-        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+        "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
       "served": true,
-      "start": "e068a2993b870a6365dd504484cdc3d3e938d4dc9507a83c534145743a03009b"
+      "start": "8e9baf2f8bac5acefe470c2ff41a66da65d86264b938c2e2620ca31892f44fff"
+    },
+    "a_number_in_a_line_is_stored_as_python_prints_it#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "date-as-number",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 37 81947c9e1f3aa921",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 425 46d06bd20cd7defb",
+          "work/feed/feed-cycle.json 227 e795de48bec57184",
+          "work/feed/originals.jsonl 127 df03cf1b5750bbcb"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": true,
+      "start": "b9d306f0e83aa32af77e7fb22321d3013268585dde602254dbfc4d0f9fc558cc"
+    },
+    "a_number_in_a_line_is_stored_as_python_prints_it#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "short-time",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 30 926d120f24cd3d2e",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: at '5' is not an ISO time such as 2026-10-21T14:03:00Z\n"
+      },
+      "served": true,
+      "start": "ef07b71d77e1e4d35c9970f517bc54805a5b41bc147787755c63b46742457a27"
+    },
+    "a_number_in_a_line_is_stored_as_python_prints_it#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "decimal-time",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 32 a08aefce96bb9d7f",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: at '1.5' is not an ISO time such as 2026-10-21T14:03:00Z\n"
+      },
+      "served": true,
+      "start": "d5faaf5c34d63766e8d31419a81ddd19042ade153ceac4a5029f47df872e88e8"
+    },
+    "a_number_in_a_line_is_stored_as_python_prints_it#5": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "bad-time-after-a-good-line",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 91 ddf6eb34a0391605",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: at 'next week' is not an ISO time such as 2026-10-21T14:03:00Z\n"
+      },
+      "served": true,
+      "start": "844ef33002794b10784b2425ee5babfbc578ce1c42ad4a8b570208af8b5ba9e3"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

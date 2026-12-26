@@ -2155,18 +2155,45 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
     careerbrew_vault::json_yaml::plain_document(&text, &value).then_some(())
 }
 
+/// PyYAML's value of a file, when JSON holds it with the same types. None for
+/// text PyYAML raises on or may read otherwise, and for a date, a number
+/// that is not finite or a key that is not text.
+fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
+    fn holds(value: &Canon) -> bool {
+        match value {
+            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
+            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
+            Canon::Float(number) => number.is_finite(),
+            Canon::List(items) => items.iter().all(holds),
+            Canon::Map(pairs) => pairs
+                .iter()
+                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
+            Canon::Date(_) | Canon::DateTime(_) => false,
+        }
+    }
+    let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+}
+
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
 /// inner None is Python's `FeedError`: no rule is proposed, and the inbox
 /// still works. The outer None hands over YAML that Rust may read in another
 /// way, or that stops Python.
+///
+/// YAML that the store reader refuses (a merge key, a repeated key) is read
+/// with the PyYAML reader.
 fn inbox_feed_rules(store: &Store, root: &Path) -> Option<Option<Vec<serde_json::Value>>> {
     const RULES: &str = "work/feed-rules.yaml";
     let path = root.join(RULES);
     if absent(&path) {
         return Some(Some(Vec::new()));
     }
-    plain_yaml(store, &path)?;
-    let Some(data) = load(store, root, RULES).ok()?.filter(filled) else {
+    let data = match plain_yaml(store, &path) {
+        Some(()) => load(store, root, RULES).ok()?,
+        None => Some(pyyaml_value(store, &path)?),
+    };
+    let Some(data) = data.filter(filled) else {
         return Some(Some(Vec::new()));
     };
     let Some(map) = data.as_object() else {
@@ -2556,8 +2583,18 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
+/// True when Python prints this JSON number as it is written: a whole
+/// number, or a decimal in the form of `repr`.
+fn printed_alike(written: &str) -> bool {
+    written.len() <= 200
+        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            || written
+                .parse::<f64>()
+                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+}
+
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, ready_for_add, Ingest};
+    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2594,15 +2631,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         if lacks {
             break;
         }
+        // Python takes the `str` of a number. Rust holds the number as the
+        // line writes it, so only the form that Python prints is served.
         for key in ["id", "at", "title"] {
-            row.get(key)?.as_str()?;
+            match row.get(key)? {
+                Value::String(_) => {}
+                Value::Number(number) if printed_alike(&number.to_string()) => {}
+                _ => return None,
+            }
         }
         for key in [
             "actor",
             "actor_id",
             "source",
             "kind",
-            "title",
             "text",
             "url",
             "thread",
@@ -2623,7 +2665,18 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         {
             return None;
         }
-        feed::clean(&row, "event").ok()?;
+        if let Err(refusal) = feed::clean(&row, "event") {
+            // `add_lines` names a time that no ISO form can be: each one has
+            // six digits or more. Python reads every other refusal, also one
+            // that `clean` meets before the time.
+            let at = row.get("at")?;
+            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
+            let time = feed::utc(at).err();
+            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
+                break;
+            }
+            return None;
+        }
     }
     let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
@@ -2635,6 +2688,13 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         count => format!(", {count} skipped (no id, time, or title)"),
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    if let Some(class) = memory_stop(ctx, allowed) {
+        let mut stopped = cli_error(ctx, "work.feed", class, "")?;
+        stopped.stdout = stdout;
+        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
+        stopped.code = 1;
+        return Some(stopped);
+    }
     if !memory(ctx, allowed, &mut stdout) {
         return cli_error(
             ctx,
