@@ -1,6 +1,5 @@
-//! Parity cases that need the running Python, so they are not recorded
-//! (#2247): two writers at once, and Python's own key guard. They are deleted
-//! with the Python code (#304).
+//! Cases that no recording can hold, checked on the native binary (#2247):
+//! two writers at once, and a day log behind a link whose key is missing.
 mod common;
 #[path = "common/linked_day.rs"]
 mod linked_day;
@@ -23,18 +22,10 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
         .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
     let dir = home.data.join("tutor");
     let items = ["arrays-two-pointers-1", "hashmap-counting-1"];
-    let spawn = |native: bool, item: &str| {
-        let args = ["drill", "answer", item, "--met", "clarify"];
-        let mut cmd = if native {
-            let mut cmd = Command::new(BIN);
-            base(&mut cmd, &home);
-            cmd.args(args);
-            cmd
-        } else {
-            let mut cmd = python(&home, &args);
-            cmd.env("CAREERBREW_NATIVE", "off");
-            cmd
-        };
+    let spawn = |item: &str| {
+        let mut cmd = Command::new(BIN);
+        base(&mut cmd, &home);
+        cmd.args(["drill", "answer", item, "--met", "clarify"]);
         cmd.stdout(Stdio::null()).spawn().unwrap()
     };
     let read = |name| fs::read_to_string(dir.join(name)).unwrap();
@@ -58,12 +49,7 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
                     && fields.nth(2).and_then(|value| value.parse::<u32>().ok()) == Some(pid)
             })
     };
-    for (writers, same_card) in [
-        ([false, false], false),
-        ([true, true], false),
-        ([false, true], false),
-        ([true, true], true),
-    ] {
+    for same_card in [false, true] {
         for trial in 0..if same_card { 1 } else { 10 } {
             restore(&home);
             let deadline = Instant::now() + Duration::from_secs(30);
@@ -79,8 +65,8 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
                     .unwrap()
                 }
             });
-            let mut first = spawn(writers[0], items[0]);
-            let mut second = same_card.then(|| spawn(writers[1], items[0]));
+            let mut first = spawn(items[0]);
+            let mut second = same_card.then(|| spawn(items[0]));
             let mut held = true;
             if let Some(pause) = pause {
                 loop {
@@ -115,7 +101,7 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
                 }
                 drop(pause);
             }
-            let mut children = [first, second.unwrap_or_else(|| spawn(writers[1], items[1]))];
+            let mut children = [first, second.unwrap_or_else(|| spawn(items[1]))];
             while children
                 .iter_mut()
                 .any(|child| child.try_wait().unwrap().is_none())
@@ -125,7 +111,7 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
                         let _ = child.kill();
                         let _ = child.wait();
                     }
-                    panic!("grade writers stalled {writers:?} trial {trial}");
+                    panic!("grade writers stalled, same card {same_card} trial {trial}");
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -133,7 +119,7 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
             codes.sort();
             if same_card {
                 // The second writer grades the card the first one saved.
-                assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
+                assert_eq!(codes, [0, 0], "trial {trial}");
                 let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
                 assert_eq!(cards.as_object().unwrap().len(), 1);
                 assert!(cards[items[0]].is_object());
@@ -141,8 +127,8 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
                 assert_eq!(rows("readiness.jsonl").len(), 2);
                 continue;
             }
-            assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
-            assert!(held, "grade released the schedule early {writers:?}");
+            assert_eq!(codes, [0, 0], "trial {trial}");
+            assert!(held, "grade released the schedule early");
             let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
             assert_eq!(cards.as_object().unwrap().len(), 2);
             let attempts = rows("attempts.jsonl");
@@ -159,7 +145,7 @@ fn concurrent_first_grades_keep_both_cards_and_rows() {
 }
 
 #[test]
-fn python_day_readers_never_create_a_key_for_a_linked_log() {
+fn day_readers_never_create_a_key_for_a_linked_log() {
     use std::{fs, path::Path};
     for (link_log, args) in [
         (
@@ -174,30 +160,29 @@ fn python_day_readers_never_create_a_key_for_a_linked_log() {
     ] {
         let disk = tempfile::tempdir().unwrap();
         let mut home = linked_day::linked_home(disk.path(), false, link_log);
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
         let log = disk.path().join("results/2026-11-20.jsonl");
-        let original = disk.path().join("original.key");
         let before = fs::read(&log).unwrap();
-        for side in [Side::Python, Side::Console] {
-            let seen = common::observe_tty(&home, args, &side);
-            assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
-            assert_eq!(seen.code, Some(2), "{args:?}");
-            assert!(seen.stdout.contains("restore"), "{args:?}");
-            assert!(!seen.stdout.contains("Synthetic"));
-            assert!(fs::read(&log).unwrap() == before);
-        }
+        let seen = common::native_terminal(&home, args);
+        assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
+        assert_eq!(seen.code, Some(2), "{args:?}: {seen:?}");
+        assert!(seen.stdout.contains("restore"), "{args:?}: {seen:?}");
+        assert!(!seen.stdout.contains("Synthetic"));
+        assert!(fs::read(&log).unwrap() == before);
+
+        // The original key reads the same log, and no home key appears.
+        let original = disk.path().join("original.key");
         with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
-        for side in [Side::Python, Side::Console] {
-            let seen = common::observe_tty(&home, args, &side);
-            assert_eq!(seen.code, Some(0), "{args:?}");
-            let expected = if args[1] == "watch" {
-                "today: pr=2"
-            } else {
-                "Synthetic one"
-            };
-            assert!(seen.stdout.contains(expected), "{args:?}");
-            assert!(!Path::new(&home.key).exists());
-            assert!(fs::read(&log).unwrap() == before);
-        }
+        let seen = common::native_terminal(&home, args);
+        assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+        let expected = if args[1] == "watch" {
+            "today: pr=2"
+        } else {
+            "Synthetic one"
+        };
+        assert!(seen.stdout.contains(expected), "{args:?}: {seen:?}");
+        assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
+        assert!(fs::read(&log).unwrap() == before);
     }
 }
 

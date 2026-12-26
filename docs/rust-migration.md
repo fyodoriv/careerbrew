@@ -128,7 +128,7 @@ with placeholders for values that each run makes new.
 ### Record day start, work day and plugin init suites (#2247)
 
 `step_rust15`, `step_rust28b` and `step_plugin_init` replay recorded answers.
-The cases that cannot be recorded stay live in `day_start_live`, `work_day_live` and `plugin_init_live`.
+The cases that cannot be recorded stay live in `day_start_live`; `work_day_live` and `plugin_init_live` check saved facts (below).
 `plugin_init_native` holds the Linux cases that need no Python.
 `step_rust16` and `step_rust24` still start Python.
 
@@ -14919,7 +14919,7 @@ The record-install case compares the events without the duration digits, as befo
 `parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` replay from `argparse_parity`.
 The native test for a failed save at the telemetry question asserts the expected error text and checks that consent was never saved.
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
-Its Python half is deleted with #304.
+Its Python half is deleted: the suite runs the native binary only (below).
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
 
 ## A watcher turn keeps marked events in a home with no work (#1835)
@@ -14939,8 +14939,7 @@ A marked event is saved as evidence, and one of today also joins today's results
 
 `parity` compares with recorded Python and console answers, so its replay starts no Python command.
 The recorder still holds the console script to the same answer as Python.
-`parity_live` holds the two cases that need the running Python: two writers at once, and Python's own key guard.
-They are deleted with #304.
+`parity_live` holds two cases that no recording can hold, on the native binary: two writers at once, and a linked day log with no key.
 The backup homes use an archive that the Rust writer makes, and the plugin homes add the plugin with the native binary.
 The sealed plugin lock names the source folder, so the plugin is added from a copy in the test home, whose path has one length.
 The key scan and the weekly confirmation now run the native `data encrypt` and `drill answer`.
@@ -15200,11 +15199,35 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## Saved facts for the last live cases (#2247)
+
+`work_day_live`, `plugin_init_live`, `remaining_work_live`, `parity_live` and `consent_covers_after` start no Python.
+A case that no recording can hold compares the native result with a fact in `crates/cbcli/tests/common/facts.json`.
+A fact is the exit code, output, files and events that Python gave in one hosted run.
+The masks leave these out, so a fact does not check them:
+
+- the names of the temporary folders and the checkout, the checkout's commit, and a write time from today's clock;
+- the `ts` and `ms` fields of an event;
+- the content of a sealed file and of each file in `logs/` other than `events.jsonl`: only the name is compared;
+- every `.git/` file of the renamed Git source except `HEAD` and `config`;
+- the content of `work/connectors.yaml` in the redirect case, because it holds a random port;
+- every file of the terminal report case;
+- the `Cloning into` line of a clone, and every event of the file-as-source case;
+- the Git error of the file-as-source case after its first line;
+- outside Linux, the Git error after `error: '` or after the refused address, on both sides, because careerbrew keeps only 200 characters.
+A changed native answer now fails the case; write the new fact by hand, with the reason in the pull request.
+
+- **Hypothesis**: saved facts keep each check of these five files without Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="work_day_live plugin_init_live remaining_work_live parity_live consent_covers_after"`.
+- **Success**: 0 live Python starts in the five files and 0 lost checks of careerbrew behaviour, by 25 January 2027.
+- **Pivot**: more than 5 cases with no fixed fact: stop and keep them live.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## Recorded work input cases (#2247)
 
 `remaining_work_handover` compared 22 work input cases with live Python on each run.
 17 cases now replay recorded Python answers and start no Python.
-2 cases stay live in `remaining_work_live`: one reads the account's home under a random name, and one runs Python from a checkout that the test builds.
+2 cases in `remaining_work_live` check saved facts (below): one reads the account's home under a random name, and one runs from a checkout that the test builds.
 3 lock race cases run the native binary only, on Linux, in `remaining_work_native`.
 
 - **Hypothesis**: the recorded answers keep the 22 behavior checks, and 17 of them replay with no Python.
