@@ -1,2 +1,1 @@
 scripts/build-native.sh,keep-native,rust-00,Builds the shipped Rust crates and puts the program in place; also the freshness check
-tests/unit/test_native_build.py,port,rust-27,Port with the build and self-update slice

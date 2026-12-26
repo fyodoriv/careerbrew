@@ -396,12 +396,20 @@ impl Backups<'_> {
                 _ => return Err(TransferError::new("OSError", UNREADABLE_ARCHIVE)),
             }
         }
-        let destination = expand_user(destination, &ctx.home);
+        let mut destination = expand_user(destination, &ctx.home);
         if destination
             .components()
             .any(|part| part == std::path::Component::ParentDir)
         {
             return Err(restore_destination_error());
+        }
+        // A link to a folder means that folder, as in Python. The checks below read the real one.
+        if fs::symlink_metadata(&destination).is_ok_and(|meta| meta.is_symlink()) {
+            if let Ok(real) = fs::canonicalize(&destination) {
+                if real.is_dir() {
+                    destination = real;
+                }
+            }
         }
         let replace_empty = match fs::symlink_metadata(&destination) {
             Ok(meta) if meta.is_dir() => {

@@ -436,6 +436,31 @@ fn every_known_row_names_a_command_and_an_issue() {
     }
 }
 
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn fixed_saved_inputs_match_the_matrix() {
+    common::strict(NOW);
+    let mut found = Vec::new();
+    for (command, file) in [
+        ("work.feed.pull", "plugins.lock.json"),
+        ("day.watch", "day/watch.json"),
+        ("indie.run", "indie/measures.jsonl"),
+    ] {
+        let case = named(command);
+        let home = home_of(case);
+        found.extend(
+            damage::differences_for_file(&home, case, file)
+                .iter()
+                .map(Difference::row),
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "saved input differences:\n{}",
+        found.join("\n")
+    );
+}
+
 /// The faults that reviews found by hand. A test double that ignores the file
 /// must be caught for each.
 #[test]
