@@ -2945,7 +2945,10 @@ fn printed(row: &Canon, keys: &[&str]) -> Canon {
         let printed = (wanted && careerbrew_day::inbox::truthy(value))
             .then(|| careerbrew_day::py_str_ordered(value))
             .flatten();
-        (key.clone(), printed.map_or_else(|| value.clone(), Canon::Str))
+        (
+            key.clone(),
+            printed.map_or_else(|| value.clone(), Canon::Str),
+        )
     });
     Canon::Map(pairs.collect())
 }
