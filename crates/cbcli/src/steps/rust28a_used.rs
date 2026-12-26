@@ -88,8 +88,13 @@ pub(super) fn start(
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
         return None;
     }
-    let (_, now) = crate::steps::rust16::inbox_now(root)?;
-    inbox::open_items(&store, root, now).ok()?;
+    // The read leaves the clock as the cycle's steps find it: a pin it sets
+    // has a form the research step refuses.
+    let now = crate::steps::rust16::keeping_clock(|| {
+        let (_, now) = crate::steps::rust16::inbox_now(root)?;
+        inbox::open_items(&store, root, now).ok()?;
+        Some(now)
+    })?;
     let stamp = stamp(ready)?;
 
     let (mut done, watch_at) = opening_steps(ready);

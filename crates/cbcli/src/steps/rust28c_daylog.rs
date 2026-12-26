@@ -204,7 +204,7 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> O
     )
 }
 
-pub(super) fn stale_warnings(
+pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
     open_hosts: bool,

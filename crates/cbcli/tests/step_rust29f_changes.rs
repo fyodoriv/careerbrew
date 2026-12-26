@@ -1678,3 +1678,25 @@ fn a_start_with_run_pages_off_prints_like_python() {
     std::fs::write(tasks, TASKS).unwrap();
     same(&used, ARGS, false, "text start in daily use");
 }
+
+/// A start in daily use with no pinned clock: the read before the writes
+/// leaves no pin that the research step refuses.
+#[test]
+fn a_start_in_daily_use_with_no_clock_pin_finishes() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-unpinned-start",
+        cli: &[
+            &["init"],
+            &["work", "project", "add", "demo", "--title", "Demo project"],
+            &["work", "project", "source", "demo", "doc", "notes/demo.md"],
+        ],
+        files: &[PLAIN],
+    });
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    cmd.args(ARGS);
+    base(&mut cmd, &h);
+    let done = cmd.env_remove("CAREERBREW_NOW").output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert_eq!(done.status.code(), Some(0), "{said}");
+}

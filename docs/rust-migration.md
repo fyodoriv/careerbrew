@@ -4552,6 +4552,8 @@ A dismissed notice with an event name that is not text still hands over.
 It writes no run page and no `report.write` event.
 It prints each step, the getting started line, the first five inbox items and the stale sources as text.
 It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
+The read of the inbox before the writes had pinned the clock in a form that the step refuses.
 
 - Hypothesis: a start in a home with run pages off needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust29f_changes`.

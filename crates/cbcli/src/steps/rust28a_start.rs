@@ -898,29 +898,16 @@ fn text_lists(
             &terms,
         ));
     }
-    let stale = careerbrew_projects::projects::stale_sources(root).ok()?;
-    for row in stale.iter().take(3) {
-        let text = |name: &str| row[name].as_str();
-        let age = match &row["age_days"] {
-            Value::Null => "never checked".to_owned(),
-            days => format!("{}d ago", super::super::rust18::py_g(days.as_f64()?)?),
-        };
-        let (project, reference) = (text("project")?, text("ref")?);
-        lines.push_str(&crate::steps::say_text(
-            &format!(
-                "stale: {project} {} {reference} ({age}, limit {}d) -> read it, then careerbrew work project check {project} {reference}",
-                text("kind")?,
-                row["limit"].as_i64()?
-            ),
-            &terms,
-        ));
-    }
-    if stale.len() > 3 {
-        lines.push_str(&format!(
-            "stale: {} more (careerbrew work project list)\n",
-            stale.len() - 3
-        ));
-    }
+    let projects = vault
+        .store()
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .ok()?;
+    let stale = super::super::rust28c::daylog::stale_warnings(
+        Some(&projects).filter(|file| **file != Canon::Null),
+        careerbrew_teacher::now_local(root),
+        !ctx.plugins_present(),
+    )?;
+    lines.push_str(&crate::say_lines(&stale, &terms));
     Some((first, lines))
 }
 
