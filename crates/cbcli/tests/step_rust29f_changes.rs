@@ -210,7 +210,7 @@ fn a_refresh_that_cannot_write_the_strategy_finishes_the_cycle() {
     assert!(
         events
             .lines()
-            .any(|e| e.contains("day.source.error") && e.contains("PermissionError")),
+            .any(|e| e.contains("day.source.error") && e.contains("permissionerror")),
         "{events}"
     );
     let cursors: serde_json::Value =
