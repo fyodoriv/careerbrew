@@ -63,9 +63,15 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
     }
 }
 
-/// A calendar server on this machine; it lives as long as the test. The port
-/// is fixed: the link is part of each recorded case's inputs.
+/// A calendar server on this machine; it lives as long as the test program.
+/// The port is fixed: the link is part of each recorded case's inputs. So all
+/// tests share one server.
 fn serve() -> String {
+    static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ADDRESS.get_or_init(listen).clone()
+}
+
+fn listen() -> String {
     let listener = TcpListener::bind(("127.0.0.1", 47_371)).unwrap();
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
