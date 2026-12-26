@@ -108,6 +108,9 @@ random install ID. The envelope includes the event time in epoch seconds,
 `host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
 `error_logs: true` includes the exception class of a failed web control.
 
+Use the native CLI for `plugin add` and `plugin refresh` with a company
+sink. The legacy Python CLI refuses `splunk-hec` and `off` (#2202).
+
 On a corporate machine, list the collector by its exact host in
 `allowed_hosts`, including loopback. The sender checks policy and consent before
 each batch, and runs every check again after it resolves the token. It refuses

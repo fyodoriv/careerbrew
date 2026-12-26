@@ -7934,6 +7934,16 @@ It refuses ambiguous inputs such as aliases, tags, merge keys, dates,
 noncanonical numbers and duplicate keys before the settings lock. A write
 checks the prior mapping again under that lock. Priority show only reads.
 
+`config set`, `config unset`, `time baseline`, the personal telemetry
+consent commands, the startup consent question, project priority edits and web
+config check the raw settings before writing (#2201). A rewrite stops at a tab
+in leading whitespace or after a list dash, a carriage return without a line
+feed, or a raw control character. The message gives the line and the repair.
+The rule includes whitespace-only lines and applies even if a YAML reader
+accepts the file. Settings reads keep their existing behavior.
+The settings-write audit remains open for plugin lifecycle, corporate telemetry,
+team selection and other direct settings writes.
+
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
 recorder also checked 28 successful settings cases and 16 opt-ins across
