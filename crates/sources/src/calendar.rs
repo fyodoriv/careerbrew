@@ -1,9 +1,9 @@
 //! Read-only ICS and Microsoft Graph calendar facts. Recurrence uses the
 //! maintained `icalendar` and `rrule` crates behind this small adapter.
 
+use crate::windows_zones::WINDOWS_ZONES;
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use crate::windows_zones::WINDOWS_ZONES;
 use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
@@ -710,7 +710,10 @@ fn name_zones(components: &mut [Component], own: &[String]) {
 fn own_zones(components: &[Component], out: &mut Vec<String>) {
     for component in components {
         if component.name.as_str() == "VTIMEZONE" {
-            let id = component.properties.iter().find(|p| p.name.as_str() == "TZID");
+            let id = component
+                .properties
+                .iter()
+                .find(|p| p.name.as_str() == "TZID");
             out.extend(id.map(|p| p.val.as_str().trim_matches('/').to_owned()));
         }
         own_zones(&component.components, out);

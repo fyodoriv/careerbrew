@@ -6,7 +6,6 @@
 //! fixtures; credential values never enter differential reports.
 
 pub mod calendar;
-mod windows_zones;
 pub mod cli;
 pub mod connectors;
 pub mod http;
@@ -16,6 +15,7 @@ pub mod net;
 mod proxy_send;
 pub mod synthetic;
 pub mod transport;
+mod windows_zones;
 
 use careerbrew_setup::value;
 
