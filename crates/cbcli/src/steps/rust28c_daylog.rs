@@ -411,7 +411,11 @@ fn save<T>(
     let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
-            super::planner_settings(ctx, &store, true)
+            let mut cfg = super::planner_settings(ctx, &store, true)?;
+            // Python rates the gaps for the level in force. A level the ladder
+            // lacks has no gaps, so the log has no quarter line.
+            cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+            Some(cfg)
         } else if web {
             careerbrew_day::loader::web_log_settings(&store, root)
         } else {

@@ -1479,15 +1479,6 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// `day log` hands over a level that the ladder lacks, before its first write.
-/// The level is the one in force: the team's values, then the personal ones.
-fn log_level_ok(ctx: &Ctx) -> Option<()> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let cfg = planner_settings(ctx, &vault.store(), true)?;
-    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
-    Some(())
-}
-
 /// `day end` takes these locks after its first writes. A lock that cannot be
 /// opened stops Python earlier, so such a home stays with it.
 pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
@@ -2318,7 +2309,6 @@ pub(super) fn rebuild_log(
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
         return Some((super::say_text(&line, terms), false));
     }
-    log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };
