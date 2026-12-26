@@ -40,16 +40,26 @@ const OTHER: &[&str] = &[
 ];
 /// The reader leaves these to PyYAML, also a broken text inside brackets.
 const LEFT: &[&str] = &["role: [\n", "role:\tcorporate\n"];
-/// Python fails on these: a GET answers 500, and a POST 400 for some.
+/// Python fails on these after it reads them: the front answers every request,
+/// a POST with 400 for some.
 const BROKEN: &[&[u8]] = &[
-    b"role: a: b\n",
     b"- corporate\n",
     b"yes\n",
-    b"role: corporate # \x01\n",
     b"role: corporate\n\xff\n",
+    b"CBV1\nnot-a-sealed-record",
+];
+/// PyYAML rejects these: the front answers a GET and hands a POST over, as
+/// Python's status depends on the error type.
+const REJECTED: &[&[u8]] = &[
+    b"role: a: b\n",
+    b"role: corporate # \x01\n",
     b"role: !!python/name:os.system corporate\n",
     b"<<: corporate\n",
-    b"CBV1\nnot-a-sealed-record",
+    b"role: corporate\nd: 2026-13-01\n",
+    b"role: corporate\nd: !!int five\n",
+    b"role: corporate\nd: 0b_\n",
+    b"role: corporate\nd: !!bool maybe\n",
+    b"role: corporate\nd: !!timestamp soon\n",
 ];
 
 /// The event rows without the clock and version fields.
@@ -200,6 +210,10 @@ fn the_guard_reads_the_role_as_python_does() {
         let (status, body) = got.unwrap_or_else(|| panic!("{machine:?}: forwarded"));
         assert_eq!(python["status"], status, "{machine:?}: {body}");
         assert_eq!(status, 200, "{machine:?}");
+        let (python, got) = asked(&home, machine.as_bytes(), "GET", "/api/jobs/search");
+        let (status, body) = got.unwrap_or_else(|| panic!("{machine:?} search: forwarded"));
+        assert_eq!(python["status"], status, "{machine:?} search: {body}");
+        assert_ne!(status, 403, "{machine:?}");
     }
     for machine in LEFT {
         restore(&home);
@@ -207,13 +221,19 @@ fn the_guard_reads_the_role_as_python_does() {
         let got = native(&front(&home), "GET", "/api/jobs/search");
         assert_eq!(got, None, "{machine:?}");
     }
-    for machine in BROKEN {
+    for machine in BROKEN.iter().chain(REJECTED) {
         let text = String::from_utf8_lossy(machine);
         for (method, path) in [
             ("GET", "/api/jobs/search"),
             ("GET", "/api/tab-key"),
             ("POST", "/api/config"),
         ] {
+            if method == "POST" && REJECTED.contains(machine) {
+                restore(&home);
+                std::fs::write(home.data.join("machine.yaml"), machine).unwrap();
+                assert_eq!(native(&front(&home), method, path), None, "{text:?}");
+                continue;
+            }
             let (python, got) = asked(&home, machine, method, path);
             let (status, body) = got.unwrap_or_else(|| panic!("{text:?} {path}: forwarded"));
             let failed = python["status"].as_u64().unwrap_or_default();

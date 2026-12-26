@@ -636,6 +636,11 @@ impl State {
             Role::Broken("AttributeError" | "UnicodeDecodeError") if req.method == "POST" => {
                 return Err(answer(api_error(400, ROLE_UNREADABLE)));
             }
+            // Python's status for a POST depends on the error type, which the
+            // reader does not give. Nothing is written yet.
+            Role::Broken("YAMLError") if req.method == "POST" => {
+                return Err(Outcome::Forward("rust-25"));
+            }
             Role::Broken(class) => {
                 let route = if req.method == "GET" {
                     route_name(path)
