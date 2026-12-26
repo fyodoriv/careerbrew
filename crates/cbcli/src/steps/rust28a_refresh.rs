@@ -82,6 +82,8 @@ enum Change {
 
 /// The writes of one refresh, decided before the first of them.
 pub(super) struct Refresh {
+    /// A source was asked: from here a hand-over would ask it again.
+    pub(super) sent: bool,
     /// The records as the writes leave them, for the checkup row.
     pub(super) every: Records,
     changes: Vec<Change>,
@@ -271,8 +273,14 @@ fn prepare(
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
-            // Python allows and requests such a host by its own rules.
-            None if !absorb::ascii_host(reference) => None,
+            // Python allows and requests such a host by its own rules. A
+            // plain proxy gets none: the address does not encode.
+            None if !absorb::ascii_host(reference)
+                && !careerbrew_sources::transport::Transport::from_env()
+                    .refuses_unsent(reference) =>
+            {
+                None
+            }
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),
@@ -480,6 +488,7 @@ pub(super) fn plan(
     savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
     let mut synced = false;
+    let mut sent = false;
     let mut changes = Vec::new();
     let mut found = Vec::new();
     let mut done = Vec::new();
@@ -499,7 +508,10 @@ pub(super) fn plan(
             continue;
         }
         let got = match job {
-            Ok(job) => send(job, &stale.kind, since),
+            Ok(job) => {
+                sent |= !matches!(job, Job::Done(_) | Job::Synced);
+                send(job, &stale.kind, since)
+            }
             Err(reason) => Err(reason),
         };
         let got = match got {
@@ -572,6 +584,7 @@ pub(super) fn plan(
         super::super::rust16::pin_clock(&ctx.root)?;
     }
     Some(Refresh {
+        sent,
         every,
         changes,
         stamp,

@@ -14454,6 +14454,7 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
+A checkup that has asked a source ends natively: a collect source that then fails is one source error.
 An IPv6 address in brackets still hands over.
 So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.

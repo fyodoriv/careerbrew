@@ -557,7 +557,12 @@ fn projects_step(
         every = planned.every.clone();
         done = Some(planned);
     }
-    let expected = project_row(ctx, &reading, now, &every, false, found.clone())?;
+    let sent = done.as_ref().is_some_and(|refresh| refresh.sent);
+    let expected = match project_row(ctx, &reading, now, &every, false, found.clone()) {
+        Some(expected) => expected,
+        None if sent => row("project sources fresh", false, "ValueError"),
+        None => return None,
+    };
     let planned = done.map(|refresh| Planned {
         refresh,
         reading,
@@ -945,7 +950,8 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         rows.push(row("evidence collect (skipped: --offline)", true, ""));
     } else if collecting {
         // The first write of this run: its refusal still hands over.
-        let collected = super::super::rust28b2_collect::collect_step(ctx, &mut mark)?;
+        let sent = planned.as_ref().is_some_and(|p| p.refresh.sent);
+        let collected = super::super::rust28b2_collect::collect_step(ctx, sent, &mut mark)?;
         mark();
         match collected {
             Some((new, errors)) => {

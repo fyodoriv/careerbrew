@@ -1051,13 +1051,11 @@ fn checkup_asks_the_tracker_once_when_a_collect_source_fails() {
     assert_eq!(one_run(&h, &asked, &projects, &[issue]).len(), 1);
 }
 
-/// The sender makes a host small as Python does, outside ASCII too. Python
-/// names the answer folder by the address as it is written.
+/// A plain proxy gets no host outside ASCII: the policy allows it in small
+/// letters, then the address does not encode.
 #[test]
-fn checkup_sends_to_an_allowed_host_in_other_letters_as_python_does() {
+fn checkup_reads_an_allowed_host_in_other_letters_as_python_does() {
     strict(NOW);
-    const ISSUE: &str = r#"{"fields": {"summary": "Synthetic", "status": {"name": "Open"}, "updated": "2026-11-25T10:00:00.000+0000"}}"#;
-    const NONE: &str = r#"{"issues": []}"#;
     let mut h = home(
         "rust28a-checkup-capital-host",
         &[
@@ -1066,29 +1064,18 @@ fn checkup_sends_to_an_allowed_host_in_other_letters_as_python_does() {
             ODD_HOSTS_LOCK,
             ODD_HOSTS,
             (
-                "work/sources.yaml",
-                "sources:\n\
-                 - {kind: jira, base_url: 'https://CAF\u{c9}.example', email: '', token: 'env:SYNTH_TOKEN'}\n",
-            ),
-            ("work/notes.md", ""),
-            (
                 "work/projects.yaml",
-                "projects:\n  atlas:\n    memory: work/notes.md\n    sources:\n      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+                "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'http://CAF\u{c9}.example/plan', checked_at: '2026-11-18T12:00:00+00:00'}\n",
             ),
-            ("http/CAF\u{c9}.example/rest_api_3_issue_SYN-1.json", ISSUE),
-            ("http/CAF\u{c9}.example/rest_api_3_search_jql.json", NONE),
-            ("http/caf\u{e9}.example/rest_api_3_issue_SYN-1.json", ISSUE),
-            ("http/caf\u{e9}.example/rest_api_3_search_jql.json", NONE),
         ],
     );
-    let fixtures = h.data.join("http");
-    with_env(
-        &mut h,
-        "CAREERBREW_HTTP_FIXTURES",
-        fixtures.to_str().unwrap(),
-    );
-    with_env(&mut h, "SYNTH_TOKEN", "synthetic");
+    let asked = through_proxy(&mut h);
     compare_live(&h, &["checkup"], true, "a host in capitals");
     let records = saved(&h, "work/projects.yaml");
-    assert_eq!(records.matches("refreshed: ").count(), 1, "{records}");
+    assert!(records.contains("(UnicodeEncodeError)"), "{records}");
+    assert!(sent_nothing(&asked));
+}
+
+fn sent_nothing(asked: &Asked) -> bool {
+    asked.lock().unwrap().is_empty()
 }
