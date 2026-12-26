@@ -1,10 +1,17 @@
 //! The planner views answer with Python's bytes, or hand over (#1256). Each case
-//! is a made-up home. Python (`.venv`) runs beside the native front on a second
-//! copy of it, so no expected answer is written by hand. Synthetic data only.
+//! is a made-up home. No expected answer is written by hand: the pinned recorder
+//! runs Python on a second copy of the home and keeps a digest of each answer
+//! (#2463). Synthetic data only.
 
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use careerbrew_day::sha256_hex;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
+use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -377,7 +384,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn here() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/week_view")
+    repo().join("crates/web/tests/week_view")
 }
 
 fn repo() -> PathBuf {
@@ -440,13 +447,16 @@ fn vars(case: &Case, top: &Path) -> Vec<(&'static str, String)> {
     vars
 }
 
-/// Runs `script` with `args` in the repo's Python; the printed lines.
+/// Runs `script` with `args` in the recorder's Python; the printed lines.
 fn python(script: &str, vars: &[(&str, String)], args: &[&str]) -> Vec<String> {
-    let output = Command::new(repo().join(".venv/bin/python"))
-        .current_dir(repo())
+    // The recorder's frozen Python tree; `repo` is the tree under test.
+    let pinned = common::repo();
+    let output = Command::new(pinned.join(".venv/bin/python"))
+        .current_dir(&pinned)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .envs(vars.iter().map(|(key, value)| (key, value)))
+        .env("CAREERBREW_NATIVE", "off")
         .arg("-c")
         .arg(script)
         .args(args)
@@ -459,6 +469,74 @@ fn python(script: &str, vars: &[(&str, String)], args: &[&str]) -> Vec<String> {
     );
     let text = String::from_utf8(output.stdout).unwrap();
     text.lines().map(str::to_owned).collect()
+}
+
+/// The plan that `case` saved under `top`, as a digest.
+fn plan(case: &Case, top: &Path) -> Option<String> {
+    let day = &case.pin[..10];
+    let text = fs::read_to_string(top.join(format!("data/day/plan-{day}.json")));
+    text.ok().map(|text| sha256_hex(&text))
+}
+
+/// The made-up home that every case starts from, as signed input.
+fn home_files(dir: &Path, out: &mut Vec<(String, String)>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            home_files(&path, out);
+        } else {
+            let name = path.strip_prefix(here()).unwrap().display().to_string();
+            out.push((name, sha256_hex(&fs::read_to_string(path).unwrap())));
+        }
+    }
+    out.sort();
+}
+
+/// What Python did with `script` on its own copy of the case's home. Only the
+/// recorder runs it. `events` leaves the event log on.
+fn theirs(key: &str, case: &Case, events: bool, script: &str, args: &[&str]) -> Value {
+    let env = |top: &Path| {
+        let mut env = vars(case, top);
+        env.retain(|(name, _)| !events || *name != "CAREERBREW_EVENTS");
+        env
+    };
+    let mut home = Vec::new();
+    home_files(&here().join("home"), &mut home);
+    let calendar = fs::read_to_string(here().join("cal.ics")).unwrap();
+    let inputs = json!([
+        script,
+        args,
+        env(Path::new("<root>")),
+        case.bare,
+        case.files,
+        home,
+        sha256_hex(&calendar),
+    ]);
+    oracle::answer(key, inputs, || {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path();
+        make(case, top);
+        let out: Vec<String> = python(script, &env(top), args)
+            .iter()
+            .map(|line| match script == ROWS {
+                true => {
+                    let (rows, body) = line.split_once(' ').unwrap();
+                    format!("{rows} {}", sha256_hex(body))
+                }
+                false => sha256_hex(line),
+            })
+            .collect();
+        let receipt = fs::read_to_string(top.join("data/work/outlook-auth.json"))
+            .ok()
+            .map(|text| serde_json::from_str::<Value>(&text).unwrap());
+        let folders = ["data/work", "data/day"].map(|dir| top.join(dir).exists());
+        json!({
+            "out": out,
+            "plan": plan(case, top),
+            "folders": folders,
+            "receipt": receipt,
+        })
+    })
 }
 
 /// What `server.view` answers for each path.
@@ -514,9 +592,8 @@ fn get(state: &State, target: &str) -> Option<(String, String)> {
 fn check(case: &Case, paths: &[&str]) {
     let name = case.name;
     let dir = tempfile::tempdir().unwrap();
-    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+    let ours = dir.path().join("native");
     make(case, &ours);
-    make(case, &theirs);
     let keeps = |path: &str| matches!(path, "/api/focus/now" | "/api/focus");
     let native = |path: &str| match case.want {
         Want::Same => true,
@@ -524,12 +601,11 @@ fn check(case: &Case, paths: &[&str]) {
         Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
-    let want = if served.is_empty() {
-        Vec::new()
-    } else {
-        python(VIEWS, &vars(case, &theirs), &served)
+    let python = match served.is_empty() {
+        true => Value::Null,
+        false => theirs(name, case, false, VIEWS, &served),
     };
-    let mut want = want.into_iter();
+    let mut want = python["out"].as_array().into_iter().flatten();
     let state = front(&vars(case, &ours));
     let folders = || ["data/work", "data/day"].map(|dir| ours.join(dir).exists());
     let mut answered = false;
@@ -549,16 +625,21 @@ fn check(case: &Case, paths: &[&str]) {
             get(&state, path).unwrap_or_else(|| panic!("{name} {path} was forwarded"));
         answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
-        assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
+        let want = want.next().and_then(Value::as_str);
+        assert_eq!(
+            Some(sha256_hex(&body).as_str()),
+            want,
+            "{name} {path}: {body}"
+        );
         if *path == TODAY {
             // A new plan file moves the data version, so this may rebuild.
             let again = get(&state, path).map(|(_, body)| body);
             assert_eq!(again, Some(body), "{name} {path}");
-            let plan = |top: &Path| {
-                let day = &case.pin[..10];
-                fs::read_to_string(top.join(format!("data/day/plan-{day}.json"))).ok()
-            };
-            assert_eq!(plan(&ours), plan(&theirs), "{name}: the saved plan");
+            assert_eq!(
+                plan(case, &ours).as_deref(),
+                python["plan"].as_str(),
+                "{name}: the saved plan"
+            );
             continue;
         }
         // These may keep a plan, which changes the data version.
@@ -569,10 +650,8 @@ fn check(case: &Case, paths: &[&str]) {
         }
     }
     if case.bare && !served.is_empty() {
-        for dir in ["data/work", "data/day"] {
-            assert!(ours.join(dir).exists(), "{name}: {dir}");
-            assert!(theirs.join(dir).exists(), "{name}: Python {dir}");
-        }
+        assert_eq!(folders(), [true, true], "{name}");
+        assert_eq!(python["folders"], json!([true, true]), "{name}: Python");
     }
 }
 
@@ -675,12 +754,11 @@ fn day_plan_rows_match_python() {
             (PIN, "/api/focus/today"),
         ],
     ];
-    for steps in runs {
+    for (run, steps) in runs.into_iter().enumerate() {
         let case = case("events", Want::Same);
         let dir = tempfile::tempdir().unwrap();
-        let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+        let ours = dir.path().join("native");
         make(&case, &ours);
-        make(&case, &theirs);
         let env = |top: &Path| {
             let mut env = vars(&case, top);
             env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
@@ -691,17 +769,12 @@ fn day_plan_rows_match_python() {
             .map(|(pin, path)| format!("{pin} {path}"))
             .collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let want: Vec<(usize, String)> = python(ROWS, &env(&theirs), &args)
-            .iter()
-            .map(|line| {
-                let (rows, body) = line.split_once(' ').unwrap();
-                (rows.parse().unwrap(), body.to_owned())
-            })
-            .collect();
+        let python = theirs(&format!("events-{run}"), &case, true, ROWS, &args);
+        let want: Vec<String> = serde_json::from_value(python["out"].clone()).unwrap();
         std::env::remove_var("CAREERBREW_EVENTS");
         let state = front(&env(&ours));
         let data = ours.join("data");
-        let got: Vec<(usize, String)> = steps
+        let got: Vec<String> = steps
             .iter()
             .map(|(pin, path)| {
                 std::env::set_var("CAREERBREW_NOW", pin);
@@ -714,7 +787,7 @@ fn day_plan_rows_match_python() {
                 };
                 let rows = plan_rows(&data);
                 grow_log(&data);
-                (rows, body)
+                format!("{rows} {}", sha256_hex(&body))
             })
             .collect();
         assert_eq!(got, want, "{steps:?}");
@@ -814,12 +887,13 @@ fn an_open_ask_stays_native() {
 }
 
 fn outlook_expired_sign_in_matches_python() {
-    let case = outlook_device_case()
+    let mut case = outlook_device_case()
         .file("work/outlook-auth.json", OUTLOOK_EXPIRED)
         .file(
             "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
             r#"{"error":"invalid_grant"}"#,
         );
+    case.name = "outlook-expired";
     check(&case, ROUTES);
 }
 
@@ -860,21 +934,18 @@ fn outlook_proxy_hands_over_before_refresh() {
 fn outlook_refresh_clears_the_saved_reconnect_flag() {
     let case = outlook_device_case().file("work/outlook-auth.json", OUTLOOK_EXPIRED);
     let dir = tempfile::tempdir().unwrap();
-    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+    let ours = dir.path().join("native");
     make(&case, &ours);
-    make(&case, &theirs);
     let state = front(&vars(&case, &ours));
-    let expected = python(VIEWS, &vars(&case, &theirs), &[TODAY]);
+    let python = theirs("outlook-refresh", &case, false, VIEWS, &[TODAY]);
     let (_, actual) = get(&state, TODAY).expect("the device refresh stays native");
-    assert_eq!(expected, [actual]);
-    let receipt = |root: &Path| {
-        serde_json::from_str::<serde_json::Value>(
-            &fs::read_to_string(root.join("data/work/outlook-auth.json")).unwrap(),
-        )
-        .unwrap()
-    };
-    assert_eq!(receipt(&ours), receipt(&theirs));
-    assert_eq!(receipt(&ours)["reconnect"], false);
+    assert_eq!(python["out"], json!([sha256_hex(&actual)]), "{actual}");
+    let receipt = serde_json::from_str::<Value>(
+        &fs::read_to_string(ours.join("data/work/outlook-auth.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(receipt, python["receipt"]);
+    assert_eq!(receipt["reconnect"], false);
 }
 
 /// One test: the views read the data folder from the process environment.

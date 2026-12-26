@@ -151,6 +151,7 @@ The `careerbrew-card-refresh` skill keeps the whole deck small and current: publ
 - Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
 
 The Rust checks in `crates/tutor/tests/card_refresh.rs` run the native binary against a separate temporary vault for each test. US-125 checks a dry run, a merge, a personal card and re-import recovery. The public deck check reads the committed cards without changing them.
+A plain `cargo test -p careerbrew-tutor` or `-p careerbrew-voice` needs the program first, or it fails or uses an old one: `cargo build --locked -p careerbrew-cli --bin careerbrew-native` (#2463).
 
 ### Company names in public cards
 

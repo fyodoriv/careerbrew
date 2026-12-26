@@ -267,7 +267,7 @@ fn personal(ctx: &Context) -> bool {
     let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     // PyYAML and yaml-rust2 disagree on these characters.
     let odd = ['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}'];
-    if text.contains("<<") || text.contains(odd) {
+    if text.contains(odd) {
         return false;
     }
     // A duplicate key is refused.
@@ -1519,5 +1519,23 @@ mod tests {
         assert_eq!(text(json!({"key": 5})).as_deref(), Some("5"));
         assert_eq!(text(json!({"key": null})).as_deref(), Some("None"));
         assert_eq!(text(json!({"key": [5]})), None);
+    }
+
+    #[test]
+    fn a_merge_key_gives_the_machine_role() {
+        let root = std::env::temp_dir().join(format!("cb-views-role-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let ctx = context_at(&root);
+        let asks = |text: &str| {
+            std::fs::write(ctx.root.join("machine.yaml"), text).unwrap();
+            personal(&ctx)
+        };
+        assert!(asks("base: &base {role: personal}\n<<: *base\n"));
+        assert!(!asks("base: &base {role: corporate}\n<<: *base\n"));
+        // Two merge keys stay closed: the strict reader takes one.
+        assert!(!asks(
+            "a: &a {role: personal}\nb: &b {role: corporate}\n<<: *a\n<<: *b\n"
+        ));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -1,5 +1,9 @@
-//! The live-view list of `tests/unit/test_watch_idle.py` (#2075).
+//! `tests/unit/test_watch_idle.py`: the live-view list (#2075), and a watcher
+//! turn with no new data, which moves no version (#2088).
+mod port_home;
 
+use careerbrew_web::version::{cache_version, files_version, CHANGE_DIRS};
+use port_home::Home;
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::fs;
@@ -48,4 +52,64 @@ fn the_live_view_list_is_read_from_the_web_app() {
     ] {
         assert!(live.contains(path), "{path}: {live:?}");
     }
+}
+
+const NOW: &str = "2026-10-19T09:00:00";
+
+/// The live views' signal (`/api/changes`) and the response cache's key.
+fn versions(home: &Home) -> (String, String) {
+    (
+        files_version(&home.data, CHANGE_DIRS),
+        cache_version(&home.data),
+    )
+}
+
+/// One native watcher turn, then the number of saved results of the day.
+fn turn(home: &Home, checkout: &Path) -> usize {
+    let env = [
+        ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
+        ("CAREERBREW_NOTIFY", "off"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["day", "watch", "once"]);
+    assert_eq!(code, 0, "{out}{err}");
+    home.read("day/2026-10-19.jsonl").lines().count()
+}
+
+#[test]
+fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let home = Home::new(&[]);
+    // A turn is native in a home with the example settings.
+    for name in [
+        "day/calendars.yaml",
+        "mail.yaml",
+        "profile.yaml",
+        "sensitive-terms.txt",
+        "settings.yaml",
+        "work/sources.yaml",
+    ] {
+        let example = checkout.join("profile/examples").join(name);
+        home.write(name, &fs::read_to_string(example).unwrap());
+    }
+    home.write("day/watch.json", r#"{"state":"off"}"#);
+    home.ok(NOW, &["work", "note", "feat: shipped search"]);
+    let results = turn(&home, &checkout);
+    assert!(results > 0, "the note is a result of today");
+
+    let before = versions(&home);
+    assert_eq!(turn(&home, &checkout), results);
+    assert_eq!(versions(&home), before, "an idle turn");
+
+    // As after an hour: the throttled sources run too.
+    home.write("day/cursors.json", "{}");
+    let before = versions(&home);
+    assert_eq!(turn(&home, &checkout), results);
+    assert_eq!(versions(&home), before, "every source due");
+
+    home.ok(NOW, &["work", "note", "fix: flaky checkout test"]);
+    let before = versions(&home);
+    assert!(turn(&home, &checkout) > results);
+    let after = versions(&home);
+    assert_ne!(after.0, before.0, "the live views see the new result");
+    assert_ne!(after.1, before.1, "the cached views see the new result");
 }
