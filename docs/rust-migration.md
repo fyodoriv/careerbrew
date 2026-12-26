@@ -14826,3 +14826,16 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
+### An evidence row that Python skips in `day inbox` (#2523)
+
+`day inbox` handed over when an evidence row had no text `kind`, or was a `pr` or `jira` row with an `id` in another form.
+Python reads no signal from such a row and goes on, and now Rust does the same.
+An id that ends with a line break still counts, as Python's `$` matches before it.
+A row that is not a map still goes to Python.
+
+- Hypothesis: skipping such a row in Rust gives Python's answer.
+- Measurement: the hosted `step_inbox_evidence` suite.
+- Success: `day inbox` exits 0 natively in 3 of 3 shapes, with 0 differences from Python.
+- Pivot: 1 or more shapes differ after the skip: keep the hand-over for that shape and name it in the ledger.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
