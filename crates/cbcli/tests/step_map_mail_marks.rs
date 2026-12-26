@@ -525,9 +525,7 @@ fn three_marks_in_one_channel_propose_an_fyi_rule_and_two_do_not() {
     assert_eq!(row(&home, "slack:C1:3")["triage"], "fyi");
     assert!(!is_open(&home, "slack:C1:3"));
     assert!(
-        inbox_rules(&home)
-            .iter()
-            .all(|item| item["status"] != "open"),
+        proposals(&home, &[]).is_empty(),
         "a saved rule is not proposed again"
     );
 }
