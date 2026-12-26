@@ -9278,7 +9278,7 @@ Python would print or compare another way, and a stamp outside the plain
 ISO forms. Only a run with a connector reads `CAREERBREW_HTTP_FIXTURES`.
 Tests: `crates/cbcli/tests/step_rust29b.rs`, recorded answers and a local
 HTTP server on 127.0.0.1 for the real client (200, 401, 404, PagerDuty's
-`Accept` header, and the redirect, proxy and non-JSON refusals).
+`Accept` header, a non-JSON answer, and the redirect and proxy refusals).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
@@ -13425,8 +13425,11 @@ An address is requested as `urllib` requests it: no fragment, and the same error
 A proxy is read as `urllib` reads it, `socks5://` and `https://` settings included, and the evidence collect reads through it too.
 A local file source is read in any shape: a symlink, any size, any path and any bytes.
 A sync reads a memory file with Windows line endings, and repairs old source refs.
-Three proxy cases go to Python before the first request (#2327): an `https://` proxy for an `http` address, a setting that cannot be read, and an address with a user name behind a proxy.
-Three differences stay (#2327): `"`, `<`, `>` and `'` in a query are sent percent-encoded, a proxy gets no fragment, and the words of a failed collect request behind a proxy differ.
+An `https://` proxy for an `http` address is spoken to over TLS, and an address with a user name goes to the proxy as written (`crates/sources/src/proxy_send.rs`).
+A proxy setting that names no server is a row of the run.
+A sign-in page where JSON was due is the source's row, with Python's words.
+These go to Python before the first request (#2327): an address with `{`, `}`, `^`, a backtick, `\`, `"`, `<`, `>`, a dot segment or `'` in the query, a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
