@@ -876,7 +876,7 @@ Keep every rule when you change a workflow.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
 - Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need` and the `upload` job of `release-program`, plus `actions: write` on `release-on-need` to start it, `issues: write` on `career-ops drift`).
-- Never upload logs or traces. Only one manual job may upload artifacts.
+- Never upload logs or traces. Only two jobs may upload artifacts: the manual step recorder, and the build job of `release-program.yml`, which hands the program and its checksum to the upload job for one day.
   The [step recorder](#record-step-answers-on-linux) in `ci.yml` uploads
   changed synthetic answers only.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
@@ -1701,7 +1701,7 @@ deletions take the count from 539 to 537.
 ### Upload and oracle pin guards (#303)
 
 `xtask/tests/repo_controls.rs` holds two guards.
-`only_manual_step_recording_can_upload` fails when any workflow but `ci.yml` uploads an artifact, or when the step recorder gains a trigger, a permission or a file pattern.
+`only_step_recording_and_the_release_program_can_upload` fails when another workflow uploads an artifact, when the release build uploads other files, or when the step recorder gains a trigger, a permission or a file pattern.
 `oracle_pins_match_each_reader` fails when the `yaml`, `step` or `release` recorder and its reader name different commits.
 
 #### Shared test environment guards (#303)
