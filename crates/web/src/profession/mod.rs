@@ -748,7 +748,8 @@ fn save(
     Ok(())
 }
 
-const SOURCE_READER: &str = r#"
+/// The script a check hands to Python. Public for its recorded test.
+pub const SOURCE_READER: &str = r#"
 import json, sys
 from careerbrew import privacy, vault
 from careerbrew.jobs import career_ops, profession
