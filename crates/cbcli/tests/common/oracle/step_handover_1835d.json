@@ -809,6 +809,10 @@
       "served": true,
       "start": "97e5e224d10c9caf69edd72a3ce580d762346653469988573dac0fd3f5f57cf5"
     },
+    "plugin/h1835d-since-fragment": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "735009f357c9a0f6f55c97ecebbd5f5896d167bf53a0bda99b9bccabf1921f18"
+    },
     "plugin/h1835d-since-none": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "f34a82e06b065b6abf32b46c9c395842e2daa0b5e47c4138d9988356e86cfb9d"
@@ -911,6 +915,40 @@
       },
       "served": true,
       "start": "c2afc4b6e112cbfae512bebb78265c171b306f308e9636c0c732e8d581a0154c"
+    },
+    "project_check_since_a_source_saved_as_a_link_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "a space after the fragment sign",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "http/api.github.com/repos_https_git.example.org_demo_synthetic_pulls.json 106 4315d8503bca6dd2",
+          "http/slack.com/api_search.messages.json 132 5341f37a5f3abcd8",
+          "http/synthetic.atlassian.net/rest_api_3_issue_https_synthetic.atlassian.net_issues_SYN-1.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_document_u_0_synthetic.json 17 b91b4c108bd0b8bb",
+          "http/www.googleapis.com/drive_v3_files_https_example.com_shared_plan.json 70 f84bdec7cf3412ad",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 283 cb72e2929604b3af",
+          "work/projects.yaml 252 82ce44c481e50122"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    doc      https://example.com/shared/plan?tab=1#my part  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    doc      https://example.com/document/u/0/synthetic#my part  why: doc answered 404\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "1d08272dedc04cd5b28f09e912316f65d2d47b229eea0554f6860fc5c3db966d"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
