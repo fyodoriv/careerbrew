@@ -814,7 +814,7 @@ tagging. A refusal prints a notice and exits successfully.
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
    or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
    while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
-   patch. When `pyproject.toml` already holds a higher untagged version (from
+   patch. When `crates/vault/Cargo.toml` already holds a higher untagged version (from
    `scripts/release.sh <x.y.z>`), that version is tagged without a second bump.
 
 The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on the
