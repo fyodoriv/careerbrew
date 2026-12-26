@@ -557,13 +557,19 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     // The watcher reads the company data again an hour of real time later, so
     // the record of its last read goes.
     fs::remove_file(home.data.join("day/cursors.json")).unwrap();
-    home.now = "2026-01-05T11:00:00".to_owned();
+    home.now = "2026-01-05T11:00:00+00:00".to_owned();
     let out = watch(&home);
-    let results = texts(&home.data.join("day"));
-    assert!(
-        results.contains("2026-01-05T11:00") && results.contains("pivot:companie:"),
-        "{out} {results}"
-    );
+    let results = home.read("day/2026-01-05.jsonl");
+    let pivot = results
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| {
+            row["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("pivot:companie:"))
+        })
+        .unwrap_or_else(|| panic!("missing company pivot: {out} {results}"));
+    assert_eq!(pivot["at"], "2026-01-05T11:00:00+00:00", "{pivot}");
 }
 
 /// A GitHub fetch asks for the days before the pinned day.
