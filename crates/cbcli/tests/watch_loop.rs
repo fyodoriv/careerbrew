@@ -1285,6 +1285,88 @@ fn pause_and_off_take_effect_in_a_running_loop() {
     assert!(watcher.0.wait().unwrap().success());
 }
 
+/// A paused watcher saves nothing. A watcher killed hard and started again
+/// saves each note once. The clock is the machine's, so each note is newer
+/// than the last checkpoint.
+#[test]
+fn a_paused_then_killed_watcher_saves_each_note_once() {
+    let home = Home::new();
+    home.write(
+        "settings.yaml",
+        "run_pages: false\nwatch_weekends: true\nwork_start: '00:00'\nwork_end: '23:59'\n",
+    );
+    let live = |args: &[&str]| {
+        let mut command = home.command(args);
+        command.env_remove("CAREERBREW_NOW");
+        command
+    };
+    let ran = |args: &[&str]| {
+        let out = live(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    let note = |text: &str| ran(&["work", "note", text, "--tags", "delivery"]);
+    let log = home.dir.path().join("watcher.log");
+    let spawn = || {
+        let mut command = live(&["__day-watch", "--interval=1"]);
+        command.stdout(fs::File::create(&log).unwrap());
+        let watcher = Watcher(command.spawn().unwrap());
+        let pid = u64::from(watcher.0.id());
+        until("the watcher starts", || {
+            home.state()["pid"].as_u64() == Some(pid)
+        });
+        watcher
+    };
+    // The saved notes of every day, by id.
+    let notes = || -> Vec<String> {
+        let mut ids = Vec::new();
+        for entry in fs::read_dir(home.data().join("day")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|end| end == "jsonl") {
+                let text = fs::read_to_string(path).unwrap();
+                ids.extend(
+                    text.lines()
+                        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                        .filter(|row| row["kind"] == "note")
+                        .map(|row| row["id"].to_string()),
+                );
+            }
+        }
+        ids
+    };
+
+    note("synthetic first note");
+    let mut watcher = spawn();
+    until("the first note", || notes().len() == 1);
+    ran(&["day", "watch", "pause"]);
+    let wake = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
+        watcher.signal("-USR1");
+        until("a paused pass", || said(&log, "watcher: paused") > before);
+    };
+    wake(&watcher);
+    note("synthetic note while paused");
+    wake(&watcher);
+    assert_eq!(notes().len(), 1, "a paused watcher saves nothing");
+    ran(&["day", "watch", "resume"]);
+    watcher.signal("-USR1");
+    until("the note from the pause", || notes().len() == 2);
+    watcher.signal("-KILL");
+    watcher.0.wait().unwrap();
+    assert!(!day_watcher_running(&home.data()).unwrap());
+    note("synthetic note after the kill");
+    let mut again = spawn();
+    until("the note after the kill", || notes().len() == 3);
+    ran(&["day", "watch", "off"]);
+    again.signal("-USR1");
+    until("the watcher stops", || {
+        again.0.try_wait().unwrap().is_some()
+    });
+    let ids = notes();
+    let unique: std::collections::BTreeSet<_> = ids.iter().collect();
+    assert_eq!((ids.len(), unique.len()), (3, 3), "{ids:?}");
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+}
+
 #[test]
 fn a_broken_state_file_ends_the_watcher_without_a_write() {
     // Python's `read_state` raises on it too.
