@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json"
 SEEDED, DIST, BROWSER, HANDLER = ".rust25-seeded", ".rust25-dist", ".rust25-browser", ".rust25-python"
 HANDLER_DIST = ".rust25-handler-dist"
+HANDLER_READY = ".rust25-python-ready"
 
 
 def fixture() -> dict[str, Any]:
@@ -282,6 +283,16 @@ def _wait(port: int, token: str, proc: subprocess.Popen[bytes], seconds: float =
     raise SystemExit("rust25 oracle: a server did not answer its ping in time")
 
 
+def _wait_for_handler(ready: Path, front: subprocess.Popen[bytes], seconds: float = 60) -> None:
+    deadline = time.monotonic() + seconds
+    while not ready.exists():
+        if front.poll() is not None:
+            raise SystemExit(f"rust25 oracle: the native front exited early ({front.returncode})")
+        if time.monotonic() > deadline:
+            raise SystemExit("rust25 oracle: the Python helper did not start in time")
+        time.sleep(0.05)
+
+
 # The change version hashes the data root. Both servers share one, and the native
 # front's cache warmer or a request's own write can land between the two reads, so
 # every /api/changes answer can differ by timing alone. Ask again until both
@@ -325,9 +336,10 @@ def python_handler(root: Path) -> Path:
         page = root / HANDLER_DIST / f["path"]
         page.parent.mkdir(parents=True, exist_ok=True)
         page.write_text("handler: " + f["text"])
+    (root / HANDLER_READY).unlink(missing_ok=True)
     script = root / HANDLER
     serve = shlex.join([sys.executable, "-I", "-B", str(Path(__file__)), "--serve-handler"])
-    script.write_text(f'#!/bin/sh\nexec {serve} "$5"\n')
+    script.write_text(f'#!/bin/sh\nexec {serve} "$5" {shlex.quote(str(root / HANDLER_READY))}\n')
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
 
@@ -354,10 +366,9 @@ def run_forward(candidate: str) -> str:
         _wait(py_port, token, py)
         _wait(rs_port, token, rs)
         # The front answers its ping before its Python helper has started. A helper that
-        # starts during an expired-token case would write a new token (#1724).
-        first = _ask_both(next(c for c in fx["cases"] if c["id"] == "forward-focus-unknown-block"), token, py_port, rs_port)
-        if first["python"] != first["native"]:
-            raise SystemExit(f"rust25 oracle: the Python helper did not start: {first['native']['status']}")
+        # starts during an expired-token case would write a new token (#1724). No request
+        # can wait for it: the front may answer any route itself.
+        _wait_for_handler(root / HANDLER_READY, rs)
         for case in fx["cases"]:
             if "after" in case:
                 out.append(line({"case": case["id"], "owner": case["owner"], **_ask_each(root, case, token, py_port, rs_port)}))
@@ -390,11 +401,18 @@ class NoWarmer:
         pass
 
 
-def serve_python(port: int, dist: str) -> None:
+def serve_python(port: int, dist: str, ready: Path | None = None) -> None:
     from careerbrew import server
 
+    class Started(NoWarmer):
+        """`server.run` starts its warmer once the token is read and the port is open."""
+
+        def start(self) -> None:
+            if ready:
+                ready.touch()
+
     # The same entry point as `careerbrew serve`, over the synthetic dist and with no cache warmer.
-    server.Warmer = NoWarmer  # type: ignore[assignment,misc]
+    server.Warmer = Started  # type: ignore[assignment,misc]
     server.DIST = home() / dist
     server.run(port)
 
@@ -409,8 +427,8 @@ def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "--serve-python":
         serve_python(int(argv[1]), DIST)
         return 0
-    if len(argv) == 2 and argv[0] == "--serve-handler":
-        serve_python(int(argv[1]), HANDLER_DIST)
+    if len(argv) == 3 and argv[0] == "--serve-handler":
+        serve_python(int(argv[1]), HANDLER_DIST, Path(argv[2]))
         return 0
     sys.stderr.write("usage: rust25.py --all | --forward <web-component>\n")
     return 2

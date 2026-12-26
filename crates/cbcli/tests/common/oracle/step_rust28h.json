@@ -36,7 +36,7 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000-2.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "fefa0889873529eea0f74c92f07d0794c114cd1d570c0c42d433d222fe0191e6"
+      "start": "868eb071c5343d45440fd628bf47446c831af79dd6777718026683dcec2eec34"
     },
     "start_inits_a_new_home_like_python#0": {
       "args": [
@@ -72,7 +72,7 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "c48bb948ffd26c34a31e7fb0abd4ab107588d069204df649d8ff5cf80f647107"
+      "start": "02625cf3f52ca1e02f4ead1aad3efe012f067e26cda99ea844d7e6d47ed98140"
     },
     "start_inits_a_new_home_like_python#1": {
       "args": [
@@ -109,7 +109,7 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "87b7bb11452a6052c780448dad9b3bbfe55af8e12167d904177a20fd3c422597"
+      "start": "779db88b825a11ce6905e737b212f576cf369cdae1cdd89426c0873b95561dd8"
     },
     "start_inits_an_encrypted_home_like_python#0": {
       "args": [
@@ -145,7 +145,7 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "c05fd4e5d4ddfbc9e7d5679be5c428ba20e1898460c73eff1fe7869513bc6836"
+      "start": "a27968d02969b57bdfd21669d0bf1ec93b528ebe6ff91e4169a758f108725e44"
     },
     "start_refuses_what_it_cannot_match#0": {
       "args": [
@@ -182,7 +182,7 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": false,
-      "start": "7e5405b46410c8dc1da02ee6d6476aef0234fcaf301852313d69aadcd44b0b14"
+      "start": "a489ed4491fa5b9787d0550f2f457eaacdf1c5d0b2bd45d51af0126eaaadaccc"
     },
     "start_shows_overdue_tasks_like_python#0": {
       "args": [
@@ -220,7 +220,45 @@
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 1 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "b50024633e911f73fe5e1c88b866e5b5249685cb7e3d67b1fca3f5105e40a79d"
+      "start": "49029684880ee6790bfd1e3bd8b7be532d8eb0ebe3a5feaa492c16a8849c4bdd"
+    },
+    "start_with_only_a_goal_file_matches_python#0": {
+      "args": [
+        "start",
+        "--no-watch",
+        "--no-web",
+        "--no-refresh"
+      ],
+      "label": "start other file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "goals.yaml 10 cb2c580af2c049c5",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 4716 69aa49d11a4c9951",
+          "out/reports/latest.json 986 23fae12b819b2b82",
+          "out/reports/start-20261130-090000.html 4716 69aa49d11a4c9951",
+          "out/reports/start-20261130-090000.json 986 23fae12b819b2b82",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "2744731167dba2abad25522f30e8d8e16c0b814b50036126b1c27b132d6636b2"
     },
     "startup/flags": {
       "answer": {
@@ -409,8 +447,8 @@
           ]
         ]
       },
-      "start": "0768426a053f81a32982f48d037e46722604b23a458148801959bea480a1586a"
+      "start": "b6f878936170e79de7f3f49384dee1ab35ff8e33a1367e1091cf4d59871aa591"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }
