@@ -71,10 +71,12 @@ fn prepare_setup(setup: &Setup) -> Home {
     // again, so the commands after it can read the plugin's source. Its
     // generated install times come from the real clock. Keep explicit
     // fixture times, which the metrics cases use as inputs.
+    let source = common::repo().display().to_string();
+    home.aliases.push((source.clone(), "<repo>"));
     let lock = home.data.join("plugins.lock.json");
     if let Ok(mut text) = std::fs::read_to_string(&lock) {
         let before = text.clone();
-        text = text.replace("<repo>", &common::repo().display().to_string());
+        text = text.replace("<repo>", &source);
         let held: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         for entry in held["plugins"]
             .as_object()
@@ -1059,11 +1061,14 @@ fn indie_end_matches_python() {
     // A day with a session: its time and id are recorded.
     let session = prepare_setup(&Setup {
         id: "end-session",
-        cli: &[
-            &["work", "project", "add", "alpha"],
-            &["work", "session", "open", "alpha", "--id", "sess-1"],
+        cli: &[&["work", "session", "open", "alpha", "--id", "sess-1"]],
+        files: &[
+            BETS,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    incarnation_id: '11111111111111111111111111111111'\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+            ),
         ],
-        files: &[BETS],
     });
     assert_same(&session, &["indie", "end"], true, "indie.end session");
     assert_same(
@@ -2604,18 +2609,27 @@ fn changes_sealed_baseline_refuses_without_the_key() {
         cli: SEALED_GOAL,
         files: &[],
     });
+    let args = &["changes"];
+    let start = oracle::start(&home, args);
     let snap = home._dir.path().join("snap");
     std::fs::remove_file(snap.join("home/backup.key")).unwrap();
     let data = snap.join("data");
     let mut before = Vec::new();
     common::walk(&data, &data, &mut before);
     before.sort();
-    let native = observe(&home, &["changes"], &Side::Native);
+    let native = observe(&home, args, &Side::Native);
     assert_eq!(native.code, Some(64));
     assert!(native.stdout.is_empty() && native.events.is_empty());
     assert_eq!(native.files, before);
     assert!(!std::path::Path::new(&home.key).exists());
-    assert_same(&home, &["changes"], false, "changes sealed lost key");
+    // Sign the plaintext fixture before removing the key. Ciphertext bytes
+    // vary between homes, and the native assertions above prove the refusal.
+    let key = oracle::next_case();
+    let served = oracle::answer(&key, json!([start, "removed key"]), || {
+        let (python, served) = common::compare_live(&home, args, false, "changes sealed lost key");
+        json!({"served": served, "python": oracle::result(&python)})
+    });
+    assert_eq!(served["served"], json!(false));
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
