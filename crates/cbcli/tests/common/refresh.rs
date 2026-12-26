@@ -11,7 +11,10 @@
 use crate::common::*;
 use crate::oracle::{self, prepare_setup};
 use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::process::Command;
+use std::time::Duration;
 
 pub fn leak(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
@@ -116,30 +119,62 @@ pub fn masked_files(h: &Home) -> Vec<String> {
     files
 }
 
-/// A repository with one commit of today in the home, with fixed dates, and
-/// the snapshot that each run restores.
+/// A repository in the home with commits of today, by the wanted author and
+/// by another one, and a merge commit; then the snapshot each run restores.
 pub fn git_home(h: &Home) {
     let repo = h.home.join("sample-repo");
     std::fs::create_dir_all(&repo).unwrap();
-    std::fs::write(repo.join("parser.py"), "x = 1\n").unwrap();
-    for args in [
-        &["init", "-q"][..],
-        &["add", "parser.py"],
-        &["commit", "-qm", "feat: ship the parser cleanup (#7)"],
-    ] {
-        let done = Command::new("git")
-            .args(["-c", "user.name=fixture"])
-            .args(["-c", "user.email=sample@example.invalid"])
-            .args(args)
-            .current_dir(&repo)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_AUTHOR_DATE", "2026-11-30T08:00:00-05:00")
-            .env("GIT_COMMITTER_DATE", "2026-11-30T08:00:00-05:00")
-            .status()
-            .unwrap();
-        assert!(done.success(), "git {args:?}");
-    }
+    let commit = |file: &str, message: &str, more: &[&str]| {
+        std::fs::write(repo.join(file), "x = 1\n").unwrap();
+        git(&repo, &["add", file]);
+        git(&repo, &[&["commit", "-qm", message], more].concat());
+    };
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    commit("parser.py", "feat: ship the parser cleanup (#7)", &[]);
+    commit(
+        "other.py",
+        "chore: another author's commit",
+        &["--author=other <other@example.invalid>"],
+    );
+    git(&repo, &["checkout", "-qb", "side"]);
+    commit("side.py", "fix: a side change", &[]);
+    git(&repo, &["checkout", "-q", "main"]);
+    commit("main.py", "docs: a main change", &[]);
+    git(
+        &repo,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "side",
+            "-m",
+            "Merge the side branch",
+        ],
+    );
+    snapshot_home(h);
+}
+
+/// `git` with a fixed identity and fixed dates, so each run has the same ids.
+fn git(repo: &std::path::Path, args: &[&str]) {
+    let done = Command::new("git")
+        .args(["-c", "user.name=fixture"])
+        .args(["-c", "user.email=sample@example.invalid"])
+        // Background maintenance would change the repository while a test
+        // copies it.
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+        .args(args)
+        .current_dir(repo)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", "2026-11-30T08:00:00-05:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-30T08:00:00-05:00")
+        .status()
+        .unwrap();
+    assert!(done.success(), "git {args:?}");
+}
+
+fn snapshot_home(h: &Home) {
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
@@ -314,4 +349,41 @@ pub fn age_cursors(h: &Home) {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
+}
+
+/// The saved token of `fake_web`'s home.
+pub const TOKEN: &str =
+    "{\n  \"created\": \"2026-11-29T07:00:00+00:00\",\n  \"token\": \"synthetic_token_0123456789abcdef\"\n}";
+
+/// A stand-in for a running careerbrew web app: every request gets
+/// `200 {"ok": true}`, which is all `server._ping` checks.
+pub fn fake_web() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            std::thread::spawn(move || {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut got = Vec::new();
+                let mut buf = [0u8; 4096];
+                while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => got.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let body = b"{\"ok\": true}";
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+            });
+        }
+    });
+    port
 }
