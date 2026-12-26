@@ -4566,6 +4566,19 @@ This covers asks from plugin suggestions, agent tasks and pull request reference
 An ask with no readable `created_at` stays open as "maybe done".
 Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
 
+#### Summaries, impacts and feed marks in `day inbox` (#1835)
+
+A Jira summary or a note impact of any type now reads as Python writes it, with object keys in their saved order.
+A feed value such as `false` or `0` reads as empty, so an empty ask mark leaves the ask open.
+A dismissed notice that names an event with `channel: 0`, or another value that is not text or `false`, still hands over.
+A feed with marked events or ask marks no longer hands over, and three marks from one place propose a feed rule.
+
+- Hypothesis: these saved values need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
+- Success: 0 differences from Python in the new cases.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.

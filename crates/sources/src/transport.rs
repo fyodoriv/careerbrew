@@ -70,6 +70,18 @@ impl Transport {
         self.json(url, headers, allowed, false)
     }
 
+    /// `get_json`, with the answer's text too: the value loses the key order.
+    pub fn get_json_text(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<(Value, String)> {
+        let body = self.body(url, headers, allowed, false)?;
+        let value = serde_json::from_slice(&body)?;
+        Ok((value, String::from_utf8_lossy(&body).into_owned()))
+    }
+
     /// GET through the configured HTTPS proxy, with every redirect refused.
     pub fn get_json_no_redirect(
         &self,
@@ -89,6 +101,25 @@ impl Transport {
     ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
+            Self::Network { .. } => Ok(serde_json::from_slice(
+                &self.body(url, headers, allowed, review)?,
+            )?),
+        }
+    }
+
+    fn body(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => {
+                // `get_json` checks a recorded error status first.
+                http::get_json(root, url, allowed)?;
+                http::get_bytes(root, url, allowed)
+            }
             Self::Network { deadline } => {
                 let mut all = vec![("Accept", "application/json".to_owned())];
                 for (name, value) in headers {
@@ -103,7 +134,7 @@ impl Transport {
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
-                Ok(serde_json::from_slice(&body)?)
+                Ok(body)
             }
         }
     }
