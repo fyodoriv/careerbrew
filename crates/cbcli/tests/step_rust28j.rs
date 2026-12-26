@@ -103,11 +103,12 @@ fn tracked(port: u16) -> Vec<(&'static str, &'static str)> {
 fn start_with_a_second_web_token_reuses_the_app() {
     strict(NOW);
     let port = fake_web();
-    let mut files = tracked(port);
-    files[2].1 = leak(format!(
+    // The setup of `rust28j-web` is recorded; the second token comes after it.
+    let h = home("rust28j-web", port, tracked(port));
+    let second = format!(
         "{{\n  \"pid\": 1,\n  \"port\": {port},\n  \"token\": \"synthetic_old_token_0123456789\"\n}}"
-    ));
-    let h = home("rust28j-second-token", port, files);
+    );
+    std::fs::write(h.data.join("day/web.json"), second).unwrap();
     let args = &["start", "--no-watch", "--no-refresh"];
     let got = observe_current(&h, args, &Side::Native);
     assert_eq!(got.code, Some(0), "{}", got.stdout);
