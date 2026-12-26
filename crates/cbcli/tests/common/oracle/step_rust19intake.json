@@ -1,5 +1,71 @@
 {
   "cases": {
+    "a_proofs_file_with_nan_is_refused#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "NaN",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
+    "a_proofs_file_with_nan_is_refused#1": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "Infinity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
+    "a_proofs_file_with_nan_is_refused#2": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "-Infinity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
     "proof_corrections_are_refused_by_name#0": {
       "args": [
         "work",
