@@ -15256,3 +15256,11 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+## Promise review in US-110 (#2246)
+
+- **Hypothesis**: Starting the Rust server directly will let US-110 reopen a corrected promise without Python. The browser currently starts one Python console script.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-promise-server -f part=e2e -f no_python=true -f suites=us-110-pm-promise-outcomes`
+- **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
+- **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
