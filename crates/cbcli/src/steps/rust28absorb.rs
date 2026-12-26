@@ -700,12 +700,9 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                let judged = refs::source_ref(kind, reference).or_else(|| {
-                    (!keep_unread)
-                        .then(|| refs::outside_ascii(kind, reference))
-                        .flatten()
-                });
-                match judged {
+                match refs::source_ref(kind, reference)
+                    .or_else(|| refs::outside_ascii(kind, reference))
+                {
                     Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
                     None if keep_unread => reference.to_owned(),
                     None => return None,
