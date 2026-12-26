@@ -95,6 +95,46 @@ fn collector_and_connector_posts_refuse_a_redirect_outside_allowed_hosts() {
     }
 }
 
+#[test]
+fn only_an_unsigned_get_can_follow_an_allowed_change_of_origin() {
+    use careerbrew_sources::transport::Transport;
+    let target = Fixture::start(vec![Reply::Json(200, br#"{"ok":true}"#.to_vec())]).unwrap();
+    let redirect = || {
+        Fixture::start(vec![Reply::Raw(
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\n\r\n",
+                target.url()
+            )
+            .into_bytes(),
+        )])
+        .unwrap()
+    };
+    let net = Transport::Network { deadline: None };
+    let hosts = ["example.com".to_owned()];
+    for name in ["Authorization", "PRIVATE-TOKEN", "Cookie"] {
+        let headers = [(name, "synthetic".to_owned())];
+        for post in [false, true] {
+            let first = redirect();
+            let result = if post {
+                net.post_json(&first.url(), &headers, &serde_json::json!({}), Some(&hosts))
+            } else {
+                net.get_json(&first.url(), &headers, Some(&hosts))
+            };
+            let error = result.unwrap_err();
+            assert!(error.message.contains("carries a token"), "{error:?}");
+            assert_eq!(first.seen().len(), 1);
+            assert!(target.seen().is_empty());
+        }
+    }
+    let first = redirect();
+    assert_eq!(
+        net.get_json(&first.url(), &[], Some(&hosts)).unwrap(),
+        serde_json::json!({"ok":true})
+    );
+    assert_eq!(first.seen().len(), 1);
+    assert_eq!(target.seen().len(), 1);
+}
+
 /// #2375: the preview and the send agree for an IPv6 collector.
 #[test]
 fn telemetry_send_reaches_an_ipv6_loopback_collector() {

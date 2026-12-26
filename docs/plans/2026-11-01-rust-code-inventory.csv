@@ -418,7 +418,6 @@ tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_118.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_141.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_feed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_199.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

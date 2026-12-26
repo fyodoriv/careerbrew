@@ -1,4 +1,4 @@
-//! The cases of `tests/unit/test_issue_180_threads.py` that need the query of a
+//! Cases that need the query of a
 //! Slack request: team searches, reply pages, one unreadable thread, open asks,
 //! team feed and duplicate replies. Synthetic data; expected values are the
 //! Python test's own constants.
@@ -88,6 +88,48 @@ fn run(home: &Home, slack: &Slack, now: &str, args: &[&str]) -> String {
     out
 }
 
+// Count opens of matching response files. Close events separate consecutive
+// reads of one file so the kernel cannot combine repeated opens.
+#[cfg(target_os = "linux")]
+fn count_reads(slack: &Slack, part: &str) -> impl FnOnce() -> usize {
+    use std::io::{ErrorKind, Read};
+    use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
+    let mut count = 0;
+    // SAFETY: File owns the new descriptor and the names live through each call.
+    let mut file = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0);
+        let file = std::fs::File::from_raw_fd(fd);
+        for entry in std::fs::read_dir(slack.path().join("slack.com")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().unwrap().to_str().unwrap().contains(part) {
+                let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+                assert!(
+                    libc::inotify_add_watch(
+                        fd,
+                        name.as_ptr(),
+                        libc::IN_OPEN | libc::IN_CLOSE_NOWRITE
+                    ) >= 0
+                );
+                count += 1;
+            }
+        }
+        file
+    };
+    assert!(count > 0);
+    move || {
+        let mut bytes = [0; 4096];
+        match file.read(&mut bytes) {
+            Ok(n) => {
+                assert!(n < bytes.len());
+                n / (2 * std::mem::size_of::<libc::inotify_event>())
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => 0,
+            Err(error) => panic!("{error}"),
+        }
+    }
+}
+
 fn pull(home: &Home, slack: &Slack, now: &str) -> Vec<Value> {
     run(home, slack, now, &["work", "feed", "pull"]);
     rows(home, "work/feed/events.jsonl")
@@ -126,8 +168,8 @@ fn a_teammates_messages_and_mentions_are_searched() {
     let slack = Slack::new();
     let from = message("1792591600.000100", "U0SAM", "mine", "C0AAA");
     let mention = message("1792591700.000100", "U0BEE", "<@U0SAM> hi", "C0BBB");
-    slack.search("from%3A%3C%40U0SAM", &[from]);
-    slack.search("query=%3C%40U0SAM", &[mention]);
+    slack.search("query=from%3A%3C%40U0SAM%3E", &[from]);
+    slack.search("query=%3C%40U0SAM%3E", &[mention]);
     let found = [
         "slack:C0AAA:1792591600.000100",
         "slack:C0BBB:1792591700.000100",
@@ -136,7 +178,11 @@ fn a_teammates_messages_and_mentions_are_searched() {
     assert_eq!(ids(&pull(&with_sam, &slack, NOW)), found);
     let without = home(&[("Sam Lee", "U0SAM")]);
     without.ok(NOW, &["work", "team", "remove", "Sam Lee"]);
+    #[cfg(target_os = "linux")]
+    let reads = count_reads(&slack, "U0SAM");
     run(&without, &slack, NOW, &["work", "feed", "pull"]);
+    #[cfg(target_os = "linux")]
+    assert_eq!(reads(), 0);
     assert!(
         !without.data.join("work/feed/events.jsonl").exists()
             || rows(&without, "work/feed/events.jsonl").is_empty()
@@ -160,7 +206,15 @@ fn team_searches_rotate_through_the_roster() {
         slack.search(&format!("%40{chat}%3E"), &[found]);
     }
     let home = home(&team);
-    let first = pull(&home, &slack, NOW).len();
+    let batch = |now: &str| {
+        #[cfg(target_os = "linux")]
+        let reads = count_reads(&slack, "api_search.messages@%40");
+        let total = pull(&home, &slack, now).len();
+        #[cfg(target_os = "linux")]
+        assert!(reads() <= 10);
+        total
+    };
+    let first = batch(NOW);
     assert!(
         (1..=5).contains(&first),
         "one pull searches at most five: {first}"
@@ -168,7 +222,7 @@ fn team_searches_rotate_through_the_roster() {
     let mut last = first;
     for minutes in [15, 30, 45, 60, 75] {
         let now = format!("2026-10-21T{:02}:{:02}:00", 16 + minutes / 60, minutes % 60);
-        let found = pull(&home, &slack, &now).len();
+        let found = batch(&now);
         assert!(found - last <= 5, "one pull searches at most five: {found}");
         last = found;
     }
@@ -235,7 +289,8 @@ fn a_long_thread_follows_the_next_page() {
             "messages": [{"ts": "1.000100", "user": "U0SAM"}, {"ts": "2.000100", "user": "U0SAM"}]}),
     );
     slack.replies("cursor=c2", &[json!({"ts": "3.000100", "user": "U0ANA"})]);
-    let found = ids(&pull(&home(&[]), &slack, NOW));
+    let rows = pull(&home(&[]), &slack, NOW);
+    let found: Vec<_> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
     assert_eq!(
         found,
         [
@@ -343,6 +398,16 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
             "- 2026-10-21 slack: Sam Lee: U0ANA in #eng <{BASE}/archives/C0ENG/p1792591260000300?thread_ts={PARENT}&cid=C0ENG>"
         )
     );
+    // Rebuild ownership from the note itself, without its previous sync state.
+    std::fs::remove_file(home.data.join("work/memory-sync.json")).unwrap();
+    careerbrew_memory::memory_sync::sync_in(&home.data).unwrap();
+    let state: Value = serde_json::from_str(&home.read("work/memory-sync.json")).unwrap();
+    let key = home.data.join("work/export.md");
+    let own = &state["files"][key.to_str().unwrap()]["own"];
+    assert!(own
+        .as_array()
+        .unwrap()
+        .contains(&json!(careerbrew_memory::digest(line.trim()))));
 }
 
 #[test]
@@ -371,10 +436,27 @@ fn a_duplicate_reply_binds_to_the_thread_it_belongs_to() {
         reply["permalink"] = json!(url);
         let slack = Slack::new();
         slack.search("to%3Ame", std::slice::from_ref(&ask));
-        slack.replies(&format!("ts={PARENT}"), std::slice::from_ref(&ask));
+        slack.replies(
+            &format!("channel=C377&ts={PARENT}"),
+            std::slice::from_ref(&ask),
+        );
         slack.replies(&format!("ts={reply_ts}"), std::slice::from_ref(&reply));
         let home = home(&[("Sam Lee", "U0SAM")]);
+        let check_pull = || {
+            let events = rows(&home, "logs/events.jsonl");
+            let pull = events
+                .iter()
+                .rev()
+                .find(|e| e["event"] == "work.feed.pull")
+                .unwrap();
+            assert_eq!(
+                (&pull["sources"], &pull["new"], &pull["errors"]),
+                (&json!(1), &json!(1), &json!(0)),
+                "{case}"
+            );
+        };
         assert_eq!(pull(&home, &slack, NOW).len(), 1, "{case}");
+        check_pull();
         assert_eq!(asks(&home), (1, vec![parent_id.clone()]), "{case}");
 
         let search = if case == "C03" {
@@ -385,9 +467,14 @@ fn a_duplicate_reply_binds_to_the_thread_it_belongs_to() {
         slack.search(search, std::slice::from_ref(&reply));
         if case != "C02" {
             let bare = json!({"ts": reply_ts, "user": user, "text": "Synthetic response"});
-            slack.replies(&format!("ts={PARENT}"), &[ask.clone(), bare]);
+            slack.replies(&format!("channel=C377&ts={PARENT}"), &[ask.clone(), bare]);
         }
+        #[cfg(target_os = "linux")]
+        let reads = count_reads(&slack, &format!("channel=C377&ts={PARENT}"));
         let stored = pull(&home, &slack, NOW);
+        check_pull();
+        #[cfg(target_os = "linux")]
+        assert!(reads() > 0, "{case}");
         assert_eq!(
             ids(&stored),
             [parent_id.clone(), reply_id.clone()],
@@ -398,6 +485,7 @@ fn a_duplicate_reply_binds_to_the_thread_it_belongs_to() {
             .find(|row| row["id"] == reply_id.as_str())
             .unwrap();
         assert_eq!(saved["url"], url.as_str(), "{case}");
+        assert_eq!(saved["source"], "slack");
         assert_eq!(
             saved["actor"],
             if case == "C03" { "other" } else { "me" },
