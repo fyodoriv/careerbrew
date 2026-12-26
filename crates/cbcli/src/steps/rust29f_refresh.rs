@@ -212,6 +212,8 @@ pub(super) struct Refresh {
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
     projects: bool,
+    /// A granted refresh would read a source.
+    due: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -631,12 +633,17 @@ fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     }
     // The refresh after the import reads every record again, so it says
     // here which of them it cannot read.
-    let records = next
-        .as_object()?
-        .iter()
-        .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
-        .collect();
-    crate::steps::rust28a::refresh_serves(ctx, records)
+    crate::steps::rust28a::refresh_serves(ctx, records(&next)?)
+}
+
+fn records(projects: &serde_json::Value) -> Option<Vec<(String, Canon)>> {
+    Some(
+        projects
+            .as_object()?
+            .iter()
+            .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
+            .collect(),
+    )
 }
 
 /// The days `watch._learn_sent` reads: yesterday, today and the days of
@@ -849,6 +856,11 @@ fn plan_as(
                 return None;
             }
         }
+        // A team file can set more than the manifest does.
+        let hours = |name: &String| matches!(name.as_str(), "work_start" | "work_end");
+        if watched && !ctx.team_layers()?.keys().all(hours) {
+            return None;
+        }
     }
     // A home with no work collects no source.
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
@@ -994,6 +1006,21 @@ fn plan_as(
     } else {
         (None, stored_goal(store, root)?)
     };
+    let projects = projects_ready(ctx, store, root)?;
+    // With the read grant Python's `_rebuild` reads the due sources, notes
+    // imported by this turn included. This turn's refresh reads none.
+    let due = projects
+        && crate::steps::rust28a::read_due(ctx, || {
+            records(&careerbrew_memory::memory_sync::preview_in(root).ok()?)
+        })?;
+    let rebuilds = added > 0
+        || evidence.connectors()
+        || !meetings.0.is_empty()
+        || pivots.is_some()
+        || absent(&root.join(format!("day/log-{day}.md")));
+    if due && rebuilds {
+        return None;
+    }
     Some(Refresh {
         day: day.to_string(),
         evidence,
@@ -1007,7 +1034,8 @@ fn plan_as(
         meetings,
         rebuild,
         work: None,
-        projects: projects_ready(ctx, store, root)?,
+        projects,
+        due,
         backend: backend(store)?,
         goal,
     })
@@ -1308,6 +1336,11 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+            // A row saved while the turn planned: the due sources stay due
+            // for the next refresh.
+            if self.due {
+                return Ok(());
+            }
             // The refresh logs its own row.
             if self.projects {
                 crate::steps::rust28a::refresh_unread(ctx, true).ok_or("research")?;

@@ -480,7 +480,6 @@ fn target_level(r: &Reader, vault: &Context) -> Option<String> {
     }
 }
 
-/// `promo_coverage`, `gap_closure`, `estimate_ratio` and
 /// Whether the measure ends on the evidence: each value read before it is
 /// served, and the log has rows but none with a time, so Python's `max` of
 /// nothing raises `ValueError`.
@@ -490,7 +489,7 @@ pub fn untimed_evidence(r: &Reader, clock: &Clock) -> Option<bool> {
     Some(!rows.is_empty() && rows.iter().all(|row| get(row, "at").is_none()))
 }
 
-/// The `metrics.jsonl` values of `upkeep`.
+/// `promo_coverage`, `gap_closure` and `estimate_ratio`, from `metrics.jsonl`.
 fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let mut out = Metrics::new();
     let metric_rows = r.rows(&r.path("metrics.jsonl"))?;
@@ -541,6 +540,7 @@ fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
     Some(out)
 }
 
+/// `promo_coverage`, `gap_closure`, `estimate_ratio` and
 /// `evidence_freshness_days`, from `metrics.jsonl` and the evidence log.
 pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let at = clock.at;

@@ -711,6 +711,76 @@ fn a_turn_beside_team_work_hours_like_python() {
     same_turn(&h, "rust29f-team-hours");
 }
 
+/// A company plugin that lets an agent read business data, and one project
+/// source last checked at `checked`.
+fn plant_read_grant(h: &Home, checked: &str) {
+    let lock = r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#;
+    let manifest = "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: true\n";
+    let projects = format!(
+        "projects:\n  parser:\n    sources:\n    - {{kind: tracker, ref: PAR-1, checked_at: {checked}, status: ''}}\n    tasks: []\n"
+    );
+    plant(
+        h,
+        &[
+            ("plugins.lock.json", lock),
+            ("plugins/demo/careerbrew-plugin.yaml", manifest),
+            ("work/projects.yaml", &projects),
+        ],
+    );
+}
+
+/// The grant changes nothing while no source is due: the rebuild matches.
+#[test]
+fn a_rebuild_beside_the_read_grant_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-grant",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_read_grant(&h, "'2026-11-29T09:00:00+00:00'");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-grant");
+}
+
+/// With the grant Python reads a due source when it rebuilds, so that turn is
+/// handed over before anything is written. So is a team file that sets more
+/// than work hours.
+#[test]
+fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+    strict(NOW);
+    let args = &["day", "watch", "once"];
+    let home = || {
+        let h = started(Setup {
+            id: "rust29f-grant-due",
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        h
+    };
+    let due = home();
+    plant_read_grant(&due, "null");
+    assert_refused_unwritten(&due, args, "a due source with the grant");
+    let team = home();
+    plant_team_hours(&team, "09:00", "15:00");
+    plant(
+        &team,
+        &[
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  target_level: staff\n",
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    assert_refused_unwritten(&team, args, "a team value besides work hours");
+}
+
 /// Without an interval the loop turns only in work hours. 07:00 is inside the
 /// team's hours and outside the default ones, so only the team's hours let
 /// this loop turn.
