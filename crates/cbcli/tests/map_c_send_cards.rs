@@ -191,7 +191,7 @@ fn a_rewrite_seals_the_appended_terms_and_both_are_still_scrubbed() {
     assert!(!raw.windows(8).any(|w| w == b"Betacode"));
     let text = block(&home);
     assert!(
-        text.contains("new queue") && text.contains("old cluster"),
+        text.contains("new queue") && text.contains("Retired"),
         "{text}"
     );
     assert!(
