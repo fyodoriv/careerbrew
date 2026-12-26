@@ -60,9 +60,17 @@ fn prepare_setup(setup: &Setup) -> Home {
     // A recording runs Python from a pinned tree. Name the built checkout, so
     // the native binary and the console script share its knowledge folder.
     common::native_checkout(&mut home);
+    if !setup
+        .cli
+        .iter()
+        .any(|args| args.starts_with(&["plugin", "add"]))
+    {
+        return home;
+    }
     // A recorded plugin install keeps `<repo>` for the checkout. Name it
     // again, so the commands after it can read the plugin's source. Its
-    // install times come from the real clock, so give them one value.
+    // generated install times come from the real clock. Keep explicit
+    // fixture times, which the metrics cases use as inputs.
     let lock = home.data.join("plugins.lock.json");
     if let Ok(mut text) = std::fs::read_to_string(&lock) {
         let before = text.clone();
