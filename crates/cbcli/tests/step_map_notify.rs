@@ -887,8 +887,30 @@ fn a_watcher_turn_checks_notifications_and_survives_a_failed_check() {
     state["state"] = "on".into();
     desk.home.write("day/watch.json", &state.to_string());
 
+    // The `notify.check` events of one turn, the fresh ones only.
+    let checks = || {
+        let events = desk.home.read("logs/events.jsonl");
+        let rows = events.lines().filter(|line| line.contains("notify.check"));
+        rows.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let one_check = || {
+        let before = checks().len();
+        turn();
+        let fresh = checks().split_off(before);
+        assert_eq!(fresh.len(), 1, "{fresh:?}");
+        fresh[0].clone()
+    };
+
+    // Notifications at their default, off: still one check in the turn.
+    let off = settings.replace("notify_events: true\n", "");
+    assert_ne!(off, settings);
+    desk.home.write("settings.yaml", &off);
+    assert!(one_check().contains("\"off\""));
+    assert_eq!(pop_ups(), 0, "{}", desk.log());
+    desk.home.write("settings.yaml", &settings);
+
     desk.feed(NOW, &[dm("slack:1", FRESH)]);
-    turn();
+    one_check();
     assert_eq!(desk.items().len(), 1);
     assert_eq!(pop_ups(), 1, "{}", desk.log());
 
