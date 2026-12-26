@@ -51,10 +51,22 @@ fn move_companies(snapshot: &mut serde_json::Value) {
     companies.insert("zz-synthetic".into(), "1111111111111111".into());
 }
 
-/// A company data change is noted by the refresh itself: the pivot rows,
-/// their events, and a rebuild although today's log exists.
+/// A kept JSON file of the home, sealed or not.
+fn kept_json(h: &Home, rel: &str) -> serde_json::Value {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let text = store.read_text(&h.data.join(rel), None, false).unwrap();
+    serde_json::from_str(&text.unwrap()).unwrap()
+}
+
+/// A company data change is served by the refresh itself: the pivot rows,
+/// their events, the stale marks, and a rebuild although today's log exists.
+/// The Python of the recorded pin only noted it (#2430).
 #[test]
-fn a_company_change_is_noted_like_python() {
+fn a_company_change_marks_its_prep_stale() {
     strict(NOW);
     for (id, files) in [
         ("rust29f-company-plain", &[PLAIN][..]),
@@ -74,7 +86,8 @@ fn a_company_change_is_noted_like_python() {
             want.events
         );
         assert!(want.stdout.contains("start: ok"), "{id}: {}", want.stdout);
-        same(&h, ARGS, false, id);
+        let marks = kept_json(&h, "prep/stale.json");
+        assert_eq!(marks.as_object().unwrap().len(), 2, "{id}: {marks}");
     }
 }
 
@@ -108,7 +121,8 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
     });
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    same(&h, once, false, "watch once notes the changes");
+    let first = run(&h, once, &Side::Native, false);
+    assert_eq!(first.code, Some(0), "{first:?}");
     edit_snapshot(&h, |snapshot| {
         let companies = snapshot["companies"].as_object_mut().unwrap();
         let id = companies.keys().next().unwrap().clone();
@@ -121,7 +135,6 @@ fn a_second_change_on_one_day_counts_no_new_result_like_python() {
         "{}",
         again.stdout
     );
-    same(&h, once, false, "watch once notes the same change again");
 }
 
 /// One watcher turn on each side: the native loop's and `watch.turn`. It
@@ -295,7 +308,7 @@ const SHIPPED: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10
 /// the inbox and the saved log, and keeps the day's plan; the next turn
 /// works beside the pivot rows.
 #[test]
-fn a_work_turn_notes_a_company_change_like_python() {
+fn a_work_turn_serves_a_company_change() {
     strict(NOW);
     for (id, files, results) in [
         ("rust29f-work-plain", &[PLAIN][..], Some(SHIPPED)),
@@ -321,7 +334,6 @@ fn a_work_turn_notes_a_company_change_like_python() {
         });
         edit_snapshot(&h, move_companies);
         age_cursors(&h);
-        same_turn(&h, id);
         let first = one_turn(&h, &Side::Native);
         assert!(
             first.events.iter().any(|e| e.contains("changes.pivot")),

@@ -2579,10 +2579,6 @@ fn pivot_home_after(
         files,
     });
     edit_snapshot(&home, |prev| {
-        let companies = prev["companies"].as_object_mut().unwrap();
-        companies.remove("amazon").unwrap();
-        *companies.get_mut("gitlab").unwrap() = "old".into();
-        companies.insert("former".into(), "old".into());
         if pages {
             prev["pages"] = serde_json::json!({
                 "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
@@ -2594,7 +2590,7 @@ fn pivot_home_after(
 }
 
 #[test]
-fn changes_company_and_page_pivots_match_python() {
+fn changes_page_pivots_match_python() {
     strict(NOW);
     for files in [
         &[PLAIN] as &[(&str, &str)],
@@ -2608,7 +2604,7 @@ fn changes_company_and_page_pivots_match_python() {
         ],
     ] {
         let home = pivot_home(true, files);
-        assert_same(&home, &["changes"], true, "company and page pivots");
+        assert_same(&home, &["changes"], true, "page pivots");
         check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
     }
 }
@@ -2663,12 +2659,39 @@ const REPORT: (&str, &str) = (
     "# Evaluation: Synthetic Co — Staff Engineer\n**Score:** 4/5\n",
 );
 
+/// #2430: a changed, added or removed company rebuilds the strategy, and a
+/// known one marks its prep stale. The Python of the recorded pin only noted
+/// it, so this run is native alone.
 #[test]
-fn changes_company_only_matches_python_with_reports() {
+fn a_changed_company_marks_its_prep_stale() {
     strict(NOW);
     let home = pivot_home(false, &[PLAIN, REPORT]);
-    assert_same(&home, &["changes"], true, "company changes without pages");
-    assert!(!home.data.join("prep/stale.json").exists());
+    edit_snapshot(&home, |prev| {
+        let companies = prev["companies"].as_object_mut().unwrap();
+        companies.remove("amazon").unwrap();
+        *companies.get_mut("gitlab").unwrap() = "old".into();
+        companies.insert("former".into(), "old".into());
+    });
+    let seen = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    for (change, names) in [
+        ("added: company amazon", "Amazon"),
+        ("changed: company gitlab", "GitLab"),
+        ("removed: company former", "no company"),
+    ] {
+        let line = format!(
+            "{change} -> job strategy rebuilt; prep marked stale for {names}; re-check sources\n"
+        );
+        assert!(seen.stdout.contains(&line), "{line}{}", seen.stdout);
+    }
+    let marks = std::fs::read(home.data.join("prep/stale.json")).unwrap();
+    let marks: serde_json::Value = serde_json::from_slice(&marks).unwrap();
+    assert_eq!(marks["amazon"]["reason"], "company added");
+    assert_eq!(marks["gitlab"]["reason"], "company changed");
+    assert_eq!(marks["gitlab"]["at"], &NOW[..10]);
+    assert_eq!(marks.as_object().unwrap().len(), 2);
+    let builds = seen.events.iter().filter(|e| e.contains("jobs.strategy"));
+    assert_eq!(builds.count(), 3);
 }
 
 #[test]
@@ -2976,7 +2999,7 @@ fn changes_ladder_attention_matches_python() {
 /// Ladder rows come first, as in `changes.check`, in a plaintext and an
 /// encrypted folder.
 #[test]
-fn changes_ladder_attention_joins_company_and_page_pivots() {
+fn changes_ladder_attention_joins_page_pivots() {
     strict(NOW);
     for (cli, files) in [
         (BASELINE, &[PLAIN, RETIRED] as &[(&str, &str)]),
@@ -2984,7 +3007,7 @@ fn changes_ladder_attention_joins_company_and_page_pivots() {
     ] {
         let home = pivot_home_after(cli, true, files);
         edit_snapshot(&home, stale_ladders);
-        assert_same(&home, &["changes"], true, "ladder, company and page");
+        assert_same(&home, &["changes"], true, "ladder and page");
         let read = |side| {
             let seen = observe(&home, &["changes"], &side);
             assert_eq!(seen.code, Some(0));
@@ -2995,7 +3018,7 @@ fn changes_ladder_attention_joins_company_and_page_pivots() {
                 .collect();
             assert_eq!(
                 kinds,
-                ["ladder", "ladder", "companie", "companie", "companie", "page", "page"]
+                ["ladder", "ladder", "page", "page"]
             );
             let key = std::fs::read_to_string(&home.key).ok();
             ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {

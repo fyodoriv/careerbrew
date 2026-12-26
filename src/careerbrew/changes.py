@@ -68,12 +68,12 @@ def check(fetch: bool = False, act: bool = True) -> list[dict[str, Any]]:
         old = prev.get(kind, {})
         for key, val in items.items():
             if key in old and old[key] != val:
-                changes.append({"kind": kind[:-1], "id": key, "change": "changed"})
+                changes.append({"kind": kind.replace("ies", "ys")[:-1], "id": key, "change": "changed"})
             elif key not in old and kind != "pages":
-                changes.append({"kind": kind[:-1], "id": key, "change": "added"})
+                changes.append({"kind": kind.replace("ies", "ys")[:-1], "id": key, "change": "added"})
         for key in old:
             if key not in items:
-                changes.append({"kind": kind[:-1], "id": key, "change": "removed"})
+                changes.append({"kind": kind.replace("ies", "ys")[:-1], "id": key, "change": "removed"})
     if act and changes:
         for c in changes:
             c["action"] = pivot(c)
