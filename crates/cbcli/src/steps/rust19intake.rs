@@ -35,12 +35,13 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let unsupported = |message: &str| out(format!("error: {message} (breaks US-129)\n"), 2);
-    // Once stdin has been read, this invocation owns the input. The launcher
-    // cannot give the same pipe data to Python a second time.
+    // The launcher keeps a piped proof list, so a hand-over can give it to
+    // Python again. Without that copy, this invocation owns what it has read.
+    let kept = std::env::var_os("CAREERBREW_NATIVE_STDIN_BUFFERED").is_some_and(|flag| flag == "1");
     let plan_and_write = || -> Option<Outcome> {
         let mut input = String::new();
         if stdin && std::io::stdin().read_to_string(&mut input).is_err() {
-            return Some(unsupported("cannot read the proofs file"));
+            return (!kept).then(|| unsupported("cannot read the proofs file"));
         }
         if !stdin {
             if let Some(message) = bad_input(name, &path_arg)? {
@@ -49,20 +50,17 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let mut skipped = 0usize;
         let (action, verb, items) = match name {
-            "work.proofs.save" if stdin => {
-                let data = match careerbrew_vault::json_yaml::yaml_read(&input) {
-                    Ok(data) => data,
-                    Err(_) => return Some(unsupported("the file is not JSON or YAML")),
+            "work.proofs.save" => {
+                let read = if stdin {
+                    proof_items(&input)
+                } else {
+                    save_file(&path_arg)
                 };
-                let Some(items) = list_entries(from_canon(&data)) else {
-                    return Some(unsupported(NO_PROOF_LIST));
-                };
-                ("save", "saved", items)
+                match read? {
+                    Ok(items) => ("save", "saved", items),
+                    Err(message) => return Some(unsupported(message)),
+                }
             }
-            "work.proofs.save" => match save_file(&path_arg)? {
-                Ok(items) => ("save", "saved", items),
-                Err(message) => return Some(unsupported(message)),
-            },
             "work.proofs.import" => match cache(&store, &path_arg)? {
                 Ok((items, lost)) => {
                     skipped = lost;
@@ -109,8 +107,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             &now,
         )
     };
-    let result = plan_and_write()
-        .or_else(|| stdin.then(|| unsupported("could not save the proofs from standard input")))?;
+    let result = plan_and_write().or_else(|| {
+        (stdin && !kept).then(|| unsupported("could not save the proofs from standard input"))
+    })?;
     if args.flag("json") && result.code == 0 {
         Some(result)
     } else {
@@ -247,12 +246,16 @@ fn save_file(file: &str) -> Option<Result<Vec<Value>, &'static str>> {
     if file == "-" || file.starts_with('~') || !Path::new(file).is_file() {
         return None;
     }
-    let text = std::fs::read_to_string(file).ok()?;
-    let data = match careerbrew_vault::json_yaml::yaml_read(&mark_surrogates(&text)) {
+    proof_items(&std::fs::read_to_string(file).ok()?)
+}
+
+/// The proofs of one text, from a file or from standard input.
+fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
+    let data = match careerbrew_vault::json_yaml::yaml_read(&mark_surrogates(text)) {
         Ok(data) => data,
-        Err(reason) => return python_refuses(&text, &reason).then_some(Err(NOT_YAML)),
+        Err(reason) => return python_refuses(text, &reason).then_some(Err(NOT_YAML)),
     };
-    let items = list_entries(from_canon(&data));
+    let items = list_entries(plain(&data)?);
     // Python refuses a lone surrogate only in a snapshot, and reads it elsewhere.
     if items.iter().flatten().any(stray_surrogate) {
         return None;
@@ -310,6 +313,64 @@ fn mark_surrogates(text: &str) -> String {
 const NO_PROOF_LIST: &str = "the file holds a list of proofs, or {proofs: [...]}";
 const LIST_KEYS: &[&str] = &["proofs", "claims", "entries", "items"];
 const INDEX_NAMES: &[&str] = &["index.json", "index.yaml", "index.yml", "index.jsonl"];
+
+/// The fields whose text a YAML date would change: Python refuses a date
+/// there, or writes it in another shape.
+const DATELESS_KEYS: &[&str] = &[
+    "project",
+    "co_owners",
+    "co-owners",
+    "metric",
+    "value",
+    "metric_scope",
+    "scope",
+    "url",
+    "source_url",
+    "sources",
+    "files",
+    "file",
+    "path",
+    "snapshot",
+    "content",
+    "raw",
+    "text",
+    "body",
+];
+
+/// `from_canon`, which turns a YAML date into text. A date as a claim stays
+/// something that is no text, so it is refused as Python refuses it. A date
+/// in another field that reads text gives None: only Python knows it.
+fn plain(data: &Canon) -> Option<Value> {
+    fn keep(data: &Canon, key: &str) -> Option<Canon> {
+        Some(match data {
+            Canon::Date(_) | Canon::DateTime(_) if key == "claim" => Canon::Bool(true),
+            Canon::Date(_) | Canon::DateTime(_) if DATELESS_KEYS.contains(&key) => return None,
+            // Python takes the day of a date with a time, so only Python can.
+            Canon::DateTime(_) if key == "date" || key == "window" => return None,
+            // The items of a list are values of the same field.
+            Canon::List(items) => Canon::List(
+                items
+                    .iter()
+                    .map(|item| keep(item, key))
+                    .collect::<Option<_>>()?,
+            ),
+            Canon::Map(pairs) => Canon::Map(
+                pairs
+                    .iter()
+                    .map(|(name, value)| {
+                        let key = match name {
+                            Canon::Str(name) => name.as_str(),
+                            _ => "",
+                        };
+                        Some((name.clone(), keep(value, key)?))
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+            other => other.clone(),
+        })
+    }
+    Some(from_canon(&keep(data, "")?))
+}
 
 fn list_entries(mut data: Value) -> Option<Vec<Value>> {
     if let Some(fields) = data.as_object_mut() {
@@ -529,7 +590,7 @@ fn stamp_of(path: &Path) -> Option<String> {
 /// them: a repeated key stays at its first place and has its last value.
 fn index_entries(data: &Canon) -> Option<Vec<Value>> {
     if let Canon::List(items) = data {
-        return Some(items.iter().map(from_canon).collect());
+        return items.iter().map(plain).collect();
     }
     let Canon::Map(all) = data else { return None };
     let all = in_file_order(all);
@@ -543,7 +604,7 @@ fn index_entries(data: &Canon) -> Option<Vec<Value>> {
         })
     }) {
         match found.1 {
-            Canon::List(items) => return Some(items.iter().map(from_canon).collect()),
+            Canon::List(items) => return items.iter().map(plain).collect(),
             Canon::Map(fields) => {
                 inner = in_file_order(fields);
                 claims = &inner;
@@ -551,26 +612,24 @@ fn index_entries(data: &Canon) -> Option<Vec<Value>> {
             _ => {}
         }
     }
-    Some(
-        claims
-            .iter()
-            .map(|(claim, data)| {
-                let claim = claim_value(claim);
-                // A date is no text, so it is no list of files either.
-                let listed = matches!(data, Canon::Str(_) | Canon::List(_));
-                let data = from_canon(data);
-                if let Value::Object(mut fields) = data {
-                    fields.entry("claim").or_insert(claim);
-                    Value::Object(fields)
-                } else if listed {
-                    json!({"claim": claim, "files": data})
-                } else {
-                    // Not an entry: the import counts it as skipped.
-                    Value::Null
-                }
+    claims
+        .iter()
+        .map(|(claim, data)| {
+            let claim = claim_value(claim);
+            // A date is no text, so it is no list of files either.
+            let listed = matches!(data, Canon::Str(_) | Canon::List(_));
+            let data = plain(data)?;
+            Some(if let Value::Object(mut fields) = data {
+                fields.entry("claim").or_insert(claim);
+                Value::Object(fields)
+            } else if listed {
+                json!({"claim": claim, "files": data})
+            } else {
+                // Not an entry: the import counts it as skipped.
+                Value::Null
             })
-            .collect(),
-    )
+        })
+        .collect()
 }
 
 fn in_file_order(pairs: &[(Canon, Canon)]) -> Vec<(&Canon, &Canon)> {

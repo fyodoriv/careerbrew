@@ -232,6 +232,10 @@ fn proof_files_are_read_as_python_reads_them() {
         ("date.yaml", b"- claim: x\n  date: 2026-02-30\n".to_vec()),
         ("bytes.json", b"[{\"claim\":\"\xff\"}]".to_vec()),
         (
+            "dateclaim.yaml",
+            b"- claim: 2026-11-01\n  date: 2026-11-03\n".to_vec(),
+        ),
+        (
             "surrogate.json",
             format!("[{FULL},{surrogate}]").into_bytes(),
         ),
@@ -264,6 +268,8 @@ fn proof_files_are_read_as_python_reads_them() {
         assert_same(&h, &args, false, name);
     };
     save("flow.yaml", FLOW.as_bytes());
+    save("timed.yaml", b"- claim: x\n  date: 2026-11-03 10:00:00\n");
+    save("project.yaml", b"- claim: x\n  project: 2026-11-01\n");
     let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
     save("note.json", format!("[{noted}]").as_bytes());
     let unused = FULL.replace(
@@ -280,6 +286,64 @@ fn proof_files_are_read_as_python_reads_them() {
         let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
         assert_same(&h, &["work", "proofs", "import", dir], false, folder);
     }
+}
+
+/// A piped proof list that Python may read reaches Python whole.
+#[test]
+fn a_piped_proof_list_is_handed_over_with_its_text() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-stdin",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["work", "proofs", "save", "--file", "-", "--verdict", "pass"];
+    let piped = |mut command: Command, text: &str| {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let native = |kept: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command.args(args);
+        base(&mut command, &h);
+        if kept {
+            command.env("CAREERBREW_NATIVE_STDIN_BUFFERED", "1");
+        }
+        command
+    };
+    // Python reads a lone surrogate in a note, so native must not answer.
+    let noted =
+        r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
+    assert_eq!(piped(native(true), noted).status.code(), Some(64));
+    assert_eq!(piped(native(false), noted).status.code(), Some(2));
+    let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
+    let refused = piped(native(true), dated);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("a proof needs a claim"));
+    let mut launcher = python(&h, &args);
+    launcher
+        .env("CAREERBREW_ROUTE_WORK_PROOFS_SAVE", "native")
+        .env(
+            "CAREERBREW_NATIVE_BIN",
+            env!("CARGO_BIN_EXE_careerbrew-native"),
+        );
+    let saved = piped(launcher, noted);
+    let said = String::from_utf8_lossy(&saved.stdout);
+    assert_eq!(saved.status.code(), Some(0), "{said}");
+    assert!(said.contains("1 added"), "{said}");
 }
 
 /// A refused correction, retirement or month says why and saves nothing.
