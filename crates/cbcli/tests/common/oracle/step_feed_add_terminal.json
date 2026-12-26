@@ -68,6 +68,29 @@
       },
       "start": "01447586b07e47eac823f8b999e138a28a21a6851cebc01a7c59def926f932e0"
     },
+    "projects-list-sync-off": {
+      "answer": {
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"work.feed.ingest\";new\": 2;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "in/events.jsonl 313 60691dc0cb7e874e",
+            "settings.yaml 27 449f31b80a37d5ff",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 949 30aba5fc9d1948c0",
+            "work/feed/feed-cycle.json 252 547a8f455f4b183a",
+            "work/feed/originals.jsonl 527 dc03522556dd356a",
+            "work/projects.yaml 9 3c8b78fa885dd7d5"
+          ],
+          "stdout": "added 2 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+        }
+      },
+      "start": "a40bf7722592e140e11c1019c7e72f0de3663de0f89d6e3a23133ee01cce9985"
+    },
     "projects-text": {
       "answer": {
         "python": {
