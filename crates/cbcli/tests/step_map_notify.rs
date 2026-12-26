@@ -901,18 +901,20 @@ fn a_watcher_turn_checks_notifications_and_survives_a_failed_check() {
         fresh[0].clone()
     };
 
-    // Notifications at their default, off: still one check in the turn.
-    let off = settings.replace("notify_events: true\n", "");
-    assert_ne!(off, settings);
-    desk.home.write("settings.yaml", &off);
-    assert!(one_check().contains("\"off\""));
-    assert_eq!(pop_ups(), 0, "{}", desk.log());
-    desk.home.write("settings.yaml", &settings);
-
     desk.feed(NOW, &[dm("slack:1", FRESH)]);
     one_check();
     assert_eq!(desk.items().len(), 1);
     assert_eq!(pop_ups(), 1, "{}", desk.log());
+
+    // Notifications at their default, off: one check, and a new ask shows nothing.
+    let off = settings.replace("notify_events: true\n", "");
+    assert_ne!(off, settings);
+    desk.home.write("settings.yaml", &off);
+    desk.feed(NOW, &[dm("slack:3", FRESH)]);
+    assert!(one_check().contains("\"off\""));
+    assert_eq!(pop_ups(), 1, "{}", desk.log());
+    assert_eq!(desk.items().len(), 1);
+    desk.home.write("settings.yaml", &settings);
 
     // A folder where the lock file belongs makes the check fail.
     let lock = desk.home.data.join("day/notifications.lock");
