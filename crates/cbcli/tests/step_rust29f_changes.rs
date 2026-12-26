@@ -78,6 +78,9 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
@@ -381,6 +384,12 @@ fn a_work_turn_with_a_git_source_is_like_python() {
         }
     });
     std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    let evidence = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(evidence.contains("a side change"), "{evidence}");
+    assert!(
+        !evidence.contains("another author") && !evidence.contains("Merge the side"),
+        "{evidence}"
+    );
     age_cursors(&h);
     let cache = cache_entries(&h);
     assert!(!cache.is_empty());
@@ -1846,6 +1855,8 @@ fn a_turn_names_odd_feed_places_like_python() {
             ));
         }
     }
+    // A channel that is a number, on an event with no time.
+    events.push_str("{\"id\": \"no-time\", \"ask_mark\": \"not-ask\", \"channel\": 5}\n");
     std::fs::create_dir_all(h.data.join("work/feed")).unwrap();
     std::fs::write(h.data.join("work/feed/events.jsonl"), events).unwrap();
     std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
@@ -2006,6 +2017,31 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
     }
 }
 
+/// A home with no work whose only kept record is the evidence file takes the
+/// work turn too, and today's row joins today's results.
+#[test]
+fn a_turn_with_no_work_reads_kept_evidence_alone_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-evidence",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+    plant(&h, &[("work/evidence.jsonl", KEPT_ALONE)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "kept evidence alone");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Resolved a sample incident"), "{rows}");
+}
+
+const KEPT_ALONE: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident", "url": "https://example.invalid/e1"}
+"#;
+
 /// A home with no work that has today's log but no saved plan: the turn
 /// builds the plan, also where the watcher already announced today's.
 #[test]
@@ -2031,6 +2067,205 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         // The next step keeps a plan too, so both homes end with one.
         assert!(plan.is_file(), "{id}");
     }
+}
+
+const CONNECTOR: &str = "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n";
+const FOUND: &str = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
+/// The value of the planted secret: no file or event of a turn may hold it.
+const CANARY: &str = concat!("cb-canary", "-7q");
+
+/// A work home with one `github` connector, saved for `restore`.
+fn connected(id: &'static str, connectors: &str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CB_SYNTH_ITEM", CANARY);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/connectors.yaml", connectors),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    h
+}
+
+/// Recorded replies: every GitHub search answers `answer`.
+fn replies(h: &mut Home, answer: &str) {
+    let folder = h.home.join("replies");
+    std::fs::create_dir_all(folder.join("api.github.com")).unwrap();
+    std::fs::write(folder.join("api.github.com/search_issues.json"), answer).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The turn's answer matches Python's, `row` is in the events, the pull
+/// request is saved only for a good reply, and the secret is nowhere.
+fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    keep(h);
+    same_turn(h, label);
+    let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+    let events = read("logs/events.jsonl");
+    let saved = read("work/evidence.jsonl");
+    assert!(events.contains(row), "{label}: {events}");
+    assert_eq!(
+        saved.contains("Sample connector change"),
+        found,
+        "{label}: {saved}"
+    );
+    assert!(
+        !events.contains(CANARY) && !saved.contains(CANARY),
+        "{label}"
+    );
+}
+
+/// A configured connector runs in the watcher turn: beside a saved log or
+/// none, with a good reply, an expired sign-in, a reply that is no JSON, and
+/// inside the refresh window of the other sources.
+#[test]
+fn a_work_turn_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    for (id, answer, row, log, aged) in [
+        ("rust29f-connector", FOUND, "connector.run", true, true),
+        (
+            "rust29f-connector-new-day",
+            FOUND,
+            "connector.run",
+            false,
+            true,
+        ),
+        (
+            "rust29f-connector-window",
+            FOUND,
+            "connector.run",
+            true,
+            false,
+        ),
+        (
+            "rust29f-connector-expired",
+            "{\"__status\": 401}",
+            "work.collect.error",
+            true,
+            true,
+        ),
+        (
+            "rust29f-connector-bad-reply",
+            "not a reply",
+            "work.collect.error",
+            true,
+            true,
+        ),
+    ] {
+        let mut h = connected(id, CONNECTOR);
+        replies(&mut h, answer);
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        if aged {
+            age_cursors(&h);
+        }
+        connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A git log that is not UTF-8 fails its source in a turn with a connector,
+/// as Python's decode does, and the connector still runs.
+#[test]
+fn a_work_turn_with_a_connector_and_a_bad_git_log_is_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-git-bytes", CONNECTOR);
+    replies(&mut h, FOUND);
+    plant(&h, &[("work/sources.yaml", GIT_SOURCE)]);
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
+    age_cursors(&h);
+    connector_turn(
+        &h,
+        "rust29f-connector-git-bytes",
+        "work.collect.error",
+        true,
+    );
+}
+
+/// A loopback server: it answers each request with `body`, or never.
+fn serve(port: u16, body: Option<&'static str>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            // No token, no answer: a turn that sends none fails its test.
+            let head = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            if !head.contains(&format!("authorization: bearer {CANARY}")) {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            let Some(body) = body else {
+                held.push(stream);
+                continue;
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+}
+
+/// The same turn with real requests: a good reply, and one past the time
+/// limit. The ports are fixed, as the address is part of the recorded home.
+#[test]
+fn a_work_turn_reads_a_live_connector_like_python() {
+    strict(NOW);
+    for (id, port, body, row) in [
+        (
+            "rust29f-connector-live",
+            47_613,
+            Some(FOUND),
+            "connector.run",
+        ),
+        ("rust29f-connector-slow", 47_614, None, "work.collect.error"),
+        (
+            "rust29f-connector-mark",
+            47_615,
+            Some(concat!("\u{feff}", r#"{"items": []}"#)),
+            "connector.run",
+        ),
+    ] {
+        serve(port, body);
+        let h = connected(id, &format!("{CONNECTOR}  api: http://127.0.0.1:{port}\n"));
+        age_cursors(&h);
+        connector_turn(&h, id, row, body == Some(FOUND));
+    }
+}
+
+/// A start with a refresh reads the connector too.
+#[test]
+fn a_start_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-start";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("Sample connector change"), "{saved}");
 }
 
 const HANDOFF: (&str, &str) = (
@@ -2064,4 +2299,18 @@ fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
         });
         same(&h, ARGS, false, id);
     }
+}
+
+/// Two `github` connectors of your own run in one turn.
+#[test]
+fn a_work_turn_runs_two_connectors_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-two";
+    let mut h = connected(
+        id,
+        &format!("{CONNECTOR}- kind: github\n  user: other\n  token: env:CB_SYNTH_ITEM\n"),
+    );
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    connector_turn(&h, id, "connector.run", true);
 }

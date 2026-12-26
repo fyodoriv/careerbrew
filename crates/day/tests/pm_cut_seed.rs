@@ -1,5 +1,6 @@
 //! The fixture process must only write below its empty, marked US-59 directory.
-use serde_json::{json, Value};
+//! The check with the real app is in `xtask/tests/pm_cut_seed_app.rs`: this crate's tests run
+//! with no release program.
 use std::{
     fs,
     os::unix::fs::{symlink, PermissionsExt},
@@ -33,28 +34,6 @@ fn invoke(root: &Path, arg: &str) -> Output {
     assert!(output.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains("us59"));
     output
-}
-
-#[test]
-fn real_app_reads_the_encrypted_seed_and_learns_one_cut() {
-    let (_temp, root) = world();
-    let output = invoke(&root, "--check");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let receipt = fs::read(root.join("seed.json")).unwrap();
-    assert_eq!(
-        serde_json::from_slice::<Value>(&receipt).unwrap(),
-        json!({
-            "raw":"billing: next: reconcile amber invoices.\nOther: reviewed 4 PRs.",
-            "kept":"billing: next: reconcile amber invoices."
-        })
-    );
-    assert!(root.join("key").is_file());
-    assert!(!invoke(&root, "--check").status.success());
-    assert_eq!(fs::read(root.join("seed.json")).unwrap(), receipt);
 }
 
 #[test]

@@ -608,6 +608,10 @@ fn set(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
     }
 }
 
+/// Python's decode of such output raises a `ValueError` whose text this does
+/// not spell: a turn only counts it, and `work collect` hands over.
+const NOT_UTF8: &str = "not UTF-8";
+
 /// `evidence._git`: Ok(stdout), or Err(the error text Python records) for a
 /// failing or missing `git`. None refuses.
 fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
@@ -621,8 +625,13 @@ fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
         Ok(output) => output,
         Err(error) => return Some(Err(spawn_error("git", &error)?)),
     };
-    let stdout = universal(&String::from_utf8(output.stdout).ok()?);
-    let stderr = universal(&String::from_utf8(output.stderr).ok()?);
+    let (Ok(stdout), Ok(stderr)) = (
+        String::from_utf8(output.stdout),
+        String::from_utf8(output.stderr),
+    ) else {
+        return Some(Err(NOT_UTF8.to_owned()));
+    };
+    let (stdout, stderr) = (universal(&stdout), universal(&stderr));
     if !output.status.success() {
         let tail: String = py_strip(&stderr).chars().take(160).collect();
         return Some(Err(format!(
@@ -725,17 +734,16 @@ fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Opti
     Some(items.clone())
 }
 
-/// `collect_git` for one source: Ok(rows), or Err(the error text Python
-/// records). A missed cache entry is added to `writes`, which the run writes
-/// once everything is read; `cache_dir` notes that `paths.sub` made the
-/// cache folder. None refuses.
-fn collect_git(
+/// The cache file of a source's `HEAD`, and its items when it is there.
+type CacheEntry = (PathBuf, Option<Vec<Canon>>);
+
+/// `rev-parse` and the cache read of one source. Err holds the error text
+/// Python records. None refuses.
+fn cache_entry(
     src: &GitSource,
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
-    writes: &mut Vec<(PathBuf, Vec<Canon>)>,
-    cache_dir: &mut bool,
-) -> Option<Result<Vec<Canon>, String>> {
+) -> Option<Result<CacheEntry, String>> {
     let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
         Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
@@ -748,11 +756,29 @@ fn collect_git(
     ])
     .ok()?;
     let file = root.join("cache").join(format!("{key}.json"));
+    let cached = if file.exists() {
+        Some(cached_items(store, &file)?)
+    } else {
+        None
+    };
+    Some(Ok((file, cached)))
+}
+
+/// `collect_git` for one source: Ok(rows), or Err(the error text Python
+/// records). A missed cache entry is added to `writes`, which the run writes
+/// once everything is read; `cache_dir` notes that `paths.sub` made the
+/// cache folder. None refuses.
+fn collect_git(
+    src: &GitSource,
+    (file, cached): CacheEntry,
+    writes: &mut Vec<(PathBuf, Vec<Canon>)>,
+    cache_dir: &mut bool,
+) -> Option<Result<Vec<Canon>, String>> {
     *cache_dir = true;
     let items = if let Some((_, items)) = writes.iter().find(|(path, _)| *path == file) {
         items.clone()
-    } else if file.exists() {
-        cached_items(store, &file)?
+    } else if let Some(items) = cached {
+        items
     } else {
         let out = match run_git(
             &src.repo,
@@ -1185,13 +1211,15 @@ pub(super) fn evidence_sources(
 pub(super) struct GitRead {
     pub(super) rows: Vec<Canon>,
     pub(super) failed: usize,
+    /// A connector the turn runs is configured: the whole step collects.
+    pub(super) connectors: bool,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
 }
 
-/// `evidence.collect`'s sources where each one is a local git repository.
-/// Reads only. None for any other source or a repository this cannot read
-/// as Python does.
+/// `evidence.collect`'s sources where each one is a local git repository or
+/// a connector the turn runs. Reads only, and no request. None for any other
+/// source or a repository this cannot read as Python does.
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
@@ -1207,15 +1235,28 @@ pub(super) fn git_sources(
         return None;
     }
     // Every source is checked before git runs for the first one.
-    let sources = items
+    let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
+        .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
+    read.connectors = !connectors.is_empty();
+    let sources = items
+        .into_iter()
         .map(|(origin, item)| {
             matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git")
                 .then(|| git_source(item, origin))?
         })
         .collect::<Option<Vec<_>>>()?;
-    for source in &sources {
-        let got = collect_git(source, root, store, &mut read.writes, &mut read.cache_dir)?;
+    // So is every cache entry, before the first log. An entry's name holds the
+    // commit id, so only `rev-parse` runs before this.
+    let entries = sources
+        .iter()
+        .map(|source| Some((source, cache_entry(source, root, store)?)))
+        .collect::<Option<Vec<_>>>()?;
+    for (source, entry) in entries {
+        let got = match entry {
+            Ok(entry) => collect_git(source, entry, &mut read.writes, &mut read.cache_dir)?,
+            Err(text) => Err(text),
+        };
         match got {
             Ok(rows) => read.rows.extend(rows),
             Err(_) => read.failed += 1,
@@ -1276,7 +1317,7 @@ pub(super) fn save_git(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed, None, &mut || (), false).or_else(|| {
+    collect(ctx, &mut refreshed, None, &mut || (), Run::Collect).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
@@ -1292,7 +1333,7 @@ pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
     let mut counts = None;
     // The checks pin the clock; the refresh after them reads it unpinned.
     super::rust16::keeping_clock(|| {
-        collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), Run::Checks).map(drop)
     })
 }
 
@@ -1305,10 +1346,32 @@ pub(super) fn collect_step(
 ) -> Option<Option<(i64, i64)>> {
     let mut refreshed = false;
     let mut counts = None;
-    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, false) {
+    let run = Run::Collect;
+    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, run) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
     }
+}
+
+/// `collect_step` of a watcher turn, which has written already: a connector
+/// that fails in any way is recorded and the step goes on. None is a failed
+/// save.
+pub(super) fn collect_turn(ctx: &Ctx) -> Option<()> {
+    let mut counts = None;
+    // The turn reads its own clock again after the step.
+    super::rust16::keeping_clock(|| {
+        let slot = Some(&mut counts);
+        collect(ctx, &mut false, slot, &mut || (), Run::Turn).map(drop)
+    })?;
+    counts.map(drop)
+}
+
+/// How far `collect` goes, and for whom.
+#[derive(Clone, Copy, PartialEq)]
+enum Run {
+    Checks,
+    Collect,
+    Turn,
 }
 
 fn collect(
@@ -1316,7 +1379,7 @@ fn collect(
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
     before_writes: &mut dyn FnMut(),
-    checks_only: bool,
+    run: Run,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1410,6 +1473,9 @@ fn collect(
     } else {
         None
     };
+    if let Some(conn) = conn.as_mut() {
+        conn.turn = run == Run::Turn;
+    }
     let mut source_events: Vec<Ev> = Vec::new();
     let clock_was_pinned = careerbrew_vault::clock::text().is_some();
     let settings = pin_clock(root)?;
@@ -1464,7 +1530,7 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
-    if checks_only {
+    if run == Run::Checks {
         return Some(Outcome {
             stdout: String::new(),
             stderr: String::new(),
@@ -1491,10 +1557,19 @@ fn collect(
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
             Want::Gh(src) => ("gh", collect_gh(src)?),
-            Want::Git(src) => (
-                "git",
-                collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
-            ),
+            Want::Git(src) => {
+                let result = match cache_entry(src, root, &store)? {
+                    Ok(entry) => collect_git(src, entry, &mut cache_writes, &mut cache_dir)?,
+                    Err(text) => Err(text),
+                };
+                // `work collect` shows Python's own decode error text, which
+                // this does not spell. A watcher turn has written by now and
+                // only counts the error, as Python does.
+                if run != Run::Turn && matches!(&result, Err(text) if text == NOT_UTF8) {
+                    return None;
+                }
+                ("git", result)
+            }
             Want::Command(src) => ("command", collect_command(src, refreshed)),
             Want::Connector(kind, cfg) => match refusal(kind, connectors.as_deref()) {
                 Some(text) => (kind.as_str(), Err(text)),
@@ -1506,7 +1581,12 @@ fn collect(
                         kind.as_str(),
                         match result {
                             Ok(rows) => Ok(rows),
-                            Err(fail) => Err(fail.text()?),
+                            Err(fail) => Err(match fail.text() {
+                                Some(text) => text,
+                                // A turn keeps only the count and the event.
+                                None if run == Run::Turn => "unreadable answer".to_owned(),
+                                None => return None,
+                            }),
                         },
                     )
                 }

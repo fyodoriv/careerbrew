@@ -24,6 +24,15 @@
       },
       "start": "634a07c215c6024ea63a1cd2bbc16cc0a169140e78b5d1b39e95ea0e3c2e0017"
     },
+    "cut-8-6-text": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-23.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-23\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "634a07c215c6024ea63a1cd2bbc16cc0a169140e78b5d1b39e95ea0e3c2e0017"
+    },
     "cut-8-inbox": {
       "answer": {
         "code": 0,
@@ -63,6 +72,15 @@
       },
       "start": "0cb7e8f1aeb60a88b26d26f72c7cb9626e3cbf98ef2fa000e8e539f0735f98cc"
     },
+    "cut-8-next-text": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "0cb7e8f1aeb60a88b26d26f72c7cb9626e3cbf98ef2fa000e8e539f0735f98cc"
+    },
     "cut-8-plan": {
       "answer": {
         "code": 0,
@@ -84,6 +102,15 @@
           "work/sources.yaml 105"
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "start": "6fab293d3382eac65ebba022a5f5117d765916af23602fb10ed5a764fc3a1b94"
+    },
+    "cut-8-plan-text": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
       },
       "start": "6fab293d3382eac65ebba022a5f5117d765916af23602fb10ed5a764fc3a1b94"
     },

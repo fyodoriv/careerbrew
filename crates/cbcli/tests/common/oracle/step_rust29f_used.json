@@ -329,6 +329,99 @@
       "served": true,
       "start": "b2c9278862cdfcc56820f169bf25a28a7efe9ef46206553f4fb32bbe7cbffbbb"
     },
+    "a_start_with_run_pages_off_is_like_python#0": {
+      "args": [
+        "start",
+        "--no-watch",
+        "--no-web",
+        "--no-refresh"
+      ],
+      "label": "pages off no refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/log-2026-11-30.md 397 16842effb27277fe",
+          "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 97 708bf9a44bbd66ec",
+          "work/sources.yaml 220 c8fc53f58223ade1",
+          "work/tasks.yaml 183 7422b767b7c4e368"
+        ],
+        "stdout": "today: 0 done, 0 planned for 2026-12-01, 1 blocker(s)\nfor you: 0 proposal(s), 0 question(s)\ngetting started: 1 of 6 first steps done (careerbrew checklist)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+      },
+      "served": true,
+      "start": "4d8b6d966a20aae9b99fc83cc2cc13bd5dd5a36c8350ccf9c5e0f45a7c84645b"
+    },
+    "refresh/pages on, saved": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 4;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1471 7ad7f0b2c41b1f8c",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 784 d442459e5c2f1041",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 6097 c57b0958e9926071",
+            "out/reports/latest.json 1675 a30b812c46994c38",
+            "out/reports/start-20261130-090000.html 6097 c57b0958e9926071",
+            "out/reports/start-20261130-090000.json 1675 a30b812c46994c38",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 96 b4f5ad1c1c13442b",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 1 proposal(s), 2 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 4 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "b4506c30a24f898f98dd005d1b2d6b2e8dbb00d9f7a7fe815e59bcc8fb4ff556"
+    },
     "refresh/rust29f-first-once": {
       "answer": {
         "args": [
@@ -953,6 +1046,222 @@
       },
       "start": "428d6e63db336c2c7160177d7c7950eee7aaecbc75bfec6d049d028e24a282e5"
     },
+    "refresh/rust29f-pages-off": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 c6991b4de1cf264a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 97 708bf9a44bbd66ec",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "010631ae34c700d09f55e2423d1feac0c0e910d3cfaa1a84e138ef9293887943"
+    },
+    "refresh/rust29f-pages-off-checklist": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 c6991b4de1cf264a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 23 1e4f736952cf2519",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 97 708bf9a44bbd66ec",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "refreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew [REDACTED])\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "34aeb344050dc70095e99d6f040451f7d1d1292d3cb0bcb94c8ad2140b100cc0"
+    },
+    "refresh/rust29f-pages-off-terms": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/handoff-2026-11-27.json 162 a5c629ec2ba8d4d5",
+            "day/inbox.json 1471 7ad7f0b2c41b1f8c",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 784 d442459e5c2f1041",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 29 d0459427934fc7e1",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 97 708bf9a44bbd66ec",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "handoff from 2026-11-27: 2 item(s); [REDACTED] each one live before acting (careerbrew day handoff show)\nrefreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 1 blocker(s)\nfor you: 1 proposal(s), 2 question(s)\ngetting started: 1 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\nquestion competency-b7570a0e  competency  (answer)\nchange a [REDACTED]: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "c4b5e0ff1d89c79078c981e8a810842e449a794980c7b0d6d56d41478d6f09bd"
+    },
+    "refresh/rust29f-pages-off-used": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/handoff-2026-11-27.json 162 a5c629ec2ba8d4d5",
+            "day/inbox.json 1471 7ad7f0b2c41b1f8c",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 784 d442459e5c2f1041",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 97 708bf9a44bbd66ec",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "handoff from 2026-11-27: 2 item(s); verify each one live before acting (careerbrew day handoff show)\nrefreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 1 blocker(s)\nfor you: 1 proposal(s), 2 question(s)\ngetting started: 1 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\nquestion competency-b7570a0e  competency  (answer)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "a86ffdac0d53ab72f164fd86cc9f8da3b1ce6d463ce66663cb8caa4c9b739fc7"
+    },
     "refresh/rust29f-promise": {
       "answer": {
         "args": [
@@ -1556,54 +1865,113 @@
           "code": 0,
           "events": [
             "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
-            "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 3;status\": \"ok\";v\": \"0.1.0\";",
             "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
             "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-            "event\": \"day.log\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
             "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
-            "added\": 1;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "added\": 3;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-            "event\": \"day.log\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
             "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
             "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:1195ced232c1\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"docs: a main change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:25775f80b6cd\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"fix: a side change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
             "changes/snapshot.json 284 1cfb720017d9cd61",
             "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
             "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
             "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
-            "day/2026-11-30.jsonl 179 7c3c2eb1d3178ece",
+            "day/2026-11-30.jsonl 506 9364ea2a4b89bdd2",
             "day/calendars.yaml 493 c92210466df61c93",
             "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
             "day/inbox.json 1951 18d43939debc7bfc",
             "day/inbox.lock 0 cbf29ce484222325",
-            "day/log-2026-11-30.md 758 773b2f8ee8fccd49",
+            "day/log-2026-11-30.md 801 3f0008a9ef24b12d",
             "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
-            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":1,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":3,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
             "day/watch.state.lock 0 cbf29ce484222325",
             "mail.yaml 473 33cd5aa6a8212f6e",
-            "out/reports/latest.html 6434 0b647dbe38b2d578",
-            "out/reports/latest.json 1845 591b8641ebd113f8",
-            "out/reports/start-20261130-090000.html 6434 0b647dbe38b2d578",
-            "out/reports/start-20261130-090000.json 1845 591b8641ebd113f8",
+            "out/reports/latest.html 6434 f2fa40568ee83158",
+            "out/reports/latest.json 1845 07e68b20d94ebcd4",
+            "out/reports/start-20261130-090000.html 6434 f2fa40568ee83158",
+            "out/reports/start-20261130-090000.json 1845 07e68b20d94ebcd4",
             "profile.yaml 605 2c500a10fd5da562",
             "sensitive-terms.txt 99 bfdd669f9a374511",
             "settings.yaml 80 92eefb5498c0435a",
             "work/.evidence.jsonl.lock 0 cbf29ce484222325",
             "work/.memory-sync.lock 0 cbf29ce484222325",
             "work/.projects.yaml.lock 0 cbf29ce484222325",
-            "work/evidence.jsonl 285 26b4a7c5e25d615e",
+            "work/evidence.jsonl 828 f0e0c75c748fdad3",
             "work/sources.yaml 79 ac76441ab0db488c",
             "work/tasks.yaml 183 7422b767b7c4e368"
           ],
-          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 2 proposal(s), 2 question(s); 1 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 2 proposal(s), 2 question(s); 3 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 5 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
         }
       },
       "start": "526223535a7a048d32dd01a23ce94fa0287d0668a888c1d4f051a7921d443b47"
+    },
+    "refresh/rust29f-used-git-bytes": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+            "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"start\";done\": 2;event\": \"report.write\";next\": 4;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 1471 7ad7f0b2c41b1f8c",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 784 d442459e5c2f1041",
+            "day/plan-2026-11-30.json 659 8ccb3e683ae53733",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:2\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 6097 c57b0958e9926071",
+            "out/reports/latest.json 1675 a30b812c46994c38",
+            "out/reports/start-20261130-090000.html 6097 c57b0958e9926071",
+            "out/reports/start-20261130-090000.json 1675 a30b812c46994c38",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 79 ac76441ab0db488c",
+            "work/tasks.yaml 183 7422b767b7c4e368"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 1 proposal(s), 2 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 1 blocker(s), 4 next action(s); next: careerbrew day answer competency-06b97753 \"<answer>\" (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "04a626aaf462be73a69a2cd0a9a3bf9b6e241c259ed3714e02497f614145dfb6"
     },
     "refresh/rust29f-used-git-missing": {
       "answer": {
@@ -1663,6 +2031,66 @@
         }
       },
       "start": "89510fc075b5bdd171a25f37ca52357bcec8e3a287dd11bb803cc305adbc3e29"
+    },
+    "refresh/rust29f-used-git-no-work": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web"
+        ],
+        "locked": false,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 3;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:1195ced232c1\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"docs: a main change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:25775f80b6cd\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"fix: a side change\"},{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/2026-11-30.jsonl 506 9364ea2a4b89bdd2",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 fbca80c4f74d3952",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 333 e186d884793d24a1",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":3,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 5094 fdb38edb60e1782b",
+            "out/reports/latest.json 1150 24f74ed808c7210b",
+            "out/reports/start-20261130-090000.html 5094 fdb38edb60e1782b",
+            "out/reports/start-20261130-090000.json 1150 24f74ed808c7210b",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 80 92eefb5498c0435a",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 828 f0e0c75c748fdad3",
+            "work/sources.yaml 79 ac76441ab0db488c"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 3 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "c9828f8d7829df796682c67c1bb66854944ec22a48c1119eb3fc0b094706134f"
     },
     "refresh/rust29f-used-goals": {
       "answer": {
@@ -2881,6 +3309,121 @@
         }
       },
       "start": "5281c3ad2a5f96f6930d35094fcbaa66be4513b6fe0dcf1fb6bbb496dd417e74"
+    },
+    "refresh/usual pages off": {
+      "answer": {
+        "args": [
+          "start"
+        ],
+        "locked": true,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 c6991b4de1cf264a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "day/web.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 116 720b48e0989152b2",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "day watcher: on (it updates your log on every new change; `careerbrew day watch off` stops it)\nweb app: http://127.0.0.1:<port>/ (the link with its token prints in your terminal)\nrefreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 1 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "e08daf15288d713341e3232d3fb4c16a2a10aa6ff6ecd312478b875b0986a09f"
+    },
+    "refresh/usual pages off no watch": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch"
+        ],
+        "locked": true,
+        "python": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+            "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "changes/snapshot.json 284 1cfb720017d9cd61",
+            "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+            "day/inbox.json 589 c6991b4de1cf264a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json {\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"reloads\":0,\"state\":\"off\",\"version\":2}",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "day/web.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 116 720b48e0989152b2",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "web app: http://127.0.0.1:<port>/ (the link with its token prints in your terminal)\nrefreshed: 0 new item(s) from your sources\ntoday: 0 done, 0 planned for 2026-12-01, 0 blocker(s)\nfor you: 1 proposal(s), 0 question(s)\ngetting started: 0 of 6 first steps done (careerbrew checklist)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\nchange a default: careerbrew config set <key> <value> (see: careerbrew config)\n"
+        }
+      },
+      "start": "926974bc99dc7c8496415ff351ff49b9d4041126c014b33d99913c15fce5cad8"
+    },
+    "settings/rust29f-usual-pages-off": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\nrun_pages: false\n",
+      "start": "9a326b5dcb482cb6f31823b5ca7cf67ae0a7038715ee8ecafa208a02d9e5038f"
     },
     "the_page_keeps_the_raw_text_and_the_summary_does_not#0": {
       "args": [

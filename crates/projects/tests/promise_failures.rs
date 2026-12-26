@@ -1,6 +1,7 @@
 //! One promise that cannot be saved never drops the others (#2261).
 //! One test in its own binary, because it sets the process environment.
 use careerbrew_projects::{projects, promises, ProjectError};
+use careerbrew_vault::canon::Canon;
 use serde_json::{json, Value};
 
 #[test]
@@ -46,6 +47,18 @@ fn one_failed_promise_save_keeps_the_others() {
     )
     .unwrap();
     assert_eq!((calls, tracked.made.len(), tracked.failed), (2, 1, 1));
+    // The event rows: `ok` for the saved one, then `error` for the failed one.
+    let text = |value: &str| Canon::Str(value.into());
+    let track = |status: &str| {
+        vec![
+            ("action", text("track")),
+            ("status", text(status)),
+            ("count", Canon::Int(1.into())),
+        ]
+    };
+    let mut failed = track("error");
+    failed.extend([("error", text("ProjectError")), ("story", text("us-99"))]);
+    assert_eq!(promises::log_rows(Ok(&tracked)), [track("ok"), failed]);
     let saved = projects::load(&root).unwrap();
     assert_eq!(saved.as_object().unwrap().len(), 1, "{saved}");
     let kept = &saved[promises::name_for("slack:D1:2")];

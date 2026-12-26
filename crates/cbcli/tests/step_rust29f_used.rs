@@ -31,6 +31,8 @@ const USED_GOALS: (&str, &str) = (
     "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
 );
 
+const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
+const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
 const PROFILE: (&str, &str) = (
     "profile.yaml",
     "name: Synthetic Person\nemployer: Globexum\ncurrent_level: 3\n",
@@ -612,6 +614,7 @@ const GIT_SOURCE: (&str, &str) = (
     "work/sources.yaml",
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
 );
+const TWO_AUTHORS: &str = "sources:\n- {kind: git, path: ~/sample-repo, authors: [other@example.invalid]}\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 const MISSING_REPO: (&str, &str) = (
     "work/sources.yaml",
     "sources:\n- {kind: git, path: ~/no-such-repo}\n",
@@ -621,7 +624,7 @@ const TWO_GITS: (&str, &str) = (
     "work/sources.yaml",
     "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~nobody/repo}\n",
 );
-const CONNECTOR: (&str, &str) = (
+const JIRA: (&str, &str) = (
     "work/connectors.yaml",
     "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
 );
@@ -632,11 +635,11 @@ const CONNECTOR: (&str, &str) = (
 fn a_later_source_hands_over_before_git_runs() {
     strict(NOW);
     for (id, files) in [
+        ("rust29f-used-git-user", &[PLAIN, USED_TASKS, TWO_GITS][..]),
         (
             "rust29f-used-git-connector",
-            &[PLAIN, USED_TASKS, GIT_SOURCE, CONNECTOR][..],
+            &[PLAIN, USED_TASKS, GIT_SOURCE, JIRA][..],
         ),
-        ("rust29f-used-git-user", &[PLAIN, USED_TASKS, TWO_GITS][..]),
     ] {
         let mut h = used(id, &[&["init"]], files);
         git_home(&h);
@@ -651,6 +654,86 @@ fn a_later_source_hands_over_before_git_runs() {
         let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
         assert!(!calls.contains("sample-repo"), "{id}: {calls}");
     }
+}
+
+/// A bad cache entry of a later source hands over before the log of an
+/// earlier one.
+#[test]
+fn a_bad_cache_entry_hands_over_before_any_git_log() {
+    strict(NOW);
+    let mut h = used(
+        "rust29f-used-git-cache",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, GIT_SOURCE],
+    );
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; PATH=/usr/bin:/bin exec git \"$@\"",
+        )],
+    );
+    let first = observe(&h, ARGS, &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    for entry in std::fs::read_dir(h.data.join("cache")).unwrap() {
+        std::fs::write(entry.unwrap().path(), "{").unwrap();
+    }
+    std::fs::write(h.data.join("work/sources.yaml"), TWO_AUTHORS).unwrap();
+    std::fs::remove_file(h.home.join("git-calls")).unwrap();
+    age_cursors(&h);
+    assert_refused_unwritten(&h, ARGS, "rust29f-used-git-cache");
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
+    assert!(calls.contains("rev-parse"), "{calls}");
+    assert!(!calls.contains("--no-merges"), "{calls}");
+}
+
+/// A home with no work still collects its repository at a start.
+#[test]
+fn a_start_with_a_git_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-git-no-work",
+        &[&["init"]],
+        &[PLAIN, GIT_SOURCE],
+    );
+    git_home(&h);
+    same(&h, ARGS, false, "rust29f-used-git-no-work");
+}
+
+/// A log that is not UTF-8 fails its source, as Python's decode does, and
+/// the start goes on. Git itself rewrites bad commit bytes, so a stand-in
+/// prints them.
+#[test]
+fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
+    strict(NOW);
+    let mut h = used(
+        "rust29f-used-git-bytes",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, GIT_SOURCE],
+    );
+    git_home(&h);
+    let collect = &["work", "collect"];
+    let native = |h: &Home| {
+        restore(h);
+        observe_configured(h, collect, &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_NATIVE_PYTHON", "none");
+        })
+    };
+    let readable = native(&h);
+    assert_eq!(readable.code, Some(0), "{readable:?}");
+    restore(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
+    same(&h, ARGS, false, "rust29f-used-git-bytes");
+    // `work collect` prints the reason, in Python's words.
+    let refused = native(&h);
+    assert_eq!(refused.code, Some(64), "{refused:?}");
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
@@ -668,6 +751,101 @@ fn a_start_with_a_git_source_is_like_python() {
         git_home(&h);
         same(&h, ARGS, false, id);
     }
+}
+
+const PAGES_OFF: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
+
+/// With `run_pages` off a start writes no page and prints its step lines.
+#[test]
+fn a_start_with_run_pages_off_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-pages-off", &[PLAIN][..]),
+        (
+            "rust29f-pages-off-used",
+            &[PLAIN, USED_TASKS, USED_QUESTION, HANDOFF][..],
+        ),
+    ] {
+        let h = used(id, PAGES_OFF, files);
+        same(&h, ARGS, false, id);
+    }
+    let h = used(
+        "rust29f-pages-off-no-refresh",
+        PAGES_OFF,
+        &[PLAIN, USED_TASKS],
+    );
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "pages off no refresh");
+    let h = used(
+        "rust29f-pages-on",
+        &[&["init"], &["config", "set", "run_pages", "true"]],
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "pages on, saved");
+}
+
+/// A profile term that only the printed step lines hold is redacted.
+#[test]
+fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-pages-off-terms",
+        PAGES_OFF,
+        &[PLAIN, USED_TASKS, HANDOFF, LINE_TERMS],
+    );
+    same(&h, ARGS, false, "rust29f-pages-off-terms");
+}
+
+/// The same in a home with no work, which takes the other native path.
+#[test]
+fn a_start_with_run_pages_off_and_no_work_redacts_its_lines_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-pages-off-checklist",
+        PAGES_OFF,
+        &[PLAIN, CHECKLIST_TERM],
+    );
+    same(&h, ARGS, false, "rust29f-pages-off-checklist");
+}
+
+/// The same start with `run_pages` off prints the web app's line.
+#[test]
+fn the_usual_start_with_run_pages_off_prints_like_python() {
+    strict(NOW);
+    let port = fake_web();
+    let set: &'static [&'static str] =
+        Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
+    let cli: &'static [&'static [&'static str]] = Box::leak(
+        vec![&["init"][..], set, &["config", "set", "run_pages", "false"]].into_boxed_slice(),
+    );
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            PLAIN,
+            ("day/web-token.json", TOKEN),
+            (
+                "day/web.json",
+                leak(format!("{{\n  \"pid\": 1,\n  \"port\": {port}\n}}")),
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = home(
+        Setup {
+            id: "rust29f-usual-pages-off",
+            cli,
+            files,
+        },
+        false,
+    );
+    native_checkout(&mut h);
+    h.aliases.push((port.to_string(), "<port>"));
+    same(&h, &["start"], true, "usual pages off");
+    same(
+        &h,
+        &["start", "--no-watch"],
+        true,
+        "usual pages off no watch",
+    );
 }
 
 const NO_PAGES: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
