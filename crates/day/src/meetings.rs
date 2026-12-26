@@ -128,6 +128,9 @@ fn calendar_text(text: String) -> Option<Read> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     };
+    if !text.starts_with('\u{feff}') && odd_lines(&text) {
+        return None;
+    }
     if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
@@ -179,6 +182,23 @@ fn shape(text: &str) -> Shape {
     } else {
         Shape::One
     }
+}
+
+/// Line forms that the checks here count another way than `icalendar` does:
+/// a lone CR, a fold across a blank line, and a `BEGIN` or `END` with a space
+/// or a parameter before its `:`.
+fn odd_lines(text: &str) -> bool {
+    let text = text.replace("\r\n", "\n");
+    text.contains('\r')
+        || text.contains("\n\n ")
+        || text.contains("\n\n\t")
+        || unfold(&text).split('\n').any(|line| {
+            let end = line.find([':', ';']).unwrap_or(line.len());
+            let (name, rest) = line.split_at(end);
+            let word = name.trim();
+            (word.eq_ignore_ascii_case("BEGIN") || word.eq_ignore_ascii_case("END"))
+                && (word != name || rest.starts_with(';'))
+        })
 }
 
 /// A download cut before the calendar closes: more components open than
@@ -376,6 +396,7 @@ fn me_addresses(value: Option<&Canon>) -> Option<Vec<String>> {
     let all: Vec<String> = match value {
         None | Some(Canon::Null | Canon::Bool(false)) => Vec::new(),
         Some(Canon::Int(n)) if n.to_string() == "0" => Vec::new(),
+        Some(Canon::Float(n)) if *n == 0.0 => Vec::new(),
         Some(Canon::Str(text)) => text
             .chars()
             .map(|c| me_item(&Canon::Str(c.to_string())))
@@ -678,8 +699,27 @@ mod tests {
         let list = Canon::List(vec![seven, Canon::Bool(true), Canon::Null, text("")]);
         assert_eq!(me_addresses(Some(&list)).unwrap(), ["7", "true", "none"]);
         assert!(me_addresses(None).unwrap().is_empty());
+        assert!(me_addresses(Some(&Canon::Float(-0.0))).unwrap().is_empty());
         assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
         assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
+    }
+
+    #[test]
+    fn odd_line_forms_go_to_python() {
+        let plain = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        assert!(!odd_lines(plain));
+        assert!(!odd_lines(&plain.replace("\r\n", "\n")));
+        for (old, new) in [
+            ("BEGIN:VEVENT", "BEGIN;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN :VEVENT"),
+            ("END:VEVENT", "end ;X-P=1:VEVENT"),
+            ("BEGIN:VEVENT", "SUMMARY:a\rEND:VCALENDAR\r\nBEGIN:VEVENT"),
+            ("BEGIN:VEVENT", "BEGIN:VEVENT\r\n\r\n X"),
+        ] {
+            let text = plain.replace(old, new);
+            assert!(odd_lines(&text), "{text:?}");
+            assert!(calendar_text(text).is_none());
+        }
     }
 
     #[test]
