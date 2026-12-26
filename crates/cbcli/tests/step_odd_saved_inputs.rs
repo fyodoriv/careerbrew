@@ -88,6 +88,15 @@ fn watch_status_rejects_a_version_python_cannot_convert() {
         let home = plain_home("valid-watch-version", &[("day/watch.json", &record)]);
         assert_same(&home, args, true, version);
     }
+    let large = "9".repeat(350);
+    for version in ["\"٢\"".to_owned(), format!("\"{large}\""), large] {
+        let record = format!(r#"{{"state":"off","version":{version}}}"#);
+        let home = plain_home(
+            "watch-version-outside-native-range",
+            &[("day/watch.json", &record)],
+        );
+        rejects_without_writing(&home, args, 0, "Python accepts the version");
+    }
 }
 
 #[test]
