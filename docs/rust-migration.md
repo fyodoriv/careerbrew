@@ -13446,7 +13446,9 @@ A sync reads a memory file with Windows line endings, and repairs old source ref
 An `https://` proxy for an `http` address is spoken to over TLS, and an address with a user name goes to the proxy as written (`crates/sources/src/proxy_send.rs`).
 A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
-These go to Python before the first request (#2327): an address with `{`, `}`, `^`, a backtick, `\`, `"`, `<`, `>`, a dot segment or `'` in the query, a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
+Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
+These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
@@ -14857,12 +14859,33 @@ The five whole-home rows of `config/handover-ledger.csv` keep their text, and th
 With the git source skipped, the seeded watcher turn showed no further reason.
 With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
 None of the five rows closes yet.
+`run_pages: false` is ported by #2426, so it stops being a reason when that change joins.
+
+The daily work records are ported after this table (#2456).
+The watcher and `start` pass over the sessions, loops, team, growth days, day work files and the `machine.yaml` of a personal machine, as `day log` does.
+A damaged record gives Python's answer.
+A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
+An empty file is fine, and Python reads an empty `machine.yaml` as personal.
+A corporate machine hands over, because Python drops the study blocks of a job goal there (#1995).
+The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
+A team file next to a meeting that ended today still hands over (#1995, its own ledger row).
+`day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.
+In the same throwaway build, the used watcher then has no reason left, and the used `start` has only `run_pages`.
+The seeded homes keep the connector, the git source, `notify_events` and, for `start`, `stt_command`.
+
+- Hypothesis: the daily work records need no Python.
+- Measurement: the hosted `step_start_day_records` suite.
+- Success: the output, the events and the written files equal Python's recorded answers in 8 homes, and the damaged machine record and team file hand over before any write.
+- Pivot: 1 difference; then that record keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 - Hypothesis: an edited term list and the two settings need no Python.
 - Measurement: the hosted `step_start_terms` suite (Python's recorded answers) and `start_profile`.
 - Success: the output, the events and the written files equal Python's recorded answers in the 4 cases of `step_start_terms`, and a term on the page still hands over.
 - Pivot: 1 difference; then that input keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+
 
 ## The browser seed is native (#2246)
 
