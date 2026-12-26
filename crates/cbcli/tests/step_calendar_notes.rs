@@ -128,6 +128,29 @@ fn block_cases(path: &str) -> Option<String> {
                 &format!("RRULE:FREQ=DAILY;UNTIL=20261202T000000Z\r\nEXDATE;TZID={eastern_zone}:{out}T083000\r\nSUMMARY:"),
             )
         }
+        // Each end of an event in its own zone, under a block that differs.
+        "/mixed-zones.ics" => {
+            let zone = eastern_zone;
+            let event = |uid: &str, times: &str| {
+                format!("BEGIN:VEVENT\r\nUID:{uid}\r\n{times}\r\nSUMMARY:Synthetic {uid}\r\nEND:VEVENT\r\n")
+            };
+            let events = event(
+                "utc-end",
+                &format!("DTSTART;TZID={zone}:20261130T083000\r\nDTEND:20261130T103000Z"),
+            ) + &event(
+                "utc-start",
+                &format!("DTSTART:20261130T120000Z\r\nDTEND;TZID={zone}:20261130T163000"),
+            ) + &event(
+                "series",
+                &format!("DTSTART;TZID={zone}:20261123T170000\r\nDTEND;TZID=Europe/London:20261123T150000\r\nRRULE:FREQ=DAILY;COUNT=10"),
+            );
+            let calendar = format!("BEGIN:VCALENDAR\r\n{events}END:VCALENDAR\r\n");
+            let block = format!(
+                "BEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{}END:VTIMEZONE\r\n",
+                eastern("+0300")
+            );
+            calendar.replacen("BEGIN:VEVENT", &(block + "BEGIN:VEVENT"), 1)
+        }
         _ => return None,
     };
     Some(text)
@@ -305,6 +328,7 @@ fn a_subscribed_link_is_like_python() {
         "zone",
         "outlook",
         "other-block",
+        "mixed-zones",
         "slash-block",
         "unused-block",
         "fixed",
