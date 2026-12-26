@@ -568,6 +568,10 @@ fn indie_dashboard_reads_a_checkout() {
         .unwrap();
     });
     with_env(&mut h, "TZ", "UTC");
+    h.oracle_inputs.extend(
+        ["LICENSE", "TASKS.md", ".git/HEAD", ".git/refs/heads/main"]
+            .map(|name| h._dir.path().join("snap/home/work").join(name)),
+    );
     let args = ["indie", "dashboard", "--refresh"];
     let want = oracle::answer("dashboard/checkout", oracle::start(&h, &args), || {
         let output = python(&h, &args)

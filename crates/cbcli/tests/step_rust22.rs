@@ -100,6 +100,7 @@ fn validation_home(setup: &Setup) -> common::Home {
     let interpreter = checkout.join(".venv/bin/python");
     std::fs::create_dir_all(interpreter.parent().unwrap()).unwrap();
     std::fs::write(interpreter, "discovery only").unwrap();
+    home.oracle_inputs.push(checkout.join(".venv/bin/python"));
     common::with_env(
         &mut home,
         "CAREERBREW_NATIVE_REPO",
@@ -178,6 +179,7 @@ fn practice_home(id: &'static str, files: &'static [(&'static str, &'static str)
         ("CAREERBREW_HTTP_FIXTURES", "tests/fixtures/http"),
     ] {
         let dir = common::repo().join(dir).display().to_string();
+        home.oracle_inputs.push(std::path::PathBuf::from(&dir));
         home.env.push((key.to_owned(), dir));
     }
     home
