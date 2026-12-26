@@ -1870,11 +1870,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     let path = kind != "chat";
     // A repository link with a fragment loses `/pulls`, and Python then
     // fails on the answer.
-    if path
-        && (careerbrew_sources::http::rewritten(sent)
-            || reference.matches('#').count() > 1
-            || (kind == "repo" && sent != reference))
-    {
+    if path && (reference.matches('#').count() > 1 || (kind == "repo" && sent != reference)) {
         return None;
     }
     // `http.client` refuses a space in a path, then a letter outside ASCII,
@@ -1886,8 +1882,17 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     } else {
         (!sent.is_ascii()).then_some("UnicodeEncodeError")
     };
+    // `urllib` decodes a connector host with `%xx` or a letter outside ASCII.
+    // Only Python sends an odd link to such a host.
+    let odd_host = |api: &Api| {
+        path && refused.is_none()
+            && api
+                .transport
+                .urllib_needs_python(&format!("{}/{sent}", api.address))
+    };
     if kind == "repo" {
         return Some(match repo_source_target(vault, reference)? {
+            Ok(target) if odd_host(&target.api) => return None,
             Ok(target) => match refused {
                 Some(class) => unread(target.api.unsent(kind, class)),
                 None => repo_read(target, stamp),
@@ -1896,6 +1901,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
         });
     }
     Some(match source_target(vault, kind, reference)? {
+        Ok(target) if odd_host(&target.api) => return None,
         Ok(target) => match refused {
             Some(class) => unread(target.api.unsent(kind, class)),
             None => item_read(target, stamp),

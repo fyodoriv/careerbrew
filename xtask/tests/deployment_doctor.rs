@@ -305,12 +305,14 @@ fn checkout_copies_and_checkup_fix() {
     ] {
         write(home, &format!("logs/01-health.{ext}"), body);
     }
-    // Keep the integration with the current report consumer until rust-24 replaces it.
-    let page=isolated(home,root().join(".venv/bin/python")).args(["-c",
-        "from pathlib import Path; from careerbrew import runs; print([b.command for b in runs.repo_checkup(Path('logs'),1).blockers])"
-    ]).output().unwrap();
-    assert!(page.status.success(), "{page:?}");
-    assert_eq!(page.stdout, b"['agentbrew sync']\n");
+    // The Python report consumer, while it exists (#304).
+    if !careerbrew_xtask::project::retired_here() {
+        let page=isolated(home,root().join(".venv/bin/python")).args(["-c",
+            "from pathlib import Path; from careerbrew import runs; print([b.command for b in runs.repo_checkup(Path('logs'),1).blockers])"
+        ]).output().unwrap();
+        assert!(page.status.success(), "{page:?}");
+        assert_eq!(page.stdout, b"['agentbrew sync']\n");
+    }
     fs::remove_file(home.join("other/commands/example.md")).unwrap();
     check(home, "repo", 1, "(missing) -> fix: agentbrew sync");
     fs::remove_dir(home.join("other/commands")).unwrap();
