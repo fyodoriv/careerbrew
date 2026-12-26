@@ -2888,16 +2888,11 @@ fn event_day_refusal(value: &str) -> Option<String> {
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let quiet = args.text("quiet_until");
     let generation = match quiet {
-        Some(value) if value != "none" => {
-            if !value.is_ascii() || !super::rust28absorb::valid_day(value) {
-                return None;
-            }
-            Some(
-                careerbrew_projects::projects::new_record()["incarnation_id"]
-                    .as_str()?
-                    .to_owned(),
-            )
-        }
+        Some(value) if value.is_ascii() && super::rust28absorb::valid_day(value) => Some(
+            careerbrew_projects::projects::new_record()["incarnation_id"]
+                .as_str()?
+                .to_owned(),
+        ),
         _ => None,
     };
     if generation.is_some() {
@@ -3026,6 +3021,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
                 pop(record, "quiet_until");
             } else {
+                let Some(generation) = &generation else {
+                    return Some(Change::Error(
+                        "quiet until must be a date like 2026-11-03, or none".into(),
+                    ));
+                };
                 if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
@@ -3035,7 +3035,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .date_naive()
                     .to_string();
                 if previous.is_empty() || previous <= today {
-                    put(record, "quiet_generation", Canon::Str(generation.clone()?));
+                    put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
                 put_opt(record, "quiet_until", quiet);
