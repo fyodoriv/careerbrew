@@ -2034,6 +2034,27 @@
       },
       "start": "6b60617d0b16ed2c537f1721f68cca57a2046bf94e8ad3da49ebbe2dde4d2706"
     },
+    "flow/outlook-after-an-expiry": {
+      "answer": {
+        "events": [],
+        "files": {
+          ".plaintext": "",
+          "day/plan-2026-10-19.json": "{\n  \"calendar_connected\": true,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-19\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [\n    {\n      \"end\": \"2026-10-19T20:00+00:00\",\n      \"start\": \"2026-10-19T19:00+00:00\",\n      \"title\": \"Design review\"\n    }\n  ],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+          "plugins.lock.json": "{\"plugins\":{\"acme\":{\"commands\":[],\"exec_allowed\":false,\"extends\":null,\"first_installed_at\":\"2026-10-01T09:00:00+00:00\",\"installed_at\":\"2026-10-01T09:00:00+00:00\",\"local_path\":\"/synthetic/p\",\"name\":\"acme\",\"origin\":\"plugin:acme\",\"source\":\"local-folder\",\"tree_sha256\":\"<id0>\",\"version\":\"0.1.0\"}}}"
+        },
+        "said": [
+          [
+            0,
+            "page: <root>/live/data/out/reports/day-plan-20261019-100000.html\nday-plan: ok: plan for 2026-10-19: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 0 next action(s) (agents: careerbrew report latest --json)\n"
+          ],
+          [
+            0,
+            "next: 540 min free and nothing fits: review a PR or clear your inbox.\n"
+          ]
+        ]
+      },
+      "start": "4b03a1a7fac27065e017d4ef27937616abd962be11f88f0f037dff9ea0526def"
+    },
     "flow/outlook-collect": {
       "answer": {
         "events": [],

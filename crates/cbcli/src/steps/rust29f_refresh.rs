@@ -523,8 +523,12 @@ pub(super) fn plan_work(
 ) -> Option<Refresh> {
     let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
-    // As `_rebuild`: a missing log, or a row the cycle adds.
-    if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
+    // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
+    // rows are not known yet, so its turn gets these checks too.
+    if cycle.added > 0
+        || cycle.evidence.connectors()
+        || absent(&ctx.root.join(format!("day/log-{day}.md")))
+    {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
@@ -933,7 +937,9 @@ fn plan_as(
                 "{} change(s) in ladders, plugins, or company data: careerbrew re-planned. Details: careerbrew day results",
                 pivots.len()
             );
-            notice = Some(careerbrew_policy::outputs::redact(&text, &ctx.say_terms()?));
+            // An unreadable term list hands over here; `pop_up` redacts.
+            ctx.say_terms()?;
+            notice = Some(text);
         }
     }
     let log = root.join(format!("day/log-{day}.md"));
@@ -1042,12 +1048,21 @@ pub(super) fn pop_up(root: &Path, message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }
+    pop_up_through(root, message, &show)
+}
+
+/// `pop_up` without the platform gate, with `send` in place of `osascript`.
+pub(super) fn pop_up_through(
+    root: &Path,
+    message: &str,
+    send: &dyn Fn(&[String]) -> Option<()>,
+) -> Option<()> {
     let (terms, ties) = crate::all_terms(root)?;
-    show(&pop_up_args(&popup_text(message, &terms, ties)))
+    send(&pop_up_args(&popup_text(message, &terms, ties)))
 }
 
 /// The message stays one argument: it is never part of the script.
-pub(super) fn pop_up_args(message: &str) -> Vec<String> {
+fn pop_up_args(message: &str) -> Vec<String> {
     [
         "-e",
         "on run argv",
@@ -1168,16 +1183,21 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
-                    emit_fields(
-                        root,
-                        "work.collect",
-                        &[
-                            ("errors", canon_int(self.evidence.failed())),
-                            ("new", canon_int(new)),
-                            ("status", key("ok")),
-                        ],
-                    );
+                    if self.evidence.connectors() {
+                        // The step logs its own rows.
+                        crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
+                    } else {
+                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        emit_fields(
+                            root,
+                            "work.collect",
+                            &[
+                                ("errors", canon_int(self.evidence.failed())),
+                                ("new", canon_int(new)),
+                                ("status", key("ok")),
+                            ],
+                        );
+                    }
                     added += self
                         .evidence
                         .append(ctx, store, &self.day)
