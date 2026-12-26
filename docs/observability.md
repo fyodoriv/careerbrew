@@ -433,4 +433,4 @@ The doctor fails on a missing program during normal setup. When setup explicitly
 - **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test step_report_html --test step_map_telemetry_open --test ready_program --test step_linkedin_mcp --test map_2531_run_pages` with synthetic launchers.
 - **Success**: 0 interpreter starts and 0 failures across the five suites.
 - **Pivot**: Investigate any 1 unexpected start, changed setup status or missing build hint.
-- **Anchor**: [Python removal plan, step 5](https://github.com/fyodoriv/careerbrew/issues/2767) (2026).
+- **Anchor**: Python removal plan, step 5 (#2767) (2026).
