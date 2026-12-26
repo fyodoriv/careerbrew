@@ -2616,12 +2616,14 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         {
             return None;
         }
-        if feed::clean(&row, "event").is_err() {
+        if let Err(refusal) = feed::clean(&row, "event") {
             // `add_lines` names a time that no ISO form can be: each one has
-            // six digits or more. Python reads every other refusal.
+            // six digits or more. Python reads every other refusal, also one
+            // that `clean` meets before the time.
             let at = row.get("at")?;
             let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
-            if digits < 6 && feed::utc(at).is_err() {
+            let time = feed::utc(at).err();
+            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
                 break;
             }
             return None;

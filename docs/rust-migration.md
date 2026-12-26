@@ -13600,7 +13600,7 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed later line hands over before the first row is written.
 Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
-A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, with the line number.
+A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
 
 #### Review cases for feed import (#1714)
 

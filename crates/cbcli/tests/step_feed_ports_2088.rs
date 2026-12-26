@@ -156,6 +156,17 @@ fn a_number_in_a_line_is_stored_as_python_prints_it() {
     }
 }
 
+/// Python names the source before the time, and quotes it its own way.
+#[test]
+fn a_bad_source_before_a_bad_time_is_python_s_to_name() {
+    let line = "{\"id\":\"a\",\"at\":\"next week\",\"title\":\"A\",\"source\":\"Team Chat\"}\n";
+    let h = home("2088-bad-source-and-time", &[("in/events.jsonl", line)]);
+    let file = h.data.join("in/events.jsonl");
+    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    assert_same(&h, &args, false, "bad source and time");
+    common::assert_refused_unwritten(&h, &args, "bad source and time");
+}
+
 /// Python prints these another way than the line writes them.
 #[test]
 fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
