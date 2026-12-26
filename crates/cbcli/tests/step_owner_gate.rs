@@ -1,7 +1,7 @@
 //! A piped command in an ordinary home cannot claim owner input (#1462).
 mod common;
 
-use common::{observe, prepare_setup, strict, with_env, Setup, Side};
+use common::{assert_same, observe, prepare_setup, strict, with_env, Setup, Side};
 use std::fs;
 
 #[test]
@@ -158,17 +158,15 @@ fn a_damaged_team_file_is_refused_with_the_fix() {
     }
 }
 
-/// Python reads a merge key and this reader does not: not a damaged file.
+/// #2128: a merge key in a team file means what it means to PyYAML.
 #[test]
-fn a_team_file_with_a_merge_key_is_handed_over() {
+fn a_team_file_with_a_merge_key_reads_as_python_does() {
     strict("2026-11-20T09:00:00");
     let home = team_home(
         "merge-team-file",
         "base: &base {work_start: '07:30'}\nteam-a:\n  <<: *base\n",
     );
     for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
-        let got = observe(&home, args, &Side::Native);
-        assert_eq!(got.code, Some(64), "{args:?}");
-        assert!(got.stdout.is_empty(), "{args:?}");
+        assert_same(&home, args, true, "merge-team-file");
     }
 }

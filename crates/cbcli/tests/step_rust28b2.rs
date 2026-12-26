@@ -1451,6 +1451,38 @@ const SYNTH_MANIFEST: (&str, &str) = (
     "name: synth\nversion: 0.1.0\ndescription: Synthetic.\nprovides:\n  evidence_sources: evidence.yaml\n",
 );
 
+/// #2088: a connector the plugin policy's `allowed_connectors` leaves out
+/// fails as one source; the other sources still run.
+#[test]
+fn work_collect_records_a_connector_the_policy_leaves_out() {
+    strict(NOW);
+    for mut h in [
+        home(
+            "rust28b2-collect-not-allowed-one",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                SYNTH_LOCK,
+                ("plugins/synth/careerbrew-plugin.yaml", "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: [jira, github]\n"),
+            ],
+        ),
+        home(
+            "rust28b2-collect-not-allowed-none",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                SYNTH_LOCK,
+                ("plugins/synth/careerbrew-plugin.yaml", "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: []\n"),
+            ],
+        ),
+    ] {
+        no_python(&mut h);
+        assert_same(&h, &["work", "collect"], true, "connector not allowed");
+    }
+}
+
 /// #2162: a new row whose `personal` is `0` is not personal. With project
 /// notes on, the run must not stop after the plugin command ran.
 #[test]

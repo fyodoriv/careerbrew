@@ -473,8 +473,8 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 /// stops with this sentence, which names the plugin and the fix (#2128). It
 /// is checked before the redaction terms, which such a plugin makes
 /// unreadable. The sentence may quote the manifest, so it goes to stderr,
-/// where Python's traceback puts it; stdout stays empty. None also when only
-/// this reader cannot read a team file (a merge key): Python may read it.
+/// where Python's traceback puts it; stdout stays empty. None also when this
+/// reader cannot read a team file as YAML: the refusal names that cause.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -492,7 +492,9 @@ pub(super) fn broken_plugin(
             continue;
         };
         if let Ok(text) = std::fs::read_to_string(plugin.root.join(team)) {
-            careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            if careerbrew_vault::json_yaml::yaml_read_merged(&text).is_err() {
+                return crate::handover::blame("team settings file is not readable YAML");
+            }
         }
     }
     super::rust04::error_row(ctx, command, "pluginerror");
