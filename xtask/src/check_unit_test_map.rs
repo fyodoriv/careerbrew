@@ -70,6 +70,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 
 /// A `covered` row lets the Python file go, so each of its test functions
 /// needs a line that names a Rust test or explains a Python-only assertion.
+/// An omitted detail is a note on that proof and cannot replace it.
 fn check_proofs(
     root: &Path,
     files: &BTreeSet<String>,
@@ -94,6 +95,14 @@ fn check_proofs(
             .is_none_or(|all| !all.contains(function))
         {
             findings.push(format!("{PROOFS}: {file} has no test function {function}"));
+        }
+        if let Some(reason) = rust_test.strip_prefix("not carried over:") {
+            if reason.trim().is_empty() {
+                findings.push(format!(
+                    "{PROOFS}: {file} {function} needs an omission reason"
+                ));
+            }
+            continue;
         }
         if rust_test
             .strip_prefix("Python internal:")
@@ -368,6 +377,16 @@ mod tests {
             check(root).map_err(|error| error.to_string())
         };
         assert_eq!(proofs(&format!("{one}{two}")), Ok(1));
+        let note = "tests/unit/test_a.py,TestB.test_two,not carried over: exact retry delay\n";
+        assert_eq!(proofs(&format!("{one}{note}{two}")), Ok(1));
+        let error = proofs(&format!("{one}{note}")).unwrap_err();
+        assert!(error.contains("TestB.test_two has no line"), "{error}");
+        let blank = note.replace("exact retry delay", " ");
+        let error = proofs(&format!("{one}{two}{blank}")).unwrap_err();
+        assert!(error.contains("needs an omission reason"), "{error}");
+        let stale = note.replace("TestB.test_two", "test_missing");
+        let error = proofs(&format!("{one}{two}{stale}")).unwrap_err();
+        assert!(error.contains("no test function test_missing"), "{error}");
         let internal =
             "tests/unit/test_a.py,TestB.test_two,Python internal: Python import routing\n";
         assert_eq!(proofs(&format!("{one}{internal}")), Ok(1));

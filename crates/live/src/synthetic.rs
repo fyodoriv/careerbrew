@@ -643,6 +643,124 @@ fn range_url(value: u128) -> String {
     }
 }
 
+#[test]
+fn disabled_links_skip_the_authenticated_reader() {
+    if run_in_child("disabled_links_skip_the_authenticated_reader") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::new(dir.path(), "links", false).unwrap();
+    let root = &workspace.root;
+    github(root).unwrap();
+    let http = workspace.base.join("http");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
+    let reply = http.join("api.github.com/repos_example_shop_pulls_7.json");
+    std::fs::create_dir_all(reply.parent().unwrap()).unwrap();
+    std::fs::write(
+        &reply,
+        json!({"number":7,"html_url":SHOP,"state":"closed","merged":false}).to_string(),
+    )
+    .unwrap();
+    let row = json!({"links":[SHOP]});
+    let mut calls = 0;
+    for enabled in [false, true] {
+        crate::set_setting(root, "live_open_links", json!(enabled)).unwrap();
+        let found = listen::research_with_reader(root, &row, true, |root, _, url| {
+            calls += 1;
+            let (state, _) = review::recheck_pr(root, url);
+            Ok((state, vec![]))
+        })
+        .unwrap();
+        assert_eq!(calls, usize::from(enabled));
+        assert_eq!(found[0]["opened"], enabled);
+        if enabled {
+            assert_eq!(found[0]["summary"], "closed");
+        } else {
+            assert_eq!(found[0]["reason"], listen::LINKS_OFF);
+        }
+    }
+}
+
+#[cfg(test)]
+fn run_in_child(name: &str) -> bool {
+    if std::env::var_os("CB_LIVE_CHILD").is_some() {
+        return false;
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .env_clear()
+        .env("CB_LIVE_CHILD", "1")
+        .env("PATH", "/usr/bin:/bin")
+        .args(["--exact", &format!("synthetic::{name}")])
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+        "{child:?}"
+    );
+    true
+}
+
+#[test]
+fn cycle_saves_a_safe_reason_for_a_malformed_status() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    // Workspace configures the vault and transport through process variables.
+    if run_in_child("cycle_saves_a_safe_reason_for_a_malformed_status") {
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::new(dir.path(), "status", false).unwrap();
+    let root = &workspace.root;
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!(
+        "http://bad-status.example.invalid:{}/budget",
+        listener.local_addr().unwrap().port()
+    );
+    let mut chat: Value =
+        serde_json::from_slice(&std::fs::read(fixture("live/listen/chat.json")).unwrap()).unwrap();
+    chat["messages"].as_array_mut().unwrap().truncate(1);
+    chat["messages"][0]["text"] = json!(format!(
+        "Can you check the error budget before the rollout? {url}"
+    ));
+    live::start(
+        root,
+        &std::fs::read_to_string(live_sources(&workspace, true).unwrap()).unwrap(),
+    )
+    .unwrap();
+    put(
+        &workspace.base.join("inbox/chat.json"),
+        &chat.to_string(),
+        None,
+    )
+    .unwrap();
+    crate::set_setting_text(root, "live_open_links", "true").unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut connection, _) = listener.accept().unwrap();
+        connection
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            connection.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        assert!(head.starts_with(b"GET /budget "));
+        connection.write_all(b"invalid status\r\n\r\n").unwrap();
+    });
+    live::cycle(root, true).unwrap();
+    let rows = feed::load(root).unwrap();
+    let entry = &rows[0]["research"][0];
+    assert_eq!(entry["url"], url, "{rows:?}");
+    assert_eq!(entry["opened"], false);
+    assert_eq!(entry["reason"], "url could not be read (BadStatusLine)");
+    assert_eq!(entry["by"], "cycle");
+    server.join().unwrap();
+}
+
 fn link_review(base: &Path) -> Result<Value> {
     let workspace = Workspace::new(base, "link-review", false)?;
     let root = &workspace.root;

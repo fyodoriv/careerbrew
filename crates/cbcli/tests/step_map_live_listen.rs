@@ -123,6 +123,7 @@ impl Home {
             .env("LOGNAME", "synthetic")
             .env("CAREERBREW_HOME", self.path("data"))
             .env("CAREERBREW_HTTP_FIXTURES", self.path("http"))
+            .env("CB_SYNTH_LIVE_TOKEN", "synthetic")
             .env("CAREERBREW_NATIVE_REPO", repo())
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
             .env("CAREERBREW_NOW", NOW)
@@ -324,8 +325,25 @@ fn with_reading_off_the_reason_stays_until_the_agent_reads() {
 fn with_opening_off_nothing_is_fetched() {
     let home = Home::new();
     home.may_read();
-    home.cycle();
-    // The page is recorded, so a fetch would show as opened.
+    home.put(
+        "data/work/connectors.yaml",
+        "connectors: [{kind: github, token: 'env:CB_SYNTH_LIVE_TOKEN'}]\n",
+    );
+    let gh_reply = "http/api.github.com/repos_example-shop_api_pulls_9.json";
+    let item_page = "http/github.com/example-shop_api_pull_9.html";
+    for path in [gh_reply, item_page] {
+        home.put(
+            path,
+            r#"{"number":9,"title":"Synthetic pull request","state":"open"}"#,
+        );
+    }
+    without_fixture_reads(
+        &home,
+        &["http/status.example.com/budget.html", gh_reply, item_page],
+        || {
+            home.cycle();
+        },
+    );
     for ts in [ASK, REVIEW] {
         let entry = home.row(ts)["research"][0].clone();
         assert_eq!(entry["opened"], false, "{entry}");
@@ -347,7 +365,13 @@ fn a_private_or_loopback_link_is_skipped() {
         let home = Home::new();
         home.open_links();
         home.messages(&[message(1, &format!("look {url}"), json!({}))]);
-        let out = home.run_with(&["work", "live", "cycle"], stub);
+        let fixture =
+            careerbrew_sources::http::fixture_path(Path::new("http"), url, ".html").unwrap();
+        let fixture = fixture.to_str().unwrap();
+        home.put(fixture, "<title>Synthetic private page</title>");
+        let out = without_fixture_reads(&home, &[fixture], || {
+            home.run_with(&["work", "live", "cycle"], stub)
+        });
         assert_eq!(out.status.code(), Some(0), "{url}");
         let entry = home.row(&ts(1))["research"][0].clone();
         assert_eq!(entry["opened"], false, "{url}: {entry}");
@@ -398,13 +422,48 @@ fn a_project_reference_link_is_not_opened() {
     home.open_links();
     home.project("ops", "url", BUDGET);
     home.ok(&["work", "project", "reference", "ops", BUDGET]);
-    home.cycle();
+    without_fixture_reads(&home, &["http/status.example.com/budget.html"], || {
+        home.cycle();
+    });
     let entry = home.row(ASK)["research"][0].clone();
     assert_eq!(entry["opened"], false, "{entry}");
     assert!(
         entry["reason"].as_str().unwrap().contains("reference"),
         "{entry}"
     );
+}
+
+/// In recorded mode an attempted fetch opens the corresponding reply file.
+fn without_fixture_reads<T>(home: &Home, paths: &[&str], run: impl FnOnce() -> T) -> T {
+    #[cfg(target_os = "linux")]
+    let mut watch = {
+        use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
+        // SAFETY: the descriptor is new and managed by File after creation.
+        unsafe {
+            let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+            assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+            let watch = std::fs::File::from_raw_fd(fd);
+            for path in paths {
+                let path = std::ffi::CString::new(home.path(path).as_os_str().as_bytes()).unwrap();
+                let result = libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN);
+                assert!(result >= 0, "{path:?}: {}", std::io::Error::last_os_error());
+            }
+            watch
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let _ = (home, paths);
+    let result = run();
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::{ErrorKind, Read};
+        let read = watch.read(&mut [0; 256]);
+        assert!(
+            matches!(read, Err(error) if error.kind() == ErrorKind::WouldBlock),
+            "unexpected read of a link response among {paths:?}"
+        );
+    }
+    result
 }
 
 #[test]
