@@ -445,6 +445,7 @@ work.proofs.save;work.proofs.import,"A proof index names a missing snapshot or a
 work.proofs.save;work.proofs.import,"The proof store contains duplicate IDs, so restore the last valid proof records before importing again.",crates/cbcli/src/steps/rust19intake.rs::run,state,refuse,
 work.review-ask,Review request needs configured sources or an unrecorded live review decision,crates/cbcli/src/steps/rust09.rs::review_ask;crates/cbcli/src/steps/rust14.rs::recorded_review,normal,done,#1901
 work.session.handoff;work.session.open;work.session.ask,Supported agent or stored chat state beyond the native session runner,crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,normal,done,#1895
+work.session.ask,A running session asks a question on a project with a saved quiet date.,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330
 work.session.handoff,"The handoff is empty or too long or its link is invalid, so enter a short handoff and use an HTTP or HTTPS link.",crates/cbcli/src/steps/rust15.rs::handoff,rare,refuse,
 work.session.handoff;work.session.open;work.session.ask,"The saved session, project list, wrap time or handoff is unreadable, so restore the affected file from a readable backup before retrying.",crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,state,refuse,
 work.session.list;work.session.end,Existing agent session or output outside the native session provider,crates/cbcli/src/steps/rust14.rs::session_list;crates/cbcli/src/steps/rust14.rs::session_end,normal,done,#1895
@@ -758,7 +759,7 @@ changes,"A remote business model lacks an explicit HTTPS host grant, so grant th
 changes,"A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes;work.promo,"A promotion replan or work promo with a ladder that writes window_months, expect or effort as text",crates/cbcli/src/steps/rust25.rs::document_ladder,state,done,#1835
 changes,"A promotion replan with a ladder name that holds a slash, or a ladder text field written as a list or a decimal number",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
-changes,"A promotion replan with a ladder field in another form: a decimal id, a mapping of two or more keys, an empty list, an unquoted date or a number that is not finite",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
+changes,"A promotion replan with a ladder name that holds a slash, or a ladder field in another form that the native checks refuse",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
 changes,"A promotion replan whose ladder or level name holds spaces or brackets",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
 settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,done,#2206
@@ -792,7 +793,8 @@ day.send,"A task has an expected_impact or measured_impact that the day report c
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#1835
-work.project.check,"Run check --since on a source saved as a link with a . or .. path part, a backslash, two #, a character the sender encodes, a user name, a host outside ASCII or otherwise unusual, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
+work.project.check,"Run check --since on a source saved as a link with a /. or %2e path, a backslash, two #, non-ASCII text, a character the sender encodes, a user name or an unusual host, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
+work.project.check,"Run check --since on a source saved as a link with letters outside ASCII after the host, or a path part that only starts with a dot",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,done,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835
