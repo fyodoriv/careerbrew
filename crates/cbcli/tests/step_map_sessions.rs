@@ -230,18 +230,40 @@ fn a_bad_proof_file_writes_no_notes() {
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
-    for bad in [
-        r#"["a list"]"#,
-        r#"{"Nope": {"verdict": "pass", "proofs": []}}"#,
-        r#"{"Order export": "pass"}"#,
-        r#"{"Order export": {"verdict": "maybe", "proofs": []}}"#,
-        r#"{"Order export": {"verdict": "pass", "proofs": "a link"}}"#,
+    let proof = "A --talk, --extra or --proof input is refused";
+    let no_rows = "A --rows input is invalid";
+    for (flag, bad, said, unsaid) in [
+        ("--proof", r#"["a list"]"#, proof, no_rows),
+        (
+            "--proof",
+            r#"{"Nope": {"verdict": "pass", "proofs": []}}"#,
+            proof,
+            no_rows,
+        ),
+        ("--proof", r#"{"Order export": "pass"}"#, proof, no_rows),
+        (
+            "--proof",
+            r#"{"Order export": {"verdict": "maybe", "proofs": []}}"#,
+            proof,
+            no_rows,
+        ),
+        (
+            "--proof",
+            r#"{"Order export": {"verdict": "pass", "proofs": "a link"}}"#,
+            proof,
+            no_rows,
+        ),
+        ("--rows", "", no_rows, proof),
     ] {
         std::fs::write(&file, bad).unwrap();
-        let (code, out, err) = home.run(now, &["work", "standup", "--proof", path]);
-        assert_ne!(code, 0, "{bad}: {out}{err}");
+        let saved = home.read("work/standup.json");
+        let (code, out, err) = home.run(now, &["work", "standup", flag, path]);
+        assert_eq!(code, 64, "{bad}: {out}{err}");
+        assert!(err.contains(said) && !err.contains(unsaid), "{bad}: {err}");
         assert!(!notes.exists(), "{bad}");
+        assert_eq!(home.read("work/standup.json"), saved, "{bad}");
     }
+    // The same command takes a good proof file.
     std::fs::write(
         &file,
         r#"{"Order export": {"verdict": "fail", "proofs": []}}"#,
@@ -249,6 +271,35 @@ fn a_bad_proof_file_writes_no_notes() {
     .unwrap();
     home.ok(now, &["work", "standup", "--proof", path]);
     assert!(notes.exists());
+}
+
+/// `test_issue_261.py`: an unclosed quote in `--recheck` saves no question.
+#[test]
+fn an_unclosed_recheck_quote_is_refused_with_the_fix() {
+    let home = Home::new(&[]);
+    let now = "2026-10-28T09:00:00+00:00";
+    home.ok(now, &["init"]);
+    let args = |recheck| {
+        [
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "x?",
+            "--recheck",
+            recheck,
+        ]
+    };
+    let (code, out, err) = home.run(now, &args("sh -c 'open"));
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(
+        err.contains("The --recheck command has an unclosed quote"),
+        "{err}"
+    );
+    let list = ["day", "question", "list"];
+    assert!(!home.ok(now, &list).contains("x?"));
+    home.ok(now, &args("sh -c 'true'"));
+    assert!(home.ok(now, &list).contains("x?"));
 }
 
 /// `test_v2_grader.py`: a suggestion pop-up hides the listed
