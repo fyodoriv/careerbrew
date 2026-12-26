@@ -546,7 +546,7 @@
         ],
         "stdout": "feed-rule-7dcf77f2 accepted\n"
       },
-      "served": false,
+      "served": true,
       "start": "0524ee654a981c61cd87e63ee4a7920fa256f1edc7ec26053f226930f93301f1"
     },
     "accept_keeps_a_rules_file_in_rare_yaml_as_python_does#1": {
