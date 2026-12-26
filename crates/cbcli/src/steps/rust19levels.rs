@@ -227,7 +227,7 @@ pub(super) fn print_error(line: &str) -> Option<String> {
         format!("characters in position {at}-{}", at + run - 1)
     };
     Some(format!(
-        "error: 'utf-8' codec can't encode {what}: surrogates not allowed"
+        "'utf-8' codec can't encode {what}: surrogates not allowed"
     ))
 }
 

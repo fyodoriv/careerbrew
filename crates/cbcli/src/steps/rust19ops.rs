@@ -1109,7 +1109,12 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     Some(match show_bands(data, &wanted, json_out, terms) {
         Some(Ok(text)) => out(text, 0),
         // Python says why after the lines before the one it cannot encode.
-        Some(Err((text, error))) => out(format!("{text}{}", super::say_text(&error, terms)), 2),
+        Some(Err((text, error))) => {
+            let class = "unicodeencodeerror";
+            let mut stop = super::rust14::cli_error(ctx, "jobs.levels", class, &error);
+            stop.stdout.insert_str(0, &text);
+            stop
+        }
         None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
     })
 }
