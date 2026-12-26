@@ -42,6 +42,7 @@ fn a_refused_plugin_source_leaves_the_empty_plugins_folder_as_python_does() {
     for (name, manifest) in [
         ("no manifest", None),
         ("bad manifest", Some("name: Bad\nversion: '1'\n")),
+        ("unreadable manifest", Some("name: [\n")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("data");

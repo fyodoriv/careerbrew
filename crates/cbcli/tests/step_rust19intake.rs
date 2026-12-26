@@ -4,6 +4,7 @@ mod oracle;
 use common::*;
 use oracle::{assert_same, compare_live, prepare_setup};
 use std::fs;
+use std::path::Path;
 
 const CLAIM: &str = r#"{"claim":"Built a test suite!", "project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}"#;
 const LINK: &str = r#"{"claim":"Published a demo","url":"https://EXAMPLE.com/demo/#demo","fetched_at":"2026-11-20T08:45:01Z"}"#;
@@ -156,6 +157,128 @@ fn proof_import_counts_what_it_skips() {
         compare_live(&h, &args, true, "import summary");
         args.push("--json");
         assert_same(&h, &args, true, "work.proofs.import");
+    }
+}
+
+/// Claims are saved in the order of the index, and a file or a line that
+/// Python cannot read is skipped or refused as Python does it.
+#[test]
+fn proof_files_are_read_as_python_reads_them() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-unreadable",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    const ROW: &str =
+        "{\"claim\":\"kept\",\"url\":\"https://example.com/a\",\"fetched_at\":\"2026-11-10\"}\n";
+    const FULL: &str = r#"{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","sources":[{"url":"https://example.com/a","fetched_at":"2026-11-10"}]}"#;
+    let write = |name: &str, bytes: &[u8]| {
+        let path = h._dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, bytes).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000))
+            .unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    for (folder, index, text) in [
+        (
+            "order",
+            "index.json",
+            &br#"{"zeta":{"url":"https://example.com/1"},"Alpha":{"url":"https://example.com/2"},"mid":{"url":"https://example.com/3"},"zeta":{"url":"https://example.com/4"}}"#[..],
+        ),
+        (
+            "number",
+            "index.yaml",
+            b"2: {url: \"https://example.com/5\"}\nnine: {url: \"https://example.com/6\"}\n",
+        ),
+        (
+            "date",
+            "index.yaml",
+            b"- claim: x\n  date: 2026-02-30\n",
+        ),
+        ("broken", "index.json", b"{not: [valid"),
+        ("bytes", "index.json", b"\xff\xfe"),
+        // A date is no claim as a key, and no file list as a value.
+        (
+            "datekey",
+            "index.yaml",
+            b"2026-11-03: {url: \"https://example.com/7\"}\n",
+        ),
+        (
+            "datevalue",
+            "index.yaml",
+            b"x: 2026-11-03\ny: {url: \"https://example.com/8\"}\n",
+        ),
+    ] {
+        write(&format!("{folder}/{index}"), text);
+        let rows = format!(
+            "{}{{\"claim\":\"late\",\"url\":\"https://example.com/b\",\"fetched_at\":NaN}}\n{{\"claim\":\n",
+            ROW.replace("kept", folder).replace("/a", folder)
+        );
+        let path = write(&format!("{folder}/rows.jsonl"), rows.as_bytes());
+        let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
+        assert_same(&h, &["work", "proofs", "import", dir], true, folder);
+    }
+    let surrogate = FULL
+        .replace("kept", "other")
+        .replace(r#""2026-11-10""#, r#""2026-11-10","snapshot":"\ud800""#);
+    for (name, bytes) in [
+        ("syntax.json", b"{not: [valid".to_vec()),
+        ("date.yaml", b"- claim: x\n  date: 2026-02-30\n".to_vec()),
+        ("bytes.json", b"[{\"claim\":\"\xff\"}]".to_vec()),
+        (
+            "surrogate.json",
+            format!("[{FULL},{surrogate}]").into_bytes(),
+        ),
+    ] {
+        let file = write(name, &bytes);
+        let args = [
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            &file,
+            "--verdict",
+            "pass",
+        ];
+        assert_same(&h, &args, true, name);
+    }
+    // Python reads these, so native must not refuse, skip or change them.
+    const FLOW: &str = "- claim: x\n  co_owners: [a,\n]\n";
+    let save = |name: &str, bytes: &[u8]| {
+        let file = write(name, bytes);
+        let args = [
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            &file,
+            "--verdict",
+            "pass",
+        ];
+        assert_same(&h, &args, false, name);
+    };
+    save("flow.yaml", FLOW.as_bytes());
+    let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
+    save("note.json", format!("[{noted}]").as_bytes());
+    let unused = FULL.replace(
+        r#""2026-11-10""#,
+        r#""2026-11-10","snapshot":"ok","body":"\ud800""#,
+    );
+    save("unused.json", format!("[{unused}]").as_bytes());
+    let huge = "{\"claim\":\"big\",\"url\":\"https://example.com/c\",\"fetched_at\":\"2026-11-10\",\"n\":1e400}\n";
+    for (folder, name, text) in [
+        ("flow", "index.yaml", FLOW.to_owned()),
+        ("huge", "rows.jsonl", format!("{huge}{ROW}")),
+    ] {
+        let path = write(&format!("{folder}/{name}"), text.as_bytes());
+        let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
+        assert_same(&h, &["work", "proofs", "import", dir], false, folder);
     }
 }
 

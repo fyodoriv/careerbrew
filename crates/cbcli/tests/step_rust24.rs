@@ -3215,16 +3215,19 @@ fn project_sync_writes_the_notes_python_writes() {
 #[test]
 fn project_sync_leaves_unproven_note_inputs_to_python() {
     strict(NOW);
-    for (id, feed, notes) in [
+    for (id, feed, notes, served) in [
         (
             "sync-compact-date",
             r#"{"id":"ev-1","title":"SYN-1","at":"20261119T1000"}"#,
             "# Synthetic notes\n",
+            false,
         ),
+        // Windows line endings are read as Python reads them.
         (
             "sync-crlf-notes",
             r#"{"id":"ev-1","title":"SYN-1","at":"2026-11-19"}"#,
             "# Synthetic notes\r\n",
+            true,
         ),
     ] {
         let home = prepare_setup(&Setup {
@@ -3235,7 +3238,8 @@ fn project_sync_leaves_unproven_note_inputs_to_python() {
         plant(&home, "work/feed/events.jsonl", feed);
         plant(&home, "notes.md", notes);
         plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
-        refused(&home, &["work", "project", "sync"], id);
+        let check = if served { same } else { refused };
+        check(&home, &["work", "project", "sync"], id);
     }
 }
 
@@ -4588,10 +4592,10 @@ fn indie_review_refuses_what_it_cannot_prove() {
         cli: &[],
         files: &[("machine.yaml", "role: corporate\n")],
     });
-    refused(
-        &corporate,
-        &["indie", "review", "--json"],
-        "indie.review corporate",
+    let review: &[&str] = &["indie", "review", "--json"];
+    assert!(
+        assert_same(&corporate, review, true, "indie.review corporate"),
+        "indie.review on a corporate machine handed over"
     );
 }
 

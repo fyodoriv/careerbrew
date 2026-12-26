@@ -536,3 +536,96 @@ fn groups_hold_only_alike_items_and_the_list_stops_at_one_hundred() {
     assert!(out.contains(" t100 ") && !out.contains(" t101 "), "{out}");
     assert!(out.contains("more of"), "{out}");
 }
+
+#[test]
+fn a_document_reached_by_a_folder_link_is_checked_as_the_saved_file() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let documents = home.base.join("documents");
+    fs::create_dir(&documents).unwrap();
+    let actual = documents.join("kickoff.md");
+    fs::write(&actual, "# Synthetic kickoff\n").unwrap();
+    let link = home.base.join("shortcut");
+    std::os::unix::fs::symlink(&documents, &link).unwrap();
+    let alias = link.join("kickoff.md");
+    let alias = alias.to_str().unwrap();
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(NOW, &["work", "project", "source", "billing", "doc", alias]);
+    let added = home.read("work/projects.yaml");
+    assert!(added.contains(actual.to_str().unwrap()) && !added.contains(alias));
+
+    let since = home.ok(
+        NOW,
+        &["work", "project", "check", "billing", alias, "--since"],
+    );
+    assert!(since.contains("never checked"), "{since}");
+    assert!(since.contains(actual.to_str().unwrap()), "{since}");
+    assert!(since.contains("of 1 "), "{since}");
+    assert_eq!(home.read("work/projects.yaml"), added);
+    home.ok(NOW, &["work", "project", "reference", "billing", alias]);
+    assert!(home.read("work/projects.yaml").contains("reference: true"));
+    home.ok(
+        NOW,
+        &[
+            "work", "project", "check", "billing", alias, "--status", "Reviewed",
+        ],
+    );
+    let checked = home.read("work/projects.yaml");
+    assert!(checked.contains("status: Reviewed") && !checked.contains("checked_at: null"));
+    assert_eq!(checked.matches("kind: doc").count(), 1);
+}
+
+#[test]
+fn an_item_is_never_read_with_the_connector_of_another_host() {
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        (
+            "work/connectors.yaml",
+            "connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM', api: 'https://github.other.example.com'}]\n",
+        ),
+    ]);
+    // The other host would answer. So a read with it would show the title.
+    let replies = home.base.join("replies");
+    fs::create_dir_all(replies.join("github.other.example.com")).unwrap();
+    fs::write(
+        replies.join("github.other.example.com/repos_acme_billing_pulls_41.json"),
+        json!({"number":41,"title":"Synthetic other ledger","state":"open",
+            "updated_at":"2026-10-19T08:00:00Z"})
+        .to_string(),
+    )
+    .unwrap();
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "add",
+            "billing",
+            "--memory",
+            "work/notes.md",
+        ],
+    );
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
+            ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap()),
+            ("CB_SYNTH_ITEM", "synthetic"),
+        ],
+        &[
+            "work",
+            "project",
+            "absorb",
+            "billing",
+            "https://github.example.com/acme/billing/pull/41",
+        ],
+    );
+    let records = home.read("work/projects.yaml");
+    let notes = fs::read_to_string(home.data.join("work/notes.md")).unwrap_or_default();
+    let all = format!("{out}{err}{records}{notes}");
+    assert_ne!(code, 64, "{all}");
+    assert!(
+        all.contains("does not match this item host"),
+        "{code}: {all}"
+    );
+    assert!(!all.contains("Synthetic other ledger"), "{all}");
+}

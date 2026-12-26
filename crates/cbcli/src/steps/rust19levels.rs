@@ -559,6 +559,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_reply_that_is_too_slow_is_named() {
+        let slow = SourceError::new("TimeoutError", "timed out");
+        assert_eq!(refused(slow), "levels.fyi did not answer in 30 s");
+    }
+
+    #[test]
     fn only_this_machine_may_stand_in_for_the_server() {
         let named = |url: &str| server_from(Some(url.to_owned()));
         assert_eq!(named("http://127.0.0.1:9/"), "http://127.0.0.1:9/");

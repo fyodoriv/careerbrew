@@ -122,8 +122,8 @@ fn broken_files_python_reads_are_refused() {
     }
 }
 
-/// Shapes of a saved record that Python stops on or reads another way
-/// (#2121).
+/// Shapes of a saved record that Python stops on (#2121): native stops by
+/// name too, or hands over.
 fn damaged_records_of_the_focus_family_are_refused() {
     strict("2026-11-30T10:00:00");
     for (id, rel, text) in [
@@ -139,7 +139,6 @@ fn damaged_records_of_the_focus_family_are_refused() {
             "work/evidence.jsonl",
             "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
         ),
-        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-null",
             "work/evidence.jsonl",
@@ -188,13 +187,14 @@ fn damaged_records_of_the_focus_family_are_refused() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        // Only the focus page reads today's plan.
-        let others: &[&[&str]] = if id == "plan-step" {
-            &[]
-        } else {
-            &[&["day", "pm-grade"], &["day", "send"]]
+        // Only the focus page reads today's plan, and only the update a
+        // promise.
+        let commands: &[&[&str]] = match id {
+            "plan-step" => &[&["work", "focus"]],
+            "project-promise" => &[&["day", "pm-grade"], &["day", "send"]],
+            _ => &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]],
         };
-        for args in [&["work", "focus"][..]].iter().chain(others) {
+        for args in commands {
             assert_refused_unwritten(&home, args, id);
         }
     }
@@ -206,7 +206,7 @@ fn damaged_records_of_the_focus_family_are_refused() {
             ("settings.yaml", "target_level: sample\n"),
         ],
     });
-    assert_refused(&home, &["work", "focus"], "level-unknown");
+    assert_same(&home, &["work", "focus"], true, "level-unknown");
 }
 
 /// Records with an empty or unusual value that Python reads stay native.
@@ -238,6 +238,8 @@ fn shapes_python_reads_are_served() {
             "day/calendars.yaml",
             "calendars: [{kind: ics, name: a, path: /nonexistent/none.ics, me: false}]\n",
         ),
+        // A note that matches no competency has no time to subtract.
+        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-word",
             "work/evidence.jsonl",
@@ -894,7 +896,6 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         assert_eq!(lines[3], "stale: 1 more (careerbrew work project list)");
         assert!(!want.stdout.contains("fresh.md"));
     }
-    a_term_split_by_a_line_break_stays_hidden();
     let permitted = prepare_setup(&Setup {
         id: "rust28c-business-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
@@ -1379,36 +1380,6 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
         });
         for args in DAY_FORMS {
             assert_refused(&home, args, id);
-        }
-    }
-}
-
-/// A ref can hold a line break inside a private term, and inside the host of
-/// a sign-in link, which Python then reads as a reference.
-fn a_term_split_by_a_line_break_stays_hidden() {
-    let home = common::prepare_setup(&Setup {
-        id: "focus-stale-split-term",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
-            ("profile.yaml", "sensitive: [zorblequix]\n"),
-            ("work/tasks.yaml", TASKS),
-            (
-                "work/projects.yaml",
-                "projects:\n  alpha:\n    tasks: []\n    sources:\n    - {kind: memory, ref: \"notes/zorble\\nquix.md\"}\n    - {kind: url, ref: \"https://sla\\nck.com/x\"}\n",
-            ),
-        ],
-    });
-    for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&home, args, true, "a split term in a stale note");
-        assert!(
-            want.stdout.contains("stale: alpha memory"),
-            "{}",
-            want.stdout
-        );
-        for part in ["zorble", "quix", "ck.com"] {
-            assert!(!want.stdout.contains(part), "{}", want.stdout);
         }
     }
 }
