@@ -27,6 +27,8 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         "/page.ics" => (ok, b"<!doctype html><p>Sign in to go on</p>".to_vec()),
         "/words.ics" => (ok, b"not a calendar\n".to_vec()),
         "/cut.ics" => (ok, b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n".to_vec()),
+        // One whole event, and the calendar never closes.
+        "/open.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "").into_bytes()),
         "/marked.ics" => (ok, [b"\xef\xbb\xbf", EVENT.as_bytes()].concat()),
         "/latin.ics" => (
             ok,
@@ -115,7 +117,7 @@ fn a_link_that_gives_no_calendar_is_like_python() {
     strict(NOW);
     let base = serve();
     for name in [
-        "empty", "page", "words", "cut", "marked", "latin", "zone", "card", "gone",
+        "empty", "page", "words", "cut", "open", "marked", "latin", "zone", "card", "gone",
     ] {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-link-{name}"), calendars, &[]);
@@ -153,6 +155,11 @@ fn local_cases() -> Vec<Local> {
             "words",
             "~/cal.ics",
             Some(Some(b"not a calendar\n".to_vec())),
+        ),
+        (
+            "open",
+            "~/cal.ics",
+            Some(Some(EVENT.replace("END:VCALENDAR\r\n", "").into_bytes())),
         ),
         ("relative", "Cargo.toml", None),
         ("relative-gone", "no-such-calendar.ics", None),

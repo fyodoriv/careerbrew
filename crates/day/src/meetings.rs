@@ -119,8 +119,8 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 }
 
 /// What Python's parser makes of a text: the calendar, or `ValueError` for a
-/// text with a byte-order mark or with no whole component. None for a shape
-/// only Python reads.
+/// text with a byte-order mark, with no whole component, or cut before the
+/// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
     let begins = |word: &str| {
         text.split(['\r', '\n']).any(|line| {
@@ -128,10 +128,35 @@ fn calendar_text(text: String) -> Option<Read> {
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         })
     };
-    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") {
+    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
     plain_ics(&text).then_some(Ok(text))
+}
+
+/// A download cut before the calendar closes: more components open than
+/// close, and no line closes the calendar.
+fn cut(text: &str) -> bool {
+    let unfolded = unfold(text);
+    let lines = || unfolded.split(['\r', '\n']);
+    let count = |word: &str| {
+        lines()
+            .filter(|line| {
+                line.get(..word.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(word))
+            })
+            .count()
+    };
+    count("BEGIN:") > count("END:")
+        && !lines().any(|line| line.trim_end().eq_ignore_ascii_case("END:VCALENDAR"))
+}
+
+/// The text with its folded lines joined.
+fn unfold(text: &str) -> String {
+    text.replace("\r\n ", "")
+        .replace("\r\n\t", "")
+        .replace("\n ", "")
+        .replace("\n\t", "")
 }
 
 /// The local file of a calendar, which Python reads before a `url`.
@@ -278,12 +303,7 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
-    let unfolded = text
-        .replace("\r\n ", "")
-        .replace("\r\n\t", "")
-        .replace("\n ", "")
-        .replace("\n\t", "");
-    calendar::upper_names(&unfolded).starts_with("BEGIN:VCALENDAR")
+    calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
 }
 
 /// `calendar.events_for(day)` with every fact of each event, for calendars
