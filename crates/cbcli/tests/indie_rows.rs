@@ -779,16 +779,18 @@ fn no_amount_and_no_hypothesis_leave_through_agent_output() {
         said += &indie.ok(&[&["indie"], args].concat());
     }
     assert!(said.contains("10.0% of the target"), "{said}");
-    let pages: Vec<String> = tree(&indie.home.data)
+    // Every kept page, so a later command cannot hide the indie day page.
+    let pages: Vec<String> = tree(&indie.home.data.join("out/reports"))
         .into_iter()
-        .filter(|path| path.ends_with("indie-day/latest.html"))
+        .filter(|path| path.extension().is_some_and(|kind| kind == "html"))
         .map(|path| std::fs::read_to_string(path).unwrap())
         .collect();
-    assert_eq!(pages.len(), 1);
-    assert!(pages[0].contains("Indie day"), "{}", pages[0]);
+    assert!(pages.iter().any(|page| page.contains("Indie day")));
     for secret in [AMOUNT, "4321", CANARY] {
         assert!(!said.contains(secret), "{secret}: {said}");
-        assert!(!pages[0].contains(secret), "{secret} is on the run page");
+        for page in &pages {
+            assert!(!page.contains(secret), "{secret} is on a run page");
+        }
     }
 }
 
