@@ -474,7 +474,8 @@ The release program (`target/release/careerbrew-native`) still provides the CLI 
 ### Seed and server helpers without Python (#2463)
 
 `pm-cut-seed`, `live-health-fixture` and the commands of `api-timing` run the release program.
-The first two set `CAREERBREW_NATIVE_PYTHON=off`, so a command or a route that hands over fails the run.
+A route that still hands over goes to Python through the program's own fallback.
+One command still starts Python: the watcher cycle of `api-timing`, until the program serves a cycle after a `work note` (#2509).
 Build the program first: `scripts/build-native.sh`.
 The check of the US-59 seed with the real program is `xtask/tests/pm_cut_seed_app.rs`.
 

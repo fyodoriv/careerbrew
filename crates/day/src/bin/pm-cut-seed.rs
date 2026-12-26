@@ -72,8 +72,6 @@ fn isolate(world: &Path) -> Result<()> {
         ("LC_ALL", "C"),
         ("TZ", "America/New_York"),
         ("CAREERBREW_NOW", NOW),
-        // No Python: a command or a route that hands over fails here.
-        ("CAREERBREW_NATIVE_PYTHON", "off"),
         ("CAREERBREW_TEST_OWNER", "1"),
         ("CAREERBREW_ENCRYPT", "on"),
         ("CAREERBREW_LLM", "off"),

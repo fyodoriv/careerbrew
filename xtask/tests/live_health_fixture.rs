@@ -17,7 +17,6 @@ const BIN: &str = env!("CARGO_BIN_EXE_live-health-fixture");
 const LIMIT: Duration = Duration::from_secs(15);
 const APP: &str = r#"#!/bin/sh
 set -eu
-[ "$CAREERBREW_NATIVE_PYTHON" = off ]
 [ "$CAREERBREW_LLM" = off ] && [ "$CAREERBREW_EVENTS" = off ] && [ "$CAREERBREW_NOTIFY" = off ]
 [ -z "${CAREERBREW_NOW:-}" ] && [ -z "${UNRELATED_PARENT_VARIABLE:-}" ]
 [ -d "$HOME" ]

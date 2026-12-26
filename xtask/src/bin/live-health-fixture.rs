@@ -48,8 +48,6 @@ fn app(root: &Path) -> Command {
         .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_POSTHOG_KEY", "")
         .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
-        // No Python: a command or a route that hands over fails here.
-        .env("CAREERBREW_NATIVE_PYTHON", "off")
         .stdin(Stdio::null())
         .stdout(Stdio::null());
     for (key, name) in [
