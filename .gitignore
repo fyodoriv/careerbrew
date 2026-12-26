@@ -473,6 +473,7 @@ __pycache__/
 !/xtask/src/bin/pm-proof.rs
 !/xtask/src/bin/live-health-fixture.rs
 !/xtask/src/bin/api-timing.rs
+!/xtask/src/native_program.rs
 !/xtask/src/bin/release-checks/
 !/xtask/src/bin/release-checks/driver.rs
 !/xtask/src/bin/stage-launcher.rs

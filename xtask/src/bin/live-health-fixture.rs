@@ -3,6 +3,7 @@
 //! Real-clock browser fixture. One invocation owns the scratch root and
 //! runs the application CLI in an isolated environment for every command.
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use careerbrew_xtask::native_program::{check, RELEASE};
 use chrono::{DateTime, SecondsFormat, Timelike, Utc};
 use serde_json::json;
 use std::{
@@ -38,7 +39,7 @@ fn timezone(instant: DateTime<Utc>) -> String {
 }
 
 fn app(root: &Path) -> Command {
-    let mut cmd = Command::new("target/release/careerbrew-native");
+    let mut cmd = Command::new(RELEASE);
     cmd.env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("LANG", "C")
@@ -197,6 +198,7 @@ fn serve(root: &Path, deadline: Instant) -> io::Result<()> {
 }
 
 fn fixture() -> io::Result<()> {
+    check(Path::new("."), Path::new(RELEASE)).map_err(io::Error::other)?;
     for signal in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: install a process-lifetime handler before spawning any threads.
         if unsafe { libc::signal(signal, stop as *const () as libc::sighandler_t) } == libc::SIG_ERR

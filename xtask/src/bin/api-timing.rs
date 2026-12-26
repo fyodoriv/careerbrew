@@ -1,5 +1,6 @@
 //! US-64 API timing. Each invocation owns its server group, token and seed directory.
 //! Cache decisions and version changes determine success. Durations are observations.
+use careerbrew_xtask::native_program::{check, RELEASE};
 use serde_json::{json, Value};
 use std::{
     env,
@@ -237,7 +238,7 @@ impl Seed {
             python.args(["-m", "careerbrew"]);
             python
         } else {
-            self.command("target/release/careerbrew-native")
+            self.command(RELEASE)
         };
         cmd.args(args);
         if args.first() == Some(&"work") {
@@ -549,6 +550,11 @@ fn main() -> ExitCode {
         {
             return ExitCode::FAILURE;
         }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if let Err(problem) = check(&root, Path::new(RELEASE)) {
+        eprintln!("api-timing: {problem}");
+        return ExitCode::FAILURE;
     }
     let report = match Seed::new(opts.port).and_then(|seed| measure(&seed)) {
         Ok(report) => report,

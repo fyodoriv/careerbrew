@@ -139,3 +139,25 @@ fn early_exit_never_publishes_readiness() {
         .next()
         .is_none());
 }
+
+#[test]
+fn a_missing_or_old_program_names_its_path_and_the_build_script() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let refused = |mut cmd: Command| {
+        let output = cmd.stderr(Stdio::piped()).output().unwrap();
+        assert!(!output.status.success());
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains("target/release/careerbrew-native"), "{text}");
+        assert!(text.contains("run scripts/build-native.sh"), "{text}");
+        text
+    };
+    let cmd = fixture(&base);
+    fs::create_dir(base.join("scripts")).unwrap();
+    fs::write(base.join("scripts/build-native.sh"), "exit 1\n").unwrap();
+    assert!(refused(cmd).contains("is old or does not run"));
+    fs::remove_file(base.join("target/release/careerbrew-native")).unwrap();
+    let mut cmd = Command::new(BIN);
+    cmd.current_dir(&base).env_clear().stdin(Stdio::null());
+    assert!(refused(cmd).contains("no program at"));
+}
