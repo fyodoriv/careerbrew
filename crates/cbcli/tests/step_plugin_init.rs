@@ -1374,7 +1374,9 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
 fn assert_same_until_the_cut(native: &str, python: &str, both: &str) {
     assert!(native.contains(both), "{native}");
     assert!(python.contains(both), "{python}");
-    if cfg!(target_os = "linux") {
+    // Answers come from Linux. A run-time check: the recorded cases are the
+    // same on every system, and only a Linux run can ask for the whole text.
+    if std::env::consts::OS == "linux" {
         assert_eq!(native, python);
     }
     assert!(
