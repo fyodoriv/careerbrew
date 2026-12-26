@@ -387,3 +387,21 @@ A draft save checks the key and encodes the text before creating the draft
 folder or changing data folder permissions. An invalid key leaves the draft
 and its links untouched. Key creation and folder changes set the request
 thread’s write flag before they start.
+
+### Collector recovery (#2007)
+
+The company sender saves an encrypted receipt in `telemetry-hec-receipt.json`
+before updating the cursor. It binds the accepted log prefix to the installation
+and consent time. It keeps fingerprints of up to 2,000 accepted rows, the send
+backlog limit. When the log changes, each match consumes one saved occurrence.
+The sender keeps the saved byte cursor when a rewritten log still reaches it.
+If recovery must reread rows, it excludes the consent second and all earlier
+seconds, even if that costs a usage row. The receipt keeps the end of the
+rescan and one fingerprint per remaining match across 500-row batches and
+cursor retries. Later appends fall outside that window.
+A normal append can include identical events. A rewritten log cannot distinguish
+a new byte-identical row from a retained one.
+
+Delivery is at least once if the process stops between collector acceptance and
+the receipt write, or if both local saves fail. The collector would need to
+recognize retries to close that gap. The receipt holds no event bodies or tokens.
