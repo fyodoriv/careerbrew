@@ -1365,49 +1365,41 @@ pub(super) mod populated {
         ready_with_plugins(ctx, false, false, true)
     }
 
-    /// `ready` for `work feed add`: Python keeps the events when the project
-    /// file cannot be loaded, and logs a `work.promise` error.
-    /// Two cases stay with Python, before the first write: YAML that this
-    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
-    /// terminal a file that fails to read for another reason than its
-    /// permissions (`closed_projects` answers that one).
-    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
+    /// Check the project record once, before ingestion. With sync off, a
+    /// failed promise lookup does not prevent the feed from saving events.
+    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<std::result::Result<bool, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
-        match context.store().read_yaml(&path, Canon::Null, false) {
-            Err(StoreError::Codec(_)) => None,
-            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                Some(allowed)
-            }
-            Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
-            _ => Some(allowed),
+        let (problem, fix) = match context.store().read_yaml(&path, Canon::Null, false) {
+            // PyYAML can still read some forms the native YAML reader cannot.
+            Err(StoreError::Codec(_)) => return None,
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
+                "no permission to read it",
+                "run chmod u+r work/projects.yaml in the data folder",
+            ),
+            Err(StoreError::NoKey | StoreError::Vault) => (
+                "cannot open the sealed project record",
+                "restore the file and its matching key from a backup",
+            ),
+            Err(_) if !path.is_dir() && allowed => return None,
+            _ => return Some(Ok(allowed)),
+        };
+        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
+            return Some(Ok(allowed));
         }
+        Some(Err(closed_projects(problem, fix)))
     }
 
-    /// The refusal for a project file that the user may not read (#2496). It
-    /// comes before the first write. With the sync off, Python never stops on
-    /// the file, so there is nothing to refuse.
-    pub(crate) fn closed_projects(ctx: &Ctx) -> Option<Outcome> {
-        if !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
-            return None;
-        }
-        let error = std::fs::File::open(ctx.root.join("work/projects.yaml")).err()?;
-        if error.kind() != std::io::ErrorKind::PermissionDenied {
-            return None;
-        }
-        let message = careerbrew_vault::damaged::message(
-            "work/projects.yaml",
-            "whole file",
-            "no permission to read it",
-            "run chmod u+r work/projects.yaml in the data folder",
-        );
-        Some(Outcome {
+    fn closed_projects(problem: &str, fix: &str) -> Outcome {
+        let message =
+            careerbrew_vault::damaged::message("work/projects.yaml", "whole file", problem, fix);
+        Outcome {
             stdout: String::new(),
             stderr: format!("{message}\n"),
             code: 1,
-            emit_event: true,
-        })
+            emit_event: false,
+        }
     }
 
     /// The class of the exception Python's project memory sync stops with on

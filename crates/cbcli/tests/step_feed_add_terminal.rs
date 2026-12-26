@@ -9,6 +9,9 @@ mod common;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
+#[allow(dead_code)]
+#[path = "common/sealed_day.rs"]
+mod sealed_day;
 
 use common::{strict, Home, Observed, Setup, Side};
 use oracle::{answer, portable_args, prepare_setup, result, start};
@@ -57,6 +60,72 @@ fn python_answer(h: &Home, label: &str) -> Value {
 const SYNC_OFF: (&str, &str) = ("settings.yaml", "project_memory_sync: false\n");
 const SYNC_ZERO: (&str, &str) = ("settings.yaml", "project_memory_sync: 0\n");
 const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n");
+
+/// An unreadable sealed project file matters only when publishing project memory.
+#[test]
+fn sealed_projects_stop_a_terminal_import_only_with_sync_on() {
+    use careerbrew_vault::{seal, synthetic::key_for_data, MAGIC};
+    use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+    strict(NOW);
+    for damage in ["missing", "wrong", "cut"] {
+        for sync in [true, false] {
+            let mut h = home("sealed-projects", if sync { &[] } else { &[SYNC_OFF] });
+            let path = h.data.join(PROJECTS);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let key_path = Path::new(&h.key);
+            let key = key_for_data(&h.data, key_path, true).unwrap();
+            let backup = seal(&key, b"projects: {}\n").unwrap();
+            let mut saved = backup.clone();
+            match damage {
+                "missing" => fs::rename(key_path, h.home.join("saved.key")).unwrap(),
+                "wrong" => {
+                    fs::rename(key_path, h.home.join("saved.key")).unwrap();
+                    key_for_data(&h.data, key_path, true).unwrap();
+                }
+                _ => saved.truncate(MAGIC.len() + 5),
+            }
+            fs::write(&path, &saved).unwrap();
+            let trap = h.home.join("trap");
+            fs::write(&trap, "#!/bin/sh\ntouch \"$HOME/called\"\nexit 9\n").unwrap();
+            fs::set_permissions(&trap, fs::Permissions::from_mode(0o700)).unwrap();
+            for tool in ["python", "python3", "open", "xdg-open", "curl", "sendmail"] {
+                std::os::unix::fs::symlink(&trap, h.home.join(tool)).unwrap();
+            }
+            common::with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", trap.to_str().unwrap());
+            let tools = format!("{}:/usr/bin:/bin", h.home.display());
+            common::with_env(&mut h, "PATH", &tools);
+            let tree = || {
+                let mut files = Vec::new();
+                sealed_day::tree(&h.data, &mut files);
+                files
+            };
+            let input = h.data.join(EVENTS.0);
+            let args = ["work", "feed", "add", input.to_str().unwrap()];
+            let before = tree();
+            let mut got = common::terminal_current(&h, &args);
+            assert_eq!(fs::read(&path).unwrap(), saved);
+            if sync {
+                assert_eq!(got.code, Some(1), "{damage}: {}", got.stdout);
+                assert_eq!(got.stdout.replace('\r', ""), concat!(
+                    "error: work/projects.yaml, whole file: cannot open the sealed project record ",
+                    "(fix: restore the file and its matching key from a backup). Nothing was changed.\n"
+                ));
+                assert_eq!(tree(), before);
+                assert_eq!(Path::new(&h.key).exists(), damage != "missing");
+                fs::write(&path, &backup).unwrap();
+                if damage != "cut" {
+                    fs::rename(h.home.join("saved.key"), &h.key).unwrap();
+                }
+                got = common::terminal_current(&h, &args);
+            }
+            assert_eq!(got.code, Some(0), "{damage}: {}", got.stdout);
+            assert!(got.stdout.starts_with("added 2 event(s)"), "{}", got.stdout);
+            let events = fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
+            assert_eq!(events.lines().count(), 2);
+            assert!(!h.home.join("called").exists());
+        }
+    }
+}
 
 /// `folder`: a folder stands where the file belongs, so nothing opens it.
 fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {

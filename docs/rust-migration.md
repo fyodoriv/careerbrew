@@ -15261,7 +15261,9 @@ Both first forget the notes of events that became personal, and log `work.memory
 With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
 A file with no read permission is different: on a terminal with the sync on, native refuses it before the first write, names the file and the repair, and changes nothing (owner decision of 26 December 2026).
 With the sync off, native saves the events and ends with success, as Python does.
-A file that fails to read for another reason, such as a broken encryption, still uses Python on a terminal.
+The same rule applies when the sealed project file is cut or its key is missing or wrong.
+With sync on, restore the file and its matching key from a backup, then retry the import.
+The check opens the file without creating a key or writing an event.
 
 - **Hypothesis**: native gives Python's screen and exit code in these cases.
 - **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
