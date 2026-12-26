@@ -729,7 +729,7 @@ fn a_project_list_can_be_watched_and_archived() {
 
 #[test]
 fn work_steps_get_stages_from_what_they_declare() {
-    let stages = |name: &str, steps: Value, script: &str| {
+    let check_stages = |name: &str, steps: &Value| {
         // The CLI adds /careerbrew first. Also exercise plugin lists on
         // their own so that an extra initial stage cannot go unnoticed.
         let entries: Vec<_> = steps
@@ -777,6 +777,9 @@ fn work_steps_get_stages_from_what_they_declare() {
             "258-gone" => check("/a", 1, "after /gone: not in today's plan, ignored"),
             _ => {}
         }
+    };
+    let stages = |name: &str, steps: Value, script: &str| {
+        check_stages(name, &steps);
         let settings = format!("work_steps: {steps}\n");
         run(name, &[("settings.yaml", &settings)], script);
     };
@@ -791,15 +794,14 @@ fn work_steps_get_stages_from_what_they_declare() {
         ]),
         plan,
     );
-    stages(
-        "258-scope",
-        json!([
-            step("/a", "repo"),
-            step("/b", "repo/web"),
-            step("/c", "repository")
-        ]),
-        plan,
-    );
+    let mut scopes = json!([
+        step("/a", "repo"),
+        step("/b", "repo/web"),
+        step("/c", "repository")
+    ]);
+    stages("258-scope", scopes.clone(), plan);
+    scopes[1]["scope"] = json!(["repo/web"]);
+    check_stages("258-scope", &scopes);
     stages(
         "258-long",
         json!([

@@ -345,7 +345,7 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 |---|---|---|
 | `step` | the slash command or skill to run | `step: /review-prs` |
 | `after` | wait until these steps are done or blocked (a name not in today's plan is ignored) | `after: /step-one` (step two waits for step one) |
-| `scope` | paths or service names the step changes; two steps whose scopes overlap (equal, or one path inside the other) never run at the same time | `scope: [~/code/<repo>, tickets]` |
+| `scope` | A path or service name, or a list of them. Steps with equal or nested paths run in separate stages. For example, `repo` overlaps `[repo/web]` but leaves `repository` free. | `scope: [~/code/<repo>, tickets]` |
 | `uses` | named resources the step needs alone: `browser:<name>`, `slack-draft:<target>`, `file:<path>`, `checkout:<path>`; two steps that list the same entry never run at the same time | `uses: [browser:sso, slack-draft:team]` |
 | `longRunning` (or `long_running`) | the step never ends (a live feed); it starts after its own dependencies and after finite work that must release its resources, then keeps running | `longRunning: true` |
 | `operatorTurn` (or `operator_turn`) | a quick dispatcher run in the main session in the owner's initial turn, after `day start` and before waiting on background results; default timeout 3 minutes; cannot be long-running or depend on background work except `/careerbrew` | `operatorTurn: true` |

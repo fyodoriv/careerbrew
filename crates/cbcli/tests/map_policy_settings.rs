@@ -122,12 +122,27 @@ fn corporate_exits_refuse_the_bundle_the_cloud_targets_and_a_cloud_data_folder()
 
 #[test]
 fn a_corporate_checkup_fails_the_cloud_step_on_a_synced_backup_target() {
+    let check = |home: &Home, envs: &[(&str, &str)]| {
+        let (code, out, err) = home.run_with(NOW, envs, &["checkup", "--offline"]);
+        assert_eq!(code, 1, "{out}{err}");
+        let row = out
+            .lines()
+            .find(|line| line.contains("no cloud-synced data or backups"))
+            .unwrap_or_else(|| panic!("{out}"));
+        assert!(
+            row.starts_with("FAIL") && row.contains("(Dropbox)"),
+            "{row}"
+        );
+    };
     let settings = "timezone: Etc/UTC\nrun_pages: false\nbackup_targets: ['~/Dropbox/synthetic']\n";
-    let home = Home::new(&[("settings.yaml", settings), CORPORATE]);
-    let (_, out) = said(&home, &[], &["checkup", "--offline"]);
-    let row = out.lines().find(|line| line.contains("cloud-synced"));
-    let row = row.unwrap_or_else(|| panic!("{out}"));
-    assert!(row.starts_with("FAIL") && row.contains("Dropbox"), "{out}");
+    check(&Home::new(&[("settings.yaml", settings), CORPORATE]), &[]);
+
+    let home = Home::new(&[QUIET, CORPORATE]);
+    let target = home.base.join("Dropbox/cb");
+    check(
+        &home,
+        &[("CAREERBREW_BACKUP_DIRS", target.to_str().unwrap())],
+    );
 }
 
 #[test]
