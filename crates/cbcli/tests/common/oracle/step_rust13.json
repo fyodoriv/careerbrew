@@ -4372,6 +4372,26 @@
       },
       "start": "ad54fcb8390b6a31de96699f05e2c0454215c60645f564b67f7526c433511105"
     },
+    "named/line/{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n": {
+      "answer": true,
+      "start": "f1c6324d2d1bf98f585aaad6488705db17d6031eb3991e8399d240c77175633c"
+    },
+    "named/line/{\"type\":[1]}\n": {
+      "answer": true,
+      "start": "fd89a015ef2af6992112854cd456ac616bbcc3aa9e9a0c0c9b54d0d3744b8e1a"
+    },
+    "named/settings/feed_tool_sources: [chat]\n": {
+      "answer": true,
+      "start": "754550a1f3ceff81f2b35f70aa1ebc28ee26660821d6c92944e006fdbddf3aaf"
+    },
+    "named/settings/feed_tool_sources: a=b\n": {
+      "answer": true,
+      "start": "36ca35d682351ebb996bf455608ccb7bdd280ddc3fa7039f842f22f06e5f68d5"
+    },
+    "named/settings/feed_tool_sources: null\n": {
+      "answer": true,
+      "start": "26f6ea4868e4a274c4c6b78aa64228fbb71c902e7362dc4092c4b2a845cf0b32"
+    },
     "reply-large-number": {
       "answer": {
         "code": 1,
