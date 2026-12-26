@@ -117,9 +117,12 @@ telemetry() {
   if [ -x "$py" ] && said="$("$py" -c 'from careerbrew import telemetry; print(telemetry.brief())' 2>/dev/null)" &&
     [[ "$said" == "telemetry: "* ]]; then
     # The same rule as the built program: no host name, and only a date as the last send day.
-    printf '%s\n' "${said//$'\n'/ }" | sed -E \
-      -e 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/' \
-      -e '/last send: (never|[0-9]{4}-[0-9]{2}-[0-9]{2})$/!s/last send: .*$/last send: unknown/'
+    said="$(printf '%s\n' "${said//$'\n'/ }" |
+      sed -E 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/')"
+    # The whole value after the first `last send: ` must be one of these.
+    [[ "${said#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
+      said="${said%%last send: *}last send: unknown"
+    printf '%s\n' "$said"
     return
   fi
   native_line && return

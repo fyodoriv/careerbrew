@@ -826,15 +826,20 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
 /// paths are joined in two parts for the live Python check of the test map.
 #[test]
 fn checkup_sh_takes_the_host_and_an_odd_day_off_the_python_line() {
-    let checkup = Checkup::new();
-    script(
-        &checkup.home.base.join("repo/.venv/bin").join("python"),
-        "case \"$*\" in\n'-c '*) printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: odd.example.com\\n' ;;\n*) exit 1 ;;\nesac",
-    );
-    let (_, out, err) = checkup.run(&[]);
-    let want = "telemetry: off (the plugin policy allowed_hosts does not list the telemetry host); answer: yes; pending: 0 event(s); last send: unknown";
-    assert!(out.contains(want), "{out}{err}");
-    assert!(!out.contains("example.com"), "{out}");
+    // The second value ends as a good one does: the whole value counts.
+    for odd in ["odd.example.com", "internal.example last send: never"] {
+        let checkup = Checkup::new();
+        script(
+            &checkup.home.base.join("repo/.venv/bin").join("python"),
+            &format!(
+                "case \"$*\" in\n'-c '*) printf 'telemetry: off (the plugin policy allowed_hosts does not list collector.example.com); answer: yes; pending: 0 event(s); last send: {odd}\\n' ;;\n*) exit 1 ;;\nesac"
+            ),
+        );
+        let (_, out, err) = checkup.run(&[]);
+        let want = "telemetry: off (the plugin policy allowed_hosts does not list the telemetry host); answer: yes; pending: 0 event(s); last send: unknown";
+        assert!(out.contains(want), "{out}{err}");
+        assert!(!out.contains(".example"), "{out}");
+    }
 }
 
 #[test]
