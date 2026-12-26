@@ -15046,6 +15046,7 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## A feed import next to an odd project file (#2496)
 
 On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
@@ -15073,3 +15074,16 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - Success: 2 of 2 cases equal the recorded answers.
 - Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Recorded work input cases (#2247)
+
+`remaining_work_handover` compared 22 work input cases with live Python on each run.
+17 cases now replay recorded Python answers and start no Python.
+2 cases stay live in `remaining_work_live`: one reads the account's home under a random name, and one runs Python from a checkout that the test builds.
+3 lock race cases run the native binary only, on Linux, in `remaining_work_native`.
+
+- **Hypothesis**: the recorded answers keep the 22 behavior checks, and 17 of them replay with no Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="remaining_work_handover remaining_work_live remaining_work_native"`.
+- **Success**: 0 failures and 0 lost cases, by 8 January 2027.
+- **Pivot**: 1 unstable answer or lost assertion: keep that case live.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
