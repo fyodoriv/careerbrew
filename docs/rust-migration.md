@@ -230,6 +230,21 @@ Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.r
 - A profile shape that the native writer does not support (broken YAML, a repeated key, an anchor, a block value): Python exits 1, and the native binary declines with exit 64.
 - A symlinked profile: both refuse it. Python leaves the lock file `.profile-set.lock` behind, and Rust does not.
 
+### Three more rows without Python (#2088, #2304)
+
+`day inbox` reads `questions_per_day` as Python's `int()` does: text, a decimal number or a boolean.
+A value that is no number gets one sentence that names the fix.
+For text such as `five`, Python prints an error and exits 2, and so does the built program.
+For null, a list or `.inf`, Python stops with a traceback and exits 1, and the built program exits 2.
+`work project sync` makes a configured memory file that is not there yet.
+`work live status` writes `.nan`, `.inf` and keys that are no text into the source identity as Python does.
+
+- **Hypothesis**: these three inputs need no Python.
+- **Measurement**: the count of `port` rows of these three inputs in `config/handover-ledger.csv`, and the hosted `step_ledger_2249` suite.
+- **Success**: the count goes from 2 to 0, with 0 differences from Python in the suite.
+- **Pivot**: if 1 or more differences remain, keep handing that input over.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Unread arguments (#1846)
 
 A native handler must read every argument that the user typed.

@@ -436,7 +436,7 @@ work.project.sync,Sync a project whose saved source refs are in an old form that
 work.project.sync,"A stored work item has a compact or week-form time, so write its at value as YYYY-MM-DDTHH:MM before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A stored work item has a printed field that is not text, so repair that feed or evidence record before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
 work.project.sync,"A project memory file has Windows or other unusual line breaks, so save it with Unix line breaks before syncing.",crates/cbcli/src/steps/rust24.rs::project_sync,rare,refuse,
-work.project.sync,Sync an exact linked GitHub item into a configured project memory file that does not exist yet.,crates/cbcli/src/steps/rust24.rs::project_sync,state,port,#2088
+work.project.sync,Sync an exact linked GitHub item into a configured project memory file that does not exist yet.,crates/cbcli/src/steps/rust24.rs::project_sync,state,done,#2088
 work.promise.*,Promises from supported saved messages or ledgers outside the native subset,crates/cbcli/src/steps/rust16.rs::promise_scan;crates/cbcli/src/steps/rust16.rs::promise_step;crates/cbcli/src/steps/rust16.rs::promise_add;crates/cbcli/src/steps/rust16.rs::promise_close;crates/cbcli/src/steps/rust17.rs::promise_list,normal,done,#1922
 work.promise.list,"A saved promise has a plain value in its sources list, so replace it with a source record.",crates/cbcli/src/steps/rust17.rs::row_of,rare,refuse,
 work.promise.outcomes;work.promise.stats;work.promise.accept,Supported decision receipts or saved outcomes outside the native representation,crates/cbcli/src/steps/rust17.rs::outcomes_cmd;crates/cbcli/src/steps/rust17.rs::stats_cmd;crates/cbcli/src/steps/rust17.rs::accept_cmd,normal,done,#1930
@@ -747,7 +747,7 @@ work.live.status,"A pull in work/live-sources.yaml mixes kinds of key, so write 
 work.live.status,"Show the live feed with a direct cycle and a live source whose inbox starts with ~name.",crates/cbcli/src/steps/rust14.rs::inboxes_resolve,state,done,#2275
 work.live.status,"Show the live feed with a direct cycle and a saved inbox file time before 2000 or after 2099.",crates/cbcli/src/steps/rust14.rs::state_record,state,done,#2275
 work.live.status,"Show the live feed with a direct cycle and a live source whose pull holds a date or a decimal number, or is not a mapping.",crates/cbcli/src/steps/rust14.rs::status_sources,state,done,#2275
-work.live.status,"Show the live feed with a live source whose pull holds .inf, .nan or a key that is not text, or holds a decimal number or a date with no saved direct cycle.",crates/cbcli/src/steps/rust14.rs::status_sources,state,port,#2304
+work.live.status,"Show the live feed with a live source whose pull holds .inf, .nan or a key that is not text, or holds a decimal number or a date with no saved direct cycle.",crates/cbcli/src/steps/rust14.rs::status_sources,state,done,#2304
 GET /api/jobs/search,Read a saved job-switch file or jobs/target.yaml with a very large integer for weeks or hours.,crates/career/src/center_switch.rs::read;crates/career/src/center.rs::target_settings,state,refuse,
 work.proofs.save,Save a proof in a home in daily use (census home used).,crates/cbcli/src/steps/rust19intake.rs::run,normal,done,#1995
 open;notify.open,"Start the web app in a home in daily use (census home used).",crates/cbcli/src/steps/rust28a.rs::run,normal,done,#1952
@@ -872,7 +872,8 @@ start;day.watch,"A calendar that is a relative or ~user path, a folder, unreadab
 jobs.metric,"Calculate income-per-hour from saved preferences and show any matching Indie bet baseline, target, pivot and change.",crates/cbcli/src/steps/rust28f.rs::metric,normal,port,#2301
 connect,"connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).",crates/cbcli/src/steps/rust28c_policy.rs::connect,state,refuse,
 day.inbox,Use the saved whole-number limit when ranking new questions.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2088
-day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
+day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
+day.inbox,"questions_per_day in settings.yaml is not a whole number, so run careerbrew config set questions_per_day 5.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,refuse,
 work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,done,#1835
 work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,done,#1835
 day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,done,#1835
