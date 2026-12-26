@@ -504,6 +504,8 @@ What the suite does not check:
 `work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
 The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
 Only `work focus` checks today's saved plan and a level the ladder does not have.
+`day log` takes such a level natively and writes no quarter line, as Python does.
+`day end` prints Python's error for a lock file it cannot open, and stops before the first write.
 These stay native: `links: null`, `promise: false`, a calendar `me: false` and an archived project with no `sources` key.
 The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
 When Python leaves the repository, each hand-over becomes a refusal that names the file.

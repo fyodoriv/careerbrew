@@ -579,11 +579,16 @@ fn save<T>(
     // Python drops the advice when the focus page fails on a task's links.
     // It fails after the plan row and before the Today row.
     let focus_page = tasks.iter().all(links_read);
-    let advice = if focus_page {
+    let mut advice = if focus_page {
         parts.advice()
     } else {
         Vec::new()
     };
+    // A level the ladder lacks gives Python's focus page no quarter line.
+    let (ladder, _) = planner.inputs.promotion_target();
+    if careerbrew_career::ladder_grade::levels(ladder, &cfg.level).is_err() {
+        advice.retain(|line| !line.starts_with("This quarter: "));
+    }
     let built = log_build::build(&log_build::Sources {
         day: date,
         tomorrow,

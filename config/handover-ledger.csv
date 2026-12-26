@@ -698,8 +698,8 @@ day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,cr
 day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII digits while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 day.inbox,"List legacy proposals whose saved task IDs are distinct one-line text outside t followed by ASCII digits, while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 day.inbox,"List legacy proposals whose saved task ID is a number, decimal, boolean or null, repeats another ID or, with a business-read grant, holds a line break.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
-day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c.rs::log_level_ok,state,port,#1995
-day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::day_locks_open,state,port,#1995
+day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c_daylog.rs::save_log,state,done,#1995
+day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::day_lock_error,state,done,#1995
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1995

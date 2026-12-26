@@ -1492,18 +1492,10 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// `day log` hands over a level that the ladder lacks, before its first write.
-/// The level is the one in force: the team's values, then the personal ones.
-fn log_level_ok(ctx: &Ctx) -> Option<()> {
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let cfg = planner_settings(ctx, &vault.store(), true)?;
-    careerbrew_career::ladder_grade::levels(&cfg.ladder, &cfg.level).ok()?;
-    Some(())
-}
-
-/// `day end` takes these locks after its first writes. A lock that cannot be
-/// opened stops Python earlier, so such a home stays with it.
-pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
+/// The first lock file of the day that cannot be opened, as Python words it.
+/// Python stops on it, for three of them after a part of the end is written;
+/// native stops before the first write.
+pub(super) fn day_lock_error(root: &Path, day: &str) -> Option<String> {
     [
         format!("day/.work-{day}.json.lock"),
         format!("day/.handoff-{day}.json.lock"),
@@ -1512,11 +1504,14 @@ pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
     ]
     .iter()
     .map(|rel| root.join(rel))
-    .all(|path| {
-        std::fs::symlink_metadata(&path).is_err()
-            || std::fs::OpenOptions::new().append(true).open(&path).is_ok()
+    .find_map(|path| {
+        std::fs::symlink_metadata(&path).ok()?;
+        let error = std::fs::OpenOptions::new().append(true).open(&path).err()?;
+        let text = error.to_string();
+        let reason = text.split(" (os error").next().unwrap_or(&text);
+        let code = error.raw_os_error().unwrap_or_default();
+        Some(format!("[Errno {code}] {reason}: '{}'", path.display()))
     })
-    .then_some(())
 }
 
 /// Checks that the data folder holds no career data other than
@@ -2332,7 +2327,6 @@ pub(super) fn rebuild_log(
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
         return Some((super::say_text(&line, terms), false));
     }
-    log_level_ok(ctx)?;
     let used = |rel: &str| {
         super::rust15::other_record(&ctx.root, rel) || super::rust15::used_day_file(rel)
     };

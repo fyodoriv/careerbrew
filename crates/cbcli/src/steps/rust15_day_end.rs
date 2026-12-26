@@ -420,7 +420,9 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command)? {
             return Some(stop);
         }
-        crate::steps::rust28c::day_locks_open(root, &day)?;
+        if let Some(error) = crate::steps::rust28c::day_lock_error(root, &day) {
+            return Some(crate::steps::rust16::out(format!("error: {error}\n"), 2));
+        }
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));
         if std::fs::symlink_metadata(&log).is_ok() {
