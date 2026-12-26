@@ -492,6 +492,30 @@
         "proofs",
         "save",
         "--file",
+        "<root>/dateclaim.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "dateclaim.yaml",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 1: a proof needs a claim (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "58381715a5348d561b72f7fee06edb20fde748ffbb4397c9aeeb45759519d642"
+    },
+    "proof_files_are_read_as_python_reads_them#11": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
         "<root>/surrogate.json",
         "--verdict",
         "pass"
@@ -510,7 +534,7 @@
       "served": true,
       "start": "462eeb29b0276501eb11dcadd9c4dfb964ab6fe4d9ab0af27e681c624058d0a8"
     },
-    "proof_files_are_read_as_python_reads_them#11": {
+    "proof_files_are_read_as_python_reads_them#12": {
       "args": [
         "work",
         "proofs",
@@ -534,7 +558,55 @@
       "served": false,
       "start": "a7eec05a5fbeead16fe1d56654ef84f7f2d7f1d535203e17727e1ec0fe739a14"
     },
-    "proof_files_are_read_as_python_reads_them#12": {
+    "proof_files_are_read_as_python_reads_them#13": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/timed.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "timed.yaml",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 1: a proof with verdict pass needs a status, a role and a date or window (breaks US-129)\n"
+      },
+      "served": false,
+      "start": "9ff2bc25bbc202f704012ec02f35f83623b24a8c5c8f1741cf18959a69cf895f"
+    },
+    "proof_files_are_read_as_python_reads_them#14": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/project.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "project.yaml",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 1: a proof with verdict pass needs a status, a role and a date or window (breaks US-129)\n"
+      },
+      "served": false,
+      "start": "25430536c09bd9d7dcc138aed511fdc94bee3eaf19bd5f61d81be3f733ebde6c"
+    },
+    "proof_files_are_read_as_python_reads_them#15": {
       "args": [
         "work",
         "proofs",
@@ -561,7 +633,7 @@
       "served": false,
       "start": "dc7d9247dd6c21bc8114ba4ba94af633d0e68a743d10dda2e13a1a245b93414c"
     },
-    "proof_files_are_read_as_python_reads_them#13": {
+    "proof_files_are_read_as_python_reads_them#16": {
       "args": [
         "work",
         "proofs",
@@ -589,7 +661,7 @@
       "served": false,
       "start": "5eaebf5f4b6cad60b56d9f564f310b200c1b7c78843973badff2eed09ca0161b"
     },
-    "proof_files_are_read_as_python_reads_them#14": {
+    "proof_files_are_read_as_python_reads_them#17": {
       "args": [
         "work",
         "proofs",
@@ -613,7 +685,7 @@
       "served": false,
       "start": "92e876fb23f3af0f612eed5121790b5a935a941e9d626a6267a18c0745946f39"
     },
-    "proof_files_are_read_as_python_reads_them#15": {
+    "proof_files_are_read_as_python_reads_them#18": {
       "args": [
         "work",
         "proofs",
