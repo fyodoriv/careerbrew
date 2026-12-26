@@ -622,7 +622,7 @@ fn checkup_uses_utf8_in_any_locale() {
         let mut cmd = std::process::Command::new(BIN);
         base(&mut cmd, &h);
         let out = cmd.args(["checkup", "--offline"]).output().unwrap();
-        assert!(matches!(out.status.code(), Some(0 | 1 | 2)));
+        assert!(matches!(out.status.code(), Some(0..=2)));
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(text.contains("checkup:"), "{text}");
     }
