@@ -1615,3 +1615,43 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     // Weight 2 divided by default effort 2, with a 1.5 goal boost.
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }
+
+/// A note on `/dev/stdin` that native refuses reaches Python as `-` with every
+/// byte. Python would read nothing from a shared, spent offset (#2529).
+#[test]
+fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("work")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    std::fs::write(data.join("work/standup.json"), r#"{"rows":[]}"#).unwrap();
+    let note = dir.path().join("note.json");
+    std::fs::write(&note, "{\"not\": \"a list\"}\n").unwrap();
+    // Stands for Python: it shows the arguments and what it can still read.
+    let python = dir.path().join("python");
+    std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for path in ["/dev/stdin", "/dev/fd/0"] {
+        let output = std::process::Command::new(BIN)
+            .args(["work", "standup", "--extra", path])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(std::fs::File::open(&note).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "-m\ncareerbrew\nwork\nstandup\n--extra=-\n{\"not\": \"a list\"}\n",
+            "{path}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
