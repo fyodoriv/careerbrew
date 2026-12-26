@@ -151,6 +151,31 @@ fn block_cases(path: &str) -> Option<String> {
             );
             calendar.replacen("BEGIN:VEVENT", &(block + "BEGIN:VEVENT"), 1)
         }
+        // A UTC end in the second showing of an hour of the block's clock.
+        "/repeated-hour.ics" => {
+            let zone = eastern_zone;
+            let standard = part(
+                "STANDARD",
+                "180000",
+                "+0400",
+                "+0300",
+                "BYDAY=-1MO;BYMONTH=11",
+            );
+            let daylight = part(
+                "DAYLIGHT",
+                "020000",
+                "+0300",
+                "+0400",
+                "BYDAY=2SU;BYMONTH=3",
+            );
+            let event = EVENT
+                .replace(
+                    "DTSTART:20261130T130000Z",
+                    &format!("DTSTART;TZID={zone}:20261130T160000"),
+                )
+                .replace("DTEND:20261130T140000Z", "DTEND:20261130T143000Z");
+            under(&event, zone, &(standard + &daylight))
+        }
         _ => return None,
     };
     Some(text)
@@ -329,6 +354,7 @@ fn a_subscribed_link_is_like_python() {
         "outlook",
         "other-block",
         "mixed-zones",
+        "repeated-hour",
         "slash-block",
         "unused-block",
         "fixed",
