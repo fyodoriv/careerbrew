@@ -1097,6 +1097,14 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_web_build_names_the_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let row = web_row(dir.path()).unwrap();
+        assert!(!row.ok);
+        assert!(row.fix.contains("npm run build"), "{}", row.fix);
+    }
+
+    #[test]
     fn stale_web_inputs_fail_until_rebuilt() {
         let dir = tempfile::tempdir().unwrap();
         let web = dir.path();

@@ -9319,7 +9319,6 @@ refresh the map in the **same** pull request:
 | a tracked source file is added (any executable mode, or a Python, shell, JavaScript, TypeScript or Rust extension) | add its row to a fragment in [`plans/rust-inventory.d/`](plans/rust-inventory.d/README.md) (`<name>.csv`, one per step, same columns, no header; the main [code inventory](plans/2026-11-01-rust-code-inventory.csv) stays as is, so parallel step PRs do not conflict): path, disposition (`port`, `keep-ui` or `keep-native`), task, reason; the task is empty for `keep-ui`, `rust-00` for `keep-native`, or the two-digit migration step for `port`; then add it to the [owner map](#every-module-has-an-owner-step) | `cargo xtask migration inventory --check` |
 | a reviewed interpreter call site in source moves | update its row in the [embedded anchors](plans/2026-11-04-rust-embedded-anchors.csv) | `cargo xtask migration inventory --embedded-check` |
 | an embedded code site (an interpreter with `-c` or `-e` in shell or argument-array form, an interpreter heredoc, an inline `<script>`) or a generated entry point (a pyproject script or entry point, a `package.json` script or bin, an Agentfile command, skill or hook, a git hook, a lefthook or workflow `run`) is added, changed or removed | add, change or remove its row in the [embedded sites](plans/2026-11-17-rust-embedded-sites.csv): kind, path, key (the trimmed line or the name; a repeated identical line in one file gets ` #2`, ` #3`), owner task. `--sites-list` prints every discovered site as a manifest row, with its current task or an empty task for a new site | `cargo xtask migration inventory --check` |
-| `src/careerbrew/vault.py` | update the pinned `SOURCE_SHA` in `tests/unit/test_rust_vault_interop.py` and `tests/unit/test_rust_vault_base64_parity.py` | `uv run pytest -q tests/unit/test_rust_vault_interop.py tests/unit/test_rust_vault_base64_parity.py` |
 
 Rules of the refresh:
 
@@ -12827,6 +12826,14 @@ The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
 `9972ba84`). Preserve those controls when replacing the handover.
 
+### Saved inputs (#2117, #2119, #2120, #2105)
+
+- Work feed pull hands an unreadable plugin lock to Python before opening a connector.
+- Watch status accepts finite decimals, booleans and integer text in `day/watch.json` as Python does. It hands a version outside its supported range or shape to Python before it probes the watcher lock.
+- Indie run hands off a measurement row whose bet key is missing or holds a list or map before it saves a run.
+- The web API authenticates the request, then forwards it when `machine.yaml` cannot be read or is outside the plain YAML subset. Python decides the response and logs the request.
+- The focused `broken_inputs` test compares all damaged copies of the plugin lock, watcher version file and indie measurements in the used-home fixture.
+
 ### Remaining setup and transfer inputs (#1834)
 
 - **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
@@ -13965,10 +13972,17 @@ A second web token in `day/web.json` still stops the native start; Python starts
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
-Settings that daily use saves and that neither a start nor a turn reads keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+Settings that daily use saves and that change nothing a start or a turn writes keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+Python still reads `pm_email` for its "getting started" count.
 A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
 A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
-The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
+Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
+The census home `used` still hands over: its git source, its projects and its `project_priority` need Python.
+A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
+Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
+A `start` in a home with no work takes the same path.
+An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work still uses Python.
+So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 
 ## Four saved inputs (#1835, #1995)
@@ -14025,12 +14039,24 @@ These are still handed over:
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
-- A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
+- A saved file Python cannot use (not JSON, unreadable, no `at`, a value that cannot be printed): native names it in one sentence and exits 2. Python prints a traceback, some of them only after the request.
+- A proxy form this client cannot read, such as a port over 65535: native names the proxy settings and exits 2. Python fails on it at the request.
+- A proxy value with bytes that are not UTF-8, or a port in digits that are not ASCII: Python may use it, native refuses it.
+- When `scutil` fails or is slow, native takes no system proxy.
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
-A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read, but only when a batch will be requested; a cached answer is printed.
-These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
+A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
+A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
+No other saved file, folder or proxy goes to Python (#2274).
+A band of an odd shape is printed with `str()` of its values, as Python prints it.
+A folder that cannot be written fails at the write, after the request, as in Python.
+
+- Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
+- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 ## Plugin command rows the native collect refuses (#2162)
 
@@ -14205,9 +14231,29 @@ The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare
 - **Pivot**: more than 200 new lines.
 - **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
 
+## Terminal connect and a relative memory folder (#2099)
+
+`connect` on a terminal asks for each missing field and for the token, natively.
+A typed token goes to the Keychain only after it passes the check.
+Every check that could hand the run over comes before the first prompt, so Python never asks again.
+`work project memory <name> <folder>` also takes a relative folder, and saves it as typed.
+
+- **Hypothesis**: Porting both removes two ways the app still needs Python.
+- **Measurement**: `crates/cbcli/tests/connect_prompts.rs` on hosted native-cli.
+- **Success**: both inputs answer natively.
+- **Pivot**: If the prompts need another terminal library, refuse with the next step instead.
+- **Anchor**: `src/careerbrew/cli.py::cmd_connect` (2026).
+
+
 ### The own Slack source in `GET /api/daylog` (#2243)
 
 The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+The console keeps the real streams for `connect` on a terminal, so the prompts show with the normal `careerbrew` command.
+An empty token is not saved (Python saves it).
+A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
+When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
+Input typed or pasted after the token line is dropped.
