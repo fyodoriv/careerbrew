@@ -261,3 +261,78 @@ fn a_draft_the_store_keeps_wrong_is_logged_by_its_cause() {
         assert_eq!(logged[0].get("line").and_then(|v| v.as_u64()), line);
     }
 }
+
+fn said(call: &serde_json::Value, flag: &str) -> String {
+    let args = call.as_array().unwrap();
+    let at = args.iter().position(|arg| arg == flag).unwrap();
+    args[at + 1].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_notification_follows_its_kind_and_its_thread() {
+    let got = workload("notify-dedup");
+    // Kind sets the priority, the first project adds one, and bot, old and
+    // personal events are not candidates.
+    assert_eq!(
+        got["priorities"],
+        json!({"pagerduty:P1": 5, "slack:C1:1.0": 4, "github:pr-9": 4, "slack:C3:3.0": 4})
+    );
+    let call = &got["first_calls"][0];
+    assert!(said(call, "-subtitle").starts_with("4 new for you: 1 page"));
+    assert_eq!(said(call, "-actions"), "Open,Snooze");
+    assert!(!got["first_calls"].to_string().contains("billing"));
+    let items = |view: &str| got[view]["items"].as_array().unwrap().clone();
+    let first = items("first_view");
+    let dm = first
+        .iter()
+        .find(|row| row["ref"] == "slack:C1:1.0")
+        .unwrap();
+    let after = |view: &str| {
+        let rows = items(view);
+        rows.into_iter().find(|row| row["id"] == dm["id"]).unwrap()
+    };
+    assert_eq!(after("merged_view")["count"], 2);
+    assert_eq!(after("closed_view")["status"], "done");
+    assert_eq!(after("closed_view")["resolved"], "closed");
+    assert_eq!(after("reopened_view")["status"], "new");
+}
+
+#[test]
+fn a_held_capped_or_snoozed_notification_waits_its_turn() {
+    let got = workload("notify-time");
+    for row in got["held_view"]["items"].as_array().unwrap() {
+        assert_eq!(row["popup"], "held:quiet");
+    }
+    assert_eq!(
+        said(&got["away_calls"][0], "-subtitle"),
+        "While you were away: 1 page, 1 direct message"
+    );
+    // The capped one never pops later: the next day shows only its own.
+    assert_eq!(got["cap_calls"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        said(&got["cap_calls"][1], "-subtitle"),
+        "Slack: a direct message asks you"
+    );
+    let snoozed = &got["snoozed"]["items"][0];
+    assert_eq!(snoozed["status"], "snoozed");
+    assert!(snoozed["snooze_until"]
+        .as_str()
+        .unwrap()
+        .starts_with("2026-10-21T11:00"));
+    assert_eq!(got["snooze_calls"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn a_late_click_on_a_dismissed_suggestion_changes_nothing() {
+    let got = workload("notify-suggestions");
+    let call = &got["first_calls"][0];
+    assert_eq!(
+        said(call, "-subtitle"),
+        "careerbrew: an agent proposes a task"
+    );
+    assert_eq!(said(call, "-actions"), "Accept,Dismiss,Snooze");
+    assert_eq!(got["late"], "");
+    let item = &got["late_view"]["items"][0];
+    assert_eq!(item["status"], "done");
+    assert_eq!(item["resolved"], "decided");
+}
