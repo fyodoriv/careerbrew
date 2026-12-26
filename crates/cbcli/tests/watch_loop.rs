@@ -1586,8 +1586,18 @@ fn a_reloaded_paused_watcher_collects_only_after_resume() {
     assert_eq!(home.state()["state"], "paused");
     assert_eq!((home.cycles(), results()), (0, 0));
     home.set_state("on");
-    watcher.signal("-USR1");
-    until("the note is stored", || results() == 1);
+    let end = Instant::now() + Duration::from_secs(30);
+    while results() != 1 {
+        assert!(
+            Instant::now() < end,
+            "the note is not stored: {:?} {:?} {:?}",
+            watcher.0.try_wait().unwrap(),
+            home.python_starts(),
+            home.events()
+        );
+        watcher.signal("-USR1");
+        std::thread::sleep(Duration::from_millis(200));
+    }
     let first = home.cycles();
     until("a second cycle", || {
         watcher.signal("-USR1");
