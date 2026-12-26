@@ -68,10 +68,29 @@ then the hosted `native-cli-replay` job.
 `step_day_plan_tasks`, `step_feed_handover` and `step_feed_mark` replay
 recorded answers. The recorder takes any test program that declares
 `mod oracle;`, not only `step_` names. The host-policy checkup case writes its
-synthetic plugin as installed files, so no Python command installs it.
+synthetic plugin as installed files, so replay runs no Python command to
+install it.
 
 **Hypothesis.** The recorder keeps the same proof for test programs outside
 `step_*.rs`.
+
+**Measurement.** `part=record-steps` for the six suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 6 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
+### Record feed, grant and terminal suites (#2247)
+
+`bare_promise_due`, `byte_order_mark`, `step_agent_grant_parity`,
+`step_day_run_tty`, `step_feed_add` and `step_feed_cycle` replay recorded
+answers. The two-mark `cards publish` case holds the console script to the
+same result at recording only.
+
+**Hypothesis.** Recorded answers keep the proof that native and Python agree.
 
 **Measurement.** `part=record-steps` for the six suites, then the hosted
 `native-cli-replay` job.
