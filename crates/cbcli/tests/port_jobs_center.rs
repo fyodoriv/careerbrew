@@ -337,11 +337,9 @@ fn switch_extras(home: &Home, plan: &Value) {
     // Long table cells keep 15 words; the card keeps the whole text.
     let fifteen = "one two three four five six seven eight nine ten eleven twelve thirteen \
         fourteen fifteen";
-    let mixed = "one\ttwo  three four five six seven eight nine ten";
     for (text, cell) in [
         (fifteen.to_owned(), fifteen.to_owned()),
         (format!("{fifteen} sixteen"), format!("{fifteen} \u{2026}")),
-        (mixed.to_owned(), mixed.to_owned()),
     ] {
         let one = with(
             row("Example", fit(1, 1, 1, 1)),

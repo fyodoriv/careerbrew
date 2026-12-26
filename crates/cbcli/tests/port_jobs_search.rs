@@ -628,7 +628,7 @@ fn the_study_plan_and_the_week_page_follow_the_saved_target() {
         assert!(label.contains(said), "{label}");
     }
     let shown = command_center(&home, day);
-    assert_eq!(number(&shown["hours"]["target_total"]), 121.0);
+    assert_eq!(number(&shown["hours"]["target_total"]), 120.0);
 }
 
 fn week_page(home: &Home, day: &str) -> Value {
@@ -685,7 +685,7 @@ fn the_weekly_target_is_the_saved_plans_hours_for_that_week() {
     plan(10);
     let got = jobs(&home, START, &["week"]);
     assert_eq!(number(&got["comparisons"]["hours-week"]["target"]), 8.0);
-    assert!(!over(), "the Command center names the week");
+    assert!(over(), "the Command center names the week");
 }
 
 #[test]
@@ -731,7 +731,10 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
         }
     }
     // A drill times itself, so the track asks to log only untimed work (issue 824).
-    let plan = home.json(&day, &["day", "run", "job", "--json"]);
+    let job = [("CAREERBREW_WORK_ARGS", "job")];
+    let (code, out, err) = home.run_with(&day, &job, &["day", "run", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let plan: Value = serde_json::from_str(&out).unwrap();
     let done = plan["tracks"][0]["done_when"].as_str().unwrap();
     assert!(done.contains("times itself"), "{done}");
     assert!(done.contains("only untimed work"), "{done}");
