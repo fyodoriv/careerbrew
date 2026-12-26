@@ -196,17 +196,19 @@ fn collect(home: &Home) -> (Option<i32>, String) {
     (out.status.code(), all)
 }
 
-fn leaked(folder: &Path) -> bool {
+/// Whether a file under `folder` holds one of `secrets`.
+fn leaked(folder: &Path, secrets: &[&str]) -> bool {
     std::fs::read_dir(folder).unwrap().any(|entry| {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            return leaked(&path);
+            return leaked(&path, secrets);
         }
         let text = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
-        text.contains("synthetic-refresh") || text.contains("synthetic-access")
+        secrets.iter().any(|secret| text.contains(secret))
     })
 }
 
+const TOKENS: [&str; 2] = ["synthetic-refresh", "synthetic-access"];
 const RECONNECT: &str = "Reconnect Outlook";
 
 fn reconnect_saved(home: &Home) -> bool {
@@ -237,7 +239,7 @@ fn a_device_sign_in_keeps_only_the_refresh_token_in_the_keychain() {
     }
     let stored = home.read("bin/stored");
     assert!(stored.contains("synthetic-refresh-token-2"), "{stored}");
-    assert!(!leaked(&home.path("data")));
+    assert!(!leaked(&home.path("data"), &TOKENS));
 }
 
 #[test]
@@ -379,7 +381,7 @@ fn a_read_refreshes_the_sign_in_and_keeps_the_rotated_token() {
     assert_eq!(code, Some(0), "{out}");
     let stored = home.read("bin/stored");
     assert!(stored.contains("synthetic-refresh-token-2"), "{stored}");
-    assert!(!leaked(&home.path("data")));
+    assert!(!leaked(&home.path("data"), &TOKENS));
 }
 
 #[test]
@@ -459,6 +461,7 @@ fn the_sign_in_code_never_prints_to_a_pipe() {
         "{text}"
     );
     assert!(!home.path("data/work/connectors.yaml").exists());
+    assert!(!leaked(&home.path("data"), &["SYNTH123"]));
 }
 
 #[test]

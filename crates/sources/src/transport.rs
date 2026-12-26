@@ -1969,6 +1969,17 @@ mod tests {
     }
 
     #[test]
+    fn a_proxy_page_in_place_of_a_form_answer_is_a_connector_error() {
+        let page = "<html>sign in to the proxy</html>";
+        let (base, server) = serve(vec![answer("401 Unauthorized", "", page)]);
+        let error = NET.post_form(&base, &[], None).unwrap_err();
+        assert_eq!(error.class, "ConnectorError");
+        assert!(error.message.contains("HTTP 401, not JSON"), "{error:?}");
+        assert!(!error.message.contains("sign in to the proxy"), "{error:?}");
+        server.join().unwrap();
+    }
+
+    #[test]
     fn a_spent_time_limit_stops_before_the_request() {
         let spent = NET.within(Duration::ZERO);
         assert!(spent.expired());
