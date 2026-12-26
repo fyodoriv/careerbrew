@@ -334,6 +334,14 @@ pub fn run(args: &[String], env: &Env) -> Outcome {
 /// A command that fetched a calendar link is never handed over: see
 /// `meetings::LINK_STOP`. Every command leaves through here.
 fn keep_link(outcome: Outcome) -> Outcome {
+    if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+        return Outcome {
+            code: 1,
+            stdout: String::new(),
+            stderr: format!("{error}\n"),
+            emit_event: false,
+        };
+    }
     if outcome.code != UNSUPPORTED || !careerbrew_day::meetings::link_was_read() {
         return outcome;
     }

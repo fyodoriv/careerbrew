@@ -326,6 +326,31 @@ fn a_subscribed_link_is_like_python() {
         "moved-stall",
     ] {
         let h = linked(name, &format!("{base}/{name}.ics"));
+        if name == "card" {
+            let args = ["day", "plan"];
+            // Retain the historical, empty Python plan as a control.
+            if recording() {
+                let key = oracle::next_case();
+                let start = oracle::start(&h, &args);
+                let want = observe(&h, &args, &Side::Python);
+                oracle::record(
+                    &key,
+                    serde_json::json!({"start":start,"args":oracle::portable_args(&h,&args),"label":"link card","served":true,"python":oracle::result(&want)}),
+                );
+            } else {
+                let case = oracle::replay_case(&h, &args, "link card");
+                assert_eq!(case["python"]["code"], 0);
+            }
+            common::restore(&h);
+            let mut cmd = std::process::Command::new(common::BIN);
+            common::base(&mut cmd, &h);
+            let before = requests("/card.ics");
+            let out = cmd.args(args).output().unwrap();
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert_eq!(requests("/card.ics"), before + 1);
+            assert_eq!(String::from_utf8(out.stderr).unwrap(),"error: day/calendars.yaml, item 1, line 1: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
+            continue;
+        }
         compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
         // `urllib` is sent to one address at most four times after the first.
         if name == "loop" && !recording() {

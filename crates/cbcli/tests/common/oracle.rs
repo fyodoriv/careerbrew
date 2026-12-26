@@ -66,7 +66,7 @@ fn read() -> Value {
     suite
 }
 
-fn record(key: &str, value: Value) {
+pub(super) fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()

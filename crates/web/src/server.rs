@@ -1154,6 +1154,9 @@ impl State {
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         careerbrew_day::meetings::forget_link();
         let outcome = self.handle_once(req, body);
+        if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+            return Outcome::Answer(send_json(400, &json::error(&error), &[]));
+        }
         match outcome {
             // Python would fetch the calendar link a second time.
             Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(

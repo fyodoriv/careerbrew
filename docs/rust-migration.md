@@ -481,6 +481,12 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
+For feed imports, fix the named field and repeat the whole import.
+For a transcript, restore the mapped reply, roster or sync file before retrying.
+Give each learning card one scalar id.
+For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
+`day watch status` checks the file again, so the warning clears after repair.
+
 On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.
 Keep accepting all forms that careerbrew, plugins and calendar exports write or that the docs allow.
 Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a schema key and one repair.

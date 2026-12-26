@@ -16,6 +16,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+pub mod damage;
+
 type Fields = Vec<(Canon, Canon)>;
 
 /// The calendar settings file, under the data root.
@@ -335,6 +337,7 @@ pub const LINK_STOP: &str = "could not use a subscribed calendar after reading i
 /// Forget earlier fetches on this thread. The owner of this flag is this
 /// module, with thread scope: a server calls this before each request.
 pub fn forget_link() {
+    damage::take_problem();
     LINK_READ.with(|flag| flag.set(false));
 }
 
@@ -517,6 +520,7 @@ pub fn local_events(
     zone: &str,
     day: chrono::NaiveDate,
 ) -> Option<(Vec<calendar::Event>, Vec<String>)> {
+    damage::check(damage::local_problem(store, root, home))?;
     let rows = configured(store, root)?;
     if rows.is_empty() {
         return Some((Vec::new(), Vec::new()));
@@ -566,6 +570,7 @@ pub fn load(
     outlook: Option<Vec<Fields>>,
     refresh_started: Option<&AtomicBool>,
 ) -> Option<Calendar> {
+    damage::check(damage::local_problem(store, root, home))?;
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
     if let Some(outlook) = outlook.filter(|rows| !rows.is_empty()) {
@@ -609,7 +614,7 @@ pub fn load(
     let mut network = Transport::from_env().within(Duration::from_secs(30));
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
-    for row in rows {
+    for (index, row) in rows.into_iter().enumerate() {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
@@ -621,6 +626,7 @@ pub fn load(
                 sources.push(match located(link(&row)?, &network)? {
                     Located::Link(url) => Source::Link(url),
                     Located::Read(read) => match read {
+                        Ok(ref text) if damage::subscription(text, index).is_none() => return None,
                         Ok(text) => match calendar_text(text)? {
                             Ok(text) => Source::Ics(text),
                             Err(class) => Source::Note(format!("ics: {class}")),
@@ -662,7 +668,7 @@ pub fn load(
     let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
     readable(&read_texts(&sources), &days, parses)?;
     let mut linked = false;
-    for source in &mut sources {
+    for (index, source) in sources.iter_mut().enumerate() {
         let Source::Link(url) = source else {
             continue;
         };
@@ -674,6 +680,7 @@ pub fn load(
         let allowed = allowed_hosts.as_ref()?.as_deref();
         // From here None ends the command: see `LINK_STOP`.
         *source = match fetched(url, &network, allowed) {
+            Ok(ref text) if damage::subscription(text, index).is_none() => return None,
             Ok(text) => match calendar_text(text)? {
                 Ok(text) => Source::Ics(text),
                 Err(class) => Source::Note(format!("ics: {class}")),

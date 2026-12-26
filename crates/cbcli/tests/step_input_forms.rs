@@ -115,6 +115,57 @@ fn feed_checks_every_line_before_ingest() {
 }
 
 #[test]
+fn calendar_stops_before_a_plan_or_watch_turn() {
+    let dir = home();
+    let root = dir.path();
+    let config = "day/calendars.yaml";
+    let settings = "calendars:\n- kind: ics\n  path: ~/day/sample.ics\n";
+    let file = "day/sample.ics";
+    let good = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n";
+    put(root, config, settings);
+    for (bad, n, key) in [
+        ("BEGIN:VCARD\nEND:VCARD\n", 1, "BEGIN"),
+        (
+            "BEGIN:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR\nEND:VCALENDAR\n",
+            2,
+            "BEGIN",
+        ),
+        ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR\n", 2, "BEGIN"),
+        (
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VTODO\nEND:VCALENDAR\n",
+            3,
+            "END",
+        ),
+        (
+            "BEGIN:VCALENDAR\nEND:VCALENDAR\nSUMMARY:private\n",
+            3,
+            "END",
+        ),
+    ] {
+        put(root, file, bad);
+        for args in [
+            &["day", "plan"][..],
+            &["day", "watch", "once"],
+            &["day", "watch", "status"],
+            &["start", "--no-watch", "--no-web"],
+        ] {
+            refuses(root,args,&format!("{file}, line {n}: invalid calendar component at key {key} (fix: restore it from a backup)"));
+        }
+    }
+    put(root, file, good);
+    repaired(root, &["day", "watch", "status"]);
+    for bad in ["1", "true", "2026-12-26", "[[a]]", "1.5"] {
+        put(root, config, &format!("{settings}  me: {bad}\n"));
+        refuses(root,&["day","watch","status"],"day/calendars.yaml, line 4: key me needs addresses (fix: write me as a list of email addresses)");
+    }
+    put(
+        root,
+        config,
+        &format!("{settings}  me: [me@example.invalid]\n"),
+    );
+    repaired(root, &["day", "watch", "status"]);
+}
+#[test]
 fn mapped_replies_and_saved_files() {
     let args = ["work", "feed", "transcript", "session.jsonl"];
     let session = |value: &str| {

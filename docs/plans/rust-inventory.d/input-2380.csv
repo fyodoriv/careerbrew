@@ -1,1 +1,2 @@
 crates/cbcli/tests/step_input_forms.rs,keep-native,rust-00,Check native input repairs and unchanged files before ingest
+crates/day/src/meetings/damage.rs,port,rust-17,Validate local and subscribed calendars before a plan or watch turn
