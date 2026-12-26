@@ -123,7 +123,9 @@ fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let text = text
         .replace(home.home.to_str().unwrap(), "<home>")
         .replace(root, "<root>")
-        .replace(common::repo().to_str().unwrap(), "<repo>");
+        .replace(common::repo().to_str().unwrap(), "<repo>")
+        // The made-up path that the LinkedIn scrub case types into a note.
+        .replace(concat!("/", "Users/me/x"), "<typed path>");
     let mut out = String::new();
     for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
         let end = part
