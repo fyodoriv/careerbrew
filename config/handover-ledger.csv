@@ -819,3 +819,4 @@ changes,"A ladder or level name is too long for a file name, so rename it in the
 changes,"A ladder writes a field in a form that cannot be used, so correct the field that the message names.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
+telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,port,#2375

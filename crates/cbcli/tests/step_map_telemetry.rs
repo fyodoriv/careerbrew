@@ -17,6 +17,7 @@ const CANARY: &str = "synthetic-private-telemetry-example";
 const SEND: &[&str] = &["telemetry", "send"];
 const STATUS: &[&str] = &["telemetry", "status"];
 const TICK: &[&str] = &["machine", "show"];
+const EVENTS_ON: (&str, &str) = ("CAREERBREW_EVENTS", "on");
 
 fn epoch() -> Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap()
@@ -139,10 +140,12 @@ fn consent_and_policy_refuse_before_sending() {
         let (code, out, err) = run(&home, &server, &[switch], SEND);
         assert_eq!(code, 0, "{answer:?}: {out}{err}");
         assert!(out.contains(why), "{answer:?}: {out}");
-        assert!(
-            server.seen().is_empty(),
-            "{why}: the rejected send reached the collector"
+        assert_eq!(
+            run(&home, &server, &[EVENTS_ON, switch], TICK).0,
+            0,
+            "{why}"
         );
+        assert!(server.seen().is_empty(), "{why}: send reached collector");
         assert!(state(&home).get("offset").is_none());
     }
     let old = home("");
@@ -154,17 +157,26 @@ fn consent_and_policy_refuse_before_sending() {
     assert!(ok(&old, &server, STATUS).contains("consent: unset"));
     assert_eq!(old.read("telemetry.json"), before);
     assert_eq!(old.read("settings.yaml"), "");
+    log(&old, [json!({"event":"cli.run","command":"review"})]);
+    assert!(ok(&old, &server, SEND).contains("not answered"));
+    assert_eq!(run(&old, &server, &[EVENTS_ON], TICK).0, 0);
+    assert!(server.seen().is_empty());
     let no_key = [("CAREERBREW_POSTHOG_KEY", "")];
-    let (code, out, err) = run(&opted_in(), &server, &no_key, STATUS);
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("careerbrew secret set posthog_key"), "{out}");
+    for args in [STATUS, &["telemetry", "on"]] {
+        let (code, out, err) = run(&opted_in(), &server, &no_key, args);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("careerbrew secret set posthog_key"), "{out}");
+    }
     let home = opted_in();
-    for (args, summary) in [
-        (&["telemetry", "off"][..], "consent: no"),
-        (&["telemetry", "on"][..], "consent: yes since"),
+    for (action, mode, consent) in [
+        ("off", "telemetry: off (", "consent: no"),
+        ("on", "telemetry: on (on)", "consent: yes since"),
     ] {
-        ok(&home, &server, args);
-        assert!(ok(&home, &server, STATUS).contains(summary));
+        ok(&home, &server, &["telemetry", action]);
+        let status = ok(&home, &server, STATUS);
+        for required in [mode, consent, "key: env"] {
+            assert!(status.contains(required), "{status}");
+        }
     }
     assert!(server.seen().is_empty());
 
@@ -222,6 +234,13 @@ fn address_and_plugin_policy_checks_run_without_connecting() {
             );
         }
     }
+    log(&home, [json!({"event":"cli.run","command":"review"})]);
+    let bad = ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:bad");
+    let (code, out, err) = run(&home, &server, &[bad], SEND);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("not a valid address"));
+    assert_eq!(run(&home, &server, &[EVENTS_ON, bad], TICK).0, 0);
+    assert!(state(&home).get("last_attempt_day").is_none());
     home.write("plugins.lock.json", r#"{"plugins":{"map-telem":{}}}"#);
     home.write(
         "plugins/map-telem/careerbrew-plugin.yaml",
@@ -240,7 +259,7 @@ fn preview_and_wire_keep_only_the_public_fields() {
         [
             json!({"event":"cli.run","command":"day.log","status":"ok","ms":120,"added":3,"title":CANARY,"path":home.base,"route":"/api/private","v":"0.0.9"}),
             json!({"event":CANARY}),
-            json!({"event":"cli.error","command":"invalid","error":CANARY,"ok":false,"big":1_000_000_000_001_u64,"v":"not a version"}),
+            json!({"event":"cli.error","command":"invalid","error":CANARY,"ok":false,"big":1_000_000_000_001_u64,"v":"not a version","status":CANARY,"story":CANARY,"source_kind":CANARY,"tier":CANARY}),
             json!({"event":"workday.update","status":"failed","error_class":"auth","step_kind":"workflow","seconds":12}),
             json!({"event":"workday.update","status":"failed","error_class":CANARY}),
             json!({"event":"work.session","action":"handoff","status":"ok"}),
@@ -261,8 +280,9 @@ fn preview_and_wire_keep_only_the_public_fields() {
     );
     assert!(rows.contains("\"count\":NaN"));
     home.write(log_path, &rows);
-    let preview = ok(&home, &server, &["telemetry", "send", "--dry-run"]);
-    assert!(preview.contains("dry run: nothing sent"));
+    let key = ["phc", "synthetic0000"].join("_");
+    let plain = ok(&home, &server, &["telemetry", "send", "--dry-run"]);
+    assert!(plain.contains("dry run: nothing sent") && !plain.contains(&key));
     let raw = ok(
         &home,
         &server,
@@ -270,7 +290,6 @@ fn preview_and_wire_keep_only_the_public_fields() {
     );
     let preview: Value = serde_json::from_str(&raw).unwrap();
     assert!(server.seen().is_empty());
-    let key = ["phc", "synthetic0000"].join("_");
     assert!(!raw.contains(&key));
     assert_eq!(preview["body"]["api_key"], "<posthog_key>");
     let text = ok(&home, &server, SEND);
@@ -313,9 +332,14 @@ fn preview_and_wire_keep_only_the_public_fields() {
         (1, "command"),
         (1, "big"),
         (1, "count"),
+        (1, "status"),
+        (1, "story"),
+        (1, "source_kind"),
+        (1, "tier"),
         (3, "error_class"),
         (5, "action"),
         (8, "signin"),
+        (10, "source"),
         (11, "route"),
         (12, "from_version"),
     ] {
@@ -407,20 +431,20 @@ fn queue_drains_only_whole_acknowledged_lines() {
 
 #[test]
 fn install_consent_and_outcome_events_are_one_time() {
-    let server = collector();
     let started = (epoch().as_millis() - 4000).to_string();
+    let record = |answer: &'static str| {
+        [
+            "telemetry",
+            "record-install",
+            "--started",
+            started.as_str(),
+            "--ok",
+            answer,
+        ]
+    };
     for (first, final_ok) in [("true", true), ("false", false)] {
+        let server = collector();
         let home = home("timezone: Etc/UTC\n");
-        let record = |answer: &'static str| {
-            [
-                "telemetry",
-                "record-install",
-                "--started",
-                started.as_str(),
-                "--ok",
-                answer,
-            ]
-        };
         let env = [("CAREERBREW_EVENTS", "on")];
         for args in [record(first), record("false")] {
             assert_eq!(run(&home, &server, &env, &args).0, 0);
@@ -428,18 +452,9 @@ fn install_consent_and_outcome_events_are_one_time() {
         assert_eq!(state(&home)["install"]["ok"], final_ok);
         let before = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
         assert!(!before.contains("careerbrew.install"));
-        let (code, dry, _) = run(
-            &home,
-            &server,
-            &env,
-            &["telemetry", "send", "--dry-run", "--json"],
-        );
-        assert_eq!(code, 0, "{dry}");
-        assert_eq!(
-            serde_json::from_str::<Value>(&dry).unwrap()["body"]["batch"],
-            json!([])
-        );
-        let before = server.seen().len();
+        assert!(ok(&home, &server, SEND).contains("not answered"));
+        assert_eq!(run(&home, &server, &env, TICK).0, 0);
+        assert!(server.seen().is_empty());
         for args in [
             &["telemetry", "on"][..],
             &["telemetry", "on"][..],
@@ -450,16 +465,8 @@ fn install_consent_and_outcome_events_are_one_time() {
             let (code, out, err) = run(&home, &server, &env, args);
             assert_eq!(code, 0, "{args:?}: {out}{err}");
         }
-        let sent: Vec<_> = server
-            .seen()
-            .iter()
-            .skip(before)
-            .flat_map(|r| {
-                r.body.as_ref().unwrap()["batch"]
-                    .as_array()
-                    .unwrap()
-                    .clone()
-            })
+        let sent: Vec<_> = events(&server)
+            .into_iter()
             .filter(|r| r["event"] == "careerbrew.install")
             .collect();
         assert_eq!(sent.len(), 1);
@@ -468,26 +475,14 @@ fn install_consent_and_outcome_events_are_one_time() {
         assert!((3000..=60000).contains(&sent[0]["properties"]["duration_ms"].as_u64().unwrap()));
         assert!(sent[0]["timestamp"].as_str() >= state(&home)["telemetry_consent_time"].as_str());
     }
+    let server = collector();
     for switch in [
         ("CI", "true"),
         ("DO_NOT_TRACK", "1"),
         ("CAREERBREW_EVENTS", "off"),
     ] {
         let home = home("");
-        let args = [
-            "telemetry",
-            "record-install",
-            "--started",
-            &started,
-            "--ok",
-            "true",
-        ];
-        let (code, out, err) = run(
-            &home,
-            &server,
-            &[("CAREERBREW_EVENTS", "on"), switch],
-            &args,
-        );
+        let (code, out, err) = run(&home, &server, &[EVENTS_ON, switch], &record("true"));
         assert_eq!(code, 0, "{out}{err}");
         assert!(!home.data.join("telemetry.json").exists());
     }
@@ -513,28 +508,22 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
         (0..1100).map(|n| json!({"event":"cli.run","command":"review","n":n})),
     );
     let start = Instant::now();
-    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
-    let elapsed = start.elapsed();
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(
-        elapsed < Duration::from_secs(5),
-        "daily send took {elapsed:?}"
-    );
+    assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
+    assert!(start.elapsed() < Duration::from_secs(5));
     let offset = state(&home)["offset"].as_u64().unwrap() as usize;
     assert_eq!(
         home.read("logs/events.jsonl")[..offset].lines().count(),
         500
     );
     assert_eq!(requests.load(Ordering::Relaxed), 2);
-    let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
     assert_eq!(requests.load(Ordering::Relaxed), 2);
     assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
 }
 
 #[test]
 fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
-    let server = Fixture::start(vec![reply(500), reply(200)]).unwrap();
+    let server = Fixture::start(vec![reply(500), reply(200), reply(200)]).unwrap();
     let home = opted_in();
     let mut saved = state(&home);
     saved["last_version"] = json!("0.0.1");
@@ -547,10 +536,7 @@ fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
         &home,
         [json!({"event":"cli.run","command":"day.log","ts":"2026-11-10T09:00:00Z"})],
     );
-    let tick = |home| {
-        let (code, out, err) = run(home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
-        assert_eq!(code, 0, "{out}{err}");
-    };
+    let tick = |home| assert_eq!(run(home, &server, &[EVENTS_ON], TICK).0, 0);
     tick(&home);
     let mut saved = state(&home);
     saved["last_attempt_day"] = Value::Null;
@@ -584,8 +570,22 @@ fn weekly_and_upgrade_events_keep_counts_and_are_not_recreated_on_retry() {
     let mut saved = state(&recent);
     saved["telemetry_consent_time"] = json!("2026-11-11T00:00:00Z");
     save_state(&recent, saved);
+    log(&recent, [json!({"event":"cli.run","command":"review"})]);
     tick(&recent);
-    assert!(!recent.read("logs/events.jsonl").contains("careerbrew.week"));
+    assert_eq!(
+        state(&recent)["last_version"],
+        careerbrew_reports::telemetry::machine_fields()["app_version"]
+    );
+    let requests = server.seen();
+    assert_eq!(requests.len(), 3);
+    let batch = requests[2].body.as_ref().unwrap()["batch"]
+        .as_array()
+        .unwrap();
+    assert!(batch.iter().any(|e| e["properties"]["command"] == "review"));
+    for event in ["careerbrew.week", "careerbrew.upgrade"] {
+        assert!(batch.iter().all(|e| e["event"] != event), "{event}");
+        assert!(!recent.read("logs/events.jsonl").contains(event));
+    }
 }
 
 #[test]
