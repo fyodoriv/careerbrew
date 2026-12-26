@@ -31,6 +31,8 @@ fn run(home: &Path, now: &str, args: &[&str]) -> (i32, String) {
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_LLM", "off")
+        // No Python: a hand-over fails the command (#2631).
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("CAREERBREW_NOW", now)
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC")
@@ -117,27 +119,15 @@ fn a_failed_row_needs_a_class_and_says_to_renew_the_token() {
     );
 }
 
-/// #2631: a start serves a settings file that lacks the example's keys, with
-/// no Python to hand it to.
+/// #2631: a start serves a settings file that lacks the example's keys.
 #[test]
-fn a_start_on_a_partial_settings_file_needs_no_python() {
+fn a_start_on_a_partial_settings_file_is_served() {
     for settings in ["", "run_pages: false\n"] {
         let temp = home(settings);
-        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .args(["start", "--no-watch", "--no-web", "--no-refresh"])
-            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", temp.path())
-            .env("CAREERBREW_HOME", temp.path().join("data"))
-            .env("CAREERBREW_KEY_FILE", temp.path().join("synthetic.key"))
-            .env("CAREERBREW_EVENTS", "off")
-            .env("CAREERBREW_LLM", "off")
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .env("DO_NOT_TRACK", "1")
-            .env("TZ", "UTC")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(0), "{settings:?}: {out:?}");
+        ok(
+            temp.path(),
+            "2026-10-22T09:00:00",
+            &["start", "--no-watch", "--no-web", "--no-refresh"],
+        );
     }
 }
