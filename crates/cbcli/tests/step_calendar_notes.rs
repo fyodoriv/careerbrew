@@ -147,9 +147,9 @@ fn local_cases() -> Vec<Local> {
         ("other-user", "~no-such-user-here/cal.ics", None),
         ("denied", "/proc/1/environ", None),
     ];
-    // `/proc` exists on Linux only. It is the last case, so the order of the
-    // recorded answers stays the same elsewhere.
-    if !cfg!(target_os = "linux") {
+    // A machine with no `/proc` leaves that case out. It is the last one, so
+    // the order of the recorded answers stays the same.
+    if !std::path::Path::new("/proc/1/environ").exists() {
         cases.pop();
     }
     cases
