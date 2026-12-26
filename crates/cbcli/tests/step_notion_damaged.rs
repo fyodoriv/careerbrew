@@ -82,6 +82,27 @@ fn a_job_with_no_valid_date_is_imported() {
 }
 
 #[test]
+fn a_job_with_a_date_python_rejects_is_imported_blank() {
+    strict(NOW);
+    for (id, rows) in [
+        (
+            "notion-year-only",
+            r#"[{"id": "j1bbbbbbbbbb", "title": "Examplecorp: engineer", "stage": "HR stage", "created": "2024"}]"#,
+        ),
+        (
+            "notion-slash-date",
+            r#"[{"id": "j1bbbbbbbbbb", "title": "Examplecorp: engineer", "stage": "HR stage", "created": "2024/01/03"}]"#,
+        ),
+        (
+            "notion-month-13",
+            r#"[{"id": "j1bbbbbbbbbb", "title": "Examplecorp: engineer", "stage": "HR stage", "created": "2024-13-01"}]"#,
+        ),
+    ] {
+        same(id, &[("imports/notion/jobs.json", rows)]);
+    }
+}
+
+#[test]
 fn a_damaged_bundle_is_named() {
     strict(NOW);
     same(
