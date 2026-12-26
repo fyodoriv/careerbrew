@@ -287,3 +287,155 @@ fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
         .starts_with("Moves the task from proposed to open"));
     assert!(row["dismiss"].as_str().unwrap().contains("never planned"));
 }
+
+/// The `test_issue_110.py` cases the recorded view above does not hold.
+#[test]
+fn standup_merges_across_sources_and_keeps_private_events_out() {
+    let _home = WEB_HOME.lock().unwrap();
+    common::strict_here(NOW);
+    let pull = |n: u32| format!("https://github.example.com/acme/shop/pull/{n}");
+    let ticket = |key: &str| format!("https://jira.example.com/browse/{key}");
+    let evidence = |id: &str, kind: &str, repo: &str, title: &str, url: String| json!({"id":id,"kind":kind,"repo":repo,"title":title,"url":url,"at":"2026-10-16T13:00:00-04:00","tags":[],"origin":"user"});
+    let feed = |id: &str, source: &str, kind: &str, title: &str, url: String| json!({"id":id,"source":source,"kind":kind,"title":title,"url":url,"actor":"me","at":"2026-10-16T17:30:00Z"});
+    let evidence_rows = jsonl(&[
+        evidence(
+            "git:shop:eee555",
+            "commit",
+            "shop",
+            "fix: retry the export (#15)",
+            String::new(),
+        ),
+        evidence("pr:acme/shop#1", "pr", "acme/shop", "fix: typo", pull(1)),
+        evidence(
+            "git:shop:aaa000",
+            "commit",
+            "shop",
+            "fix: typo",
+            String::new(),
+        ),
+        evidence("pr:acme/shop#2", "pr", "acme/shop", "fix: typo", pull(2)),
+        evidence("jira:e1", "jira", "", "Closed a ticket", ticket("PROJ-1")),
+        evidence(
+            "note:c",
+            "note",
+            "",
+            "Reviewed the queue design",
+            String::new(),
+        ),
+    ]);
+    let mut personal = feed(
+        "x:1",
+        "jira",
+        "transition",
+        "Dentist booking",
+        String::new(),
+    );
+    personal["personal"] = json!(true);
+    let mut other = feed(
+        "x:3",
+        "jira",
+        "transition",
+        "Sam moved a ticket",
+        String::new(),
+    );
+    other["actor"] = json!("other");
+    let mut early = feed(
+        "x:4",
+        "jira",
+        "transition",
+        "Before the window",
+        String::new(),
+    );
+    early["at"] = json!("2026-10-15T15:00:00Z");
+    let feed_rows = jsonl(&[
+        feed("gh:merge:15", "github", "merge", "Merged PR #15", pull(15)),
+        feed(
+            "jira:f2",
+            "jira",
+            "transition",
+            "Closed a ticket",
+            ticket("PROJ-2"),
+        ),
+        feed(
+            "gdocs:c1",
+            "gdocs",
+            "comment",
+            "Reviewed the queue design",
+            String::new(),
+        ),
+        personal,
+        feed("x:2", "slack", "dm", "DM to Sam: lunch?", String::new()),
+        other,
+        early,
+    ]);
+    let rows = json!({
+        "rows": [{"title":"Order export", "status":"In review", "owner":"me", "aliases":["retry"]}],
+        "groups": [],
+        "saved_at": "2026-10-19T09:00:00-04:00"
+    })
+    .to_string();
+    let native = port_home::Home::new(&[
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/standup.json", rows.as_str()),
+        ("work/evidence.jsonl", evidence_rows.as_str()),
+        ("work/feed/events.jsonl", feed_rows.as_str()),
+    ]);
+    let (status, body) = native.get(NOW, PATH).expect("native standup view");
+    assert_eq!(status, 200, "{body}");
+    let actions = |section: &Value| section["actions"].as_array().unwrap().clone();
+    // A commit and a merge event of one PR are one line with the repo and link.
+    let merged = actions(&body["rows"][0]);
+    assert_eq!(merged.len(), 1, "{body}");
+    assert_eq!(
+        (&merged[0]["repo"], &merged[0]["url"], &merged[0]["title"]),
+        (
+            &json!("acme/shop"),
+            &json!(pull(15)),
+            &json!("fix: retry the export (#15)")
+        )
+    );
+    // No row names a ticket project, so no title or link gives a ticket key.
+    assert!(
+        body["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(actions)
+            .all(|action| action["keys"] == json!([])),
+        "{body}"
+    );
+    let got: Vec<String> = body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(actions)
+        .map(|action| {
+            let ids = action["ids"].as_array().unwrap();
+            let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+            ids.join("+")
+        })
+        .collect();
+    // Two PRs with one title stay two lines, so do two sources with two links.
+    // A note and a feed event of one action are one line.
+    // Personal, chat, other people's and older events are left out.
+    assert_eq!(got.len(), 5, "{body}");
+    for alone in ["jira:e1", "jira:f2", "note:c+gdocs:c1"] {
+        assert!(got.iter().any(|ids| ids == alone), "{alone}: {got:?}");
+    }
+    assert!(got.iter().all(|ids| !ids.contains("x:")), "{got:?}");
+
+    let (code, printed, err) = native.run(NOW, &["work", "standup", "--show"]);
+    assert_eq!(code, 0, "{printed}{err}");
+    assert!(!printed.contains("Order export") && !printed.contains("typo"));
+    let page = native.read("out/standup.html");
+    let section = page.split("class=\"row mine\"").nth(1).expect(&page);
+    let section = section.split("</section>").next().unwrap();
+    let at = |class: &str| section.find(class).expect(section);
+    assert!(at("class=\"talk\"") < at("class=\"status\""), "{section}");
+    assert!(
+        at("class=\"status\"") < at("class=\"evidence\""),
+        "{section}"
+    );
+    assert!(!page.contains("<link") && !page.contains("src="), "{page}");
+}
