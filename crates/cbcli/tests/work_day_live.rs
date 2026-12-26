@@ -2,6 +2,8 @@
 //! Python (#2247): a first `day end` prints the write time of a file that it
 //! has just made, and the GitHub recheck cases serve from a random local port.
 mod common;
+#[path = "python_need/used.rs"]
+mod used;
 
 use common::*;
 
@@ -632,4 +634,20 @@ fn a_day_end_with_an_empty_session_file_matches_python() {
         true,
         "empty session file"
     ));
+}
+
+/// `day end` accepts the records of other features in the used home (#1995).
+#[test]
+fn the_day_end_serves_the_used_home() {
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "used-plan-end",
+        cli: &[&["init"]],
+        files: &[],
+    });
+    used::fill(&home);
+    keep(&home);
+    for args in [&["day", "end"][..], &["day", "end", "--json"]] {
+        assert!(assert_same(&home, args, true, "used plan and end"));
+    }
 }

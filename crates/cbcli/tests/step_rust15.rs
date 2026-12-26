@@ -2851,9 +2851,9 @@ fn the_plan_log_and_end_serve_the_used_home() {
         &["day", "plan", "--date", "2026-12-05"],
         &["day", "log"],
         &["day", "log", "--date", "2026-12-01"],
-        &["day", "end"],
-        &["day", "end", "--json"],
     ] {
+        // `day end` prints the write time of a new file, so it stays live
+        // in `work_day_live.rs`.
         assert_same(&home, args, true, "used plan and end");
     }
 }
