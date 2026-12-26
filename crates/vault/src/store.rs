@@ -149,6 +149,7 @@ impl<'a> Store<'a> {
         self.encryption && !self.root.join(".plaintext").exists()
     }
 
+    /// `vault.sealable`: a file under the root that is not plaintext by design.
     pub fn sealable(&self, path: &Path) -> bool {
         // The root and the path go through one function. A path that does not
         // resolve (a loop of links) is sealed: never plain text (#2431).

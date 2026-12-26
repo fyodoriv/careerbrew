@@ -201,6 +201,12 @@ fn a_review_says_keep_watch_or_pivot_and_no_data() {
         let said = ok(temp.path(), &["review"]);
         assert_eq!(row(&said, "estimate_ratio")[0], status, "{said}");
     }
+    // The dashboard words the lines of a lower-is-better metric that way.
+    let goals = "metrics:\n  estimate_ratio: {success: 1.3, pivot: 2.0}\n";
+    put(temp.path(), "goals.yaml", goals);
+    ok(temp.path(), &["review", "--html"]);
+    let page = read(temp.path(), "out/dashboard.html");
+    assert!(page.contains("keep \u{2264} 1.3, pivot &gt; 2.0"), "{page}");
     // A goal where higher is better, which is the default.
     let goal = vec![
         (Canon::Str("success".into()), Canon::Float(0.8)),

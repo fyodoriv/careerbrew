@@ -1968,7 +1968,16 @@ pub fn secret(reference: &str) -> Result<String> {
 
 /// `secret`, whose tool also ends within `left`.
 pub fn secret_within(reference: &str, left: Duration) -> Result<String> {
-    let limit = left.min(SECRET_TOOL_LIMIT);
+    secret_bounded(reference, left.min(SECRET_TOOL_LIMIT))
+}
+
+/// `secret` that waits for a slow approval as Python does, which sets no
+/// limit. One day stands for no limit.
+pub fn secret_waiting(reference: &str) -> Result<String> {
+    secret_bounded(reference, Duration::from_secs(24 * 60 * 60))
+}
+
+fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
