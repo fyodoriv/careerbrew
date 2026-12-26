@@ -146,6 +146,7 @@ pub fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> 
 
 /// What `settings.yaml` sets for these commands: the planner's work hours
 /// and days, and the PM update's title, channel and address.
+#[derive(Clone)]
 pub struct Cfg {
     pub inputs: plan::Inputs,
     pub title: String,
@@ -795,6 +796,7 @@ pub fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
         plan.outlook_refresh_started.as_deref(),
+        plan.calendar_checks_only,
     )
 }
 
@@ -1015,6 +1017,8 @@ pub struct DayPlan {
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Make every calendar check that can hand over, and ask no calendar.
+    pub calendar_checks_only: bool,
     /// The saved `due` texts, other than `YYYY-MM-DD`, to plan with.
     pub keeps_due: fn(&str) -> bool,
 }
@@ -1036,6 +1040,7 @@ impl DayPlan {
             interview_loops: None,
             calendar_snapshot: None,
             outlook_refresh_started: None,
+            calendar_checks_only: false,
             keeps_due: |_| false,
         }
     }

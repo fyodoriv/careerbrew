@@ -459,7 +459,6 @@ fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
-    // "an edit history that is a folder" is found by the draft, inside the day log save.
     let draft = "day/pm-2026-11-05.md";
     let cases: [(&str, &str, &[u8]); 5] = [
         ("a damaged loop store", "day/loops.json", b"{"),
@@ -643,37 +642,118 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     assert!(said.contains("end of day: PM draft ready"), "{said}");
 }
 
-/// A closed promise with a source that is not an object is found by the PM
-/// draft, after the calendar. A claim taken back there would hide what a
-/// sign-in refresh or a new vault key has written.
+/// The day file's `end`, or null when the day is not claimed.
+fn claimed_end(root: &Path, day: &str) -> Value {
+    let work = std::fs::read(root.join(format!("day/work-{day}.json")));
+    work.map_or(Value::Null, |bytes| {
+        serde_json::from_slice::<Value>(&bytes).unwrap()["end"].clone()
+    })
+}
+
+fn said(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+}
+
+/// A closed promise with a source that is not an object stops the PM draft.
+/// It is found before the claim and before any request.
 #[test]
-fn a_failure_after_a_write_keeps_the_claim() {
+fn a_draft_that_only_python_reads_hands_over_before_the_claim() {
     const PROJECTS: &str = "projects:\n  p: {title: P, kind: promise, state: archived, \
         archived_at: '2026-01-01', promise: {closed: done}, sources: [3]}\n";
-    for (name, code) in [
-        ("a sign-in refresh", 2),
-        ("a new vault key", 2),
-        ("nothing", 64),
-    ] {
+    for fresh in [false, true] {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (case, root, http, sign_in) = signed_in_home(&base);
         std::fs::write(sign_in, SIGN_IN).unwrap();
         std::fs::write(root.join("work/projects.yaml"), PROJECTS).unwrap();
-        if name != "a sign-in refresh" {
-            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
-        }
         let mut command = signed_in(&root, &base, &case, &http);
-        if name == "a new vault key" {
+        if fresh {
             std::fs::remove_file(root.join(".plaintext")).unwrap();
+            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
             command.env_remove("CAREERBREW_ENCRYPT");
         }
         let out = command.output().unwrap();
-        let said = String::from_utf8_lossy(&out.stdout).into_owned()
-            + &String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(code), "{name}: {said}");
+        assert_eq!(out.status.code(), Some(64), "{fresh}: {}", said(&out));
         let day = &str_of(&case["now"])[..10];
-        let claimed = root.join(format!("day/work-{day}.json")).exists();
-        assert_eq!(claimed, code == 2, "{name}");
+        assert_eq!(claimed_end(&root, day), Value::Null, "{fresh}");
+        assert!(!base.join("backup.key").exists(), "{fresh}");
+    }
+}
+
+/// The feed is read after the claim, and only Python reads a calendar inside a
+/// calendar. The end fails in native words and keeps its claim.
+#[test]
+fn a_calendar_only_python_reads_fails_the_claimed_end() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root, http, _) = signed_in_home(&base);
+    std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+    std::fs::write(
+        root.join("work/calendars.yaml"),
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_FEED'}\n",
+    )
+    .unwrap();
+    let feed = http.join("calendar.example.com");
+    std::fs::create_dir_all(&feed).unwrap();
+    std::fs::write(
+        feed.join("feed.ics.xml"),
+        "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n",
+    )
+    .unwrap();
+    let out = signed_in(&root, &base, &case, &http)
+        .env("SYNTHETIC_FEED", "https://calendar.example.com/feed.ics")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
+    assert!(said(&out).contains("could not finish the end of day"));
+    let day = &str_of(&case["now"])[..10];
+    let end = claimed_end(&root, day);
+    assert_eq!(end["by"], "owner");
+    assert!(str_of(&end["at"]).starts_with(day), "{end}");
+}
+
+/// The proxy route of every subscription is checked before the claim and
+/// before the first request.
+#[test]
+fn a_subscription_behind_a_proxy_hands_over_before_any_write_or_request() {
+    for direct in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root, _, _) = signed_in_home(&base);
+        std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+        // A request for the direct feed would reach this listener.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let first = if direct {
+            "- {kind: ics, url: 'env:SYNTHETIC_DIRECT'}\n"
+        } else {
+            // A fresh encrypted home: no plain mark and no key yet.
+            std::fs::remove_file(root.join(".plaintext")).unwrap();
+            ""
+        };
+        std::fs::write(
+            root.join("work/calendars.yaml"),
+            format!("calendars:\n{first}- {{kind: ics, url: 'env:SYNTHETIC_FEED'}}\n"),
+        )
+        .unwrap();
+        let mut command = native(&root, &base, &case);
+        command
+            .env(
+                "SYNTHETIC_DIRECT",
+                format!("https://127.0.0.1:{port}/a.ics"),
+            )
+            .env("SYNTHETIC_FEED", "https://calendar.example.com/b.ics")
+            .env("HTTPS_PROXY", "http://127.0.0.1:9")
+            .env("NO_PROXY", "127.0.0.1");
+        if !direct {
+            command.env_remove("CAREERBREW_ENCRYPT");
+        }
+        let out = command.output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{direct}: {}", said(&out));
+        let day = &str_of(&case["now"])[..10];
+        assert_eq!(claimed_end(&root, day), Value::Null, "{direct}");
+        assert!(!base.join("backup.key").exists(), "{direct}");
+        assert!(server.accept().is_err(), "{direct}: a feed was asked");
     }
 }

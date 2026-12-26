@@ -232,6 +232,7 @@ fn subscribed(
     reference: &str,
     network: &Transport,
     allowed: Option<&[String]>,
+    checks_only: bool,
 ) -> Option<std::result::Result<String, &'static str>> {
     let url = match transport::secret(reference) {
         Ok(url) => url,
@@ -251,6 +252,9 @@ fn subscribed(
     let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
     if network.proxied(&host) {
         return None;
+    }
+    if checks_only {
+        return Some(Err(""));
     }
     Some(match network.get_calendar(&url, allowed) {
         Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
@@ -440,6 +444,7 @@ pub fn load(
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
     refresh_started: Option<&AtomicBool>,
+    checks_only: bool,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -494,7 +499,8 @@ pub fn load(
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                let read = match subscribed(link(&row)?, &network, allowed)? {
+                let link = link(&row)?;
+                let read = match subscribed(link, &network, allowed, checks_only)? {
                     Ok(text) => calendar_text(text)?,
                     Err(class) => Err(class),
                 };
@@ -540,6 +546,10 @@ pub fn load(
                 calendar::parse_ics(text, date, zone, &[]).ok()?;
             }
         }
+    }
+    // Every hand-over above comes before the first request of the day.
+    if checks_only {
+        return Some(out);
     }
     enum CalendarFeed {
         Ics(String),

@@ -293,18 +293,9 @@ pub(in crate::steps) fn records_readable(
 
 /// `_put`: one key of the day file under its lock; every other key stays.
 fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -> Option<bool> {
-    let _lock = lock_beside(root, "day", &format!("work-{day}.json"))?;
-    put_held(root, day, key, value, only_if_missing)
-}
-
-fn put_held(
-    root: &Path,
-    day: &str,
-    key: &str,
-    value: Value,
-    only_if_missing: bool,
-) -> Option<bool> {
-    let rel = format!("day/work-{day}.json");
+    let name = format!("work-{day}.json");
+    let rel = format!("day/{name}");
+    let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object().cloned().unwrap_or_default();
     if only_if_missing && careerbrew_day::truthy(data.get(key)) {
@@ -324,44 +315,6 @@ fn put_held(
     document.insert(key.into(), Value::Object(merged));
     careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
     Some(true)
-}
-
-/// The owner's claim on the day, with the work file around it.
-struct Claim {
-    before: Option<Vec<u8>>,
-    claimed: Vec<u8>,
-}
-
-/// `Some(None)` when another run holds the end.
-fn claim_owner_end(root: &Path, day: &str, at: &str) -> Option<Option<Claim>> {
-    let name = format!("work-{day}.json");
-    let _lock = lock_beside(root, "day", &name)?;
-    let path = root.join("day").join(name);
-    let before = std::fs::read(&path).ok();
-    if !put_held(root, day, "end", json!({"at": at, "by": "owner"}), true)? {
-        return Some(None);
-    }
-    let claimed = std::fs::read(&path).ok()?;
-    Some(Some(Claim { before, claimed }))
-}
-
-/// Takes the claim back when nothing else of the end was written, so a
-/// hand-over still comes before the first write. A change another writer made
-/// meanwhile stays.
-fn release(root: &Path, day: &str, claim: &Claim) -> Option<()> {
-    let name = format!("work-{day}.json");
-    let _lock = lock_beside(root, "day", &name)?;
-    let path = root.join("day").join(&name);
-    if std::fs::read(&path).ok()? != claim.claimed {
-        let rel = format!("day/{name}");
-        let mut data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
-        data.as_object_mut()?.remove("end");
-        return careerbrew_workday::write_json(root, &rel, &data).ok();
-    }
-    match &claim.before {
-        Some(bytes) => careerbrew_vault::atomic::write_bytes(&path, bytes).ok(),
-        None => std::fs::remove_file(&path).ok(),
-    }
 }
 
 /// What the checks leave for the rest of the run.
@@ -603,23 +556,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             crate::steps::Said::One,
         )
     };
-    // Python claims the day before it loads the calendar: a run that loses
-    // asks no calendar and refreshes no sign-in. The clock claims in `check`,
-    // after its wrap-up.
-    let had_key = vault.key_file.exists();
-    let claim = match by {
-        EndBy::Owner(taken) => match claim_owner_end(root, &iso, &at) {
-            Some(Some(claim)) => Some(claim),
-            Some(None) => {
-                taken.set(true);
-                return None;
-            }
-            None => return failed(),
-        },
-        _ => None,
-    };
-    let mut writing = false;
-    let check = |saved: &daylog::Saved| {
+    let draft = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
             title: &saved.title,
@@ -629,9 +566,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
             ladder: (&ladder, &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
-        if !read_as_python(pm.answer["body"].as_str()?) {
-            return None;
-        }
+        read_as_python(pm.answer["body"].as_str()?).then_some(pm)
+    };
+    let check = |saved: &daylog::Saved| {
+        let pm = draft(saved)?;
         match by {
             EndBy::Check => {
                 checked = true;
@@ -654,7 +592,6 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
                 }
             }
         }
-        writing = true;
         crate::steps::rust30::keep_counts(ctx);
         // No refusal from here: a failed write is reported, never replayed.
         let done = handoff::replace_owned(root, OWNER, &items, day).is_ok()
@@ -676,31 +613,53 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
                 && (crate::steps::rust15::other_record(root, rel)
                     || crate::steps::rust15::used_day_file(rel)))
     };
+    // The owner's end claims the day before it loads the calendar, as Python
+    // does: a run that loses asks no calendar and refreshes no sign-in. So
+    // every hand-over comes first, from the same save with no request.
+    if let EndBy::Owner(taken) = by {
+        let mut passes = false;
+        daylog::save_for_end(
+            ctx,
+            wall,
+            cfg.clone(),
+            Default::default(),
+            true,
+            &file_ok,
+            |saved| {
+                passes = draft(saved).is_some();
+                None::<()>
+            },
+        );
+        if !passes {
+            return None;
+        }
+        match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
+            Some(true) => {}
+            Some(false) => {
+                taken.set(true);
+                return None;
+            }
+            None => return failed(),
+        }
+    }
     let saved = daylog::save_for_end(
         ctx,
         wall,
         cfg,
         Arc::clone(&refresh_started),
+        false,
         &file_ok,
         check,
     );
-    if let Some(claim) = claim.as_ref().filter(|_| !writing) {
-        // A sign-in refresh may have saved something, and the claim may have
-        // made the vault key. Python keeps its claim then, so this one stays.
-        if refresh_started.load(Ordering::Relaxed) || (!had_key && vault.key_file.exists()) {
-            return failed();
-        }
-        if release(root, &iso, claim).is_none() {
-            return failed();
-        }
-    }
     if matches!(by, EndBy::Check) {
         if !checked && refresh_started.load(Ordering::Relaxed) {
             return failed();
         }
         return checked.then(|| out(String::new(), 0));
     }
-    if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
+    // The owner's end never hands over once the day is claimed.
+    let stopped = saved.is_none() && (!by_clock || refresh_started.load(Ordering::Relaxed));
+    if claim_failed || stopped {
         return failed();
     }
     let Some((_, Some(ready))) = saved? else {

@@ -321,12 +321,14 @@ pub(in crate::steps) fn save_for_end<T>(
     wall: i64,
     cfg: Option<careerbrew_day::loader::Cfg>,
     refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    checks_only: bool,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let view = View::End {
         cfg: cfg.map(Box::new),
         refresh_started,
+        checks_only,
     };
     save(ctx, wall, view, also, check)
 }
@@ -389,6 +391,7 @@ enum View {
     End {
         cfg: Option<Box<careerbrew_day::loader::Cfg>>,
         refresh_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        checks_only: bool,
     },
 }
 
@@ -442,6 +445,13 @@ fn save<T>(
         _ => None,
     };
     let remote = calendars || refresh_started.is_some();
+    let checks_only = matches!(
+        view,
+        View::End {
+            checks_only: true,
+            ..
+        }
+    );
     let requested = match &view {
         View::Log(day) => *day,
         _ => None,
@@ -456,6 +466,7 @@ fn save<T>(
     today.remote_calendars |= remote;
     today.refresh_outlook = calendars;
     today.outlook_refresh_started = refresh_started.clone();
+    today.calendar_checks_only = checks_only;
     if web {
         today.interview_loops = repo
             .as_deref()
