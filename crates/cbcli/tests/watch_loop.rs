@@ -502,7 +502,7 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "a setting the turn reads and does not serve",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("settings.yaml", "notify_backend: osascript\n".to_owned()),
+                ("settings.yaml", "notify_events: true\n".to_owned()),
             ],
         ),
         (
@@ -1616,4 +1616,95 @@ fn a_watcher_turn_makes_the_daily_send() {
         assert_eq!(home.cycles(), 2, "{answer}");
         assert_eq!(received.try_iter().count(), sends, "{answer}");
     }
+}
+
+/// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
+/// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
+/// with the reason it hands over. Else one saved value keeps every later turn
+/// on Python (#1835). `notify_events: true` hands over by value.
+#[test]
+fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
+    const HANDED_OVER: &[&str] = &[];
+    let read = |path: &str| fs::read_to_string(repo().join(path)).unwrap();
+    let section = |text: &str, from: &str, to: &str| {
+        let rest = text.split_once(from).expect(from).1;
+        rest.split_once(to).expect(to).0.to_owned()
+    };
+    let config = read("src/careerbrew/config.py");
+    let defaults = section(&config, "\nDEFAULTS", "\n}");
+    let keys: Vec<&str> = defaults
+        .lines()
+        .filter_map(|line| line.strip_prefix("    \"")?.split_once("\":"))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(keys.len() > 60, "{keys:?}");
+    let steps = read("crates/cbcli/src/steps/rust29f_refresh.rs");
+    let served = section(&steps, "const GAP_KEYS: &[&str] = &[", "];");
+    let forgotten: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !served.contains(&format!("\"{key}\"")) && !HANDED_OVER.contains(key))
+        .collect();
+    assert!(forgotten.is_empty(), "{forgotten:?}");
+    // The day log of a turn reads the settings too: each name is one it
+    // reads or one in its `UNREAD` list.
+    let loader = read("crates/day/src/loader.rs");
+    let known = section(&loader, "const UNREAD: &[&str] = &[", "];")
+        + &section(&loader, "match key.as_str() {", "k if UNREAD.contains");
+    let unknown: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !known.contains(&format!("\"{key}\"")))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+}
+
+/// The values `config set` writes that once handed each work turn over: the
+/// job drill order, the last funnel, a `/work` step as a mapping, and an
+/// unanswered telemetry question (#1835).
+#[test]
+fn a_work_turn_serves_list_and_step_settings() {
+    let home = Home::new();
+    // The home of a turn that is known to need no Python.
+    for input in record()["work_turns"]["shipped"]["inputs"]
+        .as_array()
+        .unwrap()
+    {
+        let text = |name: &str| input[name].as_str().unwrap().to_owned();
+        home.write(&text("path"), &text("text"));
+    }
+    let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+    home.write(
+        "settings.yaml",
+        &(settings
+            + "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\n\
+               work_steps:\n- sample-step\n- name: other-step\n  run: 'true'\n\
+               telemetry_consent: unset\n"),
+    );
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    assert_eq!(home.cycles(), 1);
+}
+
+/// A sealed file on a machine with no key is whole, so the turn hands over
+/// and Python says to restore the key.
+#[test]
+fn a_turn_hands_over_a_sealed_file_with_no_key() {
+    let home = Home::new();
+    let data = home.data();
+    let key = home.dir.path().join("other.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    let tasks = data.join("work/tasks.yaml");
+    fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    store
+        .write_text(&tasks, "- id: t1\n  title: Sample\n")
+        .unwrap();
+    home.write(".plaintext", "");
+    fs::remove_file(&key).unwrap();
+    let sealed = fs::read(&tasks).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    home.turn();
+    assert_eq!(home.python_starts().len(), 1);
+    assert_eq!(fs::read(&tasks).unwrap(), sealed);
+    assert!(!data.join("day/log-2026-12-03.md").exists());
 }

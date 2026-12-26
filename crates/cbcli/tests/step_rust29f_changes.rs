@@ -634,6 +634,101 @@ fn a_work_turn_keeps_new_evidence_like_python() {
     }
 }
 
+/// Settings of daily use that no turn reads, beside three the turn honors:
+/// the question budget, the done-elsewhere switch and the pop-up backend.
+#[test]
+fn a_work_turn_serves_daily_settings_like_python() {
+    strict(NOW);
+    let settings = concat!(
+        "agent_keep_days: 3\n",
+        "agent_quiet_minutes: 30\n",
+        "checkup_artifact_url: ''\n",
+        "feed_ask_overdue_hours: 4\n",
+        "feed_keep_days: 10\n",
+        "growth_share_max: 60\n",
+        "inbox_expire_done: false\n",
+        "inbox_group_min: 4\n",
+        "live_source_max_age_minutes: 20\n",
+        "notify_backend: terminal-notifier\n",
+        "notify_batch_minutes: 5\n",
+        "notify_daily_cap: 3\n",
+        "notify_events: false\n",
+        "notify_min_priority: 3\n",
+        "notify_quiet_hours: ''\n",
+        "notify_snooze_minutes: 30\n",
+        "outlook_client_id: ''\n",
+        "outlook_tenant: ''\n",
+        "pm_report_title: Sample update\n",
+        "pro_data_url: ''\n",
+        "project_memory_sync: false\n",
+        "project_priority:\n- sample=*parser*\n",
+        "questions_per_day: 1\n",
+        "standup_days:\n- 0\n- 2\n",
+        "standup_me:\n- sample\n",
+        "standup_minutes: 20\n",
+        "standup_proof_minutes: 30\n",
+        "standup_time: '09:30'\n",
+        "standup_tz: ''\n",
+        "standup_window: since-last\n",
+        "time_baseline_day_log: 5\n",
+        "time_baseline_pm_update: 5\n",
+        "work_checkouts:\n- careerbrew\n",
+        "work_claim_minutes: 20\n",
+        "work_days:\n- 0\n- 1\n- 2\n- 3\n",
+        "work_session_cap: 2\n",
+        "work_signin_probe: ''\n",
+        "work_slow_percent: 300\n",
+        "work_step_timeout: 20\n",
+        "work_wrap_minutes: 15\n",
+    );
+    let shipped = |n: u8| {
+        format!("{{\"id\": \"pr:example/app#{n}\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"Sample change number {n}\", \"source\": \"evidence\", \"origin\": \"user\"}}\n")
+    };
+    let results = shipped(1) + &shipped(2);
+    let id = "rust29f-daily-settings";
+    // Pop-ups are on and both tools are installed: `auto` would pick alerter,
+    // so the turn's event shows that `notify_backend` is honored.
+    let mut h = home(
+        Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        },
+        true,
+    );
+    native_checkout(&mut h);
+    fake_tools(&mut h, &[("alerter", "exit 1")]);
+    // By default the merged pull request would expire this proposal.
+    let tasks = proposed("Merge sample/demo#1");
+    let merged = "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"m1\", \"kind\": \"merge\", \"origin\": \"user\", \"source\": \"github\", \"status\": \"merged\", \"title\": \"sample/demo#1\", \"url\": \"https://example.invalid/pr/1\"}\n";
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", tasks.as_str()),
+            ("work/feed/events.jsonl", merged),
+            ("day/2026-11-30.jsonl", results.as_str()),
+            ("settings.yaml", settings),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, id);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    assert_eq!(inbox.matches("\"question\"").count(), 1, "{inbox}");
+    assert!(inbox.contains("agent-task-"), "{inbox}");
+    assert!(!inbox.contains("\"expired\""), "{inbox}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(
+        events
+            .lines()
+            .any(|row| row.contains("notify.check") && row.contains("terminal-notifier")),
+        "{events}"
+    );
+}
+
 /// Three dismissed goals rank a new goal below the impact question, until a
 /// signal reset forgets them.
 #[test]
