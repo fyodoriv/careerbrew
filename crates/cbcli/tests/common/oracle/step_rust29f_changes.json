@@ -46,6 +46,7 @@
             "out/reports/start-20261130-090000-3.json 1154 b2bc999c912a4fa5",
             "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
             "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+            "prep/.stale.json.lock 0 cbf29ce484222325",
             "prep/stale.json 202 261e21065565a269",
             "profile.yaml 605 2c500a10fd5da562",
             "sensitive-terms.txt 99 bfdd669f9a374511",
@@ -58,7 +59,7 @@
           "stdout": "page: <root>/live/data/out/reports/start-20261130-090000-3.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "8a71d4effa2e09399e4c2160de312b7f6c8a9730da27db5d219fa77ae9d392e7"
+      "start": "24265d6c161ae72280ba627c929014591fb6f723b6f27099305c77620e7e2d45"
     },
     "refresh/half init": {
       "answer": {
@@ -5652,6 +5653,7 @@
           "out/reports/latest.json 1284 a9dd4afe9ff96b81",
           "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
           "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "prep/.stale.json.lock 0 cbf29ce484222325",
           "prep/stale.json 202 261e21065565a269",
           "profile.yaml 605 2c500a10fd5da562",
           "sensitive-terms.txt 99 bfdd669f9a374511",
@@ -5664,7 +5666,7 @@
         ],
         "stdout": ""
       },
-      "start": "691f86e730f712399b713b1d1f2181e3f72da67c3ee883a09806c8bac49c07bb"
+      "start": "3375fc3a9a22061d43fcf97498ecc79c3a98c4b75b6632724b9ad652573132b4"
     },
     "turn/rust29f-work-sealed-again": {
       "answer": {
@@ -5698,6 +5700,7 @@
           "out/reports/latest.json 1284 a9dd4afe9ff96b81",
           "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
           "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "prep/.stale.json.lock 0 cbf29ce484222325",
           "prep/stale.json 361",
           "profile.yaml 893",
           "sensitive-terms.txt 233",
@@ -5710,7 +5713,7 @@
         ],
         "stdout": ""
       },
-      "start": "b201442b9a85cd087cd70f161aaeef5a497c84089ed631aac2eabb34f067b475"
+      "start": "a77e305dc985bceb9e2093e3ca6b88325655102bfb8b859cc6ffc503b3a4ba70"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
