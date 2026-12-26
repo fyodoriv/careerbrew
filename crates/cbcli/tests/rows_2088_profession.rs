@@ -728,6 +728,11 @@ fn ask_first_jobs() {
     let report = home.check();
     // A company that is open already is not counted twice.
     assert_eq!(companies(&report, "ask-first"), ["Sample One"]);
+    let (code, asked) = home.cli(&["jobs", "profession", "label", "--rule", "ask-first"]);
+    assert!(
+        code == 0 && asked.contains("residing in the US"),
+        "{code} {asked}"
+    );
     let id = report["id"].as_str().unwrap();
     let marks = |rule: &str, letter: &str, report: &Value| {
         let rows = report["samples"][rule].as_array().unwrap();

@@ -902,6 +902,11 @@ fn a_sessions_steps_are_agent_events_under_its_project() {
     says(&shown, &["\"run\": \"sess-b\"", "\"project\": \"billing\""]);
     let both = "work agent event billing-bot x --session sess-b --project ledger";
     says(&on(&home, both, 2), &["leave out --run and --project"]);
+    let unknown = "work agent event billing-bot x --session no-such";
+    says(&on(&home, unknown, 2), &["no open session"]);
+    let groups = agents_view(&home);
+    assert_eq!(groups["groups"][0]["project"], "billing", "{groups}");
+    assert_eq!(groups["groups"][0]["runs"][0]["run"], "sess-b", "{groups}");
 }
 
 #[test]
@@ -990,12 +995,46 @@ fn bad_claims_are_refused_with_the_fix() {
         &on(&home, &format!("{take} sess-none"), 2),
         &["no open session"],
     );
+    let spaces = "work claim take thread~with~spaces --session sess-1";
+    says(&on(&home, spaces, 2), &["uses:"]);
     for minutes in ["1000", "0"] {
         let line = format!("{take} sess-1 --minutes {minutes}");
         says(&on(&home, &line, 2), &["1 to 480"]);
     }
     let claims = on(&home, "work claim list --json", 0);
     assert!(!claims.contains("until"), "nothing is saved: {claims}");
+}
+
+/// Work's Agent activity, `GET /api/agents`. Only this test sets this
+/// process's environment; every other one gives its own to a command.
+fn agents_view(home: &Home) -> Value {
+    for (name, value) in [
+        ("HOME", home.dir.path().to_path_buf()),
+        ("CAREERBREW_HOME", home.dir.path().join("data")),
+        ("CAREERBREW_NOW", PathBuf::from(NINE)),
+    ] {
+        std::env::set_var(name, value);
+    }
+    let state = careerbrew_web::server::State::new(
+        careerbrew_vault::transfer::Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
+    );
+    let request = careerbrew_web::http::Request {
+        method: "GET".into(),
+        target: "/api/agents".into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    let careerbrew_web::server::Outcome::Answer(reply) = state.handle(&request, b"") else {
+        panic!("/api/agents handed over");
+    };
+    assert_eq!(reply.status, 200);
+    serde_json::from_slice(&reply.body).unwrap()
 }
 
 #[test]
