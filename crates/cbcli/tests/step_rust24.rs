@@ -3405,7 +3405,7 @@ fn project_sync_writes_the_notes_python_writes() {
             }
             json!([first, second])
         };
-        let want = as_python(&home, &args, &capture);
+        let want = as_python(&home, &args, capture);
         assert_eq!(want[0]["code"], 0, "{want}");
         let stdout = want[0]["stdout"].as_str().unwrap();
         assert!(stdout.contains(count), "{want}");
