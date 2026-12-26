@@ -1864,11 +1864,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     let path = kind != "chat";
     // A repository link with a fragment loses `/pulls`, and Python then
     // fails on the answer.
-    if path
-        && (careerbrew_sources::http::rewritten(sent)
-            || reference.matches('#').count() > 1
-            || (kind == "repo" && sent != reference))
-    {
+    if path && (reference.matches('#').count() > 1 || (kind == "repo" && sent != reference)) {
         return None;
     }
     // `http.client` refuses a space in a path, then a letter outside ASCII,

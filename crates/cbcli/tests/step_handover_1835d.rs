@@ -287,9 +287,9 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         .unwrap();
     assert!(made.success());
     const CHAT: &str = "      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}\n";
-    const DOTTED: &str = "      - {kind: doc, ref: 'https://example.com/a/./b', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    const TWICE: &str = "      - {kind: doc, ref: 'https://example.com/a#b#c', checked_at: '2026-11-18T12:00:00+00:00'}\n";
     // The first run is the control: the served link alone does read the pipe.
-    for (sources, sent) in [(CHAT.to_owned(), true), (format!("{CHAT}{DOTTED}"), false)] {
+    for (sources, sent) in [(CHAT.to_owned(), true), (format!("{CHAT}{TWICE}"), false)] {
         std::fs::write(
             answered.data.join("work/projects.yaml"),
             format!("projects:\n  alpha:\n    sources:\n{sources}"),
@@ -408,7 +408,7 @@ fn a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent() {
 }
 
 /// `http.client` sends the path and query of the URL as they are, up to the
-/// `#`. Every link that native serves must leave `ureq` the same way.
+/// `#`. Every link that native serves must go out the same way.
 #[test]
 fn a_link_that_native_serves_goes_out_as_python_sends_it() {
     use careerbrew_sources::connectors::quote;
@@ -460,7 +460,7 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
         assert!(request.contains(header), "{header}: {request}");
     }
 
-    // The handed-over marks are the ones that would go out changed.
+    // `ureq` would change these, so another sender writes them.
     for changed in [
         "/a\"b",
         "/a<b",
@@ -477,6 +477,15 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
         "/a?x='b",
     ] {
         assert!(rewritten(changed), "{changed}");
+        let request = send(changed);
+        assert!(
+            request.starts_with(&format!("GET {changed} HTTP/1.1\r\n")),
+            "{request}"
+        );
+        assert!(
+            request.contains("Authorization: Bearer synthetic"),
+            "{request}"
+        );
     }
 
     let jql = format!("/search?jql={}", quote("parent = https://example.com/a%2F"));
