@@ -426,7 +426,7 @@ fn a_move_during_the_clock_decision_wins_at_either_claim() {
     let clock = |time| {
         let stamp = format!("2026-11-02T{time}+00:00");
         std::env::set_var("CAREERBREW_NOW", &stamp);
-        chrono::DateTime::parse_from_rfc3339(&stamp).unwrap()
+        careerbrew_vault::clock::aware_at(&stamp).unwrap()
     };
     let moved = || {
         end::control(root, "18:15", false).unwrap();
