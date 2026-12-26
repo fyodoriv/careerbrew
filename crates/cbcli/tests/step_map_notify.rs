@@ -931,3 +931,23 @@ fn a_watcher_turn_checks_notifications_and_survives_a_failed_check() {
     );
     assert_eq!(desk.items().len(), 1, "the failed check saved nothing");
 }
+
+/// `test_each_popup_says_what_why_and_next_with_no_titles_names_or_token`,
+/// the stored list: a home with encryption keeps no readable text of it.
+#[test]
+fn the_stored_list_is_encrypted_at_rest() {
+    let desk = Desk::new("");
+    std::fs::remove_file(desk.home.data.join(".plaintext")).unwrap();
+    let key = desk.home.base.join("backup.key");
+    careerbrew_vault::synthetic::key_for_data(&desk.home.data, &key, true).unwrap();
+    let title = json!({"title": "CANARYTITLE words", "from": "CANARYSENDER"});
+    desk.feed(NOW, &[ev("slack:1", "dm", title)]);
+    desk.check(NOW);
+    let stored = std::fs::read(desk.home.data.join("day/notifications.json")).unwrap();
+    let text = String::from_utf8_lossy(&stored);
+    for readable in ["CANARYTITLE", "CANARYSENDER", "\"items\"", "slack:1"] {
+        assert!(!text.contains(readable), "{readable}: {text}");
+    }
+    // The owner's web app still reads it.
+    assert_eq!(desk.view(NOW)["items"][0]["title"], "CANARYTITLE words");
+}
