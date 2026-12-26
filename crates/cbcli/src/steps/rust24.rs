@@ -2879,13 +2879,11 @@ fn event_day_refusal(value: &str) -> Option<String> {
 fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let quiet = args.text("quiet_until");
     let generation = match quiet {
-        Some(value) if value.is_ascii() && super::rust28absorb::valid_day(value) => {
-            Some(
-                careerbrew_projects::projects::new_record()["incarnation_id"]
-                    .as_str()?
-                    .to_owned(),
-            )
-        }
+        Some(value) if value.is_ascii() && super::rust28absorb::valid_day(value) => Some(
+            careerbrew_projects::projects::new_record()["incarnation_id"]
+                .as_str()?
+                .to_owned(),
+        ),
         _ => None,
     };
     if generation.is_some() {

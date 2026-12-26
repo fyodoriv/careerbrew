@@ -834,7 +834,8 @@ impl Deployment {
             folder,
             &["sync", "--only", "commands"],
             std::process::Stdio::null(),
-        ).ok()?;
+        )
+        .ok()?;
         if self.clients.is_empty() {
             return Some(());
         }
@@ -855,7 +856,8 @@ impl Deployment {
             folder,
             &["commands", "list", "--json"],
             output.try_clone().ok()?.into(),
-        ).ok()?;
+        )
+        .ok()?;
         output.rewind().ok()?;
         let report: Value =
             careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
@@ -869,7 +871,6 @@ impl Deployment {
         }
         Some(())
     }
-
 }
 
 fn run_agentbrew(
@@ -880,7 +881,8 @@ fn run_agentbrew(
 ) -> Result<(), &'static str> {
     use std::process::{Command, Stdio};
     use wait_timeout::ChildExt;
-    const UNAVAILABLE: &str = "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew";
+    const UNAVAILABLE: &str =
+        "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew";
     let mut child = Command::new(tool)
         .current_dir(folder)
         .args(args)
@@ -1253,7 +1255,12 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             let Some(tool) = agentbrew_tool() else {
                 return error("command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh");
             };
-            if let Err(message) = run_agentbrew(&tool, &folder, &["sync", "--only", "commands"], std::process::Stdio::null()) {
+            if let Err(message) = run_agentbrew(
+                &tool,
+                &folder,
+                &["sync", "--only", "commands"],
+                std::process::Stdio::null(),
+            ) {
                 return error(message);
             }
         }
