@@ -129,9 +129,33 @@ fn calendar_text(text: String) -> Option<Read> {
     }
     match shape(&text) {
         Shape::Refused => Some(Err("ValueError")),
+        // A contact card has no event: Python reads an empty calendar.
+        Shape::One if card(&text) => Some(Ok("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into())),
+        Shape::One if calendar::refused_block(&text) => Some(Err("ValueError")),
         Shape::One => plain_ics(&text).then_some(Ok(text)),
         Shape::Python => None,
     }
+}
+
+/// A whole vCard of plain property lines.
+fn card(text: &str) -> bool {
+    let unfolded = unfold(text);
+    let mut lines = unfolded.split(['\r', '\n']).filter(|line| !line.is_empty());
+    let first = lines
+        .next()
+        .is_some_and(|line| line.eq_ignore_ascii_case("BEGIN:VCARD"));
+    first
+        && lines.all(|line| {
+            line.eq_ignore_ascii_case("END:VCARD")
+                || line.split_once(':').is_some_and(|(head, _)| {
+                    let name = head.split(';').next().unwrap_or_default();
+                    !name.eq_ignore_ascii_case("BEGIN")
+                        && !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+                })
+        })
 }
 
 /// What follows the first whole component of a calendar text.

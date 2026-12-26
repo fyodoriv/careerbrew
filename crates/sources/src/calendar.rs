@@ -233,12 +233,179 @@ fn blocks_hold(calendars: &[Calendar], day: NaiveDate) -> bool {
                 return false;
             }
             match windows_zone(name) {
-                Some(mapped) if used.contains(name) => {
-                    zone(mapped).is_ok_and(|mapped| block_agrees(block, mapped, day))
-                }
+                // A block that differs from its zone is read by its own
+                // offsets (`window`), when each calendar that uses it has it.
+                Some(mapped) if used.contains(name) => zone(mapped).is_ok_and(|mapped| {
+                    block_agrees(block, mapped, day)
+                        || (onsets(block).is_some() && each_user_has(calendars, name))
+                }),
                 _ => true,
             }
         })
+}
+
+fn each_user_has(calendars: &[Calendar], name: &str) -> bool {
+    calendars.iter().all(|calendar| {
+        !used_zones(std::slice::from_ref(calendar)).contains(name)
+            || calendar.components.iter().any(|component| {
+                component.name.as_str() == "VTIMEZONE"
+                    && property_text(component, "TZID")
+                        .is_some_and(|text| block_name(&text) == name)
+            })
+    })
+}
+
+/// A used Windows block that differs from its zone: its name and changes.
+fn own_block(calendar: &Calendar, day: NaiveDate) -> Option<(String, Vec<Onset>)> {
+    let used = used_zones(std::slice::from_ref(calendar));
+    calendar
+        .components
+        .iter()
+        .filter(|component| component.name.as_str() == "VTIMEZONE")
+        .find_map(|block| {
+            let text = property_text(block, "TZID")?;
+            let name = block_name(&text);
+            if zone(name).is_ok() || !used.contains(name) {
+                return None;
+            }
+            let mapped = zone(windows_zone(name)?).ok()?;
+            if block_agrees(block, mapped, day) {
+                return None;
+            }
+            Some((name.to_owned(), onsets(block)?))
+        })
+}
+
+/// Python gives a missing `TZOFFSETFROM` of a zone block as `ValueError`,
+/// whether or not an event uses the block.
+pub fn refused_block(source: &str) -> bool {
+    let unfolded = upper_names(&unfold(source));
+    read_calendar(&unfolded).is_ok_and(|calendar| {
+        calendar.components.iter().any(|block| {
+            let text = property_text(block, "TZID").unwrap_or_default();
+            let has = |name| {
+                block
+                    .components
+                    .iter()
+                    .all(|part| prop(part, name).is_some())
+            };
+            block.name.as_str() == "VTIMEZONE"
+                && zone(block_name(&text)).is_err()
+                && !block.components.is_empty()
+                && has("DTSTART")
+                && has("TZOFFSETTO")
+                && !has("TZOFFSETFROM")
+        })
+    })
+}
+
+/// The zone that a property line names, and the line without that name.
+fn line_zone(line: &str) -> Option<(&str, String)> {
+    let (head, value) = line.split_once(':')?;
+    let mut name = None;
+    let kept = head
+        .split(';')
+        .filter(|part| match part.split_once('=') {
+            Some((key, zone)) if key.eq_ignore_ascii_case("TZID") => {
+                name = Some(block_name(zone.trim_matches('"')));
+                false
+            }
+            _ => true,
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    Some((name?, format!("{kept}:{value}")))
+}
+
+/// A clock time of a block's zone, written as the same clock time in UTC.
+fn as_utc_clock(value: &str) -> String {
+    value
+        .split(',')
+        .map(|item| {
+            item.split('/')
+                .map(|at| match at.len() == 15 && at.contains('T') {
+                    true => format!("{at}Z"),
+                    false => at.to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The end of a series is a UTC instant: the same, on the block's clock.
+fn until_on_clock(line: &str, onsets: &[Onset]) -> String {
+    let Some(at) = line.find("UNTIL=") else {
+        return line.to_owned();
+    };
+    let (head, rest) = line.split_at(at + "UNTIL=".len());
+    let (value, tail) = rest.split_at(rest.find(';').unwrap_or(rest.len()));
+    let moved = value
+        .strip_suffix('Z')
+        .and_then(|utc| NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok())
+        .and_then(|utc| Some(utc + Duration::seconds(offset_at(onsets, utc)?)));
+    match moved {
+        Some(at) => format!("{head}{}Z{tail}", at.format("%Y%m%dT%H%M%S")),
+        None => line.to_owned(),
+    }
+}
+
+/// The calendar without the events of one block's zone and without the block,
+/// and a calendar of only those events on the block's clock, read as UTC.
+fn split_zone(unfolded: &str, zone_name: &str, onsets: &[Onset]) -> (String, String) {
+    let mut rest = String::new();
+    let mut theirs = String::from("BEGIN:VCALENDAR\r\n");
+    let mut held: Vec<&str> = Vec::new();
+    let mut open = "";
+    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+        if open.is_empty() && matches!(line, "BEGIN:VEVENT" | "BEGIN:VTIMEZONE") {
+            open = &line["BEGIN:".len()..];
+        }
+        if open.is_empty() {
+            rest.push_str(line);
+            rest.push_str("\r\n");
+            continue;
+        }
+        held.push(line);
+        if line.strip_prefix("END:") != Some(open) {
+            continue;
+        }
+        let block = open == "VTIMEZONE"
+            && held.iter().any(|line| {
+                line.split_once(':')
+                    .is_some_and(|(key, value)| key == "TZID" && block_name(value) == zone_name)
+            });
+        let used = open == "VEVENT"
+            && held.iter().any(|line| {
+                line.starts_with("DTSTART")
+                    && line_zone(line).is_some_and(|(name, _)| name == zone_name)
+            });
+        if used {
+            for line in &held {
+                match line_zone(line) {
+                    Some((name, plain)) if name == zone_name => {
+                        let (head, value) = plain.split_once(':').unwrap_or((&plain, ""));
+                        theirs.push_str(&format!("{head}:{}", as_utc_clock(value)));
+                    }
+                    _ if line.starts_with("RRULE") => {
+                        theirs.push_str(&until_on_clock(line, onsets));
+                    }
+                    _ => theirs.push_str(line),
+                }
+                theirs.push_str("\r\n");
+            }
+        } else if !block {
+            for line in &held {
+                rest.push_str(line);
+                rest.push_str("\r\n");
+            }
+        }
+        held.clear();
+        open = "";
+    }
+    theirs.push_str("END:VCALENDAR\r\n");
+    (rest, theirs)
 }
 
 /// False when the `VTIMEZONE` blocks of these calendars are Python's alone to
@@ -684,10 +851,43 @@ pub fn is_calendar(source: &str) -> bool {
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
-    let unfolded = upper_names(&unfold(source));
-    let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+    window(&upper_names(&unfold(source)), day, from, to, tz, me)
+}
+
+/// The events of an unfolded calendar between two instants.
+fn window(
+    unfolded: &str,
+    day: NaiveDate,
+    from: DateTime<Tz>,
+    to: DateTime<Tz>,
+    tz: Tz,
+    me: &[String],
+) -> Result<Vec<Event>> {
+    let calendar = read_calendar(unfolded).map_err(|_| SourceError::value("bad calendar"))?;
     if !blocks_hold(std::slice::from_ref(&calendar), day) {
         return Err(SourceError::value("a zone block that Python alone reads"));
+    }
+    if let Some((name, onsets)) = own_block(&calendar, day) {
+        let (rest, theirs) = split_zone(unfolded, &name, &onsets);
+        let shift = |at: NaiveDateTime, sign: i64| {
+            let seconds = offset_at(&onsets, at)
+                .ok_or_else(|| SourceError::value("no offset in the zone block"))?;
+            Ok::<_, SourceError>(at + Duration::seconds(sign * seconds))
+        };
+        let clock = |at: DateTime<Tz>| {
+            let at = shift(at.naive_utc(), 1)?;
+            Ok::<_, SourceError>(Tz::UTC.from_utc_datetime(&at))
+        };
+        let mut out = window(&rest, day, from, to, tz, me)?;
+        for mut event in window(&theirs, day, clock(from)?, clock(to)?, Tz::UTC, me)? {
+            for at in [&mut event.start, &mut event.end] {
+                let utc = shift(at.naive_utc(), -1)?;
+                *at = tz.from_utc_datetime(&utc);
+            }
+            out.push(event);
+        }
+        out.sort_by_key(|event| event.start);
+        return Ok(out);
     }
     let events = calendar
         .components

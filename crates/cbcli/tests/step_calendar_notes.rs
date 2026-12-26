@@ -326,20 +326,6 @@ fn a_subscribed_link_is_like_python() {
         "moved-stall",
     ] {
         let h = linked(name, &format!("{base}/{name}.ics"));
-        // A vCard, and a zone block that is not the named zone, are out of
-        // reach: one fetch, one sentence, and no hand-over.
-        if matches!(name, "card" | "other-block" | "slash-block" | "no-from") {
-            if !recording() {
-                let out = observe(&h, &["day", "plan"], &Side::Native);
-                assert_eq!(out.code, Some(2), "{name}");
-                assert!(
-                    !out.files.iter().any(|f| f.starts_with("day/plan")),
-                    "{name}"
-                );
-                assert_eq!(requests(&format!("/{name}.ics")), 1, "{name}");
-            }
-            continue;
-        }
         compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
         // `urllib` is sent to one address at most four times after the first.
         if name == "loop" && !recording() {
