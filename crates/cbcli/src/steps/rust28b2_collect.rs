@@ -37,7 +37,7 @@ use super::rust16::pin_clock;
 use super::rust28b2::absent;
 use super::rust28c::{emit, F};
 use super::rust29b_connectors::Ev;
-use super::unowned::{summaries, Summary};
+use super::unowned::{summaries_with_seq, Summary};
 use super::Ctx;
 use crate::registry::Json;
 use crate::Outcome;
@@ -51,6 +51,21 @@ const RUN: &str = "work-collect";
 const TITLE: &str = "Evidence collect";
 const COMMAND: &str = "careerbrew work collect";
 const KEEP_PER_RUN: usize = 20;
+
+/// Python's report writer sorts the summaries by int(seq).
+fn saved_report_seq(value: &Json) -> Option<i64> {
+    match value {
+        Json::Number(text) if text.contains('.') => {
+            let number: f64 = text.parse().ok()?;
+            let min = i64::MIN as f64;
+            (min..-min).contains(&number).then_some(number as i64)
+        }
+        Json::Number(text) => text.parse().ok(),
+        Json::Str(text) => careerbrew_policy::text::strip(text).parse().ok(),
+        Json::Bool(value) => Some(i64::from(*value)),
+        _ => None,
+    }
+}
 
 /// `evidence.VERSION_FIELDS`.
 const VERSION_FIELDS: &[&str] = &[
@@ -1302,7 +1317,7 @@ fn collect(
     // a report, so take the final list and identity at the time of writing.
     let report_folder = if step.is_none() && flag("run_pages")? {
         let folder = root.join("out/reports");
-        if summaries(&folder)?
+        if summaries_with_seq(&folder, saved_report_seq)?
             .iter()
             .any(|summary| summary.seq == i64::MAX)
         {
@@ -1801,7 +1816,7 @@ fn finish(
     folder: &Path,
     clock_was_pinned: bool,
 ) -> std::io::Result<String> {
-    let kept = summaries(folder)
+    let kept = summaries_with_seq(folder, saved_report_seq)
         .ok_or_else(|| std::io::Error::other("could not read the current report summaries"))?;
     let seq = kept
         .iter()

@@ -14069,4 +14069,5 @@ command. It stores the evidence with its original field types. The note writer
 reads date-only and local timestamps and converts evidence fields to text as
 Python does when it matches projects and writes notes. An unread edit can
 send the command to Python before any source runs. Run pages read the
-current report list and assign a time and sequence after collection.
+current report list and assign a time and sequence after collection. A prior
+sequence stored as decimal text or as a JSON float can set the next number.

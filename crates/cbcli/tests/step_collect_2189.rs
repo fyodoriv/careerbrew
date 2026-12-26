@@ -41,6 +41,42 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 }
 
 #[test]
+fn work_collect_accepts_report_sequences_written_as_text_or_float() {
+    strict(NOW);
+    for seq in [r#""7""#, "7.0"] {
+        let h = home(
+            "rust28b2-collect-report-sequence",
+            &[
+                ZONE,
+                PLAIN,
+                SYNTH_LOCK,
+                SYNTH_MANIFEST,
+                (
+                    "plugins/synth/evidence.yaml",
+                    "sources:\n- kind: command\n  run: /bin/sh collect.sh\n",
+                ),
+            ],
+        );
+        std::fs::write(
+            h.data.join("plugins/synth/collect.sh"),
+            format!(
+                "set -e\n/bin/mkdir -p \"$CAREERBREW_HOME/out/reports\"\n\
+                 echo '{{\"run\":\"work-collect\",\"seq\":{seq}}}' > \"$CAREERBREW_HOME/out/reports/work-collect-20261120-090000.json\"\n\
+                 echo '{{\"id\":\"a\",\"title\":\"Synthetic design review\"}}'\n"
+            ),
+        )
+        .unwrap();
+        let got = observe_current(&h, &["work", "collect"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{seq}: {got:?}");
+        let latest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+                .unwrap();
+        assert_eq!(latest["seq"], 8, "{seq}");
+        assert_eq!(latest["id"], "work-collect-20261120-090000-8");
+    }
+}
+
+#[test]
 fn work_collect_reads_command_note_fields_like_python() {
     strict(NOW);
     let h = home(
