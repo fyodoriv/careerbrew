@@ -2038,3 +2038,40 @@ fn a_work_turn_delivers_a_pop_up() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
+
+/// #2040: a turn records a failed inbox or day log write and goes on, as
+/// Python's `_rebuild` does: the day's plan and `day.cycle` follow.
+#[test]
+fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    for step in ["inbox", "log"] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        let note = home
+            .command(&["work", "note", "synthetic note", "--tags", "delivery"])
+            .output()
+            .unwrap();
+        assert!(note.status.success(), "{note:?}");
+        if step == "inbox" {
+            // Every check reads past a lock that the write cannot open.
+            home.write("day/inbox.lock", "");
+            let lock = home.data().join("day/inbox.lock");
+            fs::set_permissions(lock, fs::Permissions::from_mode(0o000)).unwrap();
+        } else {
+            fs::create_dir_all(home.data().join(format!("day/log-{today}.md"))).unwrap();
+        }
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{step}: {out:?}");
+        let events = home.events();
+        let at = |name: &str| events.iter().position(|row| row["event"] == name);
+        let failed = at("day.source.error").unwrap_or_else(|| panic!("{step}: {events:?}"));
+        assert_eq!(events[failed]["source_kind"], step, "{events:?}");
+        assert!(at("day.cycle") > Some(failed), "{step}: {events:?}");
+        let plan = home.data().join(format!("day/plan-{today}.json"));
+        assert!(plan.is_file(), "{step}");
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{step}");
+    }
+}

@@ -470,6 +470,33 @@ fn merge(
     Some(items)
 }
 
+/// `_rebuild` records a failed step and goes on to the next one (#2040).
+/// `path`: the file whose write failed, which names Python's error class.
+fn step_failed(root: &Path, step: &str, path: &Path) {
+    let class = match std::fs::OpenOptions::new().append(true).open(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => "PermissionError",
+        _ if path.is_dir() => "IsADirectoryError",
+        _ => "OSError",
+    };
+    emit_fields(
+        root,
+        "day.source.error",
+        &[("source_kind", key(step)), ("error", key(class))],
+    );
+}
+
+/// The inbox stayed as it was: record the step, and count the stored items.
+fn inbox_failed(root: &Path, store: &Store<'_>) -> Result<(usize, usize), &'static str> {
+    step_failed(root, "inbox", &root.join("day/inbox.lock"));
+    let (_, stored) =
+        crate::steps::rust13::inbox_items(store, &root.join("day/inbox.json")).ok_or("inbox")?;
+    Ok(open_counts(&stored))
+}
+
+fn log_failed(root: &Path, day: &str) {
+    step_failed(root, "log", &root.join(format!("day/log-{day}.md")));
+}
+
 /// (proposals, questions) among the open items, as `_rebuild` counts them.
 fn open_counts(items: &[Canon]) -> (usize, usize) {
     let open = |kind: &str| {
@@ -1357,16 +1384,18 @@ impl Refresh {
             // reads the projects the two steps above may rewrite.
             let fresh;
             let inbox = match &self.work {
-                Some(work) if added == 0 && !self.projects => &work.inbox,
+                Some(work) if added == 0 && !self.projects => Some(&work.inbox),
                 _ => {
-                    fresh =
-                        crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS).ok_or("inbox")?;
-                    &fresh
+                    fresh = crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS);
+                    fresh.as_ref()
                 }
             };
-            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
+            let (p, q) = match inbox.and_then(|inbox| inbox.write(ctx, store)) {
+                Some(counts) => counts,
+                None => inbox_failed(root, store)?,
+            };
             if crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &also, true) != Some(true) {
-                return Err("day-log");
+                log_failed(root, &self.day);
             }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
@@ -1377,7 +1406,7 @@ impl Refresh {
             let created_at = crate::steps::rust18::py_now(ctx)
                 .map(|at| careerbrew_career::when::iso_seconds(&at))
                 .ok_or("inbox")?;
-            let (p, q) = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
+            let written = careerbrew_vault::lock::with_exact_lock(&inbox.lock, || {
                 let (_, stored) = crate::steps::rust13::inbox_items(store, &inbox.path)?;
                 let items = merge(&stored, inbox.fresh.as_ref(), &created_at, false)?;
                 let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
@@ -1389,16 +1418,23 @@ impl Refresh {
                 Some(open_counts(&items))
             })
             .ok()
-            .flatten()
-            .ok_or("inbox")?;
-            emit_fields(
-                root,
-                "day.inbox",
-                &[("items", canon_int(p + q)), ("status", key("ok"))],
-            );
-            crate::steps::rust28c::prepare_save(ctx, extra)
-                .and_then(|saved| saved.write(ctx))
-                .ok_or("day-log")?;
+            .flatten();
+            let (p, q) = match written {
+                Some((p, q)) => {
+                    emit_fields(
+                        root,
+                        "day.inbox",
+                        &[("items", canon_int(p + q)), ("status", key("ok"))],
+                    );
+                    (p, q)
+                }
+                None => inbox_failed(root, store)?,
+            };
+            let saved =
+                crate::steps::rust28c::prepare_save(ctx, extra).and_then(|saved| saved.write(ctx));
+            if saved.is_none() {
+                log_failed(root, &self.day);
+            }
             self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;
