@@ -1451,7 +1451,12 @@ fn compare_first_grade(met: &str, easy: bool) {
             );
             assert!(stdout.contains(&day), "{stdout}");
             stdout = stdout.replace(&day, "<day>");
-            rows = rows.map(|text| text.replace(&due, "<due>"));
+            // The first grade's date is fuzzed too, so its row is masked apart.
+            let (first, rest) = rows[0].split_once('\n').unwrap();
+            let graded: Value = serde_json::from_str(first).unwrap();
+            let first = first.replace(graded["due"].as_str().unwrap(), "<first due>");
+            rows[0] = format!("{first}\n{}", rest.replace(&due, "<due>"));
+            rows[1] = rows[1].replace(&due, "<due>");
             cards[item]["due"] = Value::from("<due>");
         }
         (stdout, result.events, cards, rows)
@@ -1818,11 +1823,16 @@ fn day_log_keeps_unread_project_notes_out_of_blockers() {
 fn day_log_lists_every_kind_of_unread_source_as_python_does() {
     let mut home = oracle::prepare_setup(&Setup {
         id: "log-local-doc",
-        cli: &[
-            &["work", "project", "add", "alpha"],
-            &["work", "project", "source", "alpha", "doc", "notes/spec.md"],
+        // Written here: `work project add` saves a random id and the time.
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    sources:\n    - {kind: doc, ref: notes/spec.md}\n",
+            ),
         ],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
     native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
