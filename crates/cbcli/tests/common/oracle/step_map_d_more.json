@@ -101,6 +101,55 @@
       },
       "start": "c9e62aed1fbd7ba29d936c05c86300226d8587338f5ed5d850cd47e7979261a8"
     },
+    "day_plan_and_day_next_read_every_saved_due_as_python_does#0": {
+      "answer": {
+        "inputs": "7cc71b1e471ebf4f46b9856af390da9813cb886c0f5de204794a1e6b0b4fdf8f",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 14;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 15;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-12-07.json 3120 b247f5caec19ca7e",
+            "out/reports/day-plan-20261207-100000.html 6296 ed55cf8c5f6c0093",
+            "out/reports/day-plan-20261207-100000.json 2597 bd6f3e90ce24df06",
+            "out/reports/latest.html 6296 ed55cf8c5f6c0093",
+            "out/reports/latest.json 2597 bd6f3e90ce24df06",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 1131 2f5d3a2bdcac44c0"
+          ],
+          "stdout": "sha256:509928dcaedf0f55a12507021ebc94778b374c6df9f2dc09df5dcfc200c7bc46"
+        },
+        "served": true
+      },
+      "start": "69cc1ca287659636ed6cdd18201309e37269534b2b9b47a6d32f41e21075018e"
+    },
+    "day_plan_and_day_next_read_every_saved_due_as_python_does#1": {
+      "answer": {
+        "inputs": "bf2f344eff00bc8bdd13c905d26b96aeafef267d01d0ab9ad012c8afb77ae6b0",
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 14;v\": \"0.1.0\";",
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+            "day/plan-2026-12-07.json 3120 b247f5caec19ca7e",
+            "day/suggestions.jsonl 49 f77792ede3e451b4",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 1131 2f5d3a2bdcac44c0"
+          ],
+          "stdout": "sha256:1179d6c6c48ca5907498c2eecd0b5823f358b061f96d7ae56b106688ade9f66e"
+        },
+        "served": true
+      },
+      "start": "03bf7537781a95e0d8e49d55fc9939e9276885c7c39806ca30a1c092490a354b"
+    },
     "indie-attention": {
       "answer": [
         [
