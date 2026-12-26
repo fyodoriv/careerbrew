@@ -241,7 +241,7 @@ fn every_later_record_has_the_pinned_time() {
                 "complete",
                 "lesson:graphs",
                 "--confirm",
-                "no",
+                "not-yet",
                 "--seconds",
                 "60",
             ],
@@ -271,7 +271,7 @@ fn every_later_record_has_the_pinned_time() {
         ),
         (
             &["plugin", "add", sample.to_str().unwrap()],
-            "plugins",
+            "plugins.lock.json",
             "\"first_installed_at\": \"2026-01-05T13:00",
         ),
         (
@@ -351,16 +351,17 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
         home.ok(&["work", "promo", "--level", "senior"]);
         home.read("out/promo-generic-swe-senior.html")
     };
-    let inside = page(&mut home, "2026-01-05T09:00:00");
-    assert!(
-        inside.contains("(1.0/") && !inside.contains("(0.5/"),
-        "{inside}"
-    );
-    let outside = page(&mut home, "2026-03-02T09:00:00");
-    assert!(
-        outside.contains("(0.5/") && !outside.contains("(1.0/"),
-        "{outside}"
-    );
+    let leadership = "Leadership and mentoring</td><td>";
+    for (now, share) in [
+        ("2026-01-05T09:00:00", "50%"),
+        ("2026-03-02T09:00:00", "25%"),
+    ] {
+        let page = page(&mut home, now);
+        assert!(
+            page.contains(&format!("{leadership}{share}")),
+            "{now}: {page}"
+        );
+    }
 
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.ok(&["work", "note", "shipped order export", "--tags", "delivery"]);
@@ -401,17 +402,26 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
 /// that company's prep stale, both on the pinned day.
 #[test]
 fn a_noted_company_change_is_dated_at_the_pinned_time() {
-    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
-    home.ok(&["changes"]);
+    let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    let checkout = repo();
+    let watch = |home: &Home| {
+        let env = [("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap())];
+        let (code, out) = home.run_env("UTC", &["day", "watch", "once"], &env);
+        assert_eq!(code, 0, "{out}");
+        out
+    };
+    watch(&home);
     let mut snapshot: Value = serde_json::from_str(&home.read("changes/snapshot.json")).unwrap();
     let companies = snapshot["companies"].as_object_mut().unwrap();
     let id = companies.keys().next().unwrap().clone();
     companies.insert(id, json!("0000000000000000"));
     home.write("changes/snapshot.json", &snapshot.to_string());
-    let out = home.ok(&["day", "watch", "once"]);
+    // The watcher reads the company data again after an hour.
+    home.now = "2026-01-05T11:00:00".to_owned();
+    let out = watch(&home);
     let results = texts(&home.data.join("day"));
     assert!(
-        results.contains("2026-01-05T09:00") && results.contains("pivot:company:"),
+        results.contains("2026-01-05T11:00") && results.contains("pivot:company:"),
         "{out} {results}"
     );
     let stale = home.read("prep/stale.json");
