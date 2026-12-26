@@ -92,6 +92,9 @@ fn a_bad_verify_or_timeout_is_named() {
             error.as_deref().is_some_and(|e| e.contains(said)),
             "{error:?}"
         );
+        // The day commands read a step with `entry`.
+        let error = careerbrew_workday::steps::entry(&steps[0], "plugin:t").unwrap_err();
+        assert!(error.message.contains(said), "{error:?}");
     }
     let long = json!([{"step": "/f", "longRunning": true, "timeout": 5}]);
     let error = careerbrew_setup::plugins::work_step_error(Some(&long), "plugin:t");
@@ -99,6 +102,8 @@ fn a_bad_verify_or_timeout_is_named() {
         error.as_deref().is_some_and(|e| e.contains("long-running")),
         "{error:?}"
     );
+    let error = careerbrew_workday::steps::entry(&long[0], "plugin:t").unwrap_err();
+    assert!(error.message.contains("long-running"), "{error:?}");
 }
 
 /// A check acts on the start time it read, so a step that restarted since then

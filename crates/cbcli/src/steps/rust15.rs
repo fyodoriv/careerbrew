@@ -2076,7 +2076,9 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
         // As Python: a history nobody can read counts as empty, and the next
-        // finished step moves it aside.
+        // finished step moves it aside. It stops on one it cannot open, so
+        // hand that over before any write.
+        std::fs::read(root.join(history)).ok()?;
         if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
         {
             return None;

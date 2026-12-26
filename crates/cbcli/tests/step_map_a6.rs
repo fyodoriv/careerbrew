@@ -324,7 +324,10 @@ fn get(h: &Home, path: &str) -> Value {
     };
     match state.handle(&request, b"") {
         Outcome::Forward(_) => panic!("{path} was forwarded"),
-        Outcome::Answer(response) => serde_json::from_slice(&response.body).unwrap(),
+        Outcome::Answer(response) => {
+            assert_eq!(response.status, 200, "{path}");
+            serde_json::from_slice(&response.body).unwrap()
+        }
     }
 }
 
@@ -688,11 +691,7 @@ fn step_times_build_a_history_that_flags_a_slow_run() {
             argv("day run --json"),
         ],
     ));
-    let seen = chain(&h, &commands);
-    assert!(
-        !seen[0][21][1].as_str().unwrap().contains("zq-canary"),
-        "the report holds no row text"
-    );
+    chain(&h, &commands);
 }
 
 #[test]
@@ -826,6 +825,17 @@ fn a_damaged_history_is_set_aside_and_an_old_day_is_dropped() {
         .collect();
     aside.sort();
     assert_eq!(aside, ["a second unreadable file", "not a vault file"]);
+    // A history entry holds the seconds and the status, and no row text.
+    let plain: Value =
+        serde_json::from_str(&fs::read_to_string(h.data.join(HISTORY)).unwrap()).unwrap();
+    let entry = plain["days"]["2026-10-28"]["/careerbrew"]
+        .as_object()
+        .unwrap();
+    assert_eq!(
+        entry.keys().collect::<Vec<_>>(),
+        ["seconds", "status"],
+        "{plain}"
+    );
 
     // 130 earlier days: the next finished step keeps the newest 120.
     let days: serde_json::Map<String, Value> = (1..=130)
@@ -865,4 +875,78 @@ fn a_day_that_is_not_a_mapping_is_left_out_of_the_history() {
         &[("day/work-history.json", DAYS.as_bytes())],
     );
     chain(&h, &at(NOW, &[argv("day history --json")]));
+}
+
+/// Python stops on a history that it cannot open, before it writes. Native
+/// hands over (ledger).
+#[test]
+fn a_history_that_cannot_be_opened_changes_no_file() {
+    strict("2026-10-28T09:00:00+00:00");
+    let h = home("a6-history-folder", &[], &[PLAIN, ZONE_ONLY], &[]);
+    restore(&h);
+    let history = h.data.join("day/work-history.json");
+    fs::create_dir_all(&history).unwrap();
+    let files = || {
+        let mut names: Vec<String> = fs::read_dir(h.data.join("day"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let update = ["day", "update", "/careerbrew", "--status", "done"];
+    let seen = observe_current(&h, &update, &Side::Native);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert_eq!(files(), ["work-history.json"]);
+    assert!(history.is_dir());
+    // The same command is served without the folder.
+    fs::remove_dir(&history).unwrap();
+    let seen = observe_current(&h, &update, &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+}
+
+/// Python reads a false `projects` value as no project, and saves the promise.
+#[test]
+fn a_false_projects_value_takes_the_promise() {
+    const NOW: &str = "2026-11-02T09:00:00+00:00";
+    strict(NOW);
+    let events = "{\"id\": \"slack:D1:2\", \"source\": \"slack\", \"kind\": \"dm\", \
+        \"at\": \"2026-11-02T08:05:00Z\", \"title\": \"You wrote in a DM\", \"actor\": \"me\", \
+        \"thread\": \"slack:D1\", \"text\": \"I'll look into the timeout.\"}\n";
+    let name = careerbrew_projects::promises::name_for("slack:D1:2");
+    let cases: [(&str, &[(&str, &str)]); 4] = [
+        (
+            "a6-projects-list",
+            &[PLAIN, ZONE_ONLY, ("work/projects.yaml", "projects: []\n")],
+        ),
+        (
+            "a6-projects-false",
+            &[
+                PLAIN,
+                ZONE_ONLY,
+                ("work/projects.yaml", "projects: false\n"),
+            ],
+        ),
+        (
+            "a6-projects-zero",
+            &[PLAIN, ZONE_ONLY, ("work/projects.yaml", "projects: 0\n")],
+        ),
+        (
+            "a6-projects-text",
+            &[PLAIN, ZONE_ONLY, ("work/projects.yaml", "projects: ''\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let files: &'static [(&str, &str)] = Box::leak(files.to_vec().into_boxed_slice());
+        let h = home(id, &[], files, &[("in/events.jsonl", events.as_bytes())]);
+        restore(&h);
+        let file = data(&h, "in/events.jsonl");
+        let added = observe_current(&h, &["work", "feed", "add", &file], &Side::Native);
+        assert_eq!(added.code, Some(0), "{id}: {}", added.stdout);
+        let saved = records(&h);
+        assert!(
+            saved["projects"][&name]["promise"].is_object(),
+            "{id}: {saved}"
+        );
+    }
 }
