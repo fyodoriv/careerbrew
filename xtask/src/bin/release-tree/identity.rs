@@ -146,7 +146,11 @@ pub(crate) fn check(tree: &Tree, project: &toml::Table, release: bool) -> Findin
     let markers = match markers(tree, project, release) {
         Err(note) => return ("error", 0, note.into()),
         Ok(m) if m.is_empty() => {
-            return ("fail", 0, format!("no author in {}", super::project_home(tree)))
+            return (
+                "fail",
+                0,
+                format!("no author in {}", super::project_home(tree)),
+            )
         }
         Ok(m) => m,
     };

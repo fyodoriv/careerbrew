@@ -34,9 +34,7 @@ fn the_cargo_values_win_and_need_no_pyproject() {
         let native = project::table(|path| match path {
             ROOT => Some("[workspace.metadata.careerbrew]\nname = \"native\"\n".into()),
             VERSION => Some("[package]\nversion = \"2.0.0\"\n".into()),
-            PYTHON if python => {
-                Some("[project]\nname = \"old\"\nversion = \"1.0.0\"\n".into())
-            }
+            PYTHON if python => Some("[project]\nname = \"old\"\nversion = \"1.0.0\"\n".into()),
             _ => None,
         });
         assert_eq!(native["name"].as_str(), Some("native"));

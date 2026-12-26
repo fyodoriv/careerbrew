@@ -15,7 +15,10 @@ fn inner(table: &Table, key: &str) -> Option<Table> {
 
 fn metadata(read: &impl Fn(&str) -> Option<String>) -> Option<Table> {
     let root = toml::from_str::<Table>(&read(ROOT)?).ok()?;
-    inner(&inner(&inner(&root, "workspace")?, "metadata")?, "careerbrew")
+    inner(
+        &inner(&inner(&root, "workspace")?, "metadata")?,
+        "careerbrew",
+    )
 }
 
 /// The file a message about these values names.
