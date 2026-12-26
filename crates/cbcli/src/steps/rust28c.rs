@@ -1642,15 +1642,14 @@ fn home(
     let rebuilt = uses == SavedPlan::Rebuilt;
     let saved = match ctx.store().read_json(&path, Canon::Null, false) {
         Ok(saved) => saved,
-        Err(careerbrew_vault::atomic::StoreError::Codec(_)) if rebuilt => Canon::Null,
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) if rebuilt => Canon::Str("?".into()),
         Err(_) => return None,
     };
     // `next_step` builds the plan again when the saved one is empty.
-    if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved)))
-        || (rebuilt && !usable_plan(&saved))
-    {
+    let empty = !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&saved)));
+    if empty || (rebuilt && !usable_plan(&saved)) {
         return Some(Home {
-            plan: Plan::Missing,
+            plan: if empty { Plan::Missing } else { Plan::Unusable },
             files: Files {
                 tasks,
                 metrics,
@@ -2300,7 +2299,7 @@ pub(super) fn next_step(
                     let position = ids.iter().position(|task| task == id)?;
                     reasons.get(position)?.clone()?
                 }
-                Plan::Missing => {
+                Plan::Missing | Plan::Unusable => {
                     let (record, _) = parts.kept.as_ref()?;
                     let plan = careerbrew_setup::value::from_canon(record);
                     plan["schedule"]
@@ -2431,7 +2430,7 @@ fn focus_parts(
             ids,
             study_ends: &home.study_ends,
         }),
-        Plan::Missing => None,
+        Plan::Missing | Plan::Unusable => None,
     };
     focus::build(
         planner,
@@ -2464,14 +2463,9 @@ fn focus_writes(
         } else {
             Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
         };
-        let current = match store.read_json(&path, Canon::Null, false) {
-            Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
-            read => read.ok()?,
-        };
-        // Missing, empty or unusable: Python builds over it.
-        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current)))
-            || !usable_plan(&current)
-        {
+        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        // Missing, or an empty value that `next_step` builds over.
+        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
             store.write_json_if_changed(&path, &canon).ok()?;

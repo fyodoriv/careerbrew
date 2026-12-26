@@ -125,7 +125,7 @@ fn right_now(
                     };
                     (title.clone(), reason)
                 }
-                Plan::Missing => (gate.title.clone(), gate.reason.clone()),
+                Plan::Missing | Plan::Unusable => (gate.title.clone(), gate.reason.clone()),
             };
             let (text, fallback) = if gate.project.is_some() {
                 (
