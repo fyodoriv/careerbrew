@@ -32,6 +32,7 @@ pub mod standup;
 pub mod synthetic;
 pub mod token_use;
 pub mod watch;
+mod impact;
 
 use careerbrew_career::py;
 pub use careerbrew_feed::{FeedError as DayError, Result};

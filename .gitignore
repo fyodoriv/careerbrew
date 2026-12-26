@@ -138,6 +138,7 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/impact.rs
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
 !/crates/day/src/inbox_candidates.rs

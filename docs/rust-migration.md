@@ -14025,6 +14025,20 @@ A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urll
 A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read, but only when a batch will be requested; a cached answer is printed.
 These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
+## Task links and impact records (#2274)
+
+`work task --link` reads a link as `parse_link` and `is_web` do, with `urlsplit`'s rules for hosts in brackets and for characters that hide a `/`, `?`, `#`, `@` or `:`.
+`day send` prints an impact value of any type with `str()`, as the report does.
+A record the report cannot read (a text in place of a map, or a number where it joins or counts) ends the run with one sentence and exit 2, and nothing is sent.
+Python prints a traceback for these.
+Two forms read by Python end with the same sentence: a date-time inside a list or a map.
+
+- Hypothesis: a task link and an impact record need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust13 step_handover_2171"`.
+- Success: 0 `port` rows for the two inputs and 0 differences from Python in the new cases.
+- Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ## Plugin command rows the native collect refuses (#2162)
 
 A plugin command row whose `title` is not text, or whose `tags` are not a list of text (`[1]`, for one), rejects the whole command source.
