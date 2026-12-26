@@ -96,7 +96,7 @@ retired() {
   echo "(retired: branch $2 matches tag archive/$2; a new commit lists it again)"
 }
 scan() {
-  local now cutoff
+  local now cutoff complete=1
   now="$(date +%s)"
   cutoff=$((now - 14*86400))
   [ "$mode" = all ] && cutoff=0
@@ -111,10 +111,11 @@ scan() {
   if git fetch -q origin 2>/dev/null; then list_refs || return 1; fi
   merged_into="origin/$base"
   git rev-parse -q --verify "$merged_into" >/dev/null || merged_into="$base"
-  if ! gh pr list --state all --limit 5000 --json state,headRefOid,headRefName,number,isDraft,title \
-    --jq '.[] | [.state,.headRefOid,.headRefName,.number,.isDraft,.title] | @tsv' >"$work/prs" 2>/dev/null; then
+  if ! gh pr list --state all --limit 5000 --json state,headRefOid,headRefName,number,isDraft,title,baseRefName \
+    --jq '.[] | [.state,.headRefOid,.headRefName,.number,.isDraft,.title,.baseRefName] | @tsv' >"$work/prs" 2>/dev/null; then
+    complete=0
     : >"$work/prs"
-    echo "(gh not signed in: open PRs not listed; branches above still cover them)" >"$work/open"
+    item "open-work incomplete: could not list pull requests" >"$work/open"
   fi
 
   # Match the exact tip, never a reused branch name. Read even an empty PR file correctly.
@@ -124,11 +125,13 @@ scan() {
       if (p[1] == "OPEN") {
         active[p[2]]=1
         printf "- PR #%s (%s%s): %s\n", p[4], p[3], (p[5]=="true" ? ", draft" : ""), p[6] >> open
-      } else if (p[1]=="MERGED" || p[1]=="CLOSED") done[p[2]]=1
+      } else if (p[1]=="MERGED" && p[7]==base) done[p[2]]=1
+      else if (p[1]=="CLOSED") closed[p[2],p[3]]=p[4]
       next
     }
     /^refs\/remotes\/origin\// { upstream[substr($1,length("refs/remotes/origin/")+1)]=$2 }
-    /^refs\/tags\// || $3 < cutoff { next }
+    /^refs\/tags\// { archived[substr($1,length("refs/tags/archive/")+1)]=1; next }
+    $3 < cutoff { next }
     {
       name=$1
       remote=sub(/^refs\/remotes\/origin\//,"",name)
@@ -141,6 +144,11 @@ scan() {
       for (i=1;i<=n;i++) {
         name=names[i]
         if (!rem[i] && (name in upstream) && upstream[name]==tips[i]) continue
+        # Flag closed work in bulk. Only a merge into this base proves it landed.
+        if (((tips[i],name) in closed) && !(name in archived) && !(tips[i] in active)) {
+          printf "- branch %s: PR #%s closed without merge, check before retiring\n", name, closed[tips[i],name] >> open
+          continue
+        }
         print (rem[i] ? "remote" : (name in upstream ? "unpushed" : "local")), name
       }
     }' "$work/prs" "$work/refs" >"$work/todo" || return 1
@@ -149,6 +157,7 @@ scan() {
     branches >"$work/report"
   fi
   cat "$work/open" >>"$work/report"
+  [ "$complete" = 1 ] || return 0
   { echo "$now $(key)"; cat "$work/report"; } >"$work/cache"
   mv "$work/cache" "$result"
 }

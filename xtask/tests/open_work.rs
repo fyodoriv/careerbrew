@@ -41,13 +41,15 @@ fn repo() -> tempfile::TempDir {
         &gh,
         r#"#!/bin/sh
 case "$*" in
-  "auth status") test "$DRAFT" = 1 ;;
+  "auth status") exit 0 ;;
   *"state all"*)
     echo call >>.git/queries
+    test "$FAIL_GH" = 1 && exit 1
     if [ -f .git/prs ]; then cat .git/prs; exit; fi
-    test "$DRAFT" = 1 || exit 1
+    test "$DRAFT" = 1 || exit 0
     printf 'OPEN\told-tip\ttopic\t17\ttrue\tSynthetic change\n' ;;
-  *"state open"*) printf '17\tSynthetic change\ttopic\ttrue\n' ;;
+  *"state open"*) test "$DRAFT" = 1 || exit 0
+    printf '17\tSynthetic change\ttopic\ttrue\n' ;;
 esac
 "#,
     )
@@ -179,6 +181,22 @@ fn output(cmd: &mut Command) -> String {
 }
 
 #[test]
+fn failed_lookup_is_incomplete_and_retried() {
+    let dir = repo();
+    let root = dir.path();
+    let report = output(scan(root).env("FAIL_GH", "1"));
+    assert!(
+        report.contains("open-work incomplete") && !report.contains("none"),
+        "{report}"
+    );
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+    assert_eq!(
+        fs::read_to_string(root.join(".git/queries")).unwrap(),
+        "call\ncall\n"
+    );
+}
+
+#[test]
 fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
     use std::{io::Write, process::Stdio, time::Instant};
     let dir = history();
@@ -213,9 +231,22 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
             .to_owned()
     };
     let closed = recent("closed");
+    git(root, &["branch", "local-copy", &closed]);
+    let other = recent("other");
+    fetched(root, "other", &other);
     let merged = recent("merged");
     let tip = recent("new");
-    fs::write(root.join(".git/prs"), format!("CLOSED\t{closed}\trecent\t1\tfalse\tClosed\nMERGED\t{merged}\tlanded\t2\tfalse\tMerged\nOPEN\t{tip}\trecent\t3\ttrue\tReview\n")).unwrap();
+    fetched(root, "recent", &tip);
+    fs::write(
+        root.join(".git/prs"),
+        format!(
+            "CLOSED\t{closed}\tdone-0\t1\tfalse\tClosed\tmain\n\
+         MERGED\t{merged}\trecent\t2\tfalse\tMerged\tmain\n\
+         OPEN\tother-tip\treview\t3\ttrue\tReview\tmain\n\
+         MERGED\t{other}\tother\t4\tfalse\tOther\tstaging\n"
+        ),
+    )
+    .unwrap();
     let mut refs = Command::new("git")
         .current_dir(root)
         .args(["update-ref", "--stdin"])
@@ -224,7 +255,7 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
         .unwrap();
     let mut input = refs.stdin.take().unwrap();
     for i in 0..1200 {
-        let oid = if i % 2 == 0 { &closed } else { &merged };
+        let oid = if i == 0 { &closed } else { &merged };
         writeln!(input, "create refs/remotes/origin/done-{i} {oid}").unwrap();
     }
     drop(input);
@@ -242,10 +273,13 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
     assert_eq!(first.wait_with_output().unwrap().stdout, report.as_bytes());
     assert!(start.elapsed().as_secs() < 60);
     assert!(
-        report.contains("branch recent:") && report.contains("PR #3 (recent, draft)"),
+        report.contains("branch recent:") && report.contains("PR #3 (review, draft)"),
         "{report}"
     );
-    assert!(!report.contains("branch old:"));
+    for name in ["local-copy", "done-0", "other"] {
+        assert!(report.contains(&format!("branch {name}:")), "{report}");
+    }
+    assert!(!report.contains("branch old:") && !report.contains("branch done-1:"));
     assert_eq!(output(&mut scan(root)), report);
     assert_eq!(
         fs::read_to_string(root.join(".git/queries")).unwrap(),
@@ -258,7 +292,7 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
     );
     let calls = fs::read_to_string(root.join(".git/calls")).unwrap();
     assert!(
-        !calls.contains("done-") && calls.lines().count() < 100,
+        !calls.contains("done-") && calls.lines().count() < 150,
         "{calls}"
     );
     git(root, &["tag", "archive/recent"]);
@@ -276,11 +310,20 @@ fn stalled_git_preserves_finished_branches_and_counts_the_rest() {
     // Remove the unused topic from the synthetic history.
     git(root, &["branch", "-d", "topic"]);
     let shim = root.join("scripts/git");
-    fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..second) exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
+    fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..second) echo $$ >.git/stalled-pid; exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
     fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
     let start = std::time::Instant::now();
     let report = output(scan(root).arg("--all").env("OPEN_WORK_SECONDS", "2"));
     assert!(start.elapsed().as_secs() < 10);
+    let pid = fs::read_to_string(root.join(".git/stalled-pid")).unwrap();
+    let state = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid.trim()])
+        .output()
+        .unwrap();
+    assert!(
+        state.stderr.is_empty() && (state.stdout.is_empty() || state.stdout.starts_with(b"Z")),
+        "{state:?}"
+    );
     assert!(
         report.contains("branch first:") && report.contains("2 branches not read"),
         "{report}"
