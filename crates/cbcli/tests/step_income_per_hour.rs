@@ -37,6 +37,7 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
         ("income-one-hour", "current_pay_cad_year: 48000\ncurrent_hours_week: 1\n"),
         ("income-pair-default-weeks", "current_pay_cad_year: [90000, 110000]\ncurrent_hours_week: 40\n"),
         ("income-hours-half", "current_pay_cad_year: 90000\ncurrent_hours_week: 0.5\n"),
+        ("income-half-even", "current_pay_cad_year: 2250\ncurrent_hours_week: 40\nworking_weeks_year: 50\n"),
         ("income-cents", "current_pay_cad_year: 12345.67\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-millions", "current_pay_cad_year: 5000000\ncurrent_hours_week: 1\nworking_weeks_year: 1\n"),
         ("income-pay-words", "current_pay_cad_year: synthetic-lots\ncurrent_hours_week: 40\n"),
@@ -55,17 +56,26 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
         ("income-not-a-map", "- not\n- a\n- mapping\n"),
         ("income-empty", ""),
         ("income-bad-yaml", "synthetic-marker: ["),
+        ("income-bad-indent", "current_pay_cad_year: 96000\n  current_hours_week: 40\n"),
+        ("income-open-quote", "current_pay_cad_year: '96000\ncurrent_hours_week: 40\n"),
+        ("income-bracket-left-of-indent", "extra:\n  list: [\n    1\n]\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n"),
+        ("income-repeated-key", "current_pay_cad_year: 1\ncurrent_hours_week: 40\ncurrent_pay_cad_year: 96000\n"),
+        ("income-number-key", "7: synthetic\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n"),
+        ("income-merge-key", "base: &b {current_hours_week: 40}\n<<: *b\ncurrent_pay_cad_year: 96000\n"),
+        ("income-wide-digits", "current_pay_cad_year: '\u{ff19}\u{ff16}_\u{ff10}\u{ff10}\u{ff10}'\ncurrent_hours_week: '\u{664}\u{660}'\n"),
+        ("income-spaced-digits", "current_pay_cad_year: \"\\u00a096000\\u3000\"\ncurrent_hours_week: '\u{967}\u{966}.\u{96b}'\n"),
+        ("income-superscript", "current_pay_cad_year: '9\u{b2}'\ncurrent_hours_week: 40\n"),
+        ("income-wide-letters", "current_pay_cad_year: '\u{ff41}'\ncurrent_hours_week: 40\n"),
     ] {
         check(id, vec![(PREFERENCES, preferences)]);
     }
 }
 
-/// PyYAML reads a bracket closed left of its key's indent, and the native
-/// reader does not, so Python answers.
+/// The reader does not decide about a `!` tag on quoted text, so Python answers.
 #[test]
-fn a_file_only_pyyaml_reads_is_handed_over() {
+fn a_form_the_reader_refuses_is_handed_over() {
     strict(NOW);
-    let id = "income-yaml-only-python-reads";
+    let id = "income-yaml-the-reader-refuses";
     let home = prepare_setup(&Setup {
         id,
         cli: &[],
@@ -73,7 +83,7 @@ fn a_file_only_pyyaml_reads_is_handed_over() {
             (".plaintext", ""),
             (
                 PREFERENCES,
-                "extra:\n  list: [\n    1\n]\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n",
+                "extra: ! 'a'\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n",
             ),
         ],
     });
@@ -95,6 +105,7 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
     for (id, bets, readings) in [
         ("income-bet-lines", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 1.05\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-02T10:00:00+00:00\",\"value\":0.5,\"baseline\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0.8,\"baseline\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-04T10:00:00+00:00\",\"value\":0.7,\"baseline\":true,\"removed\":true}\n{\"bet\":\"careerbrew\",\"at\":\"2026-11-05T10:00:00+00:00\",\"value\":0.95}\n"),
         ("income-bet-no-baseline", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-05T10:00:00+00:00\",\"value\":0.95}\n"),
+        ("income-bet-falls", "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":1.2,\"baseline\":true}\n"),
         ("income-bet-zero-baseline", "bets:\n  careerbrew:\n    state: active\n    measure: uv run careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0,\"baseline\":true}\n"),
         ("income-bet-other-measure", "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric hours-total\n    success: 1.05\n    pivot: 1.0\n", "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":0.8,\"baseline\":true}\n"),
     ] {

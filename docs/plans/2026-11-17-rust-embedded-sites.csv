@@ -197,6 +197,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/metrics.sh proof print",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
@@ -216,6 +217,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #8",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #9",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #10",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: exit 1",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27

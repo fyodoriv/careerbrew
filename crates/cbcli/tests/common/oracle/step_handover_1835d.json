@@ -450,6 +450,34 @@
       "served": true,
       "start": "cfbbcb1e66734d6d1da4b161897bbd145ca5d343b38da97de503f220cea90716"
     },
+    "a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent#0": {
+      "args": [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "--since"
+      ],
+      "label": "a refused connector host",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"since\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 91 bf6abb86366d25c5",
+          "plugins/demo-hosts/careerbrew-plugin.yaml 101 eee54c7f30da988a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/connectors.yaml 283 cb72e2929604b3af",
+          "work/projects.yaml 233 b634a06a716e6ee1"
+        ],
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://example.com/issues/SYN 1  why: host synthetic.atlassian.net is not in the plugin policy allowed_hosts\n  unknown    doc      https://example.com/café  why: host www.googleapis.com is not in the plugin policy allowed_hosts\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+      },
+      "served": true,
+      "start": "9357cc82ce5c0c9fcbc5c7fa681a66c1bea799b0fbec66fbb3438f74a54d296f"
+    },
     "a_session_ask_with_a_saved_quiet_date_matches_python#0": {
       "args": [
         "work",
@@ -811,7 +839,7 @@
     },
     "plugin/h1835d-since-fragment": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
-      "start": "735009f357c9a0f6f55c97ecebbd5f5896d167bf53a0bda99b9bccabf1921f18"
+      "start": "c0e6c2e01a9b4e13b8f60309ec9a160e0b4d48fccedbfa7f228c4458cf00b628"
     },
     "plugin/h1835d-since-none": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
@@ -823,7 +851,7 @@
     },
     "plugin/h1835d-since-space": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
-      "start": "e4cdc6b0e5057c39a62ea26834cf147dafbbe0767537c28ac1f51caa84d2eec1"
+      "start": "d4c9424ef799afb42e82a1e45028a193576e801eadc691e6fd3cc6e3fb6e3d1e"
     },
     "project_check_since_a_source_saved_as_a_link_matches_python#0": {
       "args": [
@@ -909,12 +937,12 @@
           "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
           "settings.yaml 18 6f8db3eef937ab3b",
           "work/connectors.yaml 283 cb72e2929604b3af",
-          "work/projects.yaml 260 7c58cb54603e3cc4"
+          "work/projects.yaml 693 655d7bca58210efb"
         ],
-        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://synthetic.atlassian.net/issues/SYN 1  why: tracker could not be read (InvalidURL)\n  unknown    repo     https://git.example.org/demo/syn thetic  why: repo could not be read (InvalidURL)\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  unknown    tracker  https://synthetic.atlassian.net/issues/SYN 1  why: tracker could not be read (InvalidURL)\n  unknown    repo     https://git.example.org/demo/syn thetic  why: repo could not be read (InvalidURL)\n  unknown    tracker  https://synthetic.atlassian.net/issues/Задача-1  why: tracker could not be read (UnicodeEncodeError)\n  unknown    doc      https://example.com/café  why: doc could not be read (UnicodeEncodeError)\n  unknown    repo     https://git.example.org/demo/.github/naïve  why: repo could not be read (UnicodeEncodeError)\n  unknown    doc      https://example.com/a café  why: doc could not be read (InvalidURL)\nread these 6 of 6 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
       },
       "served": true,
-      "start": "c2afc4b6e112cbfae512bebb78265c171b306f308e9636c0c732e8d581a0154c"
+      "start": "21eb2012b7c7ef82c629e1d9843af3bb986ca1e7487802cd0675a7065f66eb92"
     },
     "project_check_since_a_source_saved_as_a_link_matches_python#3": {
       "args": [
@@ -928,7 +956,7 @@
       "python": {
         "code": 0,
         "events": [
-          "action\": \"since\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"since\";count\": 3;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -943,12 +971,12 @@
           "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
           "settings.yaml 18 6f8db3eef937ab3b",
           "work/connectors.yaml 283 cb72e2929604b3af",
-          "work/projects.yaml 252 82ce44c481e50122"
+          "work/projects.yaml 594 314f68770359f460"
         ],
-        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    doc      https://example.com/shared/plan?tab=1#my part  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    doc      https://example.com/document/u/0/synthetic#my part  why: doc answered 404\nread these 2 of 2 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
+        "stdout": "alpha: what changed since each source's last check (nothing stamped)\n  changed    doc      https://example.com/shared/plan?tab=1#my part  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    doc      https://example.com/document/u/0/synthetic#my part  why: doc answered 404\n  changed    chat     https://chat.example.com/messages/канал  1 change(s) since 2026-11-18 12:00 UTC\n  changed    doc      https://example.com/shared/plan?tab=1#раздел  1 change(s) since 2026-11-18 12:00 UTC\n  unknown    repo     https://git.example.org/demo/.github  why: repo could not be read (FileNotFoundError)\nread these 5 of 5 (changed, never read, unknown), then stamp each one you read: careerbrew work project check alpha <ref> --status \"<one line>\"\n"
       },
       "served": true,
-      "start": "1d08272dedc04cd5b28f09e912316f65d2d47b229eea0554f6860fc5c3db966d"
+      "start": "8113ab6b7f6bc33e3e17ea55044d5a8824c675e695009a4c62cf0e837a8b7971"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

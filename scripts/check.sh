@@ -143,6 +143,25 @@ no_task_file() {
 }
 step tasks no_task_file
 
+# A row of a .csv table is one record. True when the branch already holds every
+# row edit of the incoming side: then its whole table dropped nothing.
+table_rows() { git show "$1:$2" | awk 'NR == 1 { $0 = tolower($0) } { print }'; }
+table_has_edits() {
+  local branch="$1" incoming="$2" file="$3" base rev added removed
+  local -x LC_ALL=C
+  case "$file" in *.csv) ;; *) return 1 ;; esac
+  base="$(git merge-base "$branch" "$incoming")" || return 1
+  for rev in "$base" "$incoming"; do
+    git rev-parse --verify --quiet "$rev:$file" >/dev/null || return 1
+  done
+  added="$(comm -13 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
+  removed="$(comm -23 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
+  [ -n "$added$removed" ] || return 1
+  # The branch holds at least as many copies of each added row as the incoming side.
+  [ -z "$added" ] || [ -z "$(comm -23 <(table_rows "$incoming" "$file" | grep -Fxf <(printf '%s\n' "$added") | sort) <(table_rows "$branch" "$file" | sort))" ] || return 1
+  [ -z "$(comm -12 <(printf '%s\n' "$removed") <(table_rows "$branch" "$file" | sort))" ]
+}
+
 # A whole-file conflict resolution (checkout --ours, or merge -s ours) drops incoming
 # edits git could merge cleanly (#379). Replay each merge in origin/main..HEAD with
 # -X ours (the branch wins conflicting hunks, clean incoming hunks stay) and refuse a
@@ -185,6 +204,7 @@ check_merges() {
       # A file kept deleted on a modify/delete conflict exists in neither tree.
       git rev-parse --verify --quiet "$branch:$file" >/dev/null || continue
       if git diff --quiet --no-ext-diff "$branch" "$merge" -- "$file"; then
+        table_has_edits "$branch" "$incoming" "$file" && continue
         printf 'check.sh: merge %s resolved %s as a whole file, dropping incoming edits git could merge cleanly\n' "${merge:0:12}" "$file" >&2
         bad=1
       fi
@@ -270,7 +290,13 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
+          # The replay job of the same gate runs the suites with recorded answers. A suite with a
+          # live comparison stays here too, because only a share has Python (docs/ci.md).
+          local recorded suite replayed=''
+          recorded="$(scripts/native-suites.sh replay-only)" || return 1
+          [ -n "$recorded" ] || { echo 'check.sh: the list of suites that only the replay job runs is empty' >&2; return 1; }
+          for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed)" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi
@@ -287,12 +313,14 @@ if [ -f Cargo.toml ]; then
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
+          cargo build -p careerbrew-cli --bin careerbrew-native &&
           cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast
         ;;
       new-user | workspace-rest)
         local filter=(new_user)
         if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
         cargo build -p careerbrew-xtask --bins &&
+          cargo build -p careerbrew-cli --bin careerbrew-native &&
           cargo test --workspace --exclude careerbrew-xtask --no-fail-fast -- "${filter[@]}"
         ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;

@@ -121,6 +121,10 @@ On a machine with no `uv`, the install needs no Python and no Rust:
   macOS on Apple silicon or Linux on x86-64.
 - It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
 - A release that is older than a program you built yourself never replaces it.
+  A program built from a commit that is not on `main` gives way to a release
+  made after the build.
+- A sealed `private/machine.yaml` with no program to read it downloads nothing.
+  On a personal machine run `scripts/install.sh --role personal`.
 - On a corporate machine it downloads only after
   `git -C <DIR> config careerbrew.allowDownload true`
   ([docs/corporate-machine.md](docs/corporate-machine.md)).
@@ -288,6 +292,7 @@ To start the built native program instead:
 3. The way back, in one command: `scripts/install-launcher.sh --python`.
 
 A run with no flag, as the daily refresh does it, keeps the mode.
+The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: switch back and report it.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.

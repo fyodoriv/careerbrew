@@ -43,6 +43,8 @@ fn home(
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    // The recorder runs the console from another checkout, which a start refuses.
+    native_checkout(&mut h);
     h
 }
 
@@ -86,7 +88,7 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
-/// Python runs starts with edited examples or files that `init` does not write.
+/// Python runs a start with edited settings.
 #[test]
 fn start_refuses_what_it_cannot_match() {
     strict(NOW);
@@ -98,12 +100,18 @@ fn start_refuses_what_it_cannot_match() {
     assert_same(&edited, ARGS, false, "start");
     assert_refused(&edited, ARGS, "start edited settings");
     assert_refused(&edited, &ARGS[1..], "root flags with edited settings");
+}
+
+/// A first start in a home that holds a goal file and nothing else.
+#[test]
+fn start_with_only_a_goal_file_matches_python() {
+    strict(NOW);
     let other = home(
         "rust28h-other",
         &[],
         &[PLAIN, ("goals.yaml", "goals: []\n")],
     );
-    assert_refused(&other, ARGS, "start other file");
+    assert_same(&other, ARGS, true, "start other file");
 }
 
 #[test]

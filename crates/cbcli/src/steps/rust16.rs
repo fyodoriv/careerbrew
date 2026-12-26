@@ -1758,6 +1758,22 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
+    // `plan.build()` reads the previous workday's sent update and holds its
+    // lock and the feed lock; Python stops on a folder there (#2217).
+    let mut prior = careerbrew_workday::today();
+    for _ in 0..7 {
+        prior = prior.pred_opt()?;
+        if weekday(&prior.to_string())? < 5 {
+            break;
+        }
+    }
+    let sent = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
+    if root.join(&sent).is_dir() {
+        return Some(out(
+            format!("error: cannot read {sent}; remove the folder or restore the file from a good backup (breaks US-105)\n"),
+            1,
+        ));
+    }
     let data = super::rust14::read_json(root, "day/work-history.json")?;
     if !plain_canon(&data) {
         return None;
@@ -1939,15 +1955,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             steps.len()
         ));
     }
-    // `plan.build()` holds the previous workday's sent-PM lock and the feed
-    // lock while it reads; both files stay behind, empty.
-    let mut prior = today;
-    for _ in 0..7 {
-        prior = prior.pred_opt()?;
-        if weekday(&prior.to_string())? < 5 {
-            break;
-        }
-    }
+    // Both lock files stay behind, empty.
     for rel in [
         format!("day/.pm-sent-{prior}.lock"),
         "work/feed/.lock".to_owned(),
@@ -3810,7 +3818,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// reads the profile and the terms file only to redact (`say`).
 /// A file or folder that a promotion replan writes. Python reads and writes
 /// through a link there (#2274).
-fn linked_output(rel: &str) -> bool {
+pub(super) fn linked_output(rel: &str) -> bool {
     matches!(
         rel,
         "out"
@@ -3820,6 +3828,13 @@ fn linked_output(rel: &str) -> bool {
             | ".metrics.jsonl.lock"
             | "goals.yaml"
             | "work/evidence.jsonl"
+            | "work/.evidence.jsonl.lock"
+            | "changes"
+            | "prep"
+            | "prep/stale.json"
+            | "changes/snapshot.json"
+            | "changes/events.jsonl"
+            | "changes/.events.jsonl.lock"
     ) || rel.starts_with("out/promo-")
         || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
 }
@@ -3902,13 +3917,31 @@ fn hhmm_seconds(text: &str) -> i64 {
     (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
 }
 
+/// True when the offset of `pin` is the local zone's at both ends of its day.
+fn local_offset_all_day(root: &Path, pin: &str) -> bool {
+    use chrono::{Offset as _, TimeZone as _};
+    let Some(at) = careerbrew_vault::clock::aware_at(pin) else {
+        return false;
+    };
+    let zone = careerbrew_tutor::local_zone(root);
+    let day = at.naive_local().date();
+    [(0, 0, 0), (23, 59, 59)]
+        .iter()
+        .all(|&(hour, minute, second)| {
+            day.and_hms_opt(hour, minute, second)
+                .and_then(|time| zone.from_local_datetime(&time).single())
+                .is_some_and(|time| time.offset().fix() == *at.offset())
+        })
+}
+
 /// Both commands use Store for plans, a naive clock pin or no pin,
 /// and only settings the planner reads the same way.
 fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
-    // An aware pin keeps its own offset, which `_at` does not use.
+    // An aware pin keeps its own offset, which `_at` does not use: only the
+    // local one names the same times (#2450).
     if let Ok(pin) = careerbrew_vault::clock::read() {
-        if !pin.is_empty() && stamp_form(&pin)? {
+        if !pin.is_empty() && stamp_form(&pin)? && !local_offset_all_day(root, &pin) {
             return None;
         }
     }
@@ -4427,7 +4460,11 @@ pub(super) fn replace_plan(
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
-    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    // Python rebuilds a plan that it cannot read.
+    let saved = match store.read_json(path, Canon::Null, false) {
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
+        read => read.ok()?,
+    };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {
         Ok(())
@@ -4472,6 +4509,8 @@ fn plan_output(ctx: &Ctx, started: std::time::Instant, line: String) -> Outcome 
     let mut tail = String::from(", \"via\": ");
     crate::render::py_string(ctx.env.caps.via, &mut tail);
     plan_event(ctx, &head, &tail);
+    // The daily telemetry step runs after this `cli.run` row, as after any other.
+    crate::events::ran();
     Outcome {
         emit_event: false,
         ..out(line, 0)

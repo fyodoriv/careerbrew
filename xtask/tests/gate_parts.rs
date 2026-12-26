@@ -480,7 +480,7 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     );
     assert_eq!(
         text(&cache["if"]),
-        "${{ inputs.rust_cache && !inputs.cold }}"
+        "${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}"
     );
     assert_eq!(
         cache["with"]["cache-workspace-crates"].as_bool(),
@@ -490,13 +490,80 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     // The CLI test shares use one key; the replay part reads it and saves nothing.
     assert_eq!(
         text(&cache["with"]["key"]),
-        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs') && 'rust-test-cli-nextest-' || \
+        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
         "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
+}
+
+#[test]
+fn a_draft_job_runs_the_suites_its_pull_request_names() {
+    let flow = workflow(CI);
+    assert_eq!(
+        flow["jobs"]["quick"]["with"]["pr_suites"].as_bool(),
+        Some(true)
+    );
+    // Only the draft job reads the pull request text.
+    for (name, job) in flow["jobs"].as_hash().unwrap() {
+        assert!(
+            text(name) == "quick" || job["with"]["pr_suites"].is_badvalue(),
+            "{name:?}"
+        );
+    }
+    let part = called(text(&flow["jobs"]["quick"]["uses"]));
+    assert_eq!(
+        part["on"]["workflow_call"]["inputs"]["pr_suites"]["default"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(text(&part["permissions"]["contents"]), "read");
+    let job = &part["jobs"]["part"];
+    let read = named_step(job, "id", "pr");
+    assert_eq!(text(&read["if"]), "inputs.pr_suites");
+    assert_eq!(
+        text(&read["run"]).trim_end(),
+        "names=\"$(scripts/native-suites.sh pr-line)\"\necho \"suites=$names\" >> \"$GITHUB_OUTPUT\""
+    );
+    assert_eq!(
+        text(&read["env"]["PR_BODY"]),
+        "${{ github.event.pull_request.body }}"
+    );
+    // Untrusted text reaches a shell only as a variable.
+    for step in list(&job["steps"]) {
+        let run = step["run"].as_str().unwrap_or("");
+        assert!(!run.contains("github.event.pull_request"), "{run}");
+        assert!(!run.contains("steps.pr."), "{run}");
+    }
+    let names: Vec<&str> = list(&job["steps"])
+        .iter()
+        .filter_map(|step| step["name"].as_str())
+        .collect();
+    let at = |wanted: &str| names.iter().position(|name| *name == wanted).unwrap();
+    let tests = "Tests of the suites named in the pull request";
+    assert!(at("Suites named in the pull request") < at("Setup (scripts/setup.sh)"));
+    assert!(at("Gate part (scripts/check.sh)") < at(tests));
+    let tests = named_step(job, "name", tests);
+    assert_eq!(text(&tests["if"]), "steps.pr.outputs.suites != ''");
+    assert_eq!(text(&tests["run"]), "scripts/check.sh");
+    assert_eq!(text(&tests["env"]["CHECK_STEPS"]), "rust-test");
+    assert_eq!(text(&tests["env"]["RUST_TEST_GROUP"]), "cli-nextest");
+    assert_eq!(
+        text(&tests["env"]["NATIVE_SUITES"]),
+        "${{ steps.pr.outputs.suites }}"
+    );
+    for step in [
+        "Install nextest (pinned release, checked SHA-256)",
+        "Require plain replay to refuse on CI",
+        "Replay recorded Rust steps without Python or a virtual environment",
+    ] {
+        let condition = text(&named_step(job, "name", step)["if"]);
+        assert!(
+            condition.contains("steps.pr.outputs.suites != ''"),
+            "{step}"
+        );
+    }
 }
 
 #[test]
@@ -556,6 +623,7 @@ fn only_workspace_test_parts_skip_the_release_build() {
             "native",
             "native-cli-1",
             "native-cli-2",
+            "xtask",
             "broken-inputs-1",
             "broken-inputs-2",
             "broken-inputs-3",
@@ -1275,7 +1343,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     let gate = position("name", "Gate part (scripts/check.sh)");
 
     assert!(plain < rust && rust < yaml && yaml < gate && gate < steps.len() - 1);
-    let cli_only = Some("inputs.rust_group == 'cli-replay' || inputs.suites != ''");
+    let cli_only = Some(
+        "inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''",
+    );
     assert_eq!(steps[plain]["if"].as_str(), cli_only);
     assert!(steps[plain]["continue-on-error"].is_badvalue());
     let guard = text(&steps[plain]["run"]);
@@ -1290,7 +1360,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         ),
         (
             &steps[yaml],
-            Some("inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter')"),
+            Some(
+                "inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')",
+            ),
             "scripts/yaml-oracle.sh replay",
         ),
     ] {
@@ -1498,6 +1570,159 @@ fn a_wrong_cli_share_fails_before_any_test() {
         assert!(!status.success(), "{share}");
         assert!(!repo.join("ran").exists(), "{share}");
     }
+}
+
+/// The script and synthetic test programs of careerbrew-cli.
+fn with_suites(repo: &Path, suites: &[(&str, &str)]) {
+    executable(
+        &repo.join("scripts/native-suites.sh"),
+        &fs::read_to_string(root().join("scripts/native-suites.sh")).unwrap(),
+    );
+    fs::create_dir_all(repo.join("crates/cbcli/tests")).unwrap();
+    for (name, body) in suites {
+        write(&repo.join(format!("crates/cbcli/tests/{name}.rs")), body);
+    }
+}
+
+#[test]
+fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
+    let (_temp, repo) = check_repo();
+    write(&repo.join("Cargo.toml"), "");
+    executable(
+        &repo.join("cargo"),
+        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+    );
+    let share = |repo: &Path| {
+        gate_command(repo)
+            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+            .env("CHECK_STEPS", "rust-test")
+            .env("CHECK_EVALS", "0")
+            .env("RUST_TEST_GROUP", "cli-nextest")
+            .env("NATIVE_SHARD", "2/2")
+            .status()
+            .unwrap()
+    };
+    // No list: the share must not run as if every suite were covered elsewhere.
+    with_suites(&repo, &[("plain", "mod common;\n")]);
+    assert!(!share(&repo).success());
+    assert!(!repo.join("ran").exists());
+    with_suites(
+        &repo,
+        &[
+            ("step_a", "mod oracle;\n"),
+            ("step_b", "  mod oracle ;\n"),
+            // A live comparison, also split over lines, keeps a suite in the shares.
+            ("step_live", "mod oracle;\nif common::repo().join(\".venv/bin/python\").is_file() {}\n"),
+            ("step_split", "mod oracle;\nif common::repo()\n    .join(\".venv/bin/python\")\n    .is_file() {}\n"),
+        ],
+    );
+    assert!(share(&repo).success());
+    assert_eq!(
+        lines(&repo.join("ran")),
+        ["nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a) | binary(=step_b))"]
+    );
+    // The replay takes its list from the same place, and keeps no rule of its own.
+    let replay = fs::read_to_string(root().join("scripts/step-oracle.sh")).unwrap();
+    assert!(replay.contains("step_suites() {\n    scripts/native-suites.sh recorded \"$1\"\n}"));
+    assert!(!replay.contains("mod[[:space:]]+oracle"));
+}
+
+#[test]
+fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
+    let list = |mode: &str| {
+        let done = Command::new("bash")
+            .args(["scripts/native-suites.sh", mode])
+            .current_dir(root())
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{mode}");
+        let names = String::from_utf8(done.stdout).unwrap();
+        names.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let (recorded, skipped) = (list("recorded"), list("replay-only"));
+    let mut guarded = 0;
+    for name in &recorded {
+        let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
+        let code: String = fs::read_to_string(path)
+            .unwrap()
+            .split_whitespace()
+            .collect();
+        let live = code.contains(r#"join(".venv/bin/python").is_file()"#);
+        guarded += usize::from(live);
+        assert_eq!(skipped.contains(name), !live, "{name}");
+    }
+    assert!(guarded > 0, "the guard text changed: update both rules");
+}
+
+#[test]
+fn the_replay_stops_a_suite_at_its_time_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    with_suites(repo, &[("step_hang", "mod oracle;\n")]);
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    write(
+        &repo.join("crates/cbcli/tests/common/oracle/step_hang.json"),
+        "{}\n",
+    );
+    executable(&repo.join("hang"), "#!/bin/sh\nexec /bin/sleep 120\n");
+    executable(
+        &repo.join("cargo"),
+        &format!(
+            "#!/bin/sh\necho '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"step_hang\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            repo.join("hang").display()
+        ),
+    );
+    let done = Command::new("bash")
+        .args(["scripts/step-oracle.sh", "replay"])
+        .current_dir(repo)
+        .env_remove("CI")
+        .env("REPLAY_SUITE_SECONDS", "2")
+        .env(
+            "PATH",
+            format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(!done.status.success(), "{error}");
+    assert!(
+        error.contains("step_hang: stopped at the time limit of 2 s"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux-rust"];
+    let selected = text(&job["with"]["selected"]);
+    let matrix: Vec<Value> = list(&job["strategy"]["matrix"]["part"])
+        .iter()
+        .map(to_json)
+        .collect();
+    let named = |name: &str| matrix.iter().find(|p| p["name"] == name).unwrap();
+    for inputs in [
+        json!({}),
+        json!({"part": "all"}),
+        json!({"part": "native-cli", "suites": ""}),
+        json!({"part": "native-cli", "suites": "all"}),
+        json!({"part": "xtask"}),
+    ] {
+        let runs = |name: &str| {
+            truthy(&expr(
+                selected,
+                &json!({"inputs": inputs, "matrix": {"part": named(name)}}),
+            ))
+        };
+        for share in ["native-cli-1", "native-cli-2"] {
+            assert_eq!(runs(share), runs("native-cli-replay"), "{inputs}");
+        }
+    }
+    assert_eq!(named("native-cli-replay")["rust_group"], "cli-replay");
 }
 
 #[test]
@@ -1760,6 +1985,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         );
         let (_temp, repo) = check_repo();
         write(&repo.join("Cargo.toml"), "");
+        with_suites(&repo, &[("step_a", "mod oracle;\n")]);
         executable(
             &repo.join("cargo"),
             "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
@@ -1784,8 +2010,8 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             vec![
                 "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a))",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a))",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",

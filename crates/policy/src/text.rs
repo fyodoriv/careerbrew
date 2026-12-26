@@ -83,9 +83,41 @@ pub fn is_digit(c: char) -> bool {
     in_ranges(tables::DIGIT, c)
 }
 
+/// The value of a Unicode decimal digit. Each table range starts at a zero and
+/// holds whole runs of ten.
+pub fn decimal_value(c: char) -> Option<u32> {
+    let n = u32::from(c);
+    tables::DECIMAL
+        .iter()
+        .find(|(low, high)| (*low..=*high).contains(&n))
+        .map(|(low, _)| (n - low) % 10)
+}
+
 /// `re` `\d` in a str pattern for one char.
 pub fn is_decimal(c: char) -> bool {
     in_ranges(tables::DECIMAL, c)
+}
+
+/// Each decimal digit of any script as its ASCII digit, as `int()` and
+/// `float()` read it.
+pub fn ascii_digits(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii() || !is_decimal(ch) {
+                return ch;
+            }
+            // Every Unicode decimal digit set runs from zero to nine in order.
+            let mut start = ch as u32;
+            while start
+                .checked_sub(1)
+                .and_then(char::from_u32)
+                .is_some_and(is_decimal)
+            {
+                start -= 1;
+            }
+            char::from(b'0' + ((ch as u32 - start) % 10) as u8)
+        })
+        .collect()
 }
 
 fn lower_row(c: char) -> Option<&'static (u32, u32, &'static str)> {

@@ -72,13 +72,15 @@ pub fn parse_url(url: &str) -> Result<Url> {
 }
 
 /// True when `ureq` would send another path or query than `urllib`, which
-/// sends the text as it is: a dot segment, a backslash, or a character that
-/// `ureq` percent-encodes.
+/// sends the text as it is: a `.` or `..` segment of the path (also written
+/// `%2e`), a backslash, or a character that `ureq` percent-encodes. A name
+/// that starts with a dot, such as `.github`, goes out unchanged.
 pub fn rewritten(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    lower.contains("/.")
-        || lower.contains("%2e")
-        || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
+    let path = url.split_once('?').map_or(url, |(path, _)| path);
+    path.split('/').any(|segment| {
+        let segment = segment.to_ascii_lowercase().replace("%2e", ".");
+        segment == "." || segment == ".."
+    }) || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
         || url
             .split_once('?')
             .is_some_and(|(_, query)| query.contains('\''))

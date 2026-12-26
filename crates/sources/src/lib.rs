@@ -12,6 +12,7 @@ pub mod http;
 pub mod leetcode;
 pub mod mail;
 pub mod net;
+mod proxy_send;
 pub mod synthetic;
 pub mod transport;
 

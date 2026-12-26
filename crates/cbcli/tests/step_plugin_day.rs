@@ -179,10 +179,18 @@ fn a_broken_manifest_or_lock_stays_pythons() {
     all_refuse(&h, READS, "broken lock");
 }
 
+/// The plan reads no plugin file that no lock names, so it is Python's plan.
 #[test]
 fn plugin_files_without_a_lock_stay_pythons() {
     let h = written_home(&[SETTINGS, ("plugins/demo/x.yaml", "a: 1\n")]);
-    all_refuse(&h, READS, "plugin file without a lock");
+    let label = "plugin file without a lock";
+    for args in READS {
+        if matches!(args[1], "next" | "plan") {
+            assert_same(&h, args, true, label);
+        } else {
+            all_refuse(&h, &[args], label);
+        }
+    }
 }
 
 #[test]
