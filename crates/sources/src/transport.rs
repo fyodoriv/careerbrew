@@ -1698,16 +1698,27 @@ pub fn outlook_bearer(
     }
     let url = outlook_form_url(&tenant, "token");
     let refresh = secret(&reference)?;
-    let answer = transport.post_form(
-        &url,
-        &[
-            ("grant_type", "refresh_token"),
-            ("client_id", &client),
-            ("refresh_token", &refresh),
-            ("scope", SCOPES),
-        ],
-        allowed,
-    )?;
+    let answer = transport
+        .post_form(
+            &url,
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", &client),
+                ("refresh_token", &refresh),
+                ("scope", SCOPES),
+            ],
+            allowed,
+        )
+        // No network or a 5xx: the sign-in may still be fine.
+        .map_err(|error| match error.class {
+            "URLError" | "HTTPError" | "TimeoutError" | "OSError" | "FileNotFoundError" => {
+                SourceError::connector(format!(
+                    "outlook: could not reach Microsoft sign-in ({}) (fix: check the network, then try again)",
+                    error.class
+                ))
+            }
+            _ => error,
+        })?;
     let verdict = careerbrew_setup::oauth::classify_refresh(&answer);
     if verdict == "reconnect" {
         careerbrew_setup::oauth::write_reconnect(true)?;
