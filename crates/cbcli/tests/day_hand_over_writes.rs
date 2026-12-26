@@ -19,11 +19,16 @@ fn damaged(rel: &str, text: &str) -> Home {
     careerbrew_vault::store::Store::new(&h.data, true, &keys)
         .write_text(&h.data.join(rel), text)
         .unwrap();
+    keep(&h);
+    h
+}
+
+/// Takes the home's snapshot again: each run starts from it.
+fn keep(h: &Home) {
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
-    h
 }
 
 #[test]
@@ -96,13 +101,14 @@ fn a_calendar_that_does_not_parse_stops_no_day_command() {
     let h = damaged("day/calendars.yaml", text);
     let broken = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:sample\n";
     for body in ["", "<html><body>Sign in</body></html>\n", broken] {
+        std::fs::write(h.home.join("sample.ics"), body).unwrap();
+        keep(&h);
         for args in [&["day", "log"][..], &["day", "end"]] {
-            restore(&h);
-            std::fs::write(h.home.join("sample.ics"), body).unwrap();
-            assert_ne!(
-                observe(&h, args, &Side::Native).code,
-                Some(if args[1] == "log" { 1 } else { 2 }),
-                "{args:?}: {body:?}"
+            let got = observe(&h, args, &Side::Native);
+            assert!(
+                !got.stdout.contains("cannot read day/calendars.yaml;"),
+                "{args:?}: {body:?}: {}",
+                got.stdout
             );
         }
     }
@@ -119,6 +125,7 @@ fn day_end_of_an_ended_day_reads_no_calendar() {
     careerbrew_vault::store::Store::new(&h.data, true, &keys)
         .write_text(&h.data.join("day/work-2026-12-03.json"), record)
         .unwrap();
+    keep(&h);
     let got = observe(&h, &["day", "end"], &Side::Native);
     assert!(
         !got.stdout.contains("cannot read day/calendars.yaml;"),
