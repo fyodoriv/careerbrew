@@ -212,7 +212,7 @@ fn each_notification_setting_is_checked() {
     assert!(desk.home.read("settings.yaml").contains("22:30-07:00"));
     desk.ok(NOW, &["config", "set", "notify_quiet_hours", "none"]);
     assert!(!desk.home.read("settings.yaml").contains("22:30-07:00"));
-    let shown = desk.ok(NOW, &["config"]);
+    let shown = desk.ok(NOW, &["config", "show"]);
     for key in [
         "notify_events",
         "notify_min_priority",
