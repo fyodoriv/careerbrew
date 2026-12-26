@@ -265,7 +265,7 @@ unresearched target as a shared default loop.
 
 We expect one review per confirmed voice grade, at least a day before a good
 drill repeats, and the same readiness in progress and history. The JSON rubric
-must support grading with spaced IDs. Run `uv run pytest tests/unit/test_drill_focus.py`
+must support grading with spaced IDs. Run `cargo test --locked -p careerbrew-cli --test port_drill_focus`
 in CI. Revisit the scheduler or topic selection on any failure.
 See the staff loop above and issues #771, #772, #774 and #775.
 

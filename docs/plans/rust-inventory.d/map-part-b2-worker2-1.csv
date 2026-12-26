@@ -1,0 +1,4 @@
+crates/cbcli/tests/step_map_b2_metrics.rs,keep-native,rust-00,Part B weekly metrics local day proofs (#2088)
+crates/cbcli/tests/step_map_b2_models.rs,keep-native,rust-00,Part B model redirect proofs (#2088)
+crates/cbcli/tests/step_map_b2_inputs.rs,keep-native,rust-00,Part B redirect and mail input proofs (#2088)
+crates/cbcli/tests/step_map_b2_report.rs,keep-native,rust-00,Part B native repo health and dashboard proofs (#2088)
