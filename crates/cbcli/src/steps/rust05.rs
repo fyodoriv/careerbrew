@@ -432,7 +432,7 @@ fn simple_repr(text: &str) -> Option<String> {
 }
 
 /// Python's `str()` of a saved setting, including nested collections.
-fn py_str(value: &Canon) -> Option<String> {
+pub(super) fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".into(),
         Canon::Bool(b) => (if *b { "True" } else { "False" }).into(),
@@ -573,6 +573,7 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
             | "work_steps"
             | "jobs_weakest_first"
             | "jobs_last_funnel"
+            | "indie_session_model"
     ) {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),

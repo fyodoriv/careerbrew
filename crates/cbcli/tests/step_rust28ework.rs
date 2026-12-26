@@ -294,6 +294,33 @@ fn work_linkedin_with_a_model_that_answers() {
     );
 }
 
+/// #790: the role line stays as typed, also when a model answers.
+#[test]
+fn work_linkedin_role_survives_a_model_that_answers() {
+    strict(NOW);
+    let port = fake_model("Delivered platform outcomes.");
+    let mut h = home("rust28m-linkedin-role-model", &[ZONE, PLAIN, EVIDENCE]);
+    model_repo(&mut h, port);
+    let h = no_python(h);
+    for role in [
+        "Lead Engineer, Platform",
+        "Support Engineer",
+        "Design Lead, Payments",
+    ] {
+        let tty = observe_tty(
+            &h,
+            &["work", "linkedin", "--role", role, "--show"],
+            &Side::Native,
+        );
+        assert!(
+            tty.stdout
+                .contains(&format!("{role}. Delivered platform outcomes.")),
+            "{role}: {}",
+            tty.stdout
+        );
+    }
+}
+
 /// #1382: a command a step test starts reaches a model server only when the
 /// case declares it, so no run reaches the machine's own model.
 #[test]

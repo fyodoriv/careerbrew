@@ -33,9 +33,14 @@ struct Split<'a> {
 /// `urllib.parse.urlsplit(url)` for printable ASCII text with no leading
 /// space; None for anything else and for brackets in the host part.
 fn urlsplit(url: &str) -> Option<Split<'_>> {
-    if !printable(url) || url.starts_with(' ') {
+    if url.chars().any(char::is_control) || url.starts_with(' ') {
         return None;
     }
+    split(url)
+}
+
+/// The split itself, on text `urlsplit` no longer changes.
+fn split(url: &str) -> Option<Split<'_>> {
     let mut rest = url;
     let mut scheme = String::new();
     if let Some(at) = url.find(':') {
@@ -74,7 +79,127 @@ fn hostname(netloc: &str) -> Option<Option<String>> {
     if host.contains('%') {
         return None;
     }
-    Some(Some(host.to_ascii_lowercase()))
+    Some(Some(host.to_lowercase()))
+}
+
+/// The text `urlsplit` reads: no leading control or space, no tab or newline.
+fn cleaned(url: &str) -> String {
+    url.trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\r', '\n'], "")
+}
+
+/// `_checknetloc`: false where NFKC adds a separator and Python raises.
+fn netloc_ok(netloc: &str) -> bool {
+    use unicode_normalization::UnicodeNormalization;
+    let bare: String = netloc.chars().filter(|c| !"@:#?".contains(*c)).collect();
+    let folded: String = bare.nfkc().collect();
+    netloc.is_ascii() || bare == folded || !folded.contains(['/', '?', '#', '@', ':'])
+}
+
+/// `SplitResult.hostname` of any text: "" for no host. A `%` zone keeps its
+/// case.
+fn any_host(netloc: &str) -> String {
+    let info = netloc.rsplit_once('@').map_or(netloc, |(_, h)| h);
+    let host = info.split_once(':').map_or(info, |(h, _)| h);
+    match host.split_once('%') {
+        Some((head, zone)) => format!("{}%{zone}", head.to_lowercase()),
+        None => host.to_lowercase(),
+    }
+}
+
+/// A short ASCII link the host checks read as they read `reference`: the
+/// same scheme and host, with `_` for each other host character, which no
+/// known host holds. A ref with no `://` stays. None where Python raises.
+pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
+    if !reference.contains("://") {
+        return Some(reference.to_owned());
+    }
+    let url = cleaned(reference);
+    let u = split(&url)?;
+    if !netloc_ok(u.netloc) {
+        return None;
+    }
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
+    let host: String = any_host(u.netloc)
+        .chars()
+        // `|` is in no host, so no `allowed_hosts` entry can match by it.
+        .map(|c| if plain(c) { c } else { '|' })
+        .collect();
+    let scheme = if u.scheme.is_empty() { "x" } else { &u.scheme };
+    Some(format!("{scheme}://{host}/"))
+}
+
+/// Python's `\w`.
+fn python_word(c: char) -> bool {
+    c == '_' || (c.is_alphanumeric() && !unicode_normalization::char::is_combining_mark(c))
+}
+
+/// `projects._source_ref(kind, ref)` for text outside printable ASCII, or
+/// with outer spaces, which `source_ref` does not judge. Answers as it does.
+pub(super) fn outside_ascii(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+    let space = |c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c);
+    let r = reference.trim_matches(space);
+    if kind == "chat" && channel_id(r) {
+        return Some(Ok(r[1..].to_owned()));
+    }
+    if !r.contains("://") {
+        // Only a file of a `doc` source is saved under another text.
+        if kind == "doc" && !r.is_empty() && !r.starts_with('#') {
+            let path = local_path(r)?;
+            if path.is_file() {
+                return Some(Ok(path.canonicalize().ok()?.to_str()?.to_owned()));
+            }
+        }
+        return Some(Ok(r.to_owned()));
+    }
+    let url = cleaned(r);
+    let u = split(&url)?;
+    if !netloc_ok(u.netloc) {
+        // `normalize_sources` keeps a link `urlsplit` cannot read.
+        return Some(Ok(reference.to_owned()));
+    }
+    let browse = regex::Regex::new(r"/browse/([A-Z][A-Z0-9]+-\d+)").ok()?;
+    let host = any_host(u.netloc);
+    let github = host == "github.com" || host.starts_with("github.");
+    let p = parts(u.path);
+    let item = github
+        && p.len() >= 4
+        && matches!(p[2], "pull" | "issues")
+        && !p[3].is_empty()
+        && p[3].chars().all(char::is_numeric);
+    let (found, saved) = if u.path.starts_with("/pages/") {
+        ("url", r.to_owned())
+    } else if let Some(key) = browse.captures(u.path) {
+        ("tracker", key[1].to_owned())
+    } else if item {
+        let mut short = format!("//{}/{}", u.netloc, p[..4].join("/"));
+        if !u.scheme.is_empty() {
+            short = format!("{}:{short}", u.scheme);
+        }
+        ("url", short)
+    } else if github && p.len() >= 2 {
+        ("repo", format!("{}/{}", p[0], p[1]))
+    } else if let Some(id) = (host == "docs.google.com")
+        .then(|| after_marker(u.path, "/d/", |c| python_word(c) || c == '-'))
+        .flatten()
+    {
+        ("doc", id)
+    } else if let Some(id) = host
+        .ends_with("slack.com")
+        .then(|| after_marker(u.path, "/archives/", python_word))
+        .flatten()
+    {
+        ("chat", id)
+    } else {
+        ("url", r.to_owned())
+    };
+    Some(if found == kind {
+        Ok(saved)
+    } else if kind != "url" {
+        Err(())
+    } else {
+        Ok(r.to_owned())
+    })
 }
 
 /// `[p for p in path.split("/") if p]`.
@@ -201,7 +326,12 @@ fn local_path(r: &str) -> Option<PathBuf> {
 /// Some(Err(())) where Python raises `ReadError` ("cannot tell what ..."),
 /// None for a ref this port cannot judge.
 pub(super) fn detect(r: &str) -> Option<Result<(&'static str, String), ()>> {
-    if !printable(r) || r.trim() != r {
+    if r.chars().any(char::is_control) || r.trim() != r {
+        return None;
+    }
+    // Outside ASCII, a link or a file is judged; Python's `\w` reads more
+    // letters than the other forms here.
+    if !printable(r) && !r.contains("://") && !local_path(r).is_some_and(|path| path.is_file()) {
         return None;
     }
     if let Some(rest) = r.strip_prefix('t') {
@@ -238,7 +368,7 @@ pub(super) fn detect(r: &str) -> Option<Result<(&'static str, String), ()>> {
         if path.is_file() {
             let real = path.canonicalize().ok()?;
             let text = real.to_str()?;
-            if !printable(text) {
+            if text.chars().any(char::is_control) {
                 return None;
             }
             return Some(Ok(("doc", text.to_owned())));
@@ -298,11 +428,12 @@ pub(super) fn tokens(kind: &str, reference: &str) -> Option<Vec<String>> {
 /// where it raises `ProjectError` (a link saved under another kind), None
 /// where this port cannot judge.
 pub(super) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+    // `ref.strip()` comes first.
+    let reference = careerbrew_policy::text::strip(reference);
     if kind == "memory" {
-        let space = |c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c);
-        return (reference.trim_matches(space) == reference).then(|| Ok(reference.to_owned()));
+        return Some(Ok(reference.to_owned()));
     }
-    if !printable(reference) || reference.trim() != reference {
+    if reference.chars().any(char::is_control) {
         return None;
     }
     if kind == "chat" && channel_id(reference) {

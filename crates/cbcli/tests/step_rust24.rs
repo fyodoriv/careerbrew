@@ -3215,16 +3215,19 @@ fn project_sync_writes_the_notes_python_writes() {
 #[test]
 fn project_sync_leaves_unproven_note_inputs_to_python() {
     strict(NOW);
-    for (id, feed, notes) in [
+    for (id, feed, notes, served) in [
         (
             "sync-compact-date",
             r#"{"id":"ev-1","title":"SYN-1","at":"20261119T1000"}"#,
             "# Synthetic notes\n",
+            false,
         ),
+        // Windows line endings are read as Python reads them.
         (
             "sync-crlf-notes",
             r#"{"id":"ev-1","title":"SYN-1","at":"2026-11-19"}"#,
             "# Synthetic notes\r\n",
+            true,
         ),
     ] {
         let home = prepare_setup(&Setup {
@@ -3235,7 +3238,8 @@ fn project_sync_leaves_unproven_note_inputs_to_python() {
         plant(&home, "work/feed/events.jsonl", feed);
         plant(&home, "notes.md", notes);
         plant(&home, "../agent-notes.md", "# Synthetic agent notes\n");
-        refused(&home, &["work", "project", "sync"], id);
+        let check = if served { same } else { refused };
+        check(&home, &["work", "project", "sync"], id);
     }
 }
 
@@ -6173,6 +6177,126 @@ fn ctrl_c_ends_a_session_as_python_does() {
         assert_eq!(want.1, Some(code), "{args:?}: {}", want.0);
         let got = interrupted(&home, &args, &Side::Native, prompt);
         assert_eq!(got, want, "{args:?}");
+    }
+}
+
+/// #2268: Python reads an empty-like live state as empty, and prints `str()`
+/// of the count only for a running feed. State and events are compared too.
+#[test]
+fn work_live_stop_reads_odd_states_as_python_does() {
+    strict(NOW);
+    for (id, state) in [
+        ("rust24-live-stop-list", "[]"),
+        ("rust24-live-stop-null", "null"),
+        (
+            "rust24-live-stop-text-count",
+            "{\"cycles\": \"3\", \"running\": true}",
+        ),
+        ("rust24-live-stop-idle-word", "{\"cycles\": \"x\"}"),
+        (
+            "rust24-live-stop-running-word",
+            "{\"cycles\": \"x\", \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-fraction",
+            "{\"cycles\": 3.5, \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-none",
+            "{\"cycles\": null, \"running\": 1}",
+        ),
+        (
+            "rust24-live-stop-nested",
+            "{\"cycles\": [1, \"a\", {\"b\": true}], \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-huge",
+            "{\"cycles\": 100000000000000000000, \"running\": true}",
+        ),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        });
+        let snap = h.home.parent().unwrap().with_file_name("snap");
+        for root in [h.data.clone(), snap.join("data")] {
+            std::fs::create_dir_all(root.join("work/live")).unwrap();
+            std::fs::write(root.join("work/live/state.json"), state).unwrap();
+        }
+        same(&h, &["work", "live", "stop"], id);
+    }
+}
+
+/// A home whose saved settings are `settings`.
+fn token_days_home(id: &'static str, settings: &str) -> Home {
+    let h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        std::fs::write(root.join("settings.yaml"), settings).unwrap();
+    }
+    h
+}
+
+/// The `created` value of the stored token.
+fn created(home: &Home) -> String {
+    let text = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    record["created"].as_str().unwrap().to_owned()
+}
+
+/// #2268: the token age prints as Python's `max(1, int(value))`, or as the
+/// default. The new token is random, so the printed answer and the stored
+/// `created` value are compared.
+#[test]
+fn web_rotate_token_reads_the_token_age_as_python_does() {
+    strict(NOW);
+    let args = ["web", "rotate-token", "--yes"];
+    for (id, value) in [
+        ("rust24-token-days-text", "'45'"),
+        ("rust24-token-days-word", "soon"),
+        ("rust24-token-days-null", "null"),
+        ("rust24-token-days-true", "true"),
+        ("rust24-token-days-float", "3.0"),
+        ("rust24-token-days-negative", "-5"),
+        ("rust24-token-days-grouped", "' +1_000 '"),
+        ("rust24-token-days-huge", "100000000000000000000"),
+        ("rust24-token-days-huge-text", "'100000000000000000000'"),
+        ("rust24-token-days-huge-float", "1.0e+30"),
+    ] {
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let python = observe(&h, &args, &Side::Python);
+        let want = created(&h);
+        let native = observe(&h, &args, &Side::Native);
+        assert_eq!(
+            (native.code, &native.stdout, created(&h)),
+            (python.code, &python.stdout, want),
+            "{id}"
+        );
+        assert_eq!(native.code, Some(0), "{id}");
+    }
+}
+
+/// Digits outside ASCII and infinity hand over before anything is written.
+#[test]
+fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
+    strict(NOW);
+    for (id, value) in [
+        ("rust24-token-days-wide", "'４５'"),
+        ("rust24-token-days-inf", ".inf"),
+    ] {
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let native = observe(&h, &["web", "rotate-token", "--yes"], &Side::Native);
+        assert_eq!(native.code, Some(64), "{id}");
+        assert!(
+            !native.files.iter().any(|file| file.starts_with("day/")),
+            "{id}: {:?}",
+            native.files
+        );
     }
 }
 

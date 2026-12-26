@@ -1,7 +1,10 @@
 //! A ledger with a bare date in a promise is read as Python reads it, and a
-//! read never writes it (#2109). Live Python comparisons on synthetic homes.
+//! read never writes it (#2109). Recorded Python answers on synthetic homes.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, prepare_setup, setup_command};
 
 const NOW: &str = "2026-11-02T09:00:00+00:00";
 const LEDGER: &str = "work/projects.yaml";
@@ -43,34 +46,33 @@ fn assert_read_only_and_equal(home: &Home, ledger: &str) {
 #[test]
 fn a_feed_ledger_with_bare_dates_is_served_and_not_written() {
     strict(NOW);
-    let mut ledger = String::new();
-    let home = prepare_step(
-        &Setup {
-            id: "bare-date-feed",
-            cli: &[],
-            files: &[(".plaintext", "")],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, _| {
-            let events = home.data.join("in/events.jsonl");
-            std::fs::create_dir_all(events.parent().unwrap()).unwrap();
-            std::fs::write(&events, SENT).unwrap();
-            let done = python(home, &["work", "feed", "add", events.to_str().unwrap()])
-                .env("CAREERBREW_NATIVE_BIN", &home.console_bin)
-                .output()
-                .unwrap();
-            assert!(done.status.success(), "{done:?}");
-            let saved = std::fs::read_to_string(home.data.join(LEDGER)).unwrap();
-            // Each writer now saves PyYAML's text (#2006). The older native
-            // writer put quotes around this id, and such files still exist.
-            assert!(saved.contains("event: slack:D1:2\n"), "{saved}");
-            let older = saved.replace("event: slack:D1:2\n", "event: 'slack:D1:2'\n");
-            let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
-            ledger = quoted.replace_all(&older, "$1").into_owned();
-            assert_ne!(ledger, older, "{saved}");
-            std::fs::write(home.data.join(LEDGER), &ledger).unwrap();
-        },
-    );
+    let home = prepare_setup(&Setup {
+        id: "bare-date-feed",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let events = home.data.join("in/events.jsonl");
+    std::fs::create_dir_all(events.parent().unwrap()).unwrap();
+    std::fs::write(&events, SENT).unwrap();
+    let done = setup_command(&home, &["work", "feed", "add", events.to_str().unwrap()])
+        .env("CAREERBREW_NATIVE_BIN", &home.console_bin)
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    let saved = std::fs::read_to_string(home.data.join(LEDGER)).unwrap();
+    // Each writer now saves PyYAML's text (#2006). The older native
+    // writer put quotes around this id, and such files still exist.
+    assert!(saved.contains("event: slack:D1:2\n"), "{saved}");
+    // The project gets a random id and may get the real time.
+    let fixed = regex::Regex::new(r"(?m)^( +(?:incarnation_id|created_at): ).*$").unwrap();
+    let saved = fixed.replace_all(&saved, "${1}'0'").into_owned();
+    let older = saved.replace("event: slack:D1:2\n", "event: 'slack:D1:2'\n");
+    let quoted = regex::Regex::new(r"'(\d{4}-\d{2}-\d{2})'").unwrap();
+    let ledger = quoted.replace_all(&older, "$1").into_owned();
+    assert_ne!(ledger, older, "{saved}");
+    std::fs::write(home.data.join(LEDGER), &ledger).unwrap();
+    std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
+    keep(&home);
     assert_read_only_and_equal(&home, &ledger);
 }
 

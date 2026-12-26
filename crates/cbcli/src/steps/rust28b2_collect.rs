@@ -37,7 +37,7 @@ use super::rust16::pin_clock;
 use super::rust28b2::absent;
 use super::rust28c::{emit, F};
 use super::rust29b_connectors::Ev;
-use super::unowned::{summaries, Summary};
+use super::unowned::{summaries_with_seq, Summary};
 use super::Ctx;
 use crate::registry::Json;
 use crate::Outcome;
@@ -51,6 +51,21 @@ const RUN: &str = "work-collect";
 const TITLE: &str = "Evidence collect";
 const COMMAND: &str = "careerbrew work collect";
 const KEEP_PER_RUN: usize = 20;
+
+/// Python's report writer sorts the summaries by int(seq).
+fn saved_report_seq(value: &Json) -> Option<i64> {
+    match value {
+        Json::Number(text) if text.contains('.') => {
+            let number: f64 = text.parse().ok()?;
+            let min = i64::MIN as f64;
+            (min..-min).contains(&number).then_some(number as i64)
+        }
+        Json::Number(text) => text.parse().ok(),
+        Json::Str(text) => careerbrew_policy::text::strip(text).parse().ok(),
+        Json::Bool(value) => Some(i64::from(*value)),
+        _ => None,
+    }
+}
 
 /// `evidence.VERSION_FIELDS`.
 const VERSION_FIELDS: &[&str] = &[
@@ -1003,6 +1018,25 @@ fn notes_file_ok(root: &Path, memory: &str) -> bool {
     }
 }
 
+fn note_destination_ok(root: &Path, every: &Value, name: &str) -> Option<()> {
+    if truthy(every.get(name).and_then(|p| p.get("archived_at"))) {
+        return Some(());
+    }
+    let memory = careerbrew_projects::projects::notes_path(every, name);
+    if memory.is_empty()
+        || Path::new(&memory)
+            .file_name()
+            .is_some_and(|n| n == "MEMORY.md")
+    {
+        return Some(());
+    }
+    // An unread edit changes the projects file. Rust and Python would
+    // write its YAML keys and lists in a different order.
+    (notes_file_ok(root, &memory)
+        && !careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()?)
+    .then_some(())
+}
+
 /// The inputs `memory_sync.sync_out` reads when it may write (a terminal and
 /// `project_memory_sync` on), checked before any write: the projects, the
 /// priority patterns, and every recent work item (`rows`: the stored and
@@ -1014,6 +1048,7 @@ fn memory_inputs_ok(
     settings: &serde_json::Map<String, Value>,
     rows: &[&Canon],
     feed: &[(String, Canon)],
+    command_can_run: bool,
 ) -> Option<()> {
     match settings.get("project_priority") {
         None | Some(Value::Null) => {}
@@ -1037,6 +1072,16 @@ fn memory_inputs_ok(
         }
     }
     if projects.is_empty() {
+        return Some(());
+    }
+    if command_can_run {
+        // A command can return an item for any project. Check every possible
+        // note destination before giving the command a chance to write.
+        for name in projects.keys() {
+            note_destination_ok(root, &every, name)?;
+        }
+        careerbrew_projects::project_priority::entries(root).ok()?;
+        careerbrew_memory::read_json(root, "work/memory-sync.json", serde_json::json!({})).ok()?;
         return Some(());
     }
     let feed_items: Vec<&Canon> = feed
@@ -1073,26 +1118,7 @@ fn memory_inputs_ok(
         }
         let item = item_of(row)?;
         for name in careerbrew_memory::memory_sync::targets(&item, &every, &globs) {
-            if truthy(projects.get(&name).and_then(|p| p.get("archived_at"))) {
-                continue;
-            }
-            let memory = careerbrew_projects::projects::notes_path(&every, &name);
-            if memory.is_empty()
-                || Path::new(&memory)
-                    .file_name()
-                    .is_some_and(|name| name == "MEMORY.md")
-            {
-                continue;
-            }
-            if !notes_file_ok(root, &memory) {
-                return None;
-            }
-            // An edit careerbrew has not read yet is parsed into the
-            // projects file first; the native writer orders its keys
-            // and lists another way than `yaml.safe_dump`.
-            if careerbrew_memory::memory_sync::unread_edit(root, &memory).ok()? {
-                return None;
-            }
+            note_destination_ok(root, &every, &name)?;
         }
     }
     Some(())
@@ -1151,6 +1177,100 @@ pub(super) fn evidence_sources(
     }
     items.extend(plugin_sources(store, plugins)?);
     Some(items)
+}
+
+/// What the git sources of one watcher turn hold: the commit rows, the number
+/// of failed sources, and the cache entries the run saves.
+#[derive(Default)]
+pub(super) struct GitRead {
+    pub(super) rows: Vec<Canon>,
+    pub(super) failed: usize,
+    writes: Vec<(PathBuf, Vec<Canon>)>,
+    cache_dir: bool,
+}
+
+/// `evidence.collect`'s sources where each one is a local git repository.
+/// Reads only. None for any other source or a repository this cannot read
+/// as Python does.
+pub(super) fn git_sources(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+) -> Option<GitRead> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let items = evidence_sources(root, store, &plugins)?;
+    let mut read = GitRead::default();
+    if items.is_empty() {
+        return Some(read);
+    }
+    let base = super::unowned::repo_root()?;
+    if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
+        return None;
+    }
+    // Every source is checked before git runs for the first one.
+    let sources = items
+        .iter()
+        .map(|(origin, item)| {
+            matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git")
+                .then(|| git_source(item, origin))?
+        })
+        .collect::<Option<Vec<_>>>()?;
+    for source in &sources {
+        let got = collect_git(source, root, store, &mut read.writes, &mut read.cache_dir)?;
+        match got {
+            Ok(rows) => read.rows.extend(rows),
+            Err(_) => read.failed += 1,
+        }
+    }
+    Some(read)
+}
+
+/// True when a source or a connector is configured.
+pub(super) fn any_source(root: &Path, store: &careerbrew_vault::store::Store<'_>) -> Option<bool> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    Some(!evidence_sources(root, store, &plugins)?.is_empty())
+}
+
+/// The cache entries of a collection, as `store.cached` saves them.
+fn save_cache(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+    writes: &[(PathBuf, Vec<Canon>)],
+    cache_dir: bool,
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
+    if cache_dir {
+        std::fs::create_dir_all(root.join("cache"))?;
+    }
+    if !writes.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        for (file, items) in writes {
+            let entry = map(vec![
+                ("at", Canon::Float(now)),
+                ("value", Canon::List(items.clone())),
+            ]);
+            store.write_json(file, &entry)?;
+        }
+    }
+    Ok(())
+}
+
+/// The cache entries and the `work.collect.error` rows of a turn's sources.
+pub(super) fn save_git(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    read: &GitRead,
+) -> Option<()> {
+    save_cache(&ctx.root, store, &read.writes, read.cache_dir).ok()?;
+    for _ in 0..read.failed {
+        emit(
+            ctx,
+            "work.collect.error",
+            &[("source_kind", F::S("git")), ("story", F::S("us-08"))],
+        );
+    }
+    Some(())
 }
 
 /// The usual `work collect`; None refuses.
@@ -1273,7 +1393,17 @@ fn collect(
             }
             _ => return None,
         }
-        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+        if wanted.iter().any(|want| {
+            matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
+        }) {
+            return None;
+        }
+        // Outlook signs in with its own client.
+        if wanted
+            .iter()
+            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
+            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
+        {
             return None;
         }
         Some(super::rust29b_connectors::Conn::new()?)
@@ -1281,6 +1411,7 @@ fn collect(
         None
     };
     let mut source_events: Vec<Ev> = Vec::new();
+    let clock_was_pinned = careerbrew_vault::clock::text().is_some();
     let settings = pin_clock(root)?;
     let settings = match &settings {
         Value::Null => serde_json::Map::new(),
@@ -1292,18 +1423,17 @@ fn collect(
         Some(Value::Bool(b)) => Some(*b),
         Some(_) => None,
     };
-    // A hand-over here must not repeat a source or see its own evidence.
-    let report = if step.is_none() && flag("run_pages")? {
+    // Check the current summaries before any source runs. A source can add
+    // a report, so take the final list and identity at the time of writing.
+    let report_folder = if step.is_none() && flag("run_pages")? {
         let folder = root.join("out/reports");
-        let kept = summaries(&folder)?;
-        let seq = kept
+        if summaries_with_seq(&folder, saved_report_seq)?
             .iter()
-            .map(|s| s.seq)
-            .max()
-            .unwrap_or(0)
-            .max(0)
-            .checked_add(1)?;
-        Some((folder, kept, seq))
+            .any(|summary| summary.seq == i64::MAX)
+        {
+            return None;
+        }
+        Some(folder)
     } else {
         None
     };
@@ -1341,6 +1471,12 @@ fn collect(
             code: 0,
             emit_event: false,
         });
+    }
+    let command_can_run = wanted
+        .iter()
+        .any(|want| matches!(want, Want::Command(source) if source.argv.is_some()));
+    if memory_sync && allowed && command_can_run {
+        memory_inputs_ok(root, &settings, &[], &[], true)?;
     }
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
@@ -1409,37 +1545,20 @@ fn collect(
             ));
         }
     }
-    if memory_sync && allowed {
+    if memory_sync && allowed && !command_can_run {
         let rows: Vec<&Canon> = have
             .iter()
             .map(|(_, row)| row)
             .chain(found.iter())
             .collect();
-        memory_inputs_ok(root, &settings, &rows, &feed)?;
+        memory_inputs_ok(root, &settings, &rows, &feed, false)?;
     }
 
-    let report = if let Some((folder, kept, seq)) = report {
-        let stamp = careerbrew_feed::now_iso();
-        if stamp.len() != 25 {
-            return None;
-        }
-        let id = new_id(&kept, &folder, &stamp, seq)?;
-        Some(ReportPlan {
-            folder,
-            kept,
-            stamp,
-            seq,
-            id,
-        })
-    } else {
-        None
-    };
-    let errors = i64::try_from(reasons.len()).ok()?;
+    let errors = reasons.len() as i64;
     let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
-    let existing = i64::try_from(ids.len()).ok()?;
-    existing.checked_add(i64::try_from(found.len()).ok()?)?;
+    let existing = ids.len() as i64;
 
     // No refusal after this point. Keep the OS reason without a path.
     before_writes();
@@ -1465,25 +1584,8 @@ fn collect(
         careerbrew_vault::atomic::StoreError::Io(e) => save_error(step, Some(e)),
         _ => save_error(step, None),
     };
-    if cache_dir {
-        if let Err(error) = std::fs::create_dir_all(root.join("cache")) {
-            return Some(save_error("the source cache", Some(error)));
-        }
-    }
-    if !cache_writes.is_empty() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs_f64();
-        for (file, items) in &cache_writes {
-            let entry = map(vec![
-                ("at", Canon::Float(now)),
-                ("value", Canon::List(items.clone())),
-            ]);
-            if let Err(error) = store.write_json(file, &entry) {
-                return Some(store_failure("the source cache", error));
-            }
-        }
+    if let Err(error) = save_cache(root, &store, &cache_writes, cache_dir) {
+        return Some(store_failure("the source cache", error));
     }
     // The source events, in the order Python writes them.
     for event in &source_events {
@@ -1561,9 +1663,9 @@ fn collect(
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
     let texts: Vec<String> = reasons.clone();
     let memory_parts = memory_parts(notes, projects, removed);
-    let stdout = if let Some(report) = report {
+    let stdout = if let Some(folder) = report_folder {
         let page = page(new, total, &texts, &memory_parts, notes, removed);
-        match finish(ctx, &page, &terms, report) {
+        match finish(ctx, &page, &terms, &folder, clock_was_pinned) {
             Ok(text) => text,
             Err(error) => return Some(save_error("the run page", Some(error))),
         }
@@ -1819,24 +1921,34 @@ fn page(
     }
 }
 
-struct ReportPlan {
-    folder: PathBuf,
-    kept: Vec<Summary>,
-    stamp: String,
-    seq: i64,
-    id: String,
-}
-
-/// The report identity and pruning order were checked before writing.
-fn finish(ctx: &Ctx, page: &Page, terms: &[String], report: ReportPlan) -> std::io::Result<String> {
-    let ReportPlan {
-        folder,
-        kept,
-        stamp,
-        seq,
-        id,
-    } = report;
-    std::fs::create_dir_all(&folder)?;
+/// Read the current report list after collection and keep a late error native.
+fn finish(
+    ctx: &Ctx,
+    page: &Page,
+    terms: &[String],
+    folder: &Path,
+    clock_was_pinned: bool,
+) -> std::io::Result<String> {
+    let kept = summaries_with_seq(folder, saved_report_seq)
+        .ok_or_else(|| std::io::Error::other("could not read the current report summaries"))?;
+    let seq = kept
+        .iter()
+        .map(|summary| summary.seq)
+        .max()
+        .unwrap_or(0)
+        .max(0)
+        .checked_add(1)
+        .ok_or_else(|| std::io::Error::other("report sequence is out of range"))?;
+    let stamp = if clock_was_pinned {
+        careerbrew_feed::now_iso()
+    } else {
+        chrono::Utc::now()
+            .with_timezone(&careerbrew_feed::local_zone())
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+    };
+    let id = new_id(&kept, folder, &stamp, seq)
+        .ok_or_else(|| std::io::Error::other("could not format the report time"))?;
+    std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(page, &id);
     let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);

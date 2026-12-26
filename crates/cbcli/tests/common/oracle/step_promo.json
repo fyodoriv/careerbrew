@@ -1,0 +1,349 @@
+{
+  "cases": {
+    "a_ladder_with_numbers_written_as_text_matches_python#0": {
+      "args": [
+        "work",
+        "promo",
+        "--ladder",
+        "text-ladder",
+        "--level",
+        "one"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.2;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "ladders/named.yaml 203 dccca7413d6f2862",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-text-ladder-one.html 2980 81532ee689564e8f",
+          "out/promo-text-ladder-one.md 407 756fef0b785f5fde",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 20% for one on text-ladder\nwarning: competency craft matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-text-ladder-one.md\nchart: <root>/live/data/out/promo-text-ladder-one.html\n"
+      },
+      "served": true,
+      "start": "183b99deffb64d2852e9a290eea95649ab29c92bce00166cb808942812bc8676"
+    },
+    "a_read_only_output_folder_fails_as_python_does#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: [Errno 13] Permission denied: '<root>/live/data/out/promo-generic-swe-senior.md'\n"
+      },
+      "served": true,
+      "start": "a844cb8dd7efd1c4d6dba1dbb528807cca6350a2ecceecafc4c2c820109c1921"
+    },
+    "an_http_error_reply_falls_back_as_python_does#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2550 1929aae5916fa1ed",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "02b1a84283701391f4cd153a7988a040dad2c0535ce0f32d29224da331477eae"
+    },
+    "an_http_error_reply_falls_back_as_python_does#1": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2550 1929aae5916fa1ed",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "d22d1506f85f179701edb9d1a19c87a711d864b7fa27b68c11cb9cb8cb692e0c"
+    },
+    "printed_lines_are_redacted_as_python_redacts_them#0": {
+      "args": [
+        "work",
+        "promo",
+        "--show"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 3,
+        "events": [
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2549 02bf4e1662420d0e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 20 7134f0c491e3adfa",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for [REDACTED] on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-[REDACTED].md\nchart: <root>/live/data/out/promo-generic-swe-[REDACTED].html\nrefusing --show: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "25316324ee4ad06c6b1514109f075b135d7c5a19722ae32d93754f8957b91473"
+    },
+    "promo-choices-number": {
+      "answer": [
+        1,
+        "",
+        [
+          "command\": \"work.promo\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ]
+      ],
+      "start": "5569ffaedc9070bd4760ef91e4609f403d24539a2a66a3272ff427d436b28dd5"
+    },
+    "promo-no-choice": {
+      "answer": [
+        1,
+        "",
+        [
+          "command\": \"work.promo\";error\": \"indexerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ]
+      ],
+      "start": "844fe27f732294cc59ac9d8c6c8b575f1483232cd4f524e6556c24bef368aeff"
+    },
+    "promo-no-text": {
+      "answer": [
+        1,
+        "",
+        [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ]
+      ],
+      "start": "6beb55ff5c38617b179d5ab84b21393d41aec9a6f332dc211b8f539adae68c31"
+    },
+    "promotion_case_matches_python#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2550 1929aae5916fa1ed",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "414cfc821b87b3f3a19b3625c059935e76236eaf99c80d50785195cb6ce2e487"
+    },
+    "promotion_case_matches_python#1": {
+      "args": [
+        "work",
+        "promo",
+        "--level",
+        "staff"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.09;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-staff.html 4669 d833e01c37dcb7fc",
+          "out/promo-generic-swe-staff.md 2323 3fc306c113870c12",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 9% for staff on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-staff.md\nchart: <root>/live/data/out/promo-generic-swe-staff.html\n"
+      },
+      "served": true,
+      "start": "a6b0e42623d423395606f3d2523e0c1a8c8c60af9eb76c88ea27a88ad98d26be"
+    },
+    "promotion_case_matches_python#2": {
+      "args": [
+        "work",
+        "promo",
+        "--show"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 3,
+        "events": [
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2550 1929aae5916fa1ed",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\nrefusing --show: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "c16d2dd4003ec9e7e9ac06982d3969687cd22b9b268c26e57d233a086b83568f"
+    },
+    "promotion_case_with_a_model_that_answers_matches_python#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.189;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "goals.yaml 61 bd9ee895cc8316da",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4679 00fcd08a0fce57d8",
+          "out/promo-generic-swe-senior.md 2469 9aa38cb3256cc8cb",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/evidence.jsonl 314 a798c4d8b4b46231",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "cf61351551c895d5fc112322c5fa9765b6c72e26a2f4c813e3b430b9f36ae9e6"
+    },
+    "promotion_case_with_no_evidence_and_a_pro_link_matches_python#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "metrics.jsonl 253",
+          "out/promo-generic-swe-senior.html 4808 dfb10b315a705815",
+          "out/promo-generic-swe-senior.md 2153 6d6f3390db0d9c6c",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 58 d2aef849381e06d8",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": true,
+      "start": "48193f4503754d8f1cc8c0c72084f2219e200c7e7a082e162d5c6c1654545f70"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

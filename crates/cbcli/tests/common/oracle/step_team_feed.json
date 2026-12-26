@@ -1,0 +1,192 @@
+{
+  "cases": {
+    "a_standard_becomes_a_ticket_only_for_a_named_prefix#0": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "7"
+      ],
+      "label": "configured standard",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 9bc5f629b00f5dc9",
+          "work/feed/events.jsonl 78 f0c048249ea46ab9",
+          "work/projects.yaml 34 e826cb5868793bba"
+        ],
+        "stdout": "1 teammate event(s) in the last 7 day(s): 1 match a project (with project memory sync on, their notes go to its memory file), 0 match none; 0 link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "b9278900a83d8b474628a6663b30252202006f5aaf1e54410c98becc8dc58a07"
+    },
+    "a_standard_becomes_a_ticket_only_for_a_named_prefix#1": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "7"
+      ],
+      "label": "unnamed standard",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 18a92a864d195db9",
+          "work/feed/events.jsonl 78 f0c048249ea46ab9",
+          "work/projects.yaml 34 e826cb5868793bba"
+        ],
+        "stdout": "1 teammate event(s) in the last 7 day(s): 0 match a project (with project memory sync on, their notes go to its memory file), 1 match none; 0 link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "fbac99658c34b01e1de680fbc86fca573d946d64a591e80d40c93d2092c69b20"
+    },
+    "pipe_hides_titles_and_terminal_limits_after_counting#0": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "7",
+        "--top",
+        "1"
+      ],
+      "label": "counts only",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 102 e8df20de8be96cda",
+          "plugins/example-plugin/terms.txt 15 7abbf5d37c0440bc",
+          "work/feed/events.jsonl 764 ef9b8c5936f734ee",
+          "work/projects.yaml 149 352673c939e3a230"
+        ],
+        "stdout": "2 teammate event(s) in the last 7 day(s): 1 match a project (with project memory sync on, their notes go to its memory file), 1 match none; 1 link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "8e788b447379e43277a23ab19c4052d500afadcd15c45475f0619210e1e3826d"
+    },
+    "project_patterns_match_ticket_keys_inside_titles#0": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "7"
+      ],
+      "label": "ticket key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 36 9fd4a4410079e059",
+          "work/feed/events.jsonl 79 386cb75e82ba993b",
+          "work/projects.yaml 34 e826cb5868793bba"
+        ],
+        "stdout": "1 teammate event(s) in the last 7 day(s): 1 match a project (with project memory sync on, their notes go to its memory file), 0 match none; 0 link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "e9744448e72df8494d37f368a8ad3f2805f4a80c84134fdd783fefb77f51d772"
+    },
+    "short_window_empty_and_bad_feed_untouched#0": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "0"
+      ],
+      "label": "empty window",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 764 ef9b8c5936f734ee"
+        ],
+        "stdout": "no kept teammate events in the last 0 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "1cf94a49857859344c91149ca7f9365660f0d12750027c478312b2b390c0c344"
+    },
+    "terminal/pipe_hides_titles_and_terminal_limits_after_counting#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "feed",
+            "--days",
+            "7",
+            "--top",
+            "1"
+          ],
+          "one event with research"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 70 ccd6ce52e2839039",
+            "plugins/example-plugin/careerbrew-plugin.yaml 102 e8df20de8be96cda",
+            "plugins/example-plugin/terms.txt 15 7abbf5d37c0440bc",
+            "work/feed/events.jsonl 764 ef9b8c5936f734ee",
+            "work/projects.yaml 149 352673c939e3a230"
+          ],
+          "stdout": "2 teammate event(s) in the last 7 day(s): 1 match a project (with project memory sync on, their notes go to its memory file), 1 match none; 1 link(s) to research\n- 2026-11-19 11:00 T, R: Check [REDACTED]  [garden]  (direct)\n    https://example.com/a: [REDACTED]\n    https://example.com/b: not opened: offline\n    https://example.com/c: not researched yet\n"
+        }
+      },
+      "start": "25b950826cd9c5adf0ca7ff7f4376e47f01912d2f6476959f317d77afca8baba"
+    },
+    "terminal/project_patterns_match_ticket_keys_inside_titles#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "feed",
+            "--days",
+            "7"
+          ],
+          "ticket key on terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 36 9fd4a4410079e059",
+            "work/feed/events.jsonl 79 386cb75e82ba993b",
+            "work/projects.yaml 34 e826cb5868793bba"
+          ],
+          "stdout": "1 teammate event(s) in the last 7 day(s): 1 match a project (with project memory sync on, their notes go to its memory file), 0 match none; 0 link(s) to research\n- 2026-11-20 08:20 T: Fix PROJ-42  [garden]  (ticket)\n"
+        }
+      },
+      "start": "d09eda26eaba6fa401c30f2850e1949e717fd0c80ae7f119aadc91dbe1b78cf3"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

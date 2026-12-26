@@ -1,16 +1,20 @@
 //! `peer export` and `peer import` refuse and accept as Python does for the
-//! lessons a person can write (#1838). Live Python, synthetic data only.
+//! lessons a person can write (#1838). Python's answers are recorded.
+//! Synthetic data only.
 
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
-use common::{base, prepare_setup, python, with_env, Home, Setup, BIN};
+use common::{base, python, with_env, Home, Setup, BIN};
+use serde_json::json;
 use std::process::{Command, Output};
 
 const FILE: &str = "repo/skills/careerbrew-work-day/LESSONS.md";
 const FIRST: &str = "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)\n";
 
 fn home(role: &'static str) -> Home {
-    let mut home = prepare_setup(&Setup {
+    let mut home = oracle::prepare_setup(&Setup {
         id: "peer-inputs",
         cli: &[],
         files: &[(FILE, FIRST), ("sensitive-terms.txt", "hushname\n")],
@@ -63,8 +67,7 @@ fn lessons_transfer_as_in_python() {
         "not a trial\n".into(),
     ];
     for role in ["personal", "corporate"] {
-        for text in &lessons {
-            let (old, new) = (home(role), home(role));
+        for (number, text) in lessons.iter().enumerate() {
             let import = |home: &Home, native| {
                 let source = home._dir.path().join("transfer.txt");
                 std::fs::write(&source, text).unwrap();
@@ -74,7 +77,14 @@ fn lessons_transfer_as_in_python() {
                     &["peer", "import", "--file", source.to_str().unwrap()],
                 )
             };
-            assert_eq!(import(&new, true), import(&old, false), "{role}: {text:?}");
+            // The starting home is an input too: a changed one is stale.
+            let signed = oracle::start(&home(role), &[]);
+            let inputs = json!([signed, role, text]);
+            let want = oracle::answer(&format!("{role}-{number}"), inputs, || {
+                json!(import(&home(role), false))
+            });
+            let got = json!(import(&home(role), true));
+            assert_eq!(got, want, "{role}: {text:?}");
         }
     }
 }

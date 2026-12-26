@@ -18,7 +18,7 @@ unset CAREERBREW_ALLOW_LOCAL_TESTS
 
 check() { # expected-exit command [cwd] [env assignment]
   local input got
-  input=$(python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$2" "${3:-$CHECKOUT}")
+  input=$(jq -nc --arg c "$2" --arg d "${3:-$CHECKOUT}" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
   # A file, not a pipe: a hook that allows without reading would break a pipe (exit 141).
   printf '%s\n' "$input" > "$TMP/input.json"
   if [ -n "${4:-}" ]; then
@@ -137,7 +137,7 @@ check 2 "export CAREERBREW_ALLOW_LOCAL_TESTS=1; pytest"
 check 2 "env CAREERBREW_ALLOW_LOCAL_TESTS=1 scripts/check.sh fast"
 
 # The block message names hosted CI, gh pr checks and the opt-out.
-msg=$(python3 -c 'import json; print(json.dumps({"tool_input":{"command":"pytest"}}))' \
+msg=$(printf '%s' '{"tool_input":{"command":"pytest"}}' \
   | (cd "$CHECKOUT" && bash "$SCRIPT" 2>&1 >/dev/null))
 for want in "hosted CI" "gh pr checks <pr>" "CAREERBREW_ALLOW_LOCAL_TESTS=1"; do
   case "$msg" in *"$want"*) ;; *) echo "FAIL: block message lacks: $want"; FAIL=1 ;; esac

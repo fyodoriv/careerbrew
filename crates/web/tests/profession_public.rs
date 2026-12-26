@@ -57,6 +57,9 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
     std::env::set_var("CAREERBREW_HOME", &data);
     std::env::set_var("CAREERBREW_KEY_FILE", top.path().join("key"));
     std::env::set_var("CAREERBREW_CAREER_OPS_DIR", checkout);
+    let owner_ops = top.path().join("owner-ops-root");
+    fs::create_dir(&owner_ops).unwrap();
+    std::env::set_var("CAREER_OPS_ROOT", owner_ops.canonicalize().unwrap());
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", repo.join("tests/fixtures/http"));
     std::env::set_var("CAREERBREW_NATIVE_REPO", &repo);
     std::env::set_var("CAREERBREW_NOW", "2026-12-21T10:00");

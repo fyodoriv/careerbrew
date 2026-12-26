@@ -1,0 +1,546 @@
+{
+  "cases": {
+    "day_inbox_reads_the_question_limit_as_python_does#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1033 b274a67baba1d4a6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 26 84b227d37df596f7",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "44a765be5661661299c74d9530854e5429cbc2c684ae1ecc76705a12737e34f3"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-grouped",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1033 b274a67baba1d4a6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 25 6e8d2e6a552071af",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "ac134cda207f61553ec283fb72a3d6ef7532350619568fa990827563ea12b739"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-arabic",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1033 b274a67baba1d4a6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 24 30e3e5fa6b842989",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "c221daf182e8bf5a0aa8b6b5ebf619333a9cac61fd663faac22cca4271b3c6fd"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-decimal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1478 9a48c79572e6cb68",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 23 50611383e547f922",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\nquestion competency-a564f181  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "d1191568afee12894739647696d8ba807e9213cd5be6dc4a291e1b609228ad75"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1033 b274a67baba1d4a6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 23 62067572d5c167b5",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "94b23c8659eac1bd1e9ae4a3f9bef4441bb9ed67458898dacf359c8d0b8a37a4"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-negative-fraction",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 24 fe78c9ec4ee148cf",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "e5e0c1e2d8d431f0341d6964ad64c11749b13ec8d3d94a32d39a2352601cb142"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#6": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-negative-text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 24 b34876a28852d1fb",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "db98cf4e6261fb1c634c90285f0e3cececa8e36fdcf1f4faabf841badb533b5b"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#7": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-true",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1033 b274a67baba1d4a6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 24 8d983521aacc99fd",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "3a8653e7bf538e41035ec18a91ba119bce8548fafd11ff09e5fa79c198edc07e"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#8": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-false",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 22 92fde4d8b598b370",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "f75f2c52c14113854e5fd0a4d69c0096840e91deb7f95d628386999df454a501"
+    },
+    "day_inbox_reads_the_question_limit_as_python_does#9": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "limit-huge",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1478 9a48c79572e6cb68",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 45 0a6e61f9c2c31a32",
+          "work/tasks.yaml 196 c6325744eef908b6"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-967ed3b7  competency  (answer)\nquestion competency-a564f181  competency  (answer)\n"
+      },
+      "served": true,
+      "start": "7371db09ec6b2e9f115ccff710225695310c6da5403da50fb3a6a95b76268652"
+    },
+    "live_status_binds_odd_pulls_as_python_does#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-inf",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 121 760ede22553de85a",
+          "work/live/state.json 209 b1a58876387f1156"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "836ccf931d50b0fd5b40837286ac219c631dc90c27cf69de821829649c4e6eb6"
+    },
+    "live_status_binds_odd_pulls_as_python_does#1": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-nan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 105 b0cea07c4f602091",
+          "work/live/state.json 209 af359262502db2b2"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "d810c0ec8662984807d4aaafcf030dfcc68a3fbac2c46d9df3565b81c0cb9772"
+    },
+    "live_status_binds_odd_pulls_as_python_does#2": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-numbers",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 124 0e49feca1fafdaa7",
+          "work/live/state.json 209 f57673eb65013bb6"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "774ccb3263bf500db5d08a12e7da597909e2d082acb2c15fd7dc5940480a675a"
+    },
+    "live_status_binds_odd_pulls_as_python_does#3": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-bools",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 115 a03f9498d795bc76",
+          "work/live/state.json 209 ef8f73e8de0d607f"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "cd324bf21fe2d33811106a640ccb71a580067aecb5dee648b0a2250ce90340b0"
+    },
+    "live_status_binds_odd_pulls_as_python_does#4": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 105 ab190790c6fb5b6d",
+          "work/live/state.json 209 2adbd14cd97bef38"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "d55fea7c324774a0d8da75a27147901b65485b88b2d5672ba687a387745ce57c"
+    },
+    "live_status_binds_odd_pulls_as_python_does#5": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-decimal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 108 b118848a0ac8337b",
+          "work/live/state.json 209 59be15aabae471dc"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "e6514d683a600a0b8dbfdd5cd935bd03708532dc8d27f6779edabd33bf9bb600"
+    },
+    "live_status_binds_odd_pulls_as_python_does#6": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "pull-nested",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 112 287cb29866ae7c3d",
+          "work/live/state.json 209 26e29a6adc195921"
+        ],
+        "stdout": "live feed: running; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); adapter coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "68cdc2a990a9f7f3108a4f758abe8de9bd1de8ebf7abb2e086aae8327d2a88c1"
+    },
+    "live_status_counts_a_direct_cycle_bound_to_an_odd_pull#0": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "direct-inf",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 284 fe1f3e40a3cd0010",
+          "work/live-sources.yaml 109 e380db6b46feb2d0",
+          "work/live/state.json 78 c6f19c5cf0162fe3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); direct coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "7822a14a57d981deae9c146b6e9b0942e2a8898dccdc290a244bc4153201add4"
+    },
+    "live_status_counts_a_direct_cycle_bound_to_an_odd_pull#1": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "direct-number-key",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 a9c2e63e5aede51b",
+          "work/feed/direct-cycle.json 284 81d7b76e0bd79c2a",
+          "work/live-sources.yaml 104 bf83381dc1e26701",
+          "work/live/state.json 78 c6f19c5cf0162fe3",
+          "work/standup.json 67 517372f3a4c59a0f"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: healthy; 1 of 1 required source(s); direct coverage\n  chat       chat     required  file; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "1d450e070f524f8a9a6e8dd7697b49aac81f06e9b914ee0818e95075921cf27c"
+    },
+    "synced/project_sync_makes_a_missing_memory_file_as_python_does#0": {
+      "answer": {
+        "memory": null,
+        "projects": {
+          "projects": {
+            "alpha": {
+              "memory": "notes/alpha.md",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "url",
+                  "ref": "https://github.com/example/synthetic/pull/7",
+                  "status": ""
+                }
+              ]
+            }
+          }
+        },
+        "run": {
+          "code": 0,
+          "events": [
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 159 d7a7f639ba2cf74e"
+          ],
+          "stdout": "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\nmemory out: 0 new note(s) in 0 project(s)\nnote: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+        },
+        "state": null
+      },
+      "start": "5d1d0d6cf5d3f9eca0775fc98135b87b05911623224c49a39649a3c01d1745f9"
+    },
+    "synced/project_sync_makes_a_missing_memory_file_as_python_does#1": {
+      "answer": {
+        "memory": "\n## 2026-11-20 work tools: 1 new item(s)\n\n- 2026-11-20 github: Synthetic review <https://github.com/example/synthetic/pull/7>\n",
+        "projects": {
+          "projects": {
+            "alpha": {
+              "memory": "notes/alpha.md",
+              "sources": [
+                {
+                  "checked_at": null,
+                  "kind": "url",
+                  "ref": "https://github.com/example/synthetic/pull/7",
+                  "status": ""
+                }
+              ]
+            }
+          }
+        },
+        "run": {
+          "code": 0,
+          "events": [
+            "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "notes/alpha.md 126 e4db581b7b3966ca",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.memory-sync.lock 0 cbf29ce484222325",
+            "work/.projects.yaml.lock 0 cbf29ce484222325",
+            "work/feed/events.jsonl 159 d7a7f639ba2cf74e"
+          ],
+          "stdout": "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\nmemory out: 1 new note(s) in 1 project(s)\n"
+        },
+        "state": {
+          "files": {
+            "<data>/notes/alpha.md": {
+              "hash": "4af042c3e2fb3d9902a9e91e",
+              "notes": {
+                "88bfc77a61f1c1f68b12a501": [
+                  "c9b239946ba72c0cddbce5d6",
+                  "2026-11-20"
+                ]
+              },
+              "own": [
+                "ada818f4d069435ca75c317a",
+                "c9b239946ba72c0cddbce5d6"
+              ]
+            }
+          }
+        }
+      },
+      "start": "e72c77f24ddab2e8ec0336946abbb338f2b83dd2eaa94a1776cec0e6cc08101f"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -888,6 +888,9 @@ mod tests {
             assert_eq!(workplace(&job), read, "{location} {field}");
             let got = place_ok(&job, canada, place, workplace(&job));
             assert_eq!(got.0, open, "{location} {field} {place}: {}", got.1);
+            if (location, field, place) == ("Remote - Canada", "hybrid", "remote") {
+                assert_eq!(got.1, "hybrid");
+            }
         }
     }
 
@@ -986,5 +989,194 @@ mod tests {
                 assert_eq!(got.1.starts_with(ASK_FIRST), !want, "{text}: {}", got.1);
             }
         }
+    }
+
+    #[test]
+    fn posted_pay_keeps_region_currency_and_basis() {
+        use super::super::model::{Band, Row};
+
+        let mut job = row("Remote - Canada", "remote", "");
+        job["pay_tiers"] = json!([
+            {"region":"Canada","currency":"CAD","min":150000,"max":190000},
+            {"region":"San Francisco, US","currency":"USD","min":210000,"max":260000}
+        ]);
+        job["text"] = json!("In the UK the range is £90,000 - £120,000.");
+        let ranges = pay(&job);
+        let found: Vec<_> = ranges
+            .iter()
+            .map(|r| json!([r["currency"], r["low"], r["high"], r["from"]]))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                json!(["CAD", 150000, 190000, "board"]),
+                json!(["USD", 210000, 260000, "board"]),
+                json!(["GBP", 90000, 120000, "text"])
+            ]
+        );
+        let select = |ranges: Vec<Value>| {
+            let pay: Vec<Band> = ranges
+                .into_iter()
+                .map(|band| serde_json::from_value(band).unwrap())
+                .collect();
+            let posting = Row {
+                pay,
+                ..serde_json::from_value(json!({
+                    "id":"one", "meaning":"ai", "company":"Synthetic", "title":"Engineer",
+                    "url":"", "location":"Canada", "workplace":"remote", "open_here":true,
+                    "why_not":"", "has_text":true, "education":{"level":0,"quote":""},
+                    "pay":[], "tools":[]
+                }))
+                .unwrap()
+            };
+            posting
+                .pay_here(rules::country("CA").unwrap(), "base")
+                .map(|band| json!([band.currency, band.low, band.high]))
+        };
+        let canada = json!(["CAD", 150000, 190000]);
+        assert_eq!(select(ranges), Some(canada.clone()));
+        job["pay_tiers"].as_array_mut().unwrap().remove(0);
+        assert_eq!(select(pay(&job)), None);
+        for text in [
+            "Salary range (US): USD 200,000 - 240,000. Salary range (Canada): CAD 150,000 - 190,000.",
+            "Salary range (Canada): CAD 150,000 - 190,000. Salary range (US): USD 200,000 - 240,000.",
+            "USD 200,000 - 240,000 in the US; CAD 150,000 - 190,000 in Canada",
+            "US: $200,000 - $240,000 USD, Canada: $150,000 - $190,000 CAD",
+            "USD 200,000 - 240,000. Canada: CAD 150,000 - 190,000",
+            "USD 200,000 - 240,000 in the US and CAD 150,000 - 190,000 in Canada",
+            "Based in Toronto. Our head office is in San Francisco. Pay: CAD 150,000 - 190,000.",
+            "Pay for people in the US:\n$200,000 - $240,000 USD\nPay for people in Canada:\n$150,000 - $190,000 CAD\nTotal rewards\nWe offer more.",
+            "US roles: between $200,000 USD and $240,000 USD. Canada roles: between $150,000 CAD and $190,000 CAD.",
+            "Canada: a minimum yearly salary of $150,000 CAD, a midpoint of $170,000, and a maximum salary of $190,000 CAD.",
+            "Canada pay range: $150,000 - $190,000 per year",
+            "Yearly base pay (excluding equity and bonus): $150,000 - $190,000 CAD",
+        ] {
+            assert_eq!(select(text_pay(text)), Some(canada.clone()), "{text}");
+        }
+        assert_eq!(text_pay("Pay: $150,000 - $190,000")[0]["currency"], "");
+        let total = text_pay("On-target earnings: CA$200,000 - CA$240,000 OTE");
+        assert_eq!(total[0]["basis"], "total");
+        assert_eq!(select(total), None);
+    }
+
+    #[test]
+    fn counts_equity_and_budgets_are_not_salary() {
+        for text in [
+            "We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.",
+            "New hire equity: $16,000 - $24,000 USD",
+            "A budget of $15,000 USD and $20,000 USD for travel",
+            "We serve 10,000 to 20,000 customers in CAD markets",
+            "A team of 10,000 to 20,000 happy people, paid in USD",
+        ] {
+            assert!(text_pay(text).is_empty(), "{text}");
+        }
+        assert_eq!(
+            text_pay("Yearly pay in CAD: 150,000 to 190,000. People like it here.").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn long_nonpay_lines_have_bounded_parse_cost() {
+        use std::time::{Duration, Instant};
+
+        // Build the regex once before timing the cases.
+        assert_eq!(text_pay("Salary: CAD 150,000 - 190,000").len(), 1);
+        for text in [
+            "7".repeat(200_000),
+            "7,".repeat(100_000),
+            "777,".repeat(50_000),
+            format!("7{}", " ".repeat(200_000)),
+            "$7 ".repeat(60_000),
+        ] {
+            let start = Instant::now();
+            assert!(text_pay(&text[..text.len() / 8]).is_empty());
+            let short = start.elapsed().max(Duration::from_millis(50));
+            let start = Instant::now();
+            assert!(text_pay(&text).is_empty());
+            assert!(
+                start.elapsed() < short * 24,
+                "long nonpay line took too long"
+            );
+        }
+    }
+
+    #[test]
+    fn an_education_quote_keeps_the_degree_and_its_context() {
+        let long = format!("{}PhD in Physics required", "word ".repeat(400));
+        assert!(education(&long)["quote"].as_str().unwrap().contains("PhD"));
+        for (text, quote) in [
+            (
+                "Preferred Skills & Abilities\n- PhD in Statistics",
+                "Preferred Skills & Abilities: PhD in Statistics",
+            ),
+            (
+                "Ph.D. in Computer Science preferred, or 5 years of experience",
+                "Ph.D. in Computer Science preferred, or 5 years of experience",
+            ),
+        ] {
+            assert_eq!(education(text)["quote"], quote);
+        }
+    }
+
+    #[test]
+    fn education_uses_the_lowest_required_level_across_posting_formats() {
+        let cases: Vec<(String, usize)> = serde_json::from_str(include_str!(
+            "../../tests/fixtures/profession-education-2088.json"
+        ))
+        .unwrap();
+        for (text, level) in cases {
+            assert_eq!(education(&text)["level"], level, "{text}");
+        }
+    }
+
+    #[test]
+    fn hiring_posts_require_a_matching_role_and_keep_the_place() {
+        let canada = rules::country("CA").unwrap();
+        let meanings = [Meaning {
+            name: "AI Engineer".into(),
+            titles: vec!["ai engineer".into(), "eval".into()],
+            soc: String::new(),
+            slug: "ai".into(),
+        }];
+        let post =
+            |text: &str| json!({"company":"Synthetic","text":text,"url":"https://example.com/1"});
+        let open = |reply| rows(&reply, &meanings, &BTreeMap::new(), canada, "remote").unwrap();
+        let good = "Synthetic | AI Engineer | Remote (Canada) | Full-time\nWe build tools.";
+        let result = open(json!({"hn":[post(good)], "postings":[]}));
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0]["open_here"], true);
+        for place in [
+            "San Francisco | ONSITE",
+            "Remote (US only)",
+            "Berlin | REMOTE (EU)",
+        ] {
+            let line = format!("Synthetic | AI Engineer | {place} | Full-time");
+            let result = open(json!({"hn":[post(line.as_str())], "postings":[]}));
+            assert_eq!(result.len(), 1, "{place}");
+            assert_eq!(result[0]["open_here"], false, "{place}");
+        }
+        for text in [
+            "SEEKING WORK | Remote\nI am an AI engineer.\nResume: https://example.com",
+            "Synthetic | Account Executive | Remote (Canada)\nYou sell our platform to AI engineers.",
+            "Synthetic | Product Designer | Remote (Canada)\nYou work closely with our AI engineers.",
+        ] {
+            assert!(open(json!({"hn":[post(text)], "postings":[]})).is_empty(), "{text}");
+        }
+        for title in [
+            "Retrieval Engineer",
+            "Email Engineer",
+            "AI Engineer Intern",
+            "Recruiter, AI Engineers",
+            "AI Engineer Sales Lead",
+        ] {
+            assert!(
+                open(json!({"hn":[], "postings":[{"title":title}]})).is_empty(),
+                "{title}"
+            );
+        }
+        let posting = json!({"title":"LLM evals engineer","company":"Synthetic",
+            "url":"https://example.com/1","location":"Remote - Canada","source":"synthetic"});
+        assert_eq!(open(json!({"hn":[], "postings":[posting]})).len(), 1);
     }
 }
