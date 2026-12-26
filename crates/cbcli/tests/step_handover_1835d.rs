@@ -381,6 +381,10 @@ fn a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent() {
         "plugins/demo-hosts/careerbrew-plugin.yaml",
         "name: demo-hosts\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: [example.com]\n",
     );
+    const LOCK: (&str, &str) = (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo-hosts":{"name":"demo-hosts","version":"1","origin":"plugin:demo-hosts"}}}"#,
+    );
     const REFUSED: (&str, &str) = (
         "work/projects.yaml",
         r#"projects:
@@ -393,7 +397,7 @@ fn a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent() {
     let mut h = home(
         "h1835d-since-host",
         &[],
-        &[PLAIN, ZONE, POLICY, REFUSED, CONNECTORS],
+        &[PLAIN, ZONE, LOCK, POLICY, REFUSED, CONNECTORS],
     );
     with_env(&mut h, "CB_SYNTHETIC_TOKEN", "synthetic");
     let (refused, _) = compare_live(&h, &SINCE, true, "a refused connector host");
