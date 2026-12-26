@@ -6189,7 +6189,7 @@ Hand-written ladder forms (#2274), with what Python does:
 
 - A whole number as a competency `id`: Python sorts numbers as numbers. Native does the same.
 - A number id and a text id with equal priority: Python saves `changes/snapshot.json`, then cannot sort them and ends with a traceback and exit 1. Native stops with one sentence and exit 2, and writes nothing.
-- A task's text tag, such as `"10"`, never names the number id 10, as in Python. This also holds for `day plan` and `work plan`, which matched it before.
+- A task's text tag, such as `"10"`, never names the number id 10, as in Python. This also holds for `day plan`, which matched it before. `work plan` still hands a ladder with a number id to Python (#2274).
 - A number as `weight` is served. A text as `weight` stops both: Python saves `changes/snapshot.json` first and ends with exit 1, native writes nothing and exits 2.
 - A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
 
