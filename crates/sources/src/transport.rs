@@ -904,7 +904,7 @@ fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
     let port = if port.is_empty() {
         443
     } else {
-        port.parse::<u16>().map_err(|_| {
+        python_int(port).parse::<u16>().map_err(|_| {
             // `int` also reads signs, spaces and `_`; any other character
             // is `http.client.InvalidURL`, which no caller catches.
             if port.chars().all(|c| c.is_numeric() || " +-_".contains(c)) {
@@ -938,6 +938,22 @@ fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
         _ => String::new(),
     };
     Ok(format!("http://{login}{server}:{port}"))
+}
+
+/// The digits `int` reads in `text`: spaces around them, a plus sign and one
+/// `_` between two digits are allowed. Anything else comes back unchanged.
+fn python_int(text: &str) -> String {
+    let trimmed = text.trim();
+    let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
+    let groups = digits.split('_').collect::<Vec<_>>();
+    let whole = groups
+        .iter()
+        .all(|group| !group.is_empty() && group.bytes().all(|b| b.is_ascii_digit()));
+    if whole {
+        groups.concat()
+    } else {
+        text.to_owned()
+    }
 }
 
 const IPV6_NAME: &str = ".ipv6.invalid";
