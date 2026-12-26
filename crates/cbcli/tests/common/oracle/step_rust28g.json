@@ -343,7 +343,7 @@
     },
     "dashboard/checkout": {
       "answer": "  look soon     sample-live            users set, mrr unknown, revenue unknown; visibility unknown, license MIT, CI unknown, tasks tasks-md 1 open, bet active\nindie dashboard: 1 project(s), 0 need you now, 0 with green CI, 1 open task(s); web: careerbrew open --view indie\n",
-      "start": "2a5147ae391ef8342c7cced72cab670ddf78ee20cc39b49aa8eaf841e564d987"
+      "start": "ff2ff011b6f52b53dd8a13ac3f7f67b55ed136120431a5e62f69d9fbf245fb7e"
     },
     "http/telemetry_users_matches_python#10": {
       "answer": {
@@ -800,7 +800,7 @@
         "stdout": "42\n"
       },
       "served": true,
-      "start": "24b349f3795123b69455287ddb2a48c8b59d3da8dbb76659209ac2e0b10041c6"
+      "start": "9bda26ea93bed0c942ad38d60d1c6aed6cfc67e41158338076e461eac3f0747a"
     },
     "telemetry_users_matches_python#26": {
       "args": [
@@ -820,7 +820,7 @@
         "stdout": "42\n"
       },
       "served": true,
-      "start": "dc1fca19ada89172a9690ea11310c3297e04a3a8bd97f8511ca553c0a5b8f8c6"
+      "start": "aeadd37574a8d8f39ecf408f092ededd296269339ad5df75b937b51b9e321e3f"
     },
     "telemetry_users_matches_python#27": {
       "args": [
@@ -1070,6 +1070,14 @@
         }
       },
       "start": "2725f42acc7d762439831864e43aae6dcb1128f9c4c201fd113d3a8bd05cddb5"
+    },
+    "users/request-headers": {
+      "answer": [
+        "POST /api/projects/@current/query/ HTTP/1.1",
+        "authorization: Bearer <test-key>",
+        "user-agent: careerbrew/0.1.0"
+      ],
+      "start": "e551a859f13e08b31315583f257d6b363d0219f0636a5b759a80b050f706df93"
     },
     "users/stderr": {
       "answer": [
