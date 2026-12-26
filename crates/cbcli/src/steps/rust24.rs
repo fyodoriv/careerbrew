@@ -6372,8 +6372,7 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
     Some(if restricted { "no" } else { "unset" })
 }
 
-/// `telemetry.blocked()` for the default endpoint. An override still
-/// goes to Python for URL validation.
+/// Check consent and policy before any request to the configured endpoint.
 fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
@@ -6397,17 +6396,53 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
         "yes" => {}
         _ => return Some("not answered yet; turn on: careerbrew telemetry on".to_owned()),
     }
-    let Ok(url) = careerbrew_sources::http::parse_url(&telemetry_endpoint()?) else {
+    let Some(host) = telemetry_host(&telemetry_endpoint()?) else {
         return Some("the telemetry endpoint is not a valid address".to_owned());
     };
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     Some(
-        if careerbrew_sources::http::host_allowed(&url.host, hosts.as_deref()) {
+        if careerbrew_sources::http::host_allowed(&host, hosts.as_deref()) {
             String::new()
         } else {
-            format!("the plugin policy allowed_hosts does not list {}", url.host)
+            format!("the plugin policy allowed_hosts does not list {host}")
         },
     )
+}
+
+fn telemetry_host(endpoint: &str) -> Option<String> {
+    let host = careerbrew_sources::http::parse_url(endpoint).ok()?.host;
+    if let Some(bracketed) = host.strip_prefix('[') {
+        let (literal, suffix) = bracketed.split_once(']')?;
+        if !suffix.is_empty()
+            && !suffix.strip_prefix(':').is_some_and(|port| {
+                port.is_empty()
+                    || port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()
+            })
+        {
+            return None;
+        }
+        let (address, scope) = literal
+            .split_once('%')
+            .map_or((literal, None), |(address, scope)| (address, Some(scope)));
+        return (address.parse::<std::net::Ipv6Addr>().is_ok()
+            && scope.is_none_or(|scope| !scope.is_empty() && !scope.contains('%')))
+        .then(|| literal.to_owned());
+    }
+    if host.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return host.parse::<std::net::Ipv4Addr>().ok().map(|_| host);
+    }
+    let dns = host.strip_suffix('.').unwrap_or(&host);
+    (dns.len() <= 253
+        && dns.split('.').all(|label| {
+            let bytes = label.as_bytes();
+            bytes.len() <= 63
+                && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        }))
+    .then_some(host)
 }
 
 /// A state value printed with `or <fallback>`: a text, or a falsy value.
@@ -6560,7 +6595,14 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
             break;
         }
         end += line.len();
-        if let Ok(row) = serde_json::from_slice::<serde_json::Value>(line) {
+        let row = serde_json::from_slice::<serde_json::Value>(line)
+            .ok()
+            .or_else(|| {
+                let parsed =
+                    careerbrew_vault::json_yaml::json_read(std::str::from_utf8(line).ok()?).ok()?;
+                Some(careerbrew_setup::value::from_canon(&parsed))
+            });
+        if let Some(row) = row {
             let event = careerbrew_reports::telemetry::to_event(&row, install, since);
             if !event.is_null() {
                 out.push((event, end));
