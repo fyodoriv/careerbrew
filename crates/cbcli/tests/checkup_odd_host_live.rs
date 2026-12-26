@@ -134,6 +134,8 @@ fn same(saved: &str, proxy: Option<&str>, answers: &[&str]) -> (String, Vec<Vec<
         let mut asked = asked.lock().unwrap().clone();
         // Native asks twice for a `Location` that `ureq` does not show.
         asked.dedup();
+        // Python 3.12 opens the proxy before it refuses a tunnel host.
+        asked.retain(|lines| !lines.is_empty());
         let asked = asked
             .iter()
             .map(|lines| {

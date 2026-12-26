@@ -45,6 +45,11 @@ pub(crate) fn line(netloc: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// What the `idna` codec of Python 3.12 raises.
+fn uncodable(why: &str) -> SourceError {
+    SourceError::new("UnicodeError", why)
+}
+
 /// `host.encode("idna")`.
 pub(crate) fn idna(host: &str) -> Result<String> {
     let count = host.split('.').count();
@@ -57,23 +62,23 @@ pub(crate) fn idna(host: &str) -> Result<String> {
             let name = if prepared.is_ascii() {
                 prepared
             } else if prepared.starts_with("xn--") {
-                return Err(unencodable("the label starts with the ACE prefix"));
+                return Err(uncodable("the label starts with the ACE prefix"));
             } else {
                 let coded = idna::punycode::encode_str(&prepared)
-                    .ok_or_else(|| unencodable("the label cannot be coded"))?;
+                    .ok_or_else(|| uncodable("the label cannot be coded"))?;
                 format!("xn--{coded}")
             };
             if name.is_empty() {
-                return Err(unencodable("label empty"));
+                return Err(uncodable("label empty"));
             }
             name
         };
         // Only the last label may be empty: the name ends with a dot.
         if name.is_empty() && at + 1 < count {
-            return Err(unencodable("label empty"));
+            return Err(uncodable("label empty"));
         }
         if name.len() > LABEL {
-            return Err(unencodable("label too long"));
+            return Err(uncodable("label too long"));
         }
         labels.push(name);
     }
@@ -85,7 +90,7 @@ fn nameprep(label: &str) -> Result<String> {
     let mut out = String::new();
     for c in label.chars() {
         match c {
-            '\u{80}'..='\u{9f}' => return Err(unencodable("invalid character")),
+            '\u{80}'..='\u{9f}' => return Err(uncodable("invalid character")),
             '\u{a0}' => out.push(' '),
             '\u{a8}' => out.push_str(" \u{308}"),
             '\u{aa}' => out.push('a'),
@@ -130,11 +135,7 @@ mod tests {
         }
         let long = format!("{}.example", "\u{fc}".repeat(60));
         for host in ["\u{fc}..example", "a..b", "\u{80}.example", "\u{ad}", &long] {
-            assert_eq!(
-                idna(host).unwrap_err().class,
-                "UnicodeEncodeError",
-                "{host}"
-            );
+            assert_eq!(idna(host).unwrap_err().class, "UnicodeError", "{host}");
         }
     }
 }
