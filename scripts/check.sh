@@ -145,6 +145,7 @@ step tasks no_task_file
 
 # A row of a .csv table is one record. True when the branch already holds every
 # row edit of the incoming side: then its whole table dropped nothing.
+table_rows() { git show "$1:$2" | awk 'NR == 1 { $0 = tolower($0) } { print }'; }
 table_has_edits() {
   local branch="$1" incoming="$2" file="$3" base rev added removed
   local -x LC_ALL=C
@@ -153,11 +154,12 @@ table_has_edits() {
   for rev in "$base" "$incoming"; do
     git rev-parse --verify --quiet "$rev:$file" >/dev/null || return 1
   done
-  added="$(comm -13 <(git show "$base:$file" | sort) <(git show "$incoming:$file" | sort))"
-  removed="$(comm -23 <(git show "$base:$file" | sort) <(git show "$incoming:$file" | sort))"
+  added="$(comm -13 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
+  removed="$(comm -23 <(table_rows "$base" "$file" | sort) <(table_rows "$incoming" "$file" | sort))"
   [ -n "$added$removed" ] || return 1
-  [ -z "$(comm -23 <(printf '%s\n' "$added") <(git show "$branch:$file" | sort))" ] || return 1
-  [ -z "$(comm -12 <(printf '%s\n' "$removed") <(git show "$branch:$file" | sort))" ]
+  # The branch holds at least as many copies of each added row as the incoming side.
+  [ -z "$added" ] || [ -z "$(comm -23 <(table_rows "$incoming" "$file" | grep -Fxf <(printf '%s\n' "$added") | sort) <(table_rows "$branch" "$file" | sort))" ] || return 1
+  [ -z "$(comm -12 <(printf '%s\n' "$removed") <(table_rows "$branch" "$file" | sort))" ]
 }
 
 # A whole-file conflict resolution (checkout --ours, or merge -s ours) drops incoming
@@ -275,7 +277,12 @@ if [ -f Cargo.toml ]; then
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
-          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" || return 1
+          # The replay job of the same gate runs the suites with recorded answers (docs/ci.md).
+          local recorded suite replayed=''
+          recorded="$(scripts/native-suites.sh recorded)" || return 1
+          [ -n "$recorded" ] || { echo 'check.sh: the list of suites that the replay job runs is empty' >&2; return 1; }
+          for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
+          cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed)" || return 1
           [ "$share" != 1 ] || cargo test --doc -p careerbrew-cli
           return
         fi

@@ -482,7 +482,12 @@ fn table_has_edits(branch: &str, incoming: &str, path: &OsStr) -> bool {
         let out = Command::new("git").arg("show").arg(object).output().ok()?;
         out.status.success().then(|| {
             let end = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
-            end.split(|b| *b == b'\n').map(<[u8]>::to_vec).collect()
+            let mut rows: Vec<Vec<u8>> = end.split(|b| *b == b'\n').map(<[u8]>::to_vec).collect();
+            // The header is compared without case.
+            if let Some(header) = rows.first_mut() {
+                header.make_ascii_lowercase();
+            }
+            rows
         })
     };
     let (Some(old), Some(new), Some(now)) = (rows(&base), rows(incoming), rows(branch)) else {
@@ -490,7 +495,11 @@ fn table_has_edits(branch: &str, incoming: &str, path: &OsStr) -> bool {
     };
     let (added, removed) = (rows_left(&new, &old), rows_left(&old, &new));
     !(added.is_empty() && removed.is_empty())
-        && rows_left(&added, &now).is_empty()
+        // The branch holds at least as many copies of each added row as the incoming side.
+        && {
+            let came: Vec<_> = new.iter().filter(|row| added.contains(row)).cloned().collect();
+            rows_left(&came, &now).is_empty()
+        }
         && !removed.iter().any(|row| now.contains(row))
 }
 

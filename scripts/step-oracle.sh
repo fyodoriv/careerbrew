@@ -10,8 +10,7 @@ source scripts/oracle-suite.sh
 
 # Derive the default list from the tests, even when recording a missing file.
 step_suites() {
-    grep -El '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"/*.rs |
-        sed -e 's|.*/||' -e 's/\.rs$//' | LC_ALL=C sort
+    scripts/native-suites.sh recorded "$1"
 }
 
 check_pairs() {

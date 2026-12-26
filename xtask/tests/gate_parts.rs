@@ -523,6 +523,10 @@ fn a_draft_job_runs_the_suites_its_pull_request_names() {
     let read = named_step(job, "id", "pr");
     assert_eq!(text(&read["if"]), "inputs.pr_suites");
     assert_eq!(
+        text(&read["run"]).trim_end(),
+        "names=\"$(scripts/native-suites.sh pr-line)\"\necho \"suites=$names\" >> \"$GITHUB_OUTPUT\""
+    );
+    assert_eq!(
         text(&read["env"]["PR_BODY"]),
         "${{ github.event.pull_request.body }}"
     );
@@ -542,6 +546,8 @@ fn a_draft_job_runs_the_suites_its_pull_request_names() {
     assert!(at("Gate part (scripts/check.sh)") < at(tests));
     let tests = named_step(job, "name", tests);
     assert_eq!(text(&tests["if"]), "steps.pr.outputs.suites != ''");
+    assert_eq!(text(&tests["run"]), "scripts/check.sh");
+    assert_eq!(text(&tests["env"]["CHECK_STEPS"]), "rust-test");
     assert_eq!(text(&tests["env"]["RUST_TEST_GROUP"]), "cli-nextest");
     assert_eq!(
         text(&tests["env"]["NATIVE_SUITES"]),
@@ -617,6 +623,7 @@ fn only_workspace_test_parts_skip_the_release_build() {
             "native",
             "native-cli-1",
             "native-cli-2",
+            "xtask",
             "broken-inputs-1",
             "broken-inputs-2",
             "broken-inputs-3",
@@ -1565,6 +1572,85 @@ fn a_wrong_cli_share_fails_before_any_test() {
     }
 }
 
+/// The script and synthetic test programs of careerbrew-cli.
+fn with_suites(repo: &Path, suites: &[(&str, &str)]) {
+    executable(
+        &repo.join("scripts/native-suites.sh"),
+        &fs::read_to_string(root().join("scripts/native-suites.sh")).unwrap(),
+    );
+    fs::create_dir_all(repo.join("crates/cbcli/tests")).unwrap();
+    for (name, body) in suites {
+        write(&repo.join(format!("crates/cbcli/tests/{name}.rs")), body);
+    }
+}
+
+#[test]
+fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
+    let (_temp, repo) = check_repo();
+    write(&repo.join("Cargo.toml"), "");
+    executable(
+        &repo.join("cargo"),
+        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+    );
+    let share = |repo: &Path| {
+        gate_command(repo)
+            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+            .env("CHECK_STEPS", "rust-test")
+            .env("CHECK_EVALS", "0")
+            .env("RUST_TEST_GROUP", "cli-nextest")
+            .env("NATIVE_SHARD", "2/2")
+            .status()
+            .unwrap()
+    };
+    // No list: the share must not run as if every suite were covered elsewhere.
+    with_suites(&repo, &[("plain", "mod common;\n")]);
+    assert!(!share(&repo).success());
+    assert!(!repo.join("ran").exists());
+    with_suites(
+        &repo,
+        &[("step_a", "mod oracle;\n"), ("step_b", "  mod oracle ;\n")],
+    );
+    assert!(share(&repo).success());
+    assert_eq!(
+        lines(&repo.join("ran")),
+        ["nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a) | binary(=step_b))"]
+    );
+    // The replay takes its list from the same place, and keeps no rule of its own.
+    let replay = fs::read_to_string(root().join("scripts/step-oracle.sh")).unwrap();
+    assert!(replay.contains("step_suites() {\n    scripts/native-suites.sh recorded \"$1\"\n}"));
+    assert!(!replay.contains("mod[[:space:]]+oracle"));
+}
+
+#[test]
+fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux-rust"];
+    let selected = text(&job["with"]["selected"]);
+    let matrix: Vec<Value> = list(&job["strategy"]["matrix"]["part"])
+        .iter()
+        .map(to_json)
+        .collect();
+    let named = |name: &str| matrix.iter().find(|p| p["name"] == name).unwrap();
+    for inputs in [
+        json!({}),
+        json!({"part": "all"}),
+        json!({"part": "native-cli", "suites": ""}),
+        json!({"part": "native-cli", "suites": "all"}),
+        json!({"part": "xtask"}),
+    ] {
+        let runs = |name: &str| {
+            truthy(&expr(
+                selected,
+                &json!({"inputs": inputs, "matrix": {"part": named(name)}}),
+            ))
+        };
+        for share in ["native-cli-1", "native-cli-2"] {
+            assert_eq!(runs(share), runs("native-cli-replay"), "{inputs}");
+        }
+    }
+    assert_eq!(named("native-cli-replay")["rust_group"], "cli-replay");
+}
+
 #[test]
 fn a_short_run_tests_only_the_named_programs() {
     let (_temp, repo) = check_repo();
@@ -1825,6 +1911,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         );
         let (_temp, repo) = check_repo();
         write(&repo.join("Cargo.toml"), "");
+        with_suites(&repo, &[("step_a", "mod oracle;\n")]);
         executable(
             &repo.join("cargo"),
             "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
@@ -1849,8 +1936,8 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             vec![
                 "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
-                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a))",
+                "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a))",
                 "test --doc -p careerbrew-cli",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
