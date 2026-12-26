@@ -165,6 +165,46 @@ fn only_a_static_token_refusal_shows_how_to_connect() {
 }
 
 #[test]
+fn legacy_mail_looks_up_one_device_credential_and_skips_the_legacy_one() {
+    let (home, path) = refused_mail(true);
+    home.write("mail.yaml", "accounts:\n- {name: work, kind: graph, token: 'keychain:careerbrew.graph', me: [self@example.com]}\n");
+    home.write("work/connectors.yaml",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'keychain:careerbrew.outlook.refresh'}\n");
+    fs::write(
+        home.base.join("security"),
+        r#"#!/bin/sh
+case "$*" in
+  *careerbrew.outlook.refresh*) echo device >> "$HOME/lookups"; echo synthetic-refresh;;
+  *) echo legacy >> "$HOME/lookups"; exit 1;;
+esac
+"#,
+    )
+    .unwrap();
+    let fixtures = home.base.join("http");
+    fs::write(
+        fixtures.join("login.microsoftonline.com/organizations_oauth2_v2.0_token.json"),
+        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+    )
+    .unwrap();
+    fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"invite","subject":"Synthetic invite"}]}"#,
+    )
+    .unwrap();
+    let env = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert_eq!(
+        fs::read_to_string(home.base.join("lookups")).unwrap(),
+        "device\n"
+    );
+}
+
+#[test]
 fn an_expired_sign_in_shows_one_reconnect_step_on_the_setup_page() {
     const STEP: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal.";
     let home = Home::new(&[(

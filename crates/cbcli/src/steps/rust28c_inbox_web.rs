@@ -4,7 +4,6 @@
 //! before the decision is written. After it, a failure answers 500.
 use super::{daylog, daylog_web, Ctx};
 use crate::steps::rust16::{inbox_event, inbox_now, inbox_vault};
-use crate::steps::rust28c::plain_once_open;
 use crate::{events, registry::Registry, Env};
 use careerbrew_day::inbox::{self, cstr, Stop};
 use careerbrew_web::acts::{canon_j, unquote};
@@ -15,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 /// The proposal kind that can open tasks without changing other planner inputs.
 const ACCEPTED: &str = "agent-task";
 /// Question kinds whose effects the native day view has checked.
-const ANSWERED: &[&str] = &["impact", "memory"];
+const ANSWERED: &[&str] = &["competency", "impact", "memory"];
 /// The same words as the web front's, for a change that stopped half-way.
 const HALF: &str =
     "server error: the change started but did not finish; check it before you repeat it";
@@ -197,17 +196,10 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
             .copied()
             .filter(|item| cstr(item, "status") == Some("open"));
         if accept {
-            let mut tasks = Vec::new();
             for item in changes_log.filter(|item| cstr(item, "type") == Some("proposal")) {
                 match cstr(item, "kind") {
-                    Some(ACCEPTED) => {
-                        if let Some(task) =
-                            inbox::get(item, "data").and_then(|data| cstr(data, "task"))
-                        {
-                            tasks.push(task);
-                        }
-                    }
-                    Some("new-task") => {}
+                    // The rebuild below reads the opened task as the day log does.
+                    Some(ACCEPTED | "new-task") => {}
                     Some("source" | "task-done" | "feed-task" | "feed-rule" | "goal") if !group => {
                     }
                     Some("source") => {
@@ -228,7 +220,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                     _ => return Err(unavailable),
                 }
             }
-            plain_once_open(root, &tasks).ok_or(unavailable.clone())?;
         } else if *action == "answer"
             && changes_log
                 .filter(|item| cstr(item, "type") == Some("question"))

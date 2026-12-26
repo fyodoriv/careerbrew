@@ -4,8 +4,16 @@
 # `careerbrew open` stops a careerbrew server on its port that nothing tracks and opens a working link (issue #118).
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_server.py 2>&1)" || { echo "$out"; fail "API tests"; }
-expect "$out" " passed" "API guard tests"  # pytest exit code above already fails on any failure
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_rust28a --test step_week_view --test web_rows_server --test web_sign_in 2>&1)" || { echo "$out"; fail "API tests"; }
+# API guard tests: the exit code above fails on a failure, this fails on a proof that did not run.
+expect_tests "$out" native_session_cookies_do_not_authorize_other_api_routes the_rust_server_runs_with_no_python \
+  the_planner_views_answer_as_python_or_hand_over a_company_page_lists_its_sources_by_title_in_every_server \
+  a_corporate_machine_blocks_the_job_cards_and_library_views a_task_is_added_and_finished_and_bad_requests_say_so \
+  a_view_needs_the_token_and_this_machines_host an_api_answer_and_a_page_are_never_cached_or_framed the_week_view_plans_ahead_without_writing_a_plan \
+  serve_prints_no_token_into_a_pipe
+# An evidence, inbox or day-log write moves /api/changes: no native case yet, so Python's stays.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_server.py -k change_version_moves_when 2>&1)" || { echo "$out"; fail "the change version"; }
+expect "$out" " passed" "a write moves the change version"
 # The native card fixture covers both reporting an explanation and a missing card.
 card_case=the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_map_b -- --exact "$card_case" 2>&1)" || { echo "$out"; fail "report a card explanation"; }

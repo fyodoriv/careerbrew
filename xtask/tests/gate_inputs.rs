@@ -452,7 +452,11 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     let steps = ["unit".to_owned(), "e2e".to_owned()];
     let run = story_run_tests();
     let both: BTreeSet<String> = steps.iter().cloned().collect();
-    assert_eq!(scope("tests/unit/test_server.py", &steps, &run), both); // us-37 runs it
+    // us-117 still runs this file.
+    assert_eq!(
+        scope("tests/unit/test_job_search_center.py", &steps, &run),
+        both
+    );
     assert_eq!(
         scope("tests/unit/test_learn.py", &steps, &run),
         BTreeSet::from(["unit".to_owned()])

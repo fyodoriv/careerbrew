@@ -221,22 +221,25 @@ impl Reading {
         if !reference.contains("://") {
             return Some(String::new());
         }
-        let host = hostname(reference)?;
+        Some(self.host_reason(&hostname(reference)?, kind))
+    }
+
+    /// [`Self::unreadable_reason`] of a link with this host, which the caller
+    /// read as `urlsplit` does.
+    pub fn host_reason(&self, host: &str, kind: &str) -> String {
         let on = |known: &str| host == known || host.ends_with(&format!(".{known}"));
         if projects::SIGN_IN_HOSTS.iter().any(|known| on(known)) {
-            return Some(format!(
-                "careerbrew has no reader for {host} links (they open a sign-in page)"
-            ));
+            return format!("careerbrew has no reader for {host} links (they open a sign-in page)");
         }
-        let allowed = ["127.0.0.1", "localhost", "::1"].contains(&host.as_str())
+        let allowed = ["127.0.0.1", "localhost", "::1"].contains(&host)
             || self
                 .allowed_hosts
                 .as_ref()
                 .is_none_or(|hosts| hosts.iter().any(|known| on(known)));
         if kind == "url" && !allowed && !self.agent_reads(kind) {
-            return Some(format!("careerbrew may not read {host} links (not in the plugin policy allowed_hosts; a plugin with agent_reads: [url] hands them to the agent)"));
+            return format!("careerbrew may not read {host} links (not in the plugin policy allowed_hosts; a plugin with agent_reads: [url] hands them to the agent)");
         }
-        Some(String::new())
+        String::new()
     }
 
     fn agent_reads(&self, kind: &str) -> bool {
@@ -270,7 +273,17 @@ impl Reading {
 
     /// The reader label shown by project lists and individual project views.
     pub fn reader(&self, kind: &str, reference: &str) -> Option<&'static str> {
-        Some(if !self.unreadable_reason(reference, kind)?.is_empty() {
+        let reason = self.unreadable_reason(reference, kind)?;
+        self.reader_after(&reason, kind, reference)
+    }
+
+    /// [`Self::reader`] of a link with this host.
+    pub fn host_reader(&self, host: &str, kind: &str, reference: &str) -> Option<&'static str> {
+        self.reader_after(&self.host_reason(host, kind), kind, reference)
+    }
+
+    fn reader_after(&self, reason: &str, kind: &str, reference: &str) -> Option<&'static str> {
+        Some(if !reason.is_empty() {
             "you"
         } else if self.agent_reads(kind) && !self.local_file(kind, reference)? {
             "agent"
