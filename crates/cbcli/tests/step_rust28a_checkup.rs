@@ -595,3 +595,30 @@ fn checkup_hands_over_odd_names_under_a_set_io_encoding() {
     with_env(&mut h, "PYTHONIOENCODING", "utf-8");
     assert_refused(&h, &["checkup", "--offline"], "io encoding");
 }
+
+/// A plugin that allows two hosts with other characters.
+const HOSTS: (&str, &str) = (
+    "plugins/synth/careerbrew-plugin.yaml",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_hosts: ['b\u{fc}cher.example', 'a~b.example']\n",
+);
+/// Two links those entries allow, and one that they do not.
+const HOST_LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'https://docs.B\u{dc}cher.example/plan'}\n      - {kind: url, ref: 'https://a~b.example/plan'}\n      - {kind: url, ref: 'https://other~b.example/plan'}\n",
+);
+
+#[test]
+fn checkup_matches_an_odd_allowed_host_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-odd-hosts",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            HOSTS,
+            HOST_LINKS,
+        ],
+    );
+    assert_same(&h, &["checkup", "--offline"], true, "odd allowed hosts");
+}

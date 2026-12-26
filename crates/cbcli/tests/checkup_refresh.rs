@@ -1460,11 +1460,14 @@ fn a_look_alike_host_is_not_the_allowed_one() {
     assert_eq!(home.read(LEDGER), saved, "nothing is read or marked");
 }
 
-/// The native host check cannot judge this pair, so Python does.
+/// An entry with other characters allows that host, as in Python: the link
+/// is stale, and a reading refresh of it still goes to Python.
 #[test]
-fn an_allowed_entry_the_host_check_cannot_read_hands_over() {
+fn an_allowed_entry_with_other_characters_allows_its_host() {
     let home = one_host("a~b.example.org", "https://a~b.example.org/x");
     let saved = home.read(LEDGER);
+    let out = checkup(&home, &["checkup", "--offline"]);
+    assert!(out.contains("(1 stale)"), "{out}");
     let (code, out, err) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 64, "{out}{err}");
     assert_eq!(home.read(LEDGER), saved);
