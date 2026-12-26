@@ -14495,7 +14495,7 @@ A home with no work and saved evidence, a feed, or a marked event of today still
 A watcher turn with a setting that no native turn read handed over, so one saved value kept each later turn on Python.
 The turn now serves each daily setting that it does not read, with the type that `config set` writes.
 It honors `questions_per_day`, `inbox_expire_done` and `notify_backend`.
-`notify_events: true` still hands over, because the native turn sends no pop-up about single events.
+`notify_events: true` is served too ([below](#a-watcher-turn-sends-the-pop-ups-about-single-events-1835)).
 A test in `crates/cbcli/tests/watch_loop.rs` fails when a setting of `config.DEFAULTS` is not one the turn knows.
 A value of another type still hands over.
 Six of them also stopped the day log, which does not read them: `questions_per_day`, `inbox_expire_done`, `inbox_group_min`, `standup_me`, `growth_share_max` and `feed_ask_overdue_hours`. It now passes them.
@@ -14675,3 +14675,15 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A watcher turn sends the pop-ups about single events (#1835)
+
+With `notify_events: true`, `start`, `day watch once` and the watcher turn now send the pop-up natively, as `watch._notify_events` does.
+`rust14::notify_turn` checks the saved notifications, the inbox, the feed and the notifier before the first write; a home it cannot read as Python does still hands over.
+A home with stored notifications takes the work turn's plan.
+A failed send logs `day.source.error` and does not stop the cycle.
+
+- Hypothesis: a saved `notify_events: true` needs no Python in a start or a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 4 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

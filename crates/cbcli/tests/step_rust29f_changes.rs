@@ -1894,3 +1894,63 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         assert!(plan.is_file(), "{id}");
     }
 }
+
+/// With pop-ups on, the turn and the start tell about a new event
+/// themselves, as `notify.run` does.
+#[test]
+fn a_new_event_pops_up_like_python() {
+    strict(NOW);
+    let settings = "timezone: Etc/UTC\nnotify_events: true\nnotify_quiet_hours: ''\n";
+    let page = "{\"at\": \"2026-11-30T08:40:00Z\", \"id\": \"pd:1\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page\", \"url\": \"https://example.invalid/incidents/1\"}\n";
+    let stored = "{\"items\": [], \"popups\": []}";
+    let work: &[(&str, &str)] = &[("work/tasks.yaml", TASKS), ("work/feed/events.jsonl", page)];
+    for (id, files, shows, start) in [
+        ("rust29f-pop-up", work, true, false),
+        ("rust29f-pop-up-start", work, true, true),
+        ("rust29f-pop-up-idle", &[][..], false, false),
+        (
+            "rust29f-pop-up-stored",
+            &[("day/notifications.json", stored)][..],
+            false,
+            false,
+        ),
+    ] {
+        let mut h = home(
+            Setup {
+                id,
+                cli: &[ARGS],
+                files: &[PLAIN],
+            },
+            true,
+        );
+        native_checkout(&mut h);
+        fake_tools(
+            &mut h,
+            &[(
+                "terminal-notifier",
+                "echo shown >> \"$HOME/osascript-argv.txt\"",
+            )],
+        );
+        plant(&h, &[("settings.yaml", settings)]);
+        plant(&h, files);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        if start {
+            same(&h, ARGS, false, id);
+        } else {
+            same_turn(&h, id);
+        }
+        let saved = std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap();
+        assert_eq!(saved.contains("\"sent\""), shows, "{id}: {saved}");
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let sent = format!("\"sent\": {}", u8::from(shows));
+        assert!(
+            events
+                .lines()
+                .any(|row| row.contains("notify.check") && row.contains(&sent)),
+            "{id}: {events}"
+        );
+    }
+}

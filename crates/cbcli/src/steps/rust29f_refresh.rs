@@ -213,6 +213,8 @@ pub(super) struct Refresh {
     /// The home has `work/projects.yaml`.
     projects: bool,
     backend: &'static str,
+    /// `notify_events` is on: the cycle sends the pop-ups.
+    notify: bool,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
 }
@@ -977,6 +979,7 @@ fn plan_as(
         work: None,
         projects: projects_ready(ctx, store, root)?,
         backend: backend(store)?,
+        notify: crate::steps::rust14::notify_turn(ctx)?,
         goal,
     })
 }
@@ -1105,6 +1108,40 @@ impl Refresh {
                 );
                 return;
             }
+        }
+    }
+
+    /// `watch._notify_events`: at most one pop-up. A failure never stops the
+    /// cycle.
+    fn notify_events(&self, ctx: &Ctx) {
+        let root = ctx.root.as_path();
+        if !self.notify {
+            emit_fields(
+                root,
+                "notify.check",
+                &[
+                    ("batched", canon_int(0)),
+                    ("capped", canon_int(0)),
+                    ("held", canon_int(0)),
+                    ("new", canon_int(0)),
+                    ("sent", canon_int(0)),
+                    ("source_kind", key(self.backend)),
+                    ("status", key("off")),
+                ],
+            );
+            return;
+        }
+        let open = |view: &str| crate::steps::rust28a::open_notification_view(ctx, view);
+        if let Err(error) = careerbrew_live::notify::run_with_browser(root, false, None, &open) {
+            emit_fields(
+                root,
+                "day.source.error",
+                &[
+                    ("error", key(error.class)),
+                    ("source_kind", key("notify")),
+                    ("story", key("us-62")),
+                ],
+            );
         }
     }
 
@@ -1317,19 +1354,7 @@ impl Refresh {
         } else {
             self.learn_sent(ctx);
         }
-        emit_fields(
-            root,
-            "notify.check",
-            &[
-                ("batched", canon_int(0)),
-                ("capped", canon_int(0)),
-                ("held", canon_int(0)),
-                ("new", canon_int(0)),
-                ("sent", canon_int(0)),
-                ("source_kind", key(self.backend)),
-                ("status", key("off")),
-            ],
-        );
+        self.notify_events(ctx);
         // `watch._telemetry`: a watcher makes the day's send too (#1947).
         crate::steps::rust24::daily_send(ctx);
         crate::steps::rust19ops::watch_scan(ctx, store, pop_up);

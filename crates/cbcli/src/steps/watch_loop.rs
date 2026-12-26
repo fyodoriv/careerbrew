@@ -121,8 +121,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
             list(|i| matches!(i, Canon::Str(_)))
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        // Pop-ups about single events are Python's to send.
-        "notify_events" => matches!(value, Canon::Bool(false)),
+        "notify_events" => matches!(value, Canon::Bool(_)),
         "notify_backend" => matches!(value, Canon::Str(v)
             if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
         _ => true,
@@ -311,6 +310,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         || root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
         || root.join("work/projects.yaml").exists()
+        || root.join("day/notifications.json").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
         // The evidence source reads these, and may make today's first result.
         || ["work/feed/events.jsonl", "work/evidence.jsonl"]
@@ -746,7 +746,7 @@ fn results_file(rel: &str) -> bool {
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
-/// A home with a project file takes the work turn's plan, as the loop does.
+/// A home with kept records takes the work turn's plan, as the loop does.
 fn prepare_cycle(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -761,15 +761,17 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    if keeps_projects(&ctx.root) {
+    if keeps_records(&ctx.root) {
         return refresh::plan_work(ctx, &store, vault, false, extra);
     }
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
 }
 
-fn keeps_projects(root: &Path) -> bool {
-    root.join("work/projects.yaml").exists()
+/// A home with a project file or stored notifications takes the work
+/// turn's plan, which keeps them.
+fn keeps_records(root: &Path) -> bool {
+    root.join("work/projects.yaml").exists() || root.join("day/notifications.json").exists()
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -779,7 +781,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = keeps_projects(&ctx.root);
+    let work = keeps_records(&ctx.root);
     let extra = |rel: &str| {
         watch_extra(&ctx.root, &examples, rel)
             || (work
