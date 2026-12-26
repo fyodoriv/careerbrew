@@ -704,6 +704,53 @@
       "served": true,
       "start": "163dc9c1e187111b6a28bf3c15f8d46824ba4c897ebf8bebd6ba52a18b7eb2a1"
     },
+    "checkup_refreshes_empty_refs_and_marks_as_python_does#0": {
+      "args": [
+        "checkup"
+      ],
+      "label": "empty refs and marks",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"check\";count\": 4;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 5;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.run\";items\": 0;source_kind\": \"jira\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"github\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"gdocs\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"slack\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 3;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 3;command\": \"checkup\";done\": 8;event\": \"report.write\";next\": 4;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5780 3a1fb7b61e24e5b4",
+          "out/reports/checkup-20261130-090000.json 2563 9577e3de60e5a0c0",
+          "out/reports/latest.html 5780 3a1fb7b61e24e5b4",
+          "out/reports/latest.json 2563 9577e3de60e5a0c0",
+          "plugins.lock.json 516 85c74133d63319b2",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/memory-sync.json 418 3e6d3fb663933580",
+          "work/notes.md 495 6d19f89442ab212e",
+          "work/projects.yaml 1389 76b8f3f30a8b0f16",
+          "work/sources.yaml 263 e567e1f83342ee93"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 8/11 passed; 8 done, 3 blocker(s), 4 next action(s); next: read it, then careerbrew work project check atlas SYN #x (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "8e71238270b170f8b20fea5243f5f9a5fed26a2479b4d46f2e21d5ebda07d239"
+    },
     "checkup_refreshes_odd_chat_and_doc_refs_as_python_does#0": {
       "args": [
         "checkup"
@@ -794,6 +841,10 @@
       },
       "served": true,
       "start": "07a42cd2985fb27bf1f42a2d953d5d4a63332b7852bc74f7c40ed8695b444bb5"
+    },
+    "plugin/rust28a-checkup-empty-refs": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "1e1b0809dc28247e06509530302975bdd005597953eca0992143b845db5947f7"
     },
     "plugin/rust28a-checkup-odd-chat": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
