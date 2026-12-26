@@ -14224,7 +14224,8 @@ The calendar loader reads the two own files too, and hands over on a file it can
 ## A watcher turn keeps marked events in a home with no work (#1835)
 
 A home with no tasks, goals, projects or results handed each turn with a kept feed or evidence file to Python.
-Such a home now takes the work turn, which runs the evidence source.
+A home whose file holds a row now takes the work turn, which runs the evidence source.
+An empty file still hands over.
 A marked event is saved as evidence, and one of today also joins today's results and log.
 
 - Hypothesis: a marked event in a home with no work needs no Python.
