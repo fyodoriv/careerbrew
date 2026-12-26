@@ -1014,11 +1014,8 @@ pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
     let unread = |text: &String| careerbrew_vault::json_yaml::yaml_error_line(text).is_some();
     if let Some(text) = text.filter(unread) {
         // PyYAML reads some files this reader does not: those stay with Python.
-        return opens_a_flow_and_ends(&text).then(|| {
-            Err(format!(
-                "income-per-hour: {PREFERENCES} is not valid YAML"
-            ))
-        });
+        return opens_a_flow_and_ends(&text)
+            .then(|| Err(format!("income-per-hour: {PREFERENCES} is not valid YAML")));
     }
     let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
     let set = "set current_pay_cad_year and current_hours_week there";

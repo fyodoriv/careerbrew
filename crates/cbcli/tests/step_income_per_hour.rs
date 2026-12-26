@@ -77,7 +77,12 @@ fn a_file_only_pyyaml_reads_is_handed_over() {
             ),
         ],
     });
-    assert!(!assert_same(&home, &["jobs", "metric", "income-per-hour"], false, id));
+    assert!(!assert_same(
+        &home,
+        &["jobs", "metric", "income-per-hour"],
+        false,
+        id
+    ));
 }
 
 #[test]
