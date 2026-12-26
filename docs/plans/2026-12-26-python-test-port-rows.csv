@@ -16,7 +16,6 @@ tests/unit/test_issue_408.py,partly,172 178 707 750,refuse rows: work.live.statu
 tests/unit/test_issue_423.py,covered,,refuse rows: data.decrypt data.encrypt work.project.memory; work project memory path spellings still Python,medium
 tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
 tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
-tests/unit/test_memory_sync.py,partly,172 439 864 865 866 867 868 869 900 907,refuse rows: work.collect work.project.sync checkup; proof gap; checkup refresh handover; py web changes view,medium
 tests/unit/test_notion_import.py,covered,,refuse rows: import.notion; refused bundle/store runs Python count check,medium
 tests/unit/test_proof_store.py,partly,,refuse rows: work.proofs.save work.proofs.import; proof gap; non-JSON save file and unreadable index handover,medium
 tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
@@ -34,7 +33,6 @@ tests/unit/test_issue_312.py,partly,705 853,refuse rows: day.start; proof gap; d
 tests/unit/test_issue_356.py,partly,895,refuse rows: day.run day.update; proof gap,medium
 tests/unit/test_issue_423_metrics_output.py,partly,,refuse rows: metrics.weekly; proof gap; tests replace Python functions,medium
 tests/unit/test_issue_423_plugin_source.py,covered,,refuse rows: plugin.new; refusal inputs only,medium
-tests/unit/test_issue_432.py,partly,171 172,refuse rows: day.loop day.wrap work.session work.project; proof gap; interrupted session/quiet handoff handover,medium
 tests/unit/test_issue_74.py,partly,171 172 178 179 857 907 700,refuse rows: day.watch notify day.inbox; proof gap; Python desktop notify backend in watch turns; py web notification routes,medium
 tests/unit/test_learn.py,partly,,refuse rows: learn.* learn.status cards.add; proof gap; learn start live admin inputs and stale repo checks in Python,medium
 tests/unit/test_levels.py,partly,829,refuse rows: jobs.levels; proof gap; connector/SSE code shared with other Python connectors,medium
@@ -49,7 +47,6 @@ tests/unit/test_redirect_host_policy.py,partly,908,refuse rows: telemetry.send c
 tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
 tests/unit/test_rust25_component.py,partly,339 705 784 561 863 861,refuse rows: serve; proof gap; live Python HTTP oracle for serve,medium
 tests/unit/test_server.py,partly,858 861 863 663 339 705 784,refuse rows: serve; proof gap; Python serve auth and view matrix,medium
-tests/unit/test_telemetry.py,partly,908 172,refuse rows: telemetry.send telemetry.users telemetry.on telemetry.off; proof gap; Python serve and web actions; Python-only source checks; Python linkedin_mcp fallback,medium
 tests/unit/test_v2_grader.py,partly,171 172 178 857,refuse rows: day.watch plugin.add prep.story connect; proof gap; watch turn when sensitive-terms differ,medium
 tests/unit/test_watch_mail_plan.py,partly,171 172 178 179,refuse rows: mail.scan day.watch jobs.interview-gaps work.task; proof gap,medium
 tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide indie.review indie.scan indie.measure; proof gap; web actions in-process,low

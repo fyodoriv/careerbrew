@@ -1,7 +1,9 @@
-//! `tests/unit/test_telemetry.py`: the cases still open after #2558.
+//! Consent, routing and telemetry delivery after #2558.
 //! Every home, key and collector is made here. The only address a send
 //! reaches is a listener on this machine.
 mod port_home;
+#[path = "common/telemetry_wire.rs"]
+mod telemetry_wire;
 
 use careerbrew_voice::http::{Fixture, Reply};
 use port_home::{Home, Ran};
@@ -416,6 +418,10 @@ fn a_host_policy_without_the_collector_sends_nothing() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(state(&home).get("last_attempt_day").is_none());
     assert!(proxy.seen().is_empty(), "no connection");
+    let blocked = careerbrew_sources::transport::Transport::from_env()
+        .post_collector(url, &[], "{}", Some(&["jira.example.com".to_owned()]))
+        .unwrap_err();
+    assert!(blocked.message.contains("allowed_hosts"), "{blocked:?}");
     plugin(&home, "hosts", "  allowed_hosts: [example.net]\n");
     let (code, out, err) = run_at(&home, url, &[through], STATUS);
     assert_eq!(code, 0, "{out}{err}");
@@ -549,6 +555,35 @@ fn rows(home: &Home, event: &str) -> Vec<Value> {
         .into_iter()
         .filter(|row| row["event"] == event)
         .collect()
+}
+
+#[test]
+fn completed_steps_send_their_kinds_and_durations_without_their_names() {
+    let h = home(
+        "role: personal\n",
+        "timezone: Etc/UTC\nwork_steps: [/careerbrew, /standup]\n",
+    );
+    for name in ["/careerbrew", "/standup"] {
+        for status in ["running", "done"] {
+            let (code, out, err) = h.run_with(
+                NOW,
+                &[EVENTS_ON],
+                &["day", "update", name, "--status", status],
+            );
+            assert_eq!(code, 0, "{out}{err}");
+        }
+    }
+    let sent = telemetry_wire::properties(&h.data, "workday.update", "/standup");
+    for logged in [rows(&h, "workday.update"), sent] {
+        let done: Vec<_> = logged
+            .iter()
+            .filter(|row| row["status"] == "done")
+            .collect();
+        assert_eq!(done.len(), 2);
+        assert_eq!(done[0]["step_kind"], "builtin");
+        assert_eq!(done[1]["step_kind"], "workflow");
+        assert!(done.iter().all(|row| row["seconds"].is_u64()));
+    }
 }
 
 #[test]
@@ -695,6 +730,50 @@ fn literals<'a>(text: &'a str, before: &str) -> impl Iterator<Item = &'a str> {
         let rest = rest.trim_start().strip_prefix('"')?;
         rest.split_once('"').map(|(name, _)| name)
     })
+}
+
+#[test]
+fn command_and_action_ids_survive_the_log_and_the_sender() {
+    use careerbrew_reports::{allowlists, telemetry};
+    let names = telemetry::command_names();
+    for name in ["day.log", "telemetry.send", "review"] {
+        assert!(names.contains(name));
+    }
+    assert!(!names.contains("nope.nope"));
+    for &name in allowlists::USER_COMMANDS {
+        assert!(name == "start" || names.contains(name), "{name}");
+    }
+    let mut actions = std::collections::BTreeSet::new();
+    for text in program() {
+        for before in [
+            "(\"action\", quoted(",
+            "(\"action\", quote(",
+            "(\"action\", Field::Id(",
+            "(\"action\", J::str(",
+            "(\"action\", F::S(",
+        ] {
+            actions.extend(literals(&text, before).map(str::to_owned));
+        }
+    }
+    for id in ["add", "set", "remove", "import"] {
+        assert!(actions.contains(id), "{id}");
+    }
+    for action in actions {
+        let fields = json!({"action":action,"status":"ok"});
+        let row = careerbrew_vault::events::record(
+            "work.project",
+            &careerbrew_setup::value::to_canon(&fields),
+            &stamp(),
+            "0.1.0",
+        )
+        .unwrap();
+        let row = careerbrew_setup::value::from_canon(&row);
+        let got = telemetry::to_event(&row, INSTALL, YES);
+        for key in ["action", "status"] {
+            assert_eq!(row[key], fields[key]);
+            assert_eq!(got["properties"][key], fields[key]);
+        }
+    }
 }
 
 #[test]
