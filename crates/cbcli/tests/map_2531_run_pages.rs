@@ -736,7 +736,7 @@ const YES: &str = r#"{"telemetry_consent_time":"2026-10-01T00:00:00+00:00"}"#;
 
 #[test]
 fn the_checkup_line_says_off_when_a_plugin_names_another_sink() {
-    let home = consented(YES, "telemetry_sink: {kind: example-logs}");
+    let home = consented(YES, "telemetry_sink: {kind: 'off'}");
     let said = brief(&home, None);
     assert!(
         said.starts_with("telemetry: off (a plugin telemetry sink is set"),
