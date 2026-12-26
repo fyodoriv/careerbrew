@@ -570,21 +570,48 @@ impl State {
         Ok(expires)
     }
 
-    fn corporate(&self) -> bool {
-        // Fail closed: an unreadable machine record keeps job-hunt views shut.
-        !matches!(self.ctx.role(), Ok(careerbrew_vault::sync::Role::Personal))
+    fn corporate(&self) -> Option<bool> {
+        use careerbrew_vault::json_yaml::{plain_document, yaml_read};
+
+        let Some(text) = self
+            .ctx
+            .store()
+            .read_text(&self.root().join("machine.yaml"), None, false)
+            .ok()?
+        else {
+            return Some(false);
+        };
+        // Python decides the request when the two YAML readers may disagree.
+        let text = text.replace("\r\n", "\n");
+        let record = yaml_read(&text).ok()?;
+        if !plain_document(&text, &record) {
+            return None;
+        }
+        match record {
+            Canon::Map(fields) => Some(fields.iter().any(|(key, value)| {
+                matches!(key, Canon::Str(key) if key == "role")
+                    && matches!(value, Canon::Str(role) if role == "corporate")
+            })),
+            other if !careerbrew_day::inbox::truthy(&other) => Some(false),
+            _ => None,
+        }
     }
 
-    fn guard(&self, req: &Request, path: &str) -> Result<(), ApiError> {
+    fn guard(&self, req: &Request, path: &str) -> Result<(), Outcome> {
+        let answer = |error: ApiError| {
+            Outcome::Answer(send_json(error.status, &json::error(error.message), &[]))
+        };
         if !self.host_ok(req) {
-            return Err(api_error(403, "bad host"));
+            return Err(answer(api_error(403, "bad host")));
         }
-        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))?;
-        if JOB_PATHS.iter().any(|p| path.starts_with(p)) && self.corporate() {
-            return Err(api_error(
+        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
+            .map_err(answer)?;
+        let corporate = self.corporate().ok_or(Outcome::Forward("rust-25"))?;
+        if corporate && JOB_PATHS.iter().any(|p| path.starts_with(p)) {
+            return Err(answer(api_error(
                 403,
                 "job-hunt views are personal-only; this is a corporate machine",
-            ));
+            )));
         }
         Ok(())
     }
@@ -1012,8 +1039,8 @@ impl State {
             "GET" if !path.starts_with("/api/") => Outcome::Answer(self.static_file(&path)),
             "GET" => {
                 let t0 = Instant::now();
-                if let Err(e) = self.guard(req, &path) {
-                    return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
                 }
                 if path == crate::profession::PATH {
                     return self.profession_get(t0);
@@ -1077,8 +1104,8 @@ impl State {
                 Outcome::Answer(self.session("POST", &path, req, body))
             }
             "POST" => {
-                if let Err(e) = self.guard(req, &path) {
-                    return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
                 }
                 match owner("POST", &path) {
                     Some(Ported(step)) => self
