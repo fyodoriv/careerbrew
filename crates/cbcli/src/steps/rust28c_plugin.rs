@@ -587,6 +587,9 @@ fn scaffold(
     let corporate = role == "corporate";
 
     // `settings.yaml`: `run_pages`, then the plugin's ladder default.
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let settings_path = ctx.root.join("settings.yaml");
     let scaffold_settings = || {
         let mut settings = match store

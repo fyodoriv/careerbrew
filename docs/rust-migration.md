@@ -7879,8 +7879,12 @@ in leading whitespace or after a list dash, a carriage return without a line
 feed, or a raw control character. The message gives the line and the repair.
 The rule includes whitespace-only lines and applies even if a YAML reader
 accepts the file. Settings reads keep their existing behavior.
-The settings-write audit remains open for plugin lifecycle, corporate telemetry,
-team selection and other direct settings writes.
+`settings team`, `sync import`, `plugin new` and `plugin add` with settings
+defaults or a company sink check before changing the home. The setup component
+checks before it installs plugin defaults. Corporate `telemetry on` and the
+first managed `telemetry send` check before they save a consent cursor.
+The settings-write audit remains open for other plugin lifecycle commands
+and direct settings writes.
 
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned

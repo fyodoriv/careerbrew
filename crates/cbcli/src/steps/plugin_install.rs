@@ -1088,6 +1088,9 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(message) = source_refusal(&store, &source, None, &installed.plugins) {
         return ctx.python_error("plugin.add", "pluginerror", &message);
     }
+    if let Err(message) = add_settings_preflight(ctx, &store, &source)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let mut prepared = prepare_source(
         ctx,
         &store,
@@ -1131,6 +1134,31 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     super::unowned::ok(text, 0)
+}
+
+/// Installations with defaults or a company sink may rewrite saved settings.
+pub(super) fn add_settings_preflight(
+    ctx: &Ctx,
+    store: &Store,
+    source: &Path,
+) -> Option<Result<(), String>> {
+    let manifest = store
+        .read_yaml(&source.join(plugins::MANIFEST), Canon::Null, false)
+        .ok()?;
+    let manifest = value::from_canon(&manifest);
+    let defaults = manifest.get("team_settings").is_none()
+        && manifest["settings_defaults"]
+            .as_object()
+            .is_some_and(|items| !items.is_empty());
+    let company_sink = matches!(
+        manifest["policy"]["telemetry_sink"]["kind"].as_str(),
+        Some("splunk-hec" | "off")
+    );
+    if defaults || company_sink {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, store)
+    } else {
+        Some(Ok(()))
+    }
 }
 
 /// The lock, old tree and clock have already been checked by `rust07`.
