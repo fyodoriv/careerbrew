@@ -268,8 +268,8 @@ impl ResponseCache {
     }
 
     /// Builds each warm view for data that is new since `last`: how many it
-    /// rebuilt and how many failed. A view the front cannot answer is left to
-    /// its request. `None` when nothing was to do.
+    /// rebuilt and how many failed. A view the front cannot build counts as
+    /// failed; its request still hands over. `None` when nothing was to do.
     pub(crate) fn warm_views_if_changed(
         &self,
         ctx: &Context,

@@ -887,4 +887,4 @@ telemetry.send,The IPv6 collector authority passes preview but the transport ref
 GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,port,#2379
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
 ladder.import,"that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
-web.rotate-token,"The web_token_max_days setting is infinity, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
+web.rotate-token,"The web_token_max_days setting is infinity, so the token did not change; set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,

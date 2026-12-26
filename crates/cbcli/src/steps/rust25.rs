@@ -207,7 +207,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python writes the token and then raises on infinity: refuse first.
     let Some(days) = token::token_days_text(&vault) else {
         return ok(
-            "error: The web_token_max_days setting is infinity, so set it to a number of days and run the command again.\n".to_owned(),
+            "error: The web_token_max_days setting is infinity, so the token did not change; set it to a number of days and run the command again.\n".to_owned(),
             2,
         );
     };

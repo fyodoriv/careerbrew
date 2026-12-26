@@ -92,6 +92,13 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     assert_ne!(pid(), first, "a new server");
     assert_eq!(overview(&tab, TOKEN).status, 200, "the old tab's token");
     assert_eq!(stored(&home), TOKEN);
+    // A server that was given the token keeps it after a rotation.
+    let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
+        .output()
+        .unwrap();
+    assert!(rotated.status.success(), "{rotated:?}");
+    assert_eq!(overview(&tab, TOKEN).status, 401, "the server kept a copy");
+    assert_eq!(overview(&tab, &stored(&home)).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
     assert!(opened
@@ -100,6 +107,7 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");
+        assert!(!log.contains(&stored(&home)), "{name} holds the new token");
     }
 }
 
@@ -336,7 +344,10 @@ fn a_sign_in_button_that_opens_no_browser_answers_409_and_logs_a_refusal() {
 fn the_sign_in_page_button_makes_a_new_token_when_the_old_one_expired() {
     let home = home("");
     let (browser, links) = fake_browser(&home);
-    let server = serve_with(&home, "2026-12-01T09:00:00+00:00", &[("BROWSER", &browser)]);
+    let server = serve_with(&home, NOW, &[("BROWSER", &browser)]);
+    assert_eq!(stored(&home), TOKEN, "the start renewed a fresh token");
+    store(&home, TOKEN, "2026-08-01T09:00:00+00:00");
+    assert_eq!(overview(&server, TOKEN).status, 401);
     let reply = ask(
         &server,
         "POST",
@@ -413,7 +424,7 @@ fn web_token_events_are_content_free() {
 }
 
 #[test]
-fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
+fn a_folder_at_the_token_path_answers_500_and_logs_its_class() {
     let home = home("");
     let (browser, opened) = fake_browser(&home);
     let errors = home.home.join("server-errors.log");
@@ -484,4 +495,63 @@ fn every_route_that_needs_the_token_answers_500_when_it_cannot_be_read() {
         .collect();
     let routes: Vec<&str> = asked.iter().map(|row| row.3).collect();
     assert_eq!(logged, routes);
+}
+
+/// Makes a folder read-only, and writable again when the test ends.
+struct ReadOnly(PathBuf);
+
+impl ReadOnly {
+    fn new(path: PathBuf) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+    }
+}
+
+#[test]
+fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
+    let home = home("");
+    let (browser, opened) = fake_browser(&home);
+    let server = serve_with(&home, NOW, &[("BROWSER", &browser)]);
+    // No token file and a lock that opens: only the save can fail.
+    std::fs::write(home.data.join("day/web.lock"), "").unwrap();
+    std::fs::remove_file(token_file(&home)).unwrap();
+    let _held = ReadOnly::new(home.data.join("day"));
+    let made = || {
+        events(&home)
+            .iter()
+            .filter(|row| row["event"] == "web.token")
+            .count()
+    };
+    let before = made();
+
+    let same = [site("same-origin")];
+    let reply = ask(&server, "POST", "/api/session/open", &same, "");
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert_eq!(lines(&opened), Vec::<String>::new());
+    assert_eq!(made(), before, "an unsaved token was logged as made");
+    assert!(!token_file(&home).exists());
+    let failed = events(&home).iter().any(|row| {
+        row["event"] == "web.api" && row["route"] == "session" && row["error"] == "permissionerror"
+    });
+    assert!(failed, "{:?}", events(&home));
+}
+
+#[test]
+fn an_infinite_token_age_answers_500_as_python_does() {
+    let home = home("web_token_max_days: .inf\n");
+    let server = serve(&home, NOW);
+    let reply = overview(&server, TOKEN);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    let failed = events(&home)
+        .iter()
+        .any(|row| row["event"] == "web.api" && row["error"] == "overflowerror");
+    assert!(failed, "{:?}", events(&home));
 }

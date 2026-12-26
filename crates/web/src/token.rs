@@ -290,11 +290,15 @@ impl TokenSource {
         }
     }
 
-    /// The Python exception name of a token file that cannot be read. A missing
-    /// file is no fault, and a pinned token reads no file.
+    /// The Python exception name of a token file that cannot be read, or of a
+    /// token age Python cannot count. A missing file is no fault, and a pinned
+    /// token reads neither.
     pub fn fault(&self, ctx: &Context) -> Option<&'static str> {
         if !self.pinned.is_empty() {
             return None;
+        }
+        if token_days_text(ctx).is_none() {
+            return Some("OverflowError");
         }
         let path = web_token_path(&ctx.root);
         let failed = match std::fs::metadata(&path) {
