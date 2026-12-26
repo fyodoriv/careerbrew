@@ -1,0 +1,236 @@
+//! The YAML reader for saved files against the pinned PyYAML. The recorder
+//! asks both loaders about each made-up text. `store.read_yaml` uses
+//! `CSafeLoader`, and a plugin's team file uses the pure `SafeLoader`.
+//! Normal runs replay the recorded answers without Python (#2381).
+mod common;
+#[path = "common/oracle.rs"]
+#[allow(dead_code)]
+mod oracle;
+
+use serde_json::{json, Value};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+const PROBE: &str = r#"
+import datetime, json, struct, sys, yaml
+
+class Other(Exception):
+    pass
+
+def canon(v, seen=()):
+    if v is None:
+        return {"t": "null"}
+    if isinstance(v, bool):
+        return {"t": "bool", "v": v}
+    if isinstance(v, int):
+        return {"t": "int", "v": str(v)}
+    if isinstance(v, float):
+        return {"t": "float", "v": struct.pack(">d", v).hex()}
+    if isinstance(v, str):
+        if any("\ud800" <= c <= "\udfff" for c in v):
+            raise Other("surrogate")
+        return {"t": "str", "v": v}
+    if isinstance(v, datetime.datetime):
+        return {"t": "datetime", "v": v.isoformat()}
+    if isinstance(v, datetime.date):
+        return {"t": "date", "v": v.isoformat()}
+    if id(v) in seen:
+        raise Other("recursive")
+    seen = seen + (id(v),)
+    if isinstance(v, list):
+        return {"t": "list", "v": [canon(x, seen) for x in v]}
+    if isinstance(v, dict):
+        return {"t": "map", "v": [[canon(k, seen), canon(x, seen)] for k, x in v.items()]}
+    raise Other(type(v).__name__)
+
+def answer(text, loader):
+    try:
+        return {"value": canon(yaml.load(text, Loader=loader))}
+    except Other as e:
+        return {"other": str(e)}
+    except Exception as e:
+        return {"error": type(e).__name__}
+
+texts = json.load(sys.stdin)
+json.dump([{"pure": answer(t, yaml.SafeLoader), "c": answer(t, yaml.CSafeLoader)} for t in texts], sys.stdout)
+"#;
+
+/// Made-up texts, each with a name that says which form it holds.
+const CASES: &[(&str, &str)] = &[
+    // Merge keys.
+    (
+        "merge one map",
+        "d: &d {a: 1, b: 2}\nx:\n  <<: *d\n  c: 3\n",
+    ),
+    (
+        "merge is overridden",
+        "d: &d {a: 1, b: 2}\nx:\n  a: 9\n  <<: *d\n",
+    ),
+    (
+        "merge list",
+        "a: &a {k: 1}\nb: &b {k: 2, j: 3}\nx:\n  <<: [*a, *b]\n",
+    ),
+    (
+        "two merge lines",
+        "a: &a {k: 1, i: 1}\nb: &b {k: 2, j: 3}\nx:\n  <<: *a\n  <<: *b\n",
+    ),
+    ("merge inline map", "x:\n  <<: {a: 1}\n  b: 2\n"),
+    ("merge at the root", "<<: {a: 1}\nb: 2\n"),
+    (
+        "merge of a merged map",
+        "a: &a {k: 1}\nb: &b\n  <<: *a\n  j: 2\nc:\n  <<: *b\n",
+    ),
+    (
+        "merge in a list item",
+        "d: &d {a: 1}\nx:\n- <<: *d\n  b: 2\n",
+    ),
+    ("quoted merge key", "x:\n  '<<': 1\n"),
+    ("merge of a scalar", "x:\n  <<: 1\n"),
+    ("merge list with a scalar", "x:\n  <<: [1]\n"),
+    ("merge sign as a value", "a: <<\n"),
+    ("merge sign as an item", "- <<\n"),
+    // Explicit tags.
+    ("str tag on a number", "a: !!str 5\n"),
+    ("int tag", "a: !!int 5\n"),
+    ("int tag on quoted text", "a: !!int '0x1A'\n"),
+    ("int tag on a word", "a: !!int five\n"),
+    ("float tag on an int", "a: !!float 1\n"),
+    ("bool tag", "a: !!bool 'Yes'\n"),
+    ("bool tag on a word", "a: !!bool maybe\n"),
+    ("null tag", "a: !!null anything\n"),
+    ("timestamp tag", "a: !!timestamp '2026-01-02'\n"),
+    ("timestamp tag on a word", "a: !!timestamp soon\n"),
+    ("map tag", "a: !!map {b: 1}\n"),
+    ("seq tag", "a: !!seq [1]\n"),
+    ("seq tag on a map", "a: !!seq {b: 1}\n"),
+    ("str tag on a list", "a: !!str [1]\n"),
+    ("set tag", "a: !!set {b: null}\n"),
+    ("binary tag", "a: !!binary aGk=\n"),
+    ("omap tag", "a: !!omap [{b: 1}]\n"),
+    ("local tag", "a: !mine 5\n"),
+    ("python tag", "a: !!python/tuple [1]\n"),
+    ("bare tag", "a: ! 5\n"),
+    ("long tag", "a: !<tag:yaml.org,2002:int> 5\n"),
+    (
+        "tag directive",
+        "%TAG !y! tag:yaml.org,2002:\n---\na: !y!int 5\n",
+    ),
+    // Keys.
+    ("null key", "null: 1\nb: 2\n"),
+    ("tilde key in a value", "a:\n  ~: 1\n"),
+    ("empty key", "a:\n  : 1\n"),
+    ("number keys", "1: a\n2.5: b\n"),
+    ("bool and date keys", "yes: a\n2026-01-02: b\n"),
+    ("list key", "? [1, 2]\n: a\n"),
+    ("map key in a value", "a:\n  ? {b: 1}\n  : c\n"),
+    ("block key", "? a\n: b\n"),
+    ("repeated key", "a: 1\nb: 2\na: 3\n"),
+    ("one and true keys", "1: a\ntrue: b\n"),
+    ("one and one point zero", "1: a\n1.0: b\n"),
+    ("two nan keys", ".nan: a\n.nan: b\n"),
+    // Anchors.
+    ("scalar anchor", "a: &x 5\nb: *x\n"),
+    ("list anchor", "a: &x [1, 2]\nb: *x\n"),
+    ("map anchor twice used", "a: &x {k: v}\nb: *x\nc: *x\n"),
+    ("anchor not defined", "a: *x\n"),
+    ("anchor defined twice", "a: &x 1\nb: &x 2\nc: *x\n"),
+    ("anchor inside itself", "a: &x [*x]\n"),
+    ("anchor on nothing", "a: &x\nb: *x\n"),
+    ("anchored key", "&k a: 1\nb: *k\n"),
+    ("anchor on the root", "&r\na: 1\n"),
+    // Documents.
+    ("empty text", ""),
+    ("only a comment", "# nothing here\n"),
+    ("only a start mark", "---\n"),
+    ("two documents", "a: 1\n---\nb: 2\n"),
+    ("end mark", "a: 1\n...\n"),
+    ("yaml directive", "%YAML 1.1\n---\na: 1\n"),
+    ("newer yaml directive", "%YAML 1.2\n---\na: yes\n"),
+    // Plain scalars.
+    ("bool words", "[yes, No, ON, off, y, n]\n"),
+    ("int forms", "[0x1A, 010, 0b11, 1_000, -0, +12, 0o7, 08]\n"),
+    ("base sixty", "[1:30, 190:20:30.15, 1:99]\n"),
+    ("float forms", "[1.5, 1e5, 1.0e+5, .5, -.inf, .nan, 1.]\n"),
+    ("null forms", "[~, null, Null, NULL, nil]\n"),
+    ("dates", "[2026-01-02, 2026-1-2, '2026-01-02']\n"),
+    (
+        "date times",
+        "a: 2026-01-02 03:04:05\nb: 2026-01-02T03:04:05.5+02:00\nc: 2026-01-02t03:04:05Z\n",
+    ),
+    ("month out of range", "a: 2026-13-01\n"),
+    ("second sixty", "a: 2026-01-02 03:04:60\n"),
+    ("value sign", "a: =\n"),
+    // Layout and syntax.
+    ("tab indentation", "a:\n\tb: 1\n"),
+    ("tab after a colon", "a:\tb\n"),
+    ("tab after a value", "a: 1\t\nb: 2\n"),
+    ("tab only line", "a:\n\t\n- 1\n"),
+    ("tab after a dash", "-\ta\n"),
+    ("tab in a block scalar", "a: |\n  x\ty\n"),
+    ("unclosed quote", "a: 'b\n"),
+    ("unclosed bracket", "a: [1, 2\n"),
+    ("two colons", "a: b: c\n"),
+    ("bad indentation", "a:\n  b: 1\n c: 2\n"),
+    ("control character", "a: b\u{7}\n"),
+    ("delete character", "a: b\u{7f}\n"),
+    ("byte order mark", "\u{feff}a: 1\n"),
+    ("inner byte order mark", "a: 1\n\u{feff}b: 2\n"),
+    ("windows line ends", "a: 1\r\nb: |\r\n  c\r\n"),
+    ("bare carriage return", "a: 1\rb: 2\r"),
+    ("next line character", "a: 1\u{85}b: 2\n"),
+    ("line separator", "a: 1\u{2028}b: 2\n"),
+    (
+        "block scalars",
+        "a: |\n  x\n  y\nb: >-\n  x\n  y\nc: |+\n  z\n\n",
+    ),
+    ("folded plain text", "a: one\n  two\n\n  three\n"),
+    ("flow without a space", "{a:1, b: [x,y]}\n"),
+    ("quoted key in flow", "{\"a\":1}\n"),
+    ("nested dashes", "- - a\n  - b\n"),
+    ("colon inside a word", "a: key:value\n"),
+    ("reserved at sign", "a: @b\n"),
+    ("reserved backtick", "a: `b\n"),
+    ("surrogate escape", "a: \"\\ud800\"\n"),
+    ("escapes", "a: \"\\x41\\u00e9\\t\\N\\_\\L\"\n"),
+    ("unknown escape", "a: \"\\q\"\n"),
+    ("comment without a space", "a: 'b'#c\n"),
+    ("question mark in flow", "{? a: b}\n"),
+    ("trailing comma", "[a, b,]\n"),
+    ("pair in a flow list", "[a: 1, b]\n"),
+    (
+        "very deep list",
+        "[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]\n",
+    ),
+];
+
+fn ask_python(texts: &[&str]) -> Value {
+    let mut child = Command::new(common::repo().join(".venv/bin/python"))
+        .args(["-I", "-c", PROBE])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(json!(texts).to_string().as_bytes())
+        .unwrap();
+    let done = child.wait_with_output().unwrap();
+    assert!(done.status.success(), "the PyYAML probe failed");
+    serde_json::from_slice(&done.stdout).unwrap()
+}
+
+/// The recorded answers, one per case, in the order of `CASES`.
+fn recorded() -> Vec<Value> {
+    let texts: Vec<&str> = CASES.iter().map(|(_, text)| *text).collect();
+    let answers = oracle::answer("pyyaml-table", json!(texts), || ask_python(&texts));
+    answers.as_array().expect("a list of answers").clone()
+}
+
+#[test]
+fn the_table_has_an_answer_for_each_text() {
+    let answers = recorded();
+    assert!(CASES.len() >= 60);
+    assert_eq!(answers.len(), CASES.len());
+}
