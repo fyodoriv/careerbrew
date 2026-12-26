@@ -146,6 +146,9 @@ record_us66() (
     git show "$runner:evals/run.py" > "$SCRATCH/reference/evals/run.py"
     uv sync --directory "$SCRATCH/reference" --locked --no-dev --quiet
     cargo build --locked -p careerbrew-voice --bin fake-judge
+    # The pinned work growth case delegates to the native command.
+    cargo build --locked -p careerbrew-cli --bin careerbrew-native
+    export CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native"
     target/debug/fake-judge "$SCRATCH/port" "$SCRATCH/requests" &
     pid=$!
     trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
