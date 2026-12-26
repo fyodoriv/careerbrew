@@ -1627,6 +1627,77 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     assert!(!replay.contains("mod[[:space:]]+oracle"));
 }
 
+const GUARD: &str = r#"join(".venv/bin/python").is_file()"#;
+
+/// Code with a space only between two words, so a split chain reads as one line.
+fn squeeze(code: &str) -> String {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    for token in code.split_whitespace() {
+        if out.ends_with(word) && token.starts_with(word) {
+            out.push(' ');
+        }
+        out.push_str(token);
+    }
+    out
+}
+
+/// Whether squeezed code asks about a `.venv` path in another form than `GUARD`:
+/// a probe on the path itself, or on a variable that holds it.
+fn other_venv_probe(code: &str) -> bool {
+    const PROBES: [&str; 5] = [
+        ".exists()",
+        ".try_exists()",
+        ".is_file()",
+        ".is_dir()",
+        ".metadata()",
+    ];
+    let code = code.replace(GUARD, "");
+    code.match_indices(".venv").any(|(at, _)| {
+        let after = &code[at..];
+        let after = after.find('"').map_or("", |end| &after[end + 1..]);
+        if PROBES
+            .iter()
+            .any(|p| after.trim_start_matches(')').starts_with(p))
+        {
+            return true;
+        }
+        let start = code[..at].rfind([';', '{', '}']).map_or(0, |end| end + 1);
+        let Some((name, _)) = code[start..at]
+            .strip_prefix("let ")
+            .and_then(|binding| binding.split_once('='))
+        else {
+            return false;
+        };
+        let name = name.strip_prefix("mut ").unwrap_or(name);
+        PROBES.iter().any(|probe| {
+            let call = format!("{name}{probe}");
+            code.match_indices(&call).any(|(found, _)| {
+                !code[..found].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            })
+        })
+    })
+}
+
+#[test]
+fn the_guard_rule_sees_the_other_forms_of_the_question() {
+    for code in [
+        r#"if repo().join(".venv/bin/python").exists() {}"#,
+        r#"if Path::new(".venv").is_dir() {}"#,
+        r#"let py = repo().join(".venv/bin/python");\n if py.is_file() {}"#,
+        r#"let mut py = root.join(".venv/bin/python"); let z = 1; py.try_exists()"#,
+    ] {
+        assert!(other_venv_probe(&squeeze(code)), "{code}");
+    }
+    for code in [
+        r#"if repo()\n .join(".venv/bin/python")\n .is_file() {}"#,
+        r#"let done = Command::new(repo().join(".venv/bin/python")).output();"#,
+        r#"let venv = repo.join(".venv/bin"); copyvenv.exists();"#,
+    ] {
+        assert!(!other_venv_probe(&squeeze(code)), "{code}");
+    }
+}
+
 #[test]
 fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
     let list = |mode: &str| {
@@ -1643,19 +1714,151 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
     let mut guarded = 0;
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
-        let code: String = fs::read_to_string(path)
-            .unwrap()
-            .split_whitespace()
-            .collect();
-        let live = code.contains(r#"join(".venv/bin/python").is_file()"#);
+        let code = squeeze(&fs::read_to_string(path).unwrap());
+        // Any other question about `.venv` would skip in the replay with no word.
+        assert!(
+            !other_venv_probe(&code),
+            "{name}: ask for Python only with `{GUARD}`, or teach both rules the new form"
+        );
+        let live = code.contains(GUARD);
         guarded += usize::from(live);
         assert_eq!(skipped.contains(name), !live, "{name}");
     }
     assert!(guarded > 0, "the guard text changed: update both rules");
 }
 
+/// The self-tests of the oracle run inside every recorded suite, next to its cases. A process
+/// variable that one of them sets can change what another case signs.
+#[test]
+fn no_oracle_self_test_changes_the_environment_of_the_suite() {
+    let code = fs::read_to_string(root().join("crates/cbcli/tests/common/oracle.rs")).unwrap();
+    let tests: Vec<_> = code.split("\n#[test]\n").skip(1).collect();
+    assert!(tests.len() > 3);
+    for test in tests {
+        let body = test.split("\n}\n").next().unwrap();
+        assert!(
+            !body.contains("set_var") && !body.contains("prepare_setup("),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn the_replay_runs_suites_side_by_side() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let names = ["step_first", "step_second"];
+    with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    let mut built = String::new();
+    for (name, other) in [names, [names[1], names[0]]].map(|pair| (pair[0], pair[1])) {
+        write(
+            &repo.join(format!("crates/cbcli/tests/common/oracle/{name}.json")),
+            "{\"cases\":{\"one\":{}}}\n",
+        );
+        // Each passes only while the other one also runs.
+        let binary = repo.join(format!("run-{name}"));
+        let marks = repo.display();
+        executable(
+            &binary,
+            &format!(
+                "#!/bin/sh\n: > '{marks}/{name}.up'\nn=0\nwhile [ ! -e '{marks}/{other}.up' ]; do\n  n=$((n+1)); [ $n -lt 100 ] || exit 1; /bin/sleep 0.1\ndone\necho '\"one\"' >> \"$CB_REPLAY_USED\"\necho 'test result: ok. 1 passed; 0 failed'\n"
+            ),
+        );
+        built += &format!(
+            "echo '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"{name}\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            binary.display()
+        );
+    }
+    executable(&repo.join("cargo"), &format!("#!/bin/sh\n{built}"));
+    let done = Command::new("bash")
+        .args(["scripts/step-oracle.sh", "replay"])
+        .current_dir(repo)
+        .env_remove("CI")
+        .env("REPLAY_JOBS", "2")
+        .env(
+            "PATH",
+            format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{error}");
+}
+
+#[test]
+fn a_failing_suite_beside_a_passing_one_fails_the_replay() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let names = ["step_good", "step_bad"];
+    with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    let mut built = String::new();
+    for (name, status) in names.into_iter().zip([0, 1]) {
+        write(
+            &repo.join(format!("crates/cbcli/tests/common/oracle/{name}.json")),
+            "{\"cases\":{\"one\":{}}}\n",
+        );
+        let binary = repo.join(format!("run-{name}"));
+        executable(
+            &binary,
+            &format!(
+                "#!/bin/sh\necho '\"one\"' >> \"$CB_REPLAY_USED\"\necho 'test result: ok. 1 passed; 0 failed'\nexit {status}\n"
+            ),
+        );
+        built += &format!(
+            "echo '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"{name}\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            binary.display()
+        );
+    }
+    executable(&repo.join("cargo"), &format!("#!/bin/sh\n{built}"));
+    let replay = |jobs: &str, suites: &[&str]| {
+        let done = Command::new("bash")
+            .args(["scripts/step-oracle.sh", "replay"])
+            .args(suites)
+            .current_dir(repo)
+            .env_remove("CI")
+            .env("REPLAY_JOBS", jobs)
+            .env(
+                "PATH",
+                format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+            )
+            .output()
+            .unwrap();
+        assert!(!done.status.success(), "{jobs} {suites:?}");
+        String::from_utf8(done.stderr).unwrap()
+    };
+    let error = replay("2", &[]);
+    assert!(error.contains("failed suites: step_bad\n"), "{error}");
+    let error = replay("0", &[]);
+    assert!(
+        error.contains("REPLAY_JOBS must be a whole number of 1 or more"),
+        "{error}"
+    );
+    let error = replay("2", &["step_good", "step_good"]);
+    assert!(error.contains("Name each suite once"), "{error}");
+}
+
 #[test]
 fn the_replay_stops_a_suite_at_its_time_limit() {
+    let limits = ["timeout", "gtimeout"].iter().any(|tool| {
+        Command::new(tool)
+            .arg("--version")
+            .output()
+            .is_ok_and(|done| done.status.success())
+    });
+    if !limits {
+        eprintln!("skipped: no timeout or gtimeout on this machine");
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path();
     with_suites(repo, &[("step_hang", "mod oracle;\n")]);
@@ -1687,11 +1890,12 @@ fn the_replay_stops_a_suite_at_its_time_limit() {
         )
         .output()
         .unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
     let error = String::from_utf8_lossy(&done.stderr);
     assert!(!done.status.success(), "{error}");
     assert!(
-        error.contains("step_hang: stopped at the time limit of 2 s"),
-        "{error}"
+        said.contains("step_hang: stopped at the time limit of 2 s"),
+        "{said}{error}"
     );
 }
 

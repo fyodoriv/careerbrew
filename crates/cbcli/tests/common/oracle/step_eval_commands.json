@@ -100,6 +100,20 @@
       },
       "start": "414c3b09accfb1dab96e57f4aabe8e154a06b87885c5f79d1505fed7d1552ca4"
     },
+    "stdin-before-rows/pipe": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no rows to report on yet (fix: pass them with --rows first)\n"
+      },
+      "start": "414c3b09accfb1dab96e57f4aabe8e154a06b87885c5f79d1505fed7d1552ca4"
+    },
     "the_eval_commands_answer_as_python#0": {
       "args": [
         "config"

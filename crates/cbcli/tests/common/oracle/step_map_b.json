@@ -1902,6 +1902,209 @@
       },
       "start": "1df920a45a3b8d80f9ab106f6de45851a428d3675ba61df0088bbd8882ad7831"
     },
+    "flow/metrics-link-broken": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "{\n \"machine_id\": \"<id0>\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\n",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            0,
+            "wrote <root>/live/metrics/weekly-2026-W43.json\n",
+            ""
+          ],
+          false,
+          false
+        ]
+      },
+      "start": "11954809f78c5947cd5a360f9b960751ab2602ebc9f89a5e25ab42d45b11fd8d"
+    },
+    "flow/metrics-link-folder": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "{\n \"machine_id\": \"<id0>\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\n",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            0,
+            "wrote <root>/live/metrics/weekly-2026-W43.json\n",
+            ""
+          ],
+          false,
+          "old"
+        ]
+      },
+      "start": "f7ef0f583b68fbb93b4cf6d0bf837810b4315d6ba0f3faf284850c29995b7123"
+    },
+    "flow/metrics-link-out": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "{\n \"machine_id\": \"<id0>\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\n",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            0,
+            "wrote <root>/live/metrics/weekly-2026-W43.json\n",
+            ""
+          ],
+          false,
+          "old"
+        ]
+      },
+      "start": "af2f9989f50863b06af61311e3477fea5bb129d71aadffa9697871f0c9b42626"
+    },
+    "flow/metrics-link-plain": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "{\n \"machine_id\": \"<id0>\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\n",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            0,
+            "wrote <root>/live/metrics/weekly-2026-W43.json\n",
+            ""
+          ],
+          false,
+          "old"
+        ]
+      },
+      "start": "1a0428cf7bd8c05dd5367e27db695ae919c3bab1d7ed81f67d7ecdf94da50446"
+    },
+    "flow/metrics-link-plugins": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"metrics.weekly\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "{\n \"machine_id\": \"<id0>\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 0,\n  \"sessions\": 0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\n",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            0,
+            "wrote <root>/live/metrics/weekly-2026-W43.json\n",
+            ""
+          ],
+          false,
+          "old"
+        ]
+      },
+      "start": "02617b2d82948476f8c05e3c31a8b428a269c8e2bd8c59b448cb3aebcd979ca7"
+    },
+    "flow/metrics-link-protected": {
+      "answer": {
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";error\": \"shareerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "$R/metrics/weekly-2026-W43.json": "old",
+          ".plaintext": "",
+          "metrics-share.json": "{\n  \"machine_id\": \"<id0>\"\n}",
+          "review.jsonl": "{\"at\": \"2026-10-20T09:00:00+00:00\", \"status\": {\"estimate_ratio\": \"no-data\", \"evidence_freshness_days\": \"no-data\", \"gap_closure\": \"no-data\", \"interview_followup\": \"no-data\", \"loops_sourced\": \"no-data\", \"plan_done_rate\": \"no-data\", \"plugin_setup_minutes\": \"no-data\", \"practice_pass_rate\": \"no-data\", \"prep_score\": \"no-data\", \"promo_coverage\": \"no-data\", \"readiness\": \"no-data\", \"retention\": \"no-data\", \"score_separation\": \"no-data\", \"suggestion_follow_rate\": \"no-data\", \"watcher_cpu_ms\": \"no-data\"}, \"values\": {\"estimate_ratio\": null, \"evidence_freshness_days\": null, \"gap_closure\": null, \"interview_followup\": null, \"loops_sourced\": null, \"plan_done_rate\": null, \"plugin_setup_minutes\": null, \"practice_pass_rate\": null, \"prep_score\": null, \"promo_coverage\": null, \"readiness\": null, \"retention\": null, \"score_separation\": null, \"suggestion_follow_rate\": null, \"watcher_cpu_ms\": null}}\n",
+          "settings.yaml": "metrics_share: true\n",
+          "work/protected.txt": "old"
+        },
+        "said": [
+          [
+            0,
+            "metrics_share = True (saved to settings.yaml)\n",
+            ""
+          ],
+          [
+            2,
+            "error: metrics output cannot be in a protected data root folder (fix: choose a folder outside the data root)\n",
+            ""
+          ],
+          true,
+          "old"
+        ]
+      },
+      "start": "2e5a9159728d19d2e7cc5955a01a8df42710193d8331a47f86f3c9f3e2e0efec"
+    },
     "flow/metrics-off": {
       "answer": {
         "events": [],

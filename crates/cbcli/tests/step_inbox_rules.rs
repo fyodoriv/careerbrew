@@ -121,8 +121,45 @@ fn a_rules_file_that_is_not_yaml_goes_to_python() {
 }
 
 #[test]
-fn a_rules_file_with_a_repeated_key_goes_to_python() {
+fn a_rules_file_with_a_repeated_key_takes_the_last_value() {
+    // `noise` wins, so the rule covers neither proposal.
     let twice = "rules:\n- {when: {channel: x}, triage: fyi, triage: noise}\n";
-    let h = home("rules-repeated-key", twice);
-    require_refusal(&h, &["day", "inbox"], "rules-repeated-key");
+    assert_eq!(proposed("rules-repeated-key", twice), BOTH);
+}
+
+/// A merge key, a key written twice and an alias read as PyYAML reads them
+/// (#1835).
+#[test]
+fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
+    let one = &BOTH[1..];
+    for (id, text, want) in [
+        (
+            "rules-merge-when",
+            "base: &base {channel: release-bot}\nrules:\n- {when: {<<: *base, source: slack}, triage: fyi}\n",
+            one,
+        ),
+        (
+            "rules-merge-rule",
+            "base: &base {triage: fyi}\nrules:\n- {<<: *base, when: {channel: release-bot}}\n",
+            one,
+        ),
+        (
+            "rules-twice-when",
+            "rules:\n- {when: {channel: alerts, channel: release-bot}, triage: fyi}\n",
+            one,
+        ),
+        // PyYAML keeps the second list, and it is empty.
+        (
+            "rules-twice-list",
+            "rules: [{when: {channel: release-bot}, triage: fyi}]\nrules: []\n",
+            &BOTH[..],
+        ),
+        (
+            "rules-alias",
+            "action: &action fyi\nrules:\n- {when: {channel: release-bot}, triage: *action}\n",
+            one,
+        ),
+    ] {
+        assert_eq!(proposed(id, text), want, "{id}");
+    }
 }

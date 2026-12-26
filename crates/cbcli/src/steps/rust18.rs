@@ -1136,13 +1136,13 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
-    let names = stdin_names(args);
-    // Two names share one input and the first read spends it, so Python takes
-    // the call before any read.
+    let names = stream_names(args);
+    // A read spends its input, and a hand-over can replay only one as `-`, so
+    // Python takes a call with two before any read.
     if streams < 2 && names.len() > 1 {
         return None;
     }
-    let stream = stdin_input(args, &names);
+    let stream = stream_input(args, &names);
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1154,8 +1154,9 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         let mut bytes = Vec::new();
         let input = if let Some(key) = stream {
-            use std::io::Read;
-            if std::io::stdin().read_to_end(&mut bytes).is_err() {
+            // A path that cannot be opened is left to Python, with nothing read.
+            let mut source = open_stream(args, key)?;
+            if source.read_to_end(&mut bytes).is_err() {
                 return super::said(
                     super::rust16::fail(
                         "could not read standup stdin; pass an input file and retry",
@@ -1222,27 +1223,60 @@ const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
 #[cfg(not(target_os = "linux"))]
 const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
 
-/// The inputs that name standard input, as `-` or as a path.
-fn stdin_names(args: &Parsed) -> Vec<&'static str> {
+/// The inputs that can be read only once: `-`, a path that names standard
+/// input, or a named pipe.
+fn stream_names(args: &Parsed) -> Vec<&'static str> {
     ["rows", "talk", "extra", "proof"]
         .into_iter()
         .filter(|key| {
             args.text(key)
-                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
+                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name) || named_pipe(name))
         })
         .collect()
 }
 
-/// The one input to read from standard input: `-`, or else a path that names a
-/// file redirected to it. Such a file is read once, as `-` is, so a hand-over
-/// gets the same bytes (macOS shares its offset, #2529). A pipe named by a path
-/// stays unread, for Python.
-fn stdin_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
+/// The file an input names, with `~` expanded as Python does.
+fn input_path(name: &str) -> Option<String> {
+    crate::events::expand_user(name, std::env::var("HOME").ok())
+}
+
+fn named_pipe(name: &str) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    input_path(name)
+        .and_then(|path| std::fs::metadata(path).ok())
+        .is_some_and(|file| file.file_type().is_fifo())
+}
+
+/// The one input that native reads here and replays as `-` on a hand-over:
+/// `-`, a file or pipe on standard input, or a named pipe.
+fn stream_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
     let &[key, ..] = names else {
         return None;
     };
     let name = args.text(key)?;
-    (name == "-" || std::fs::metadata(name).is_ok_and(|file| file.is_file())).then_some(key)
+    let file = || std::fs::metadata(name).is_ok_and(|file| file.is_file());
+    (name == "-" || named_pipe(name) || file()).then_some(key)
+}
+
+/// Python reads the inputs in this order and stops at the first that fails,
+/// so it opens a named pipe only after each earlier file was read.
+fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
+    let name = args.text(stream)?;
+    if name == "-" {
+        return Some(Box::new(std::io::stdin()));
+    }
+    for key in ["rows", "talk", "extra", "proof"] {
+        if key == stream {
+            break;
+        }
+        if let Some(earlier) = given(args, key) {
+            let path = input_path(earlier)?;
+            if !Path::new(&path).is_file() || std::fs::read_to_string(path).is_err() {
+                return None;
+            }
+        }
+    }
+    Some(Box::new(std::fs::File::open(input_path(name)?).ok()?))
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
@@ -1263,12 +1297,10 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) ->
             if let Some((_, bytes)) = stdin.filter(|(stream, _)| stream == key) {
                 return std::str::from_utf8(bytes).is_ok();
             }
-            crate::events::expand_user(name, std::env::var("HOME").ok())
-                // A named pipe stays unread, for Python.
-                .is_some_and(|path| {
-                    std::fs::metadata(&path).is_ok_and(|file| file.is_file())
-                        && std::fs::read_to_string(path).is_ok()
-                })
+            crate::events::expand_user(name, std::env::var("HOME").ok()).is_some_and(|path| {
+                std::fs::metadata(&path).is_ok_and(|file| file.is_file())
+                    && std::fs::read_to_string(path).is_ok()
+            })
         })
 }
 

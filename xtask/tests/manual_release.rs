@@ -76,6 +76,10 @@ fn run(root: &Path, version: &str, native: bool) -> Output {
 
 #[test]
 fn versions_branch_cleanliness_and_lock_agreement() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     let reject = |version: &str| {
@@ -101,6 +105,10 @@ fn versions_branch_cleanliness_and_lock_agreement() {
 
 #[test]
 fn preview_matches_release_files_without_mutating_history() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     for tagged in [false, true] {
         let dir = fixture();
         let root = dir.path();
@@ -131,6 +139,10 @@ fn preview_matches_release_files_without_mutating_history() {
 
 #[test]
 fn private_path_in_subject_is_not_printed() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     git(root, &["switch", "-qc", "preview"]);
@@ -152,6 +164,10 @@ fn private_path_in_subject_is_not_printed() {
 /// #2244: the native program takes its version from the vault crate.
 #[test]
 fn release_moves_the_native_version_with_the_project_version() {
+    // Retired with Python (#304): the preview moves pyproject.toml and uv.lock.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = fixture();
     let root = dir.path();
     let vault = "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
@@ -178,4 +194,69 @@ fn release_moves_the_native_version_with_the_project_version() {
     );
     assert_eq!(read("Cargo.lock"), lock.replacen("0.1.0", "0.2.0", 1));
     assert!(git(root, &["status", "--porcelain"]).is_empty());
+}
+
+/// #304 removes `pyproject.toml` and `uv.lock`: the vault crate names the version.
+#[test]
+fn a_release_needs_no_python_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(origin.path(), &["init", "-q", "--bare", "-b", "main"]);
+    git(root, &["init", "-q", "-b", "main"]);
+    for (key, value) in [
+        ("user.name", "Fixture"),
+        ("user.email", "fixture@localhost"),
+        ("commit.gpgsign", "false"),
+        ("tag.gpgsign", "false"),
+        ("core.hooksPath", "/dev/null"),
+    ] {
+        git(root, &["config", key, value]);
+    }
+    for folder in ["scripts", "crates/vault"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("scripts/release.sh"),
+        root.join("scripts/release.sh"),
+    )
+    .unwrap();
+    let vault = "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
+    let lock = "[[package]]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n";
+    fs::write(root.join("crates/vault/Cargo.toml"), vault).unwrap();
+    fs::write(root.join("Cargo.lock"), lock).unwrap();
+    git(root, &["add", "scripts", "crates", "Cargo.lock"]);
+    git(root, &["commit", "-qm", "chore: initialize"]);
+    let url = origin.path().to_str().unwrap();
+    git(root, &["remote", "add", "origin", url]);
+    git(root, &["push", "-q", "origin", "main"]);
+    git(root, &["switch", "-qc", "release"]);
+
+    let preview = run(root, "0.2.0", true);
+    assert!(preview.status.success(), "{preview:?}");
+    let files = serde_json::from_slice::<serde_json::Value>(&preview.stdout).unwrap();
+    let done = run(root, "0.2.0", false);
+    assert!(done.status.success(), "{done:?}");
+    for name in ["CHANGELOG.md", "crates/vault/Cargo.toml", "Cargo.lock"] {
+        assert_eq!(files[name], fs::read_to_string(root.join(name)).unwrap());
+    }
+    assert!(git(root, &["status", "--porcelain"]).is_empty());
+    assert!(!root.join("pyproject.toml").exists());
+
+    git(root, &["push", "-q", "origin", "release:main"]);
+    let tagged = run(root, "tag", false);
+    assert!(tagged.status.success(), "{tagged:?}");
+    assert_eq!(git(origin.path(), &["tag", "--list"]), "v0.2.0\n");
+}
+
+#[test]
+fn the_release_workflow_starts_no_python() {
+    let workflow = include_str!("../../.github/workflows/release-on-need.yml");
+    for word in ["uv ", "setup-uv", "python"] {
+        assert!(!workflow.contains(word), "{word}");
+    }
+    assert!(workflow.contains("scripts/native.sh privacy scan --file"));
 }
