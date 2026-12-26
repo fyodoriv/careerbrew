@@ -75,7 +75,7 @@ fn note(id: &str, title: &str) -> String {
     format!("{{\"at\": \"2026-10-19T08:20:00Z\", \"id\": \"{id}\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"{title}\"}}\n")
 }
 
-fn native(home: &Home, args: &[&str]) {
+fn native(home: &Home, args: &[&str]) -> String {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let env = [
         ("CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap()),
@@ -83,11 +83,16 @@ fn native(home: &Home, args: &[&str]) {
     ];
     let (code, out, err) = home.run_with(NOW, &env, args);
     assert_eq!(code, 0, "{args:?}: {out}{err}");
+    out
 }
 
-/// One native watcher turn, then the number of saved results of the day.
-fn turn(home: &Home) -> usize {
-    native(home, &["day", "watch", "once"]);
+/// Check the reported additions separately from the saved daily total.
+fn turn(home: &Home, expected_added: usize) -> usize {
+    let out = native(home, &["day", "watch", "once"]);
+    assert!(
+        out.starts_with(&format!("cycle: {expected_added} new result(s), ")),
+        "{out}"
+    );
     home.read("day/2026-10-19.jsonl").lines().count()
 }
 
@@ -104,23 +109,23 @@ fn an_idle_turn_moves_no_version_and_a_new_result_moves_both() {
     home.write("day/watch.json", &state.to_string());
     // As after an hour: every source is due.
     home.write("day/cursors.json", "{}");
-    let results = turn(&home);
+    let results = turn(&home, 1);
     assert_eq!(results, 1, "the note is the only result of today");
 
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "every source due");
 
     let second = note("note:b", "Fix the synthetic flaky test");
     home.write("work/evidence.jsonl", &(first + &second));
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home), results + 1);
+    assert_eq!(turn(&home, 1), results + 1);
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new result");
     assert_ne!(after.1, before.1, "the cached views see the new result");
@@ -171,25 +176,25 @@ fn with_notifications_on_only_news_moves_a_version() {
     home.write("day/watch.json", &state.to_string());
     ask(&home, "acme:1", "08:30");
     home.write("day/cursors.json", "{}");
-    let results = turn(&home);
+    let results = turn(&home, 1);
     assert_eq!(results, 1, "the note is the only result of today");
     assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 1);
 
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "an idle turn");
 
     let due = checkpoints(&home);
     assert!(!due.is_empty());
     home.write("day/cursors.json", "{}");
     let before = versions(&home);
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "every source due");
     assert_eq!(checkpoints(&home), due, "the due sources ran");
 
     ask(&home, "acme:2", "08:45");
     let before = versions(&home);
-    assert_eq!(turn(&home), results, "an ask is no result row");
+    assert_eq!(turn(&home, 0), results, "an ask is no result row");
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new notification");
     assert_ne!(
@@ -212,7 +217,7 @@ fn with_notifications_on_only_news_moves_a_version() {
     let before = versions(&home);
     let saved = home.read("day/notifications.json");
     let seen = checks(&home).len();
-    assert_eq!(turn(&home), results);
+    assert_eq!(turn(&home, 0), results);
     assert_eq!(versions(&home), before, "a legacy notification");
     assert_eq!(home.read("day/notifications.json"), saved);
     let fresh = checks(&home).split_off(seen);
@@ -308,7 +313,7 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
     state["state"] = "on".into();
     home.write("day/watch.json", &state.to_string());
     home.write("day/cursors.json", "{}");
-    turn(&home);
+    turn(&home, 1);
     // The feed's folder exists on a real home with sources.
     fs::create_dir_all(home.data.join("work/feed")).unwrap();
     // Every skipped name, as a file in every folder of the data root: the

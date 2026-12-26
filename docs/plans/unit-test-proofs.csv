@@ -1853,8 +1853,3 @@ tests/unit/test_hot_reload.py,test_broken_update_keeps_old_code_running,Python i
 tests/unit/test_outlook_connector.py,test_legacy_mail_uses_the_device_sign_in_once,crates/cbcli/tests/map_c_sign_in.rs::legacy_mail_looks_up_one_device_credential_and_skips_the_legacy_one
 tests/unit/test_run_pages.py,test_page_is_self_contained_with_done_blockers_next_in_light_and_dark,crates/cbcli/tests/map_2531_run_pages.rs::a_page_from_a_log_escapes_text_and_keeps_its_look
 tests/unit/test_run_pages.py,test_summary_is_content_free_and_detail_stays_on_the_page,crates/cbcli/tests/map_2531_run_pages.rs::a_checkup_log_line_stays_on_the_page
-tests/unit/test_web_blocks.py,test_840_the_warmer_marks_web_warm_fail_when_a_view_raises,Python internal: the injected exception disappears at crates/web/src/response_cache.rs:317. The event is fixed at crates/web/src/server.rs:1139-1149 and the 500 uses fixed text at lines 1665-1679 and 1693-1713.
-tests/unit/test_web_blocks.py,test_blocks_asked_for_at_once_share_one_build,not carried over: cold build and assessment counts affect run time only.
-tests/unit/test_watch_idle.py,test_no_cached_or_live_view_reads_a_file_the_versions_skip,not carried over: an extra read of today's shown draft affects run time only. The response is checked independently.
-tests/unit/test_action_parity.py,test_840_an_escaped_action_exception_keeps_captured_output_and_exits_nonzero,not carried over: output before the injected ladder failure is incidental to the safe failure result.
-tests/unit/test_api_cache.py,test_the_api_event_names_the_route_and_the_cache_without_content,not carried over: event order adds no privacy guarantee beyond checking route and cache fields.
