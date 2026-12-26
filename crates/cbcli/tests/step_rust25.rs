@@ -1993,6 +1993,10 @@ fn changes_replan_gives_a_text_tag_no_bonus_for_a_number_id() {
     common::with_env(&mut home, "CAREERBREW_LLM", "off");
     common::with_env(&mut home, "TZ", "UTC");
     assert_same(&home, &["changes"], true, "text tag beside a number id");
+    assert_same(&home, &["day", "plan"], true, "text tag beside a number id");
+    // `work plan` hands a ladder with a number id to Python (#2274).
+    let served = assert_same(&home, &["work", "plan"], false, "number id work plan");
+    assert!(!served, "work plan served a ladder with a number id");
 }
 
 /// `validate_ladder` refuses each of these, and `cli.main` prints its line.

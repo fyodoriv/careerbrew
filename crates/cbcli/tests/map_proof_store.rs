@@ -711,7 +711,12 @@ fn the_cli_refuses_with_exit_2_and_the_story() {
     let fx = open();
     let missing = fx.0.base.join("nope.json");
     let folder = fx.0.base.join("nope");
+    let bad = fx.file("bad.json", "{not: [valid");
     for (args, needle) in [
+        (
+            ["save", "--file", bad.to_str().unwrap()],
+            "the file is not JSON or YAML",
+        ),
         (
             ["save", "--file", missing.to_str().unwrap()],
             "cannot read the proofs file",
@@ -1054,7 +1059,8 @@ fn a_snapshot_that_is_not_utf8_stops_the_save_before_any_write() {
     );
     let file = fx.file("save.json", &format!("[{good},{bad}]"));
     let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
-    assert_ne!(code, 0, "{out}");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("proof 2: a snapshot is UTF-8 text"), "{out}");
     assert!(!fx.0.data.join("work/proofs").exists());
 }
 
@@ -1063,18 +1069,27 @@ fn an_impossible_date_is_refused_or_skipped() {
     let fx = open();
     let file = fx.file("save.yaml", "- claim: x\n  date: 2026-02-30\n");
     let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
-    assert_ne!(code, 0, "{out}");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("the file is not JSON or YAML"), "{out}");
     assert!(!fx.0.data.join("work/proofs").exists());
+    for fetched in ["NaN", "Infinity"] {
+        let row = format!(r#"[{{"claim":"c","url":"{PR}","fetched_at":{fetched}}}]"#);
+        let file = fx.file("save.json", &row);
+        let (code, out, _) = fx.run(&["save", "--file", file.to_str().unwrap()]);
+        assert_eq!(code, 2, "{fetched}: {out}");
+        assert!(out.contains("a fetch time is"), "{fetched}: {out}");
+    }
+    fx.file("cache/index.yaml", "- claim: x\n  date: 2026-02-30\n");
     fx.file(
         "cache/rows.jsonl",
-        &(json!({"claim": "kept", "url": PR}).to_string()
+        &(format!(r#"{{"claim":"kept","url":"{PR}","fetched_at":NaN}}"#)
             + "\n"
-            + &json!({"claim": "bad", "url": PR, "fetched_at": 1e20}).to_string()
+            + &json!({"claim": "kept", "url": PR}).to_string()
             + "\n"),
     );
     let folder = fx.0.base.join("cache");
     let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
-    assert_eq!((&got["added"], &got["skipped"]), (&json!(1), &json!(1)));
+    assert_eq!((&got["added"], &got["skipped"]), (&json!(1), &json!(2)));
 }
 
 #[test]

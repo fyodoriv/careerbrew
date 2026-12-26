@@ -2203,7 +2203,8 @@ fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     stderr: format!(
                         "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got {shown})\n"
                     ),
-                    code: 1,
+                    // Python's web app answers 2 for a `SystemExit` message.
+                    code: if ctx.owner_in_web_app() { 2 } else { 1 },
                     emit_event: false,
                 });
             }
