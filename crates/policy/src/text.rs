@@ -88,6 +88,28 @@ pub fn is_decimal(c: char) -> bool {
     in_ranges(tables::DECIMAL, c)
 }
 
+/// Each decimal digit of any script as its ASCII digit, as `int()` and
+/// `float()` read it.
+pub fn ascii_digits(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii() || !is_decimal(ch) {
+                return ch;
+            }
+            // Every Unicode decimal digit set runs from zero to nine in order.
+            let mut start = ch as u32;
+            while start
+                .checked_sub(1)
+                .and_then(char::from_u32)
+                .is_some_and(is_decimal)
+            {
+                start -= 1;
+            }
+            char::from(b'0' + ((ch as u32 - start) % 10) as u8)
+        })
+        .collect()
+}
+
 fn lower_row(c: char) -> Option<&'static (u32, u32, &'static str)> {
     let n = c as u32;
     tables::LOWER
