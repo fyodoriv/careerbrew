@@ -2310,7 +2310,7 @@ fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
             "closed",
             false,
             "\"2026-11-30T08:30:00Z\"",
-            r#""state": "merged""#,
+            r#""merged_at": "2026-11-30T08:30:00Z""#,
         ),
     ] {
         let found = FOUND
