@@ -216,11 +216,11 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
     let program = root.join("co/target/release/checkup-runs");
     fs::hard_link(BIN, &program).unwrap();
-    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+    let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|folder| folder.join("git"))
-        .find(|git| git.is_file())
+        .find(|path| path.is_file())
         .unwrap();
-    std::os::unix::fs::symlink(git, root.join("path/git")).unwrap();
+    std::os::unix::fs::symlink(real_git, root.join("path/git")).unwrap();
     // The build folder is inside this checkout: git must not find it.
     let ceiling = root.canonicalize().unwrap();
     let invoke = |args: &[&str]| {
@@ -240,10 +240,23 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         String::from_utf8(out.stdout).unwrap()
     };
 
-    assert!(invoke(&["record", "acme", "green"]).is_empty());
+    // With no repo argument, the run records the folder of the caller.
+    let plugin = root.join("plugin");
+    git(&plugin, &["init", "-q"]);
+    let first = commit(&plugin, None);
+    let head = git(&plugin, &["rev-parse", "--short", "HEAD"]);
 
+    assert!(invoke(&["record", "acme", "green"]).is_empty());
+    let record = fs::read(root.join("state/checkups/acme.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(record["commits"], json!({"plugin": head}));
+
+    commit(&plugin, Some(&first));
+    let now = git(&plugin, &["rev-parse", "--short", "HEAD"]);
     assert_eq!(
         invoke(&["last", "acme"]),
-        "last acme checkup: Mon Oct 19 09:00 (green)\n"
+        format!(
+            "last acme checkup: Mon Oct 19 09:00 (green)\n  plugin at {head}: 1 commit(s) since, now at {now}\n"
+        )
     );
 }
