@@ -14825,3 +14825,22 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
+## One reader for saved YAML (#2381)
+
+`careerbrew_vault::pyyaml_read::read` gives the value `yaml.load` with a safe loader gives.
+It parses with `libyaml-safer` 0.3.0 (MIT), a safe Rust port of the `libyaml` parser that PyYAML's C loader uses.
+It reads merge keys, explicit tags, anchors and aliases, and compares keys as Python does.
+It returns `Error` where PyYAML raises.
+It returns `Refused` where PyYAML might answer differently, or where a value has no native form (a set, an ordered map, bytes, a value that holds itself).
+The plugin team file, the two machine role checks and `ladder import` use it or the strict reader's merge rule.
+The settings rewrite check of #2296 asks it first, so a tab line inside block text no longer stops a write.
+A tab that opens the block text still does, as the C loader raises on it.
+
+**Measurement.** `crates/cbcli/tests/step_yaml_reader.rs` holds made-up texts and the pinned PyYAML's answer for each, from both loaders.
+Add a text to the table, then record it with `part=record-steps` and `suites=step_yaml_reader`.
+The same suite replays a fixed sample of 1,000 small texts built from 23 YAML parts.
+
+**Machine search.** A one-time hosted run tried every text of up to 5 parts and 2,000,000 texts of 6 parts (8,728,903 texts) against both loaders.
+On `yaml-rust2` the reader gave 68,673 wrong answers.
+On the port with the refusal rules it gave 0.
