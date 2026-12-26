@@ -45,9 +45,10 @@ const CASES: &[(&str, &str, &str)] = &[
     ),
 ];
 
-fn home(case: &str, title: &str, links: &str) -> Home {
-    let tasks = format!(
-        "tasks:
+/// Each row is the title of one proposed task and its saved links. The tasks are
+/// `t002` and up, and all come from one agent for one reason, so three form a group.
+fn home(case: &str, rows: &[(&str, &str)]) -> Home {
+    let mut tasks = "tasks:
 - id: t001
   title: write the synthetic doc
   impact: 3
@@ -60,7 +61,17 @@ fn home(case: &str, title: &str, links: &str) -> Home {
   added_at: '2026-11-20T10:00:00+00:00'
   why: ''
   links: []
-- id: t002
+"
+    .to_owned();
+    let mut proposals = Vec::new();
+    for (at, (title, links)) in rows.iter().enumerate() {
+        let task = format!("t{:03}", at + 2);
+        let id = match at {
+            0 => "agent-task-synthetic".to_owned(),
+            _ => format!("agent-task-synthetic-{at}"),
+        };
+        tasks.push_str(&format!(
+            "- id: {task}
   title: {title}
   impact: 4
   urgency: 4
@@ -73,17 +84,16 @@ fn home(case: &str, title: &str, links: &str) -> Home {
   why: synthetic follow up
   links:{links}
 "
-    );
-    let proposal = |id: &str| {
-        json!({
+        ));
+        proposals.push(json!({
             "id": id, "type": "proposal", "kind": "agent-task", "status": "open",
             "created_at": "2026-11-20T10:00:00+00:00",
-            "text": format!("Plan t002: {title} (added by agent: synthetic follow up)"),
+            "text": format!("Plan {task}: {title} (added by agent: synthetic follow up)"),
             "why": "an agent added it: synthetic follow up",
-            "data": {"source": "agent", "task": "t002", "title": title, "why": "synthetic follow up"},
-        })
-    };
-    let inbox = json!({ "items": [proposal("agent-task-synthetic")] }).to_string();
+            "data": {"source": "agent", "task": task, "title": title, "why": "synthetic follow up"},
+        }));
+    }
+    let inbox = json!({ "items": proposals }).to_string();
     let id = format!("web-accept-{case}");
     let mut home = prepare_setup(&Setup {
         id: Box::leak(id.into_boxed_str()),
@@ -162,7 +172,7 @@ fn seen(home: &Home, output: &std::process::Output) -> Value {
     })
 }
 
-fn native(home: &Home, path: &str) -> Value {
+fn native(home: &Home, path: &str, body: &str) -> Value {
     restore(home);
     let mut cmd = Command::new(BIN);
     cmd.args(["__web-inbox", path]);
@@ -173,15 +183,20 @@ fn native(home: &Home, path: &str) -> Value {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(b"{}").unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
     let output = child.wait_with_output().unwrap();
     seen(home, &output)
 }
 
-fn python(home: &Home, path: &str) -> Value {
+fn python(home: &Home, path: &str, body: &str) -> Value {
     restore(home);
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args(["-c", PYTHON, path, "{}"]);
+    cmd.args(["-c", PYTHON, path, body]);
     base(&mut cmd, home);
     cmd.env("CAREERBREW_NATIVE", "off");
     let output = cmd.output().unwrap();
@@ -192,17 +207,58 @@ fn python(home: &Home, path: &str) -> Value {
 fn an_accept_serves_the_titles_that_python_serves() {
     let path = "/api/inbox/agent-task-synthetic/accept";
     for (case, title, links) in CASES {
-        let home = home(case, title, links);
+        let home = home(case, &[(title, links)]);
         let want = oracle::answer(
             &format!("web-accept/{case}"),
             json!([NOW, title, links]),
-            || python(&home, path),
+            || python(&home, path, "{}"),
         );
-        let got = native(&home, path);
+        let got = native(&home, path, "{}");
         assert!(
             got["answer"].as_str().unwrap().starts_with("200\n"),
             "{case}: {got}"
         );
         assert_eq!(got, want, "{case}");
     }
+}
+
+/// The id that Python gives the group of the open suggestions.
+fn group_id(home: &Home) -> Value {
+    restore(home);
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args([
+        "-c",
+        "from careerbrew.day import inbox; print(inbox.groups(inbox.open_items())[0]['id'])",
+    ]);
+    base(&mut cmd, home);
+    cmd.env("CAREERBREW_NATIVE", "off");
+    let output = cmd.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    json!(String::from_utf8_lossy(&output.stdout).trim())
+}
+
+#[test]
+fn a_confirmed_group_accept_serves_mixed_titles() {
+    let rows = [CASES[0], CASES[1], CASES[3], CASES[4]].map(|(_, title, links)| (title, links));
+    let home = home("group", &rows);
+    let id = oracle::answer("web-accept/group-id", json!([NOW, rows]), || {
+        group_id(&home)
+    });
+    let path = format!("/api/inbox-group/{}/accept", id.as_str().unwrap());
+    let body = json!({"yes": true, "ids": [
+        "agent-task-synthetic",
+        "agent-task-synthetic-1",
+        "agent-task-synthetic-2",
+        "agent-task-synthetic-3",
+    ]})
+    .to_string();
+    let want = oracle::answer("web-accept/group", json!([NOW, rows, body]), || {
+        python(&home, &path, &body)
+    });
+    let got = native(&home, &path, &body);
+    assert!(
+        got["answer"].as_str().unwrap().starts_with("200\n"),
+        "{got}"
+    );
+    assert_eq!(got, want);
 }
