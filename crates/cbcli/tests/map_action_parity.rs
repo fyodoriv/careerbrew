@@ -373,8 +373,8 @@ fn errors_reach_the_web_app_with_their_output() {
         json!({"file": folder.to_str().unwrap()}),
         false,
     );
-    assert_ne!(code, 0, "{out}");
-    assert!(!out.contains("panicked"), "{out}");
+    assert_eq!(code, 2, "{out}");
+    assert!(out.starts_with("error: IsADirectoryError"), "{out}");
     let log = home.read("logs/events.jsonl");
     assert!(
         log.lines()

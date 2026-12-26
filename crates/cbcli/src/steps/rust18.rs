@@ -652,6 +652,27 @@ fn odd_yaml(text: &str) -> bool {
         })
 }
 
+/// A path that Python's `Path` and `repr` both print unchanged.
+fn plain_path(file: &str) -> bool {
+    !file.ends_with('/')
+        && !file.contains("//")
+        && !file.contains("/./")
+        && !file.starts_with("./")
+        && file
+            .chars()
+            .all(|c| (c.is_ascii_graphic() || c == ' ') && c != '\'' && c != '\\')
+}
+
+/// Python fails on a folder: the web app answers 2 and a terminal exits 1.
+fn folder_refused(ctx: &Ctx, file: &str) -> Option<Outcome> {
+    let message = format!("IsADirectoryError: [Errno 21] Is a directory: '{file}'");
+    let mut outcome = super::rust14::cli_error(ctx, "ladder.import", "isadirectoryerror", &message);
+    if ctx.env.caps.via != "ui" {
+        outcome.code = 1;
+    }
+    Some(outcome)
+}
+
 fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
     if file.is_empty() {
@@ -672,6 +693,7 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(meta) if meta.is_file() => {}
         // Python reads a missing file as an empty mapping.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
+        Ok(meta) if meta.is_dir() && plain_path(file) => return folder_refused(ctx, file),
         _ => return None,
     }
     let raw = std::fs::read(src).ok()?;

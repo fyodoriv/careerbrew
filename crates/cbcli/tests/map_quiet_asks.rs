@@ -538,7 +538,7 @@ fn the_command_says_when_no_pop_up_went_out() {
         let alerter = case.home.base.join("bin/alerter");
         fs::remove_file(&alerter).unwrap();
         fs::write(&alerter, tool).unwrap();
-        fs::set_permissions(&alerter, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&alerter, fs::Permissions::from_mode(0o755)).unwrap();
         case.add(&[invoice("t1")]);
         let path = format!("{}:/usr/bin:/bin", case.home.base.join("bin").display());
         let (code, out, err) = case.home.run_with(case.now, &[("PATH", &path)], args);
