@@ -86,7 +86,9 @@ use careerbrew_workexec as _;
 // `step_modules!`, written by `build.rs`: every module file in this folder,
 // then the modules that declare a `STEP`, both in file-name order.
 include!(concat!(env!("OUT_DIR"), "/steps.rs"));
+pub use rust28a::suggestion_popup;
 pub use rust28b::github_headers;
+pub use rust28b::day::run::public_about;
 
 macro_rules! declare_steps {
     ($($module:ident),*; $($step:ident),*) => {
