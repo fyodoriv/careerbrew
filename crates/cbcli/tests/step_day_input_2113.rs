@@ -52,25 +52,34 @@ fn day_verify_preserves_unicode_and_control_characters_in_arguments() {
 }
 
 #[test]
-fn invalid_plugin_steps_leave_the_manifest_error_to_python() {
+fn an_invalid_plugin_step_stops_day_check_and_update_by_name() {
     strict("2026-11-20T09:00:00+00:00");
-    let h = prepare_setup(&Setup {
-        id: "plugin-null-after",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            (
-                "plugins.lock.json",
-                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-            ),
-            (
-                "plugins/sample/careerbrew-plugin.yaml",
-                "name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    after:\n",
-            ),
-        ],
-    });
-    for args in [CHECK, UPDATE] {
-        common::assert_refused_unwritten(&h, args, "a plugin manifest with a null dependency");
+    for (id, field) in [
+        ("plugin-null-after", "after:"),
+        ("plugin-bad-verify", "verify: ''"),
+        ("plugin-bad-timeout", "timeout: 0"),
+    ] {
+        let manifest =
+            format!("name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    {field}\n");
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "plugins.lock.json",
+                    r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+                ),
+            ],
+        });
+        let folder = h.data.join("plugins/sample");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        for args in [CHECK, UPDATE] {
+            common::assert_stopped_unwritten(&h, args, id);
+            let got = observe_current(&h, args, &Side::Native);
+            assert!(common::named_refusal(&got), "{id}: {got:?}");
+        }
     }
 }
 
