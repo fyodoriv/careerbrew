@@ -154,6 +154,10 @@ fn bands_are_fetched_saved_cached_and_shown() {
     ];
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
+    assert!(!seen.lock().unwrap()[0].1.to_string().contains(TOKEN));
+    // With no company the saved bands show and levels.fyi is not called.
+    assert_eq!(levels(&home, &[]), (0, SHOWN.to_owned()));
+    assert_eq!(seen.lock().unwrap().len(), 2);
 
     let log = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
     assert!(log.contains("cli.run"), "{log}");
@@ -165,7 +169,22 @@ fn six_companies_take_two_calls() {
     let (url, seen) = server(200, bands());
     let home = home("levels-batches", &url, &[PLAIN]);
     let args = ["a", "b", "c", "d", "e", "f", WITH_TOKEN[0], WITH_TOKEN[1]];
+    let started = std::time::Instant::now();
     assert_eq!(levels(&home, &args).0, 0);
+    // The second call waits its turn: at most 18 calls a minute.
+    let waited = started.elapsed();
+    assert!(waited.as_millis() >= 3333, "{waited:?}");
+    let (head, body) = seen.lock().unwrap()[0].clone();
+    assert!(head.starts_with("POST / HTTP/1.1"), "{head}");
+    assert!(
+        head.to_ascii_lowercase()
+            .contains("accept: application/json, text/event-stream"),
+        "{head}"
+    );
+    assert_eq!(
+        (&body["jsonrpc"], &body["id"], &body["method"]),
+        (&json!("2.0"), &json!(1), &json!("tools/call"))
+    );
     let sizes: Vec<usize> = seen
         .lock()
         .unwrap()
@@ -191,6 +210,42 @@ fn a_failed_call_says_why_and_saves_nothing() {
             "did not accept the sign-in token",
         ),
         ("levels-429", 429, "no".to_owned(), "rate limit reached"),
+        (
+            "levels-503",
+            503,
+            "no".to_owned(),
+            "levels.fyi answered HTTP 503",
+        ),
+        (
+            "levels-error-text",
+            200,
+            "data: {\"error\": \"rate limited\"}\n".to_owned(),
+            "refused the call: rate limited",
+        ),
+        (
+            "levels-result-list",
+            200,
+            "data: {\"result\": [1]}\n".to_owned(),
+            "a result that is not an object",
+        ),
+        (
+            "levels-content-strings",
+            200,
+            event(json!({"content": ["x"]})),
+            "a reply that is not JSON",
+        ),
+        (
+            "levels-content-text",
+            200,
+            event(json!({"content": "x"})),
+            "content that is not a list",
+        ),
+        (
+            "levels-data-list",
+            200,
+            "data: [1, 2]\n".to_owned(),
+            "no JSON-RPC reply",
+        ),
         (
             "levels-500",
             500,
@@ -236,7 +291,44 @@ fn a_failed_call_says_why_and_saves_nothing() {
         assert_eq!(code, 1, "{id}: {out}");
         assert!(out.contains(why), "{id}: {out}");
         assert!(!out.contains(TOKEN), "{id}");
+        assert_eq!(out.lines().count(), 1, "{id}: {out}");
         assert_eq!(saved(&home), None, "{id}");
+    }
+}
+
+#[test]
+fn a_plain_json_reply_reads_like_an_event_stream() {
+    let data = bands();
+    let plain = data.lines().find_map(|line| line.strip_prefix("data: "));
+    let (url, _) = server(200, plain.unwrap().to_owned());
+    let home = home("levels-plain", &url, &[PLAIN]);
+    let args = ["Example Co", "Empty Co", WITH_TOKEN[0], WITH_TOKEN[1]];
+    assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
+}
+
+#[test]
+fn a_reply_of_another_shape_saves_no_band() {
+    for (id, reply) in [
+        ("levels-shape-list", json!([{"companySlug": "example-co"}])),
+        ("levels-shape-text", json!("rate limited")),
+        ("levels-shape-no-list", json!({"companies": "example-co"})),
+        ("levels-shape-names", json!({"companies": ["example-co"]})),
+        (
+            "levels-shape-rows",
+            json!({"companies": [{"companySlug": "example-co", "levels": ["E5"]}]}),
+        ),
+        (
+            "levels-shape-levels",
+            json!({"companies": [{"companySlug": "example-co", "levels": "E5"}]}),
+        ),
+    ] {
+        let text = reply.to_string();
+        let body = event(json!({"content": [{"type": "text", "text": text}]}));
+        let (url, _) = server(200, body);
+        let home = home(id, &url, &[PLAIN]);
+        let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+        assert_eq!(code, 0, "{id}: {out}");
+        assert!(saved(&home).is_none_or(|bands| bands == json!({})), "{id}");
     }
 }
 
@@ -247,6 +339,7 @@ fn no_token_and_a_refused_host_send_nothing() {
     let (code, out) = levels(&open, &["Example Co"]);
     assert_eq!(code, 1);
     assert!(out.contains("careerbrew secret set levels-fyi"), "{out}");
+    assert_eq!(saved(&open), None);
 
     let closed = home(
         "levels-host",
