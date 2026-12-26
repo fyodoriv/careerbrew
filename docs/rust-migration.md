@@ -14153,7 +14153,7 @@ The data helpers, the free port and the web app pid use `xtask/src/bin/story-dat
 `scripts/e2e.sh` prints how often each story still starts Python through `cb`, and which commands do.
 
 - **Hypothesis**: most `cb` calls of the stories are served natively, so the stories pass with far fewer Python starts.
-- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e`; each share prints `e2e: N Python start(s) from cb`.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e`; each share prints `e2e: N Python start(s) from cb`, and no such line when N is 0.
 - **Success**: every story passes, and the printed counts give the next commands to port.
 - **Pivot**: more than 10 stories fail because a handler still needs Python.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
