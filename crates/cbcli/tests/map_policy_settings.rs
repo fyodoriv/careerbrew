@@ -781,15 +781,12 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     assert!(code != 0 && out.contains("cloud-synced"), "{code} {out}");
     assert!(!cloud.exists());
 
-    // A destination that is not empty gets nothing.
+    // A link inside a folder that holds files gets nothing.
     let trap = from.base.join("trap");
     std::fs::create_dir(&trap).unwrap();
     std::os::unix::fs::symlink(".", trap.join("work")).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &trap);
-    assert!(
-        code != 0 && out.contains("choose an empty folder"),
-        "{code} {out}"
-    );
+    assert!(code != 0 && out.contains("link"), "{code} {out}");
     assert_eq!(std::fs::read_dir(&trap).unwrap().count(), 1);
 
     // A linked destination means its real folder.
@@ -803,6 +800,180 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     assert!(out.contains(&typed), "{out}");
     assert!(real.join("work/note.md").is_file());
     assert!(via.is_symlink());
+}
+
+#[test]
+fn a_restore_into_a_folder_with_files_keeps_its_own_role_and_its_other_files() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    let corporate = Home::new(&[CORPORATE]);
+    // A folder that holds its own role and files.
+    let kept = from.base.join("kept");
+    std::fs::create_dir_all(kept.join("work")).unwrap();
+    let own = "role: corporate\nlabel: its own\n";
+    std::fs::write(kept.join("machine.yaml"), own).unwrap();
+    std::fs::write(kept.join("other.md"), "stays\n").unwrap();
+    std::fs::write(kept.join("work/note.md"), "a longer older note\n").unwrap();
+    // A hard link to a file outside the folder keeps its own text.
+    let outside = from.base.join("outside.md");
+    std::fs::write(&outside, "outside\n").unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &kept);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&kept.join("machine.yaml")), own);
+    assert_eq!(text(&kept.join("other.md")), "stays\n");
+    assert_eq!(text(&kept.join("work/note.md")), "made-up\n");
+
+    std::fs::remove_file(kept.join("work/note.md")).unwrap();
+    std::fs::hard_link(&outside, kept.join("work/note.md")).unwrap();
+    std::fs::remove_file(kept.join("machine.yaml")).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &kept);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&outside), "outside\n");
+    assert_eq!(text(&kept.join("work/note.md")), "made-up\n");
+    // With no role of its own, the folder is marked corporate.
+    assert!(text(&kept.join("machine.yaml")).contains("role: corporate"));
+
+    // A link to a missing file is no role: the folder is still marked.
+    std::fs::remove_file(kept.join("machine.yaml")).unwrap();
+    std::os::unix::fs::symlink("nowhere", kept.join("machine.yaml")).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &kept);
+    assert_eq!(code, 0, "{out}");
+    let marker = std::fs::symlink_metadata(kept.join("machine.yaml")).unwrap();
+    assert!(marker.is_file(), "{marker:?}");
+    assert!(text(&kept.join("machine.yaml")).contains("role: corporate"));
+    assert!(!kept.join("nowhere").exists());
+
+    // A personal machine writes no role.
+    let used = from.base.join("used");
+    std::fs::create_dir(&used).unwrap();
+    std::fs::write(used.join("other.md"), "stays\n").unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    assert_eq!(code, 0, "{out}");
+    assert!(used.join("work/note.md").is_file());
+    assert!(!used.join("machine.yaml").exists());
+
+    // A refused restore writes nothing into such a folder.
+    let (hunting, job) = backup(&[("jobs/seen.yaml", "made: up\n")]);
+    let full = hunting.base.join("full");
+    std::fs::create_dir(&full).unwrap();
+    std::fs::write(full.join("other.md"), "stays\n").unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &hunting, &job, &full);
+    assert!(code != 0 && out.contains("job-hunt"), "{code} {out}");
+    assert_eq!(std::fs::read_dir(&full).unwrap().count(), 1);
+}
+
+/// Every name below `folder` with its text.
+fn tree(folder: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(next) = folders.pop() {
+        for entry in std::fs::read_dir(next).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path.clone());
+                found.push((path, String::new()));
+            } else {
+                let body = text(&path);
+                found.push((path, body));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn a_restore_that_fails_leaves_a_used_folder_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
+    let (from, archive) = backup(&[
+        ("a.md", "new\n"),
+        ("new/deep.md", "new\n"),
+        ("work/note.md", "new\n"),
+    ]);
+    let used = from.base.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    std::fs::write(used.join("a.md"), "old\n").unwrap();
+    std::fs::write(used.join("work/note.md"), "old\n").unwrap();
+    let before = tree(&used);
+    let mode = |bits| {
+        std::fs::set_permissions(used.join("work"), std::fs::Permissions::from_mode(bits)).unwrap()
+    };
+    // The last folder takes no new file, so the restore stops part way.
+    mode(0o500);
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    mode(0o755);
+    assert!(
+        code != 0 && out.contains("could not restore"),
+        "{code} {out}"
+    );
+    assert_eq!(tree(&used), before);
+
+    // A file where the backup holds a folder is found before any write.
+    std::fs::remove_dir_all(used.join("work")).unwrap();
+    std::fs::write(used.join("work"), "a file\n").unwrap();
+    let before = tree(&used);
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    assert!(
+        code != 0 && out.contains("could not restore"),
+        "{code} {out}"
+    );
+    assert_eq!(tree(&used), before);
+}
+
+/// A Mac reads both spellings as the data folder; their text does not match it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_restore_refuses_another_spelling_of_the_data_folder() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    from.write("work/note.md", "live\n");
+    let other = format!("/System/Volumes/Data{}", from.data.display());
+    for spelling in [from.base.join("DATA"), PathBuf::from(other)] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &spelling);
+        assert!(
+            code != 0 && out.contains("outside the active vault"),
+            "{spelling:?}: {code} {out}"
+        );
+        assert_eq!(from.read("work/note.md"), "live\n");
+    }
+}
+
+#[test]
+fn a_restore_never_writes_into_the_active_data_folder() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    from.write("work/note.md", "live\n");
+    let alias = from.base.join("alias");
+    std::os::unix::fs::symlink(&from.data, &alias).unwrap();
+    // The folder itself, one inside it, one around it and a link to it.
+    for folder in [
+        from.data.clone(),
+        from.data.join("work"),
+        from.base.clone(),
+        alias,
+    ] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &folder);
+        assert!(
+            code != 0 && out.contains("outside the active vault"),
+            "{folder:?}: {code} {out}"
+        );
+        assert_eq!(from.read("work/note.md"), "live\n");
+    }
+}
+
+#[test]
+fn a_restore_takes_a_long_file_name_and_names_what_a_stopped_one_left() {
+    let long = format!("work/{}.md", "a".repeat(250));
+    let (from, archive) = backup(&[(&long, "made-up\n")]);
+    let used = from.base.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    let left = used.join("work/.restore.123.0a1b2c3d.tmp");
+    std::fs::write(&left, "half\n").unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&used.join(&long)), "made-up\n");
+    assert!(
+        out.contains("left by a stopped restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
+        "{out}"
+    );
+    assert_eq!(text(&left), "half\n");
 }
 
 #[test]
