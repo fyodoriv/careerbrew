@@ -230,3 +230,23 @@ fn a_bad_rules_file_is_named_with_the_fix() {
         assert!(text(&h, "work/evidence.jsonl").is_empty(), "{case}");
     }
 }
+
+/// A `when` key that is a number is named as Python names it, natively.
+#[test]
+fn a_rule_key_that_is_not_text_is_named() {
+    let mut h = connected(
+        "2088-pull-number-key",
+        &[
+            ("work/connectors.yaml", PAGERDUTY),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n  - {when: {1: x}, triage: noise}\n",
+            ),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let got = observe(&h, &["work", "feed", "pull"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("unknown key 1 in when"), "{got:?}");
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+}
