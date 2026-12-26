@@ -320,7 +320,7 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
         std::env::set_var(key, value);
     }
 
-    let log = web_get(&h, "/api/daylog");
+    let log: Value = serde_json::from_str(&run(&h, &["__web-daylog"])).unwrap();
     let details = find(&log, "details").unwrap_or_else(|| panic!("{log}"));
     let shipped = &details["done"]["Shipped"][0];
     assert_eq!(shipped["url"], "https://github.example.com/o/r/pull/7");
