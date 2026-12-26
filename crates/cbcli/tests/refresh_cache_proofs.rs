@@ -474,6 +474,8 @@ result=$(/usr/bin/git "$@") && [ -n "$result" ] || { touch "$FIXTURE/git-failed"
 printf '%s\n' "$result""#,
     );
     let after = plan();
+    // Refresh also runs commands such as fetch that can succeed silently.
+    fs::remove_file(f.root.join("bin/git")).unwrap();
     assert!(!f.root.join("git-failed").exists());
     // Each folder's root is asked once in one plan.
     let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
