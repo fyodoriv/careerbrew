@@ -3288,6 +3288,7 @@ fn feed_transcript_hands_over_a_wrong_typed_event_field() {
         r#""at":true"#,
         r#""at":-1.5"#,
         r#""at":"inf""#,
+        r#""at":"1e300""#,
         r#""kind":true"#,
         r#""actor_id":["a"]"#,
         r#""url":{}"#,

@@ -410,13 +410,14 @@ fn plain_event(object: &Value) -> bool {
     let text_or_null = |value: &Value| value.is_string() || value.is_null();
     let time = match &at {
         Value::Number(number) => number.as_f64().is_some_and(|n| n >= 0.0),
-        // `float()` also takes spaces and underscores.
+        // `float()` also takes spaces and underscores. Past `time_t`,
+        // `datetime.fromtimestamp` stops.
         Value::String(value) => {
             value.trim() == value
                 && !value.contains('_')
                 && value
                     .parse::<f64>()
-                    .map_or(true, |n| n.is_finite() && n >= 0.0)
+                    .map_or(true, |n| (0.0..9.2e18).contains(&n))
         }
         _ => false,
     };
