@@ -344,8 +344,20 @@ fn hashable_tags(tags: &Canon) -> bool {
     }
 }
 
-/// True when Python may answer without reading the damaged `rel`. The command
-/// then goes to Python.
+/// A saved YAML file with a byte-order mark after the first one. The native
+/// reader refuses it and PyYAML may read it, so it is not a damaged file
+/// (#2175).
+pub(in crate::steps) fn stray_mark(store: &Store<'_>, root: &Path, rel: &str) -> bool {
+    rel.ends_with(".yaml")
+        && store
+            .read_text(&root.join(rel), None, false)
+            .ok()
+            .flatten()
+            .is_some_and(|text| json_yaml::stray_mark(&text))
+}
+
+/// True when Python may answer without reading the damaged `rel`, or may read
+/// it. The command then goes to Python.
 pub(in crate::steps) fn python_may_skip(
     store: &Store<'_>,
     root: &Path,
@@ -353,6 +365,9 @@ pub(in crate::steps) fn python_may_skip(
     rel: &str,
     command: DayCommand,
 ) -> bool {
+    if stray_mark(store, root, rel) {
+        return true;
+    }
     // In or just before a meeting, `day next` reads only the projects.
     if command == DayCommand::Next && rel != "work/projects.yaml" && meets_on(store, root, day) {
         return true;

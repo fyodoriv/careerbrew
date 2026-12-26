@@ -406,12 +406,12 @@ impl Checkout {
     fn new(role: &str) -> Self {
         let home = Home::new();
         let repo = home.path("repo");
-        for folder in ["target/release", "src/careerbrew", "private"] {
+        for folder in ["target/release", "config", "private"] {
             std::fs::create_dir_all(repo.join(folder)).unwrap();
         }
         for file in [
-            "src/careerbrew/console.py",
-            "pyproject.toml",
+            "config/native-routes.txt",
+            "Cargo.toml",
             "private/.plaintext",
         ] {
             std::fs::write(repo.join(file), "").unwrap();

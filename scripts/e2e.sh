@@ -3,6 +3,8 @@
 # Each test drives the real program the way a user does, with synthetic data,
 # and checks the screen or output, the files, and the log event.
 # Every story file tests/e2e/us-*.sh runs (helpers without the us- prefix do not).
+# E2E_STORIES="us-62-notifications ..." runs only those files (a short hosted
+# run, docs/ci.md). `scripts/e2e.sh check "<names>"` only checks the names.
 # E2E_COLD=1 also re-installs dependencies, like a stranger on a new machine.
 #
 # Story files run in parallel, E2E_JOBS at a time (default: the CPU count;
@@ -18,10 +20,30 @@
 # the inputs did not change during the run, and never outside a git checkout.
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
-  echo "Usage: scripts/e2e.sh [--help]"
+  echo "Usage: scripts/e2e.sh [--help | check \"<story names>\"]"
   exit 0
 fi
 script_dir="$(dirname "$0")"
+# The story files of a list of names, one per line. A name that is not a story
+# file stops the run. The list comes from a workflow input: it is only data.
+story_files() {
+  local LC_ALL=C name names=() seen=" "
+  read -r -d '' -a names <<< "$1" || true
+  [ ${#names[@]} -gt 0 ] || { echo "e2e: no story name given" >&2; return 2; }
+  for name in "${names[@]}"; do
+    if ! [[ "$name" =~ ^us-[0-9a-z-]+$ ]] || [ ! -f "$script_dir/../tests/e2e/$name.sh" ]; then
+      printf "e2e: unknown story '%s': give names of the files in tests/e2e/ without .sh, such as us-62-notifications\n" "$name" >&2
+      return 2
+    fi
+    [[ "$seen" == *" $name "* ]] || printf 'tests/e2e/%s.sh\n' "$name"
+    seen+="$name "
+  done
+}
+if [[ "${1:-}" == check ]]; then
+  files="$(story_files "${2:-}")"
+  printf '%s\n' "$files"
+  exit 0
+fi
 if [[ -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run >/dev/null 2>&1; then
   # The stories start Playwright: a browser run (heavy_run_browser_slots, dotfiles #887). A browser
   # started inside the slot does not count by itself, so the outer run carries the flag.
@@ -36,6 +58,16 @@ key="$(scripts/input-key.sh 2>/dev/null)" || key=""
 shopt -s nullglob
 tests=(tests/e2e/us-*.sh)
 [ ${#tests[@]} -gt 0 ] || { echo "e2e: no tests/e2e/us-*.sh yet" >&2; exit 1; }
+
+export -n E2E_STORIES # as E2E_SHARD below: a nested run takes all its files
+if [ -n "${E2E_STORIES:-}" ]; then
+  script_dir=scripts
+  files="$(story_files "$E2E_STORIES")"
+  tests=()
+  while IFS= read -r t; do tests+=("$t"); done <<< "$files"
+  E2E_SHARD="" # the named files are the whole run
+  echo "e2e: only ${#tests[@]} named file(s)"
+fi
 
 # E2E_SHARD=i/n runs one share of the story files (the hosted gate runs the
 # shares in parallel jobs, docs/ci.md). A story's line "# e2e: weight: <s>"
@@ -98,7 +130,7 @@ if [ $(( ${#browser[@]} + ${#other[@]} )) -gt 0 ]; then
 fi
 for t in ${serial[@]+"${serial[@]}"}; do run_file "$t"; done
 
-if [ -z "${E2E_SHARD:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
+if [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/input-key.sh 2>/dev/null)" = "$key" ]; then
   mkdir -p .metrics
   saved="$(mktemp .metrics/e2e-results.XXXXXX)"
   sep=""

@@ -303,10 +303,11 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
-    // Planning from these records is Python's: nothing is written here.
-    let (code, out) = home.run(&["day", "plan"]);
-    assert_eq!(code, 64, "{out}");
-    assert_eq!(home.read("day/plan-2026-10-19.json"), "");
+    // Both sides plan each such task with the usual hour and a ratio of 1.0.
+    let out = home.ok(&["day", "plan"]);
+    assert!(out.contains("estimates x1.0"), "{out}");
+    let plan = home.read("day/plan-2026-10-19.json");
+    assert!(plan.contains("legacy 0") && !plan.contains("NaN"), "{plan}");
 }
 
 /// Views answer in process, so this is the one test that sets the environment.

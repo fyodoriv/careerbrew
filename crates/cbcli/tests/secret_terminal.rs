@@ -5,6 +5,28 @@ mod common;
 
 use common::*;
 
+/// The typed value. No file of the home may hold it after a run.
+const VALUE: &str = "fixture-only-value";
+
+/// Reads the raw bytes of every file under `dir`.
+fn assert_value_absent(dir: &std::path::Path) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            assert_value_absent(&path);
+        } else {
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(
+                !bytes
+                    .windows(VALUE.len())
+                    .any(|part| part == VALUE.as_bytes()),
+                "the typed value is in {}",
+                path.display()
+            );
+        }
+    }
+}
+
 /// The clock and the prepared home of `step_rust04.rs`.
 const NOW: &str = "2026-11-20T09:00:00";
 
@@ -84,41 +106,60 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
         }
         assert!(output.contains("value for synth-service (input hidden): "));
         assert!(output.contains(answer), "{output:?}");
-        assert!(!output.contains("fixture-only-value"));
+        assert!(!output.contains(VALUE));
+        assert_value_absent(&home.data);
+        assert_value_absent(&home.home);
+        // The version is no part of this case.
         let events: Vec<_> = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
             .unwrap()
             .lines()
-            .map(common::normalize)
+            .map(|row| {
+                common::normalize(row)
+                    .split_inclusive(';')
+                    .filter(|part| !part.starts_with("v\""))
+                    .collect::<String>()
+            })
             .collect();
         let mut files = Vec::new();
         common::walk(&home.data, &home.data, &mut files);
         files.sort();
-        (output, events, files)
+        (events, files)
     };
 
     let check = |code, answer| {
         let mut native = Command::new(BIN);
         base(&mut native, &home);
         native.args(args);
-        read_terminal(native, code, answer);
+        read_terminal(native, code, answer)
     };
-    check(0, "stored as keychain:synth-service");
+    let (events, files) = check(0, "stored as keychain:synth-service");
+    assert_eq!(
+        events,
+        [r#"command": "secret.set";event": "cli.run";status": "ok";via": "cli";"#]
+    );
+    assert_eq!(files, [file_line(".plaintext", b"")]);
 
     let saved = home._dir.path().join("snap/data");
     let plugin = saved.join("plugins/acme");
     std::fs::create_dir_all(&plugin).unwrap();
-    std::fs::write(
-        plugin.join("careerbrew-plugin.yaml"),
-        "name: acme\nversion: '1'\npolicy:\n  secret_backends: [op]\n",
-    )
-    .unwrap();
-    std::fs::write(
-        saved.join("plugins.lock.json"),
-        r#"{"plugins":{"acme":{}}}"#,
-    )
-    .unwrap();
-    check(
+    let manifest = "name: acme\nversion: '1'\npolicy:\n  secret_backends: [op]\n";
+    let lock = r#"{"plugins":{"acme":{}}}"#;
+    std::fs::write(plugin.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    std::fs::write(saved.join("plugins.lock.json"), lock).unwrap();
+    let (events, files) = check(
         2,
         "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
+    );
+    assert_eq!(
+        events,
+        [r#"command": "secret.set";error": "secreterror";event": "cli.error";via": "cli";"#]
+    );
+    assert_eq!(
+        files,
+        [
+            file_line(".plaintext", b""),
+            file_line("plugins.lock.json", lock.as_bytes()),
+            file_line("plugins/acme/careerbrew-plugin.yaml", manifest.as_bytes()),
+        ]
     );
 }

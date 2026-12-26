@@ -219,6 +219,61 @@ fn a_refusal_inside_the_check_writes_no_data() {
     assert_eq!(data_of(&root), before);
 }
 
+/// The Send button is on when Slack is a source of the owner, or connected
+/// with `careerbrew connect slack`, as in Python's `_slack_source()`.
+#[test]
+fn the_draft_knows_a_slack_source_of_the_owner() {
+    let slack = "- {kind: slack, token: 'env:SYNTHETIC_SLACK'}\n";
+    let jira = "- {kind: jira, token: 'env:SYNTHETIC_JIRA'}\n";
+    let email = "timezone: America/New_York\npm_send_via: email\n";
+    let plain = "timezone: America/New_York\n";
+    // (settings, file, text, wanted `slack_configured`)
+    let cases = [
+        (
+            plain,
+            "work/connectors.yaml",
+            format!("connectors:\n{slack}"),
+            true,
+        ),
+        (
+            plain,
+            "work/sources.yaml",
+            format!("sources:\n{slack}"),
+            true,
+        ),
+        (
+            plain,
+            "work/connectors.yaml",
+            format!("connectors:\n{jira}"),
+            false,
+        ),
+        (
+            email,
+            "work/connectors.yaml",
+            format!("connectors:\n{slack}"),
+            false,
+        ),
+    ];
+    for (settings, file, text, wanted) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let mut files = serde_json::Map::new();
+        files.insert("settings.yaml".into(), json!(settings));
+        files.insert(file.into(), json!(text));
+        let (root, _) = home_of(&json!({ "files": files }), &base);
+        let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{file} {text}: {out:?}");
+        let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            view["pm"]["slack_configured"],
+            json!(wanted),
+            "{file} {text}"
+        );
+    }
+}
+
 /// Records of other features do not make the web day log hand over (#1952).
 #[test]
 fn records_the_day_log_never_reads_do_not_hand_it_over() {
@@ -488,34 +543,39 @@ fn a_remote_source_does_not_hand_the_log_over() {
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
     let pinned = "2026-11-05T09:30:00";
-    // (case, data file, text, clock)
+    // (case, data file, text, clock, exit code)
     let cases = [
         (
-            "a project with a source",
+            // Python stops here too: `'str' object has no attribute 'get'`.
+            "a source that is text, not a mapping",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
             pinned,
+            1,
         ),
         (
             "a checked note needs an offset",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
             pinned,
+            64,
         ),
         (
             "a row only Python can read",
             "work/feed/events.jsonl",
             "{\"id\": 5, \"personal\": true}\n",
             pinned,
+            64,
         ),
         (
             "a pin with an offset",
             "settings.yaml",
             settings,
             "2026-11-05T23:30:00-08:00",
+            64,
         ),
     ];
-    for (name, file, text, now) in cases {
+    for (name, file, text, now, exit) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let mut files = serde_json::Map::new();
@@ -524,9 +584,18 @@ fn a_refused_day_log_changes_nothing() {
         let (root, _) = home_of(&json!({ "files": files }), &base);
         let before = folder(&root);
         let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
-        let code = out.status.code();
-        assert_eq!(code, Some(64), "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        assert_eq!(out.status.code(), Some(exit), "{name}");
+        let mut after = folder(&root);
+        if exit == 1 {
+            // An answer writes its event row and nothing else.
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+            let answer = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                answer.contains("cannot read work/projects.yaml"),
+                "{answer}"
+            );
+        }
+        assert_eq!(after, before, "{name}");
     }
 }
 
