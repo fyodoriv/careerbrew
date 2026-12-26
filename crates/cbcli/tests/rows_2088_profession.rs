@@ -353,6 +353,7 @@ fn nothing_private_is_sent() {
     let to = json!(format!("engineer at {EMPLOYER}"));
     let refused = home.refused(&with(with(question(), "to", to), "meanings", json!([])));
     assert!(!refused.contains(EMPLOYER), "{refused}");
+    assert!(refused.contains("contains a sensitive term"), "{refused}");
     assert_eq!(home.asked(), None);
 }
 
@@ -1029,6 +1030,10 @@ fn wrong_requests() {
         (&["set", "--set", "pay_floor=abc"][..], "must be a number"),
         (&["set", "--set", "salary=1"], "use KEY=VALUE"),
         (&["show"], "no report yet"),
+        (
+            &["check", "--from", "a", "--to", "b", "--country", "ZZ"],
+            "country must be one of",
+        ),
     ] {
         let mut all = vec!["jobs", "profession"];
         all.extend(args);

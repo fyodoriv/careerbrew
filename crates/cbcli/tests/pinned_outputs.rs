@@ -162,18 +162,14 @@ fn saved_records_and_reports_carry_the_pinned_time() {
                 "--competencies",
                 "leadership",
             ],
-            "prep",
-            "2026-01-05",
+            "prep/stories.yaml",
+            "added: '2026-01-05'",
         ),
     ];
     let mut wrong = Vec::new();
     for (args, file, stamp) in cases {
         let (code, out) = home.run(args);
-        let saved = if file == "prep" {
-            texts(&home.data.join(file))
-        } else {
-            home.read(file)
-        };
+        let saved = home.read(file);
         if code != 0 || !saved.contains(stamp) {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
@@ -218,7 +214,7 @@ fn every_later_record_has_the_pinned_time() {
         (
             &["approvals", "decide", &approval, "approved"],
             "approvals.json",
-            "2026-01-05T13:00",
+            "\"decided_at\": \"2026-01-05T13:00",
         ),
         (
             &["goals", "set", "Promotion case", "--kind", "promotion"],
@@ -289,6 +285,20 @@ fn every_later_record_has_the_pinned_time() {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
     }
+    // The card grade above wrote under `tutor` too, so read the attempt's row.
+    let attempts = home.read("tutor/attempts.jsonl");
+    let attempted = attempts.lines().any(|line| {
+        let row: Value = serde_json::from_str(line).unwrap();
+        let at = row["at"].as_str().unwrap_or_default();
+        row["item"] == "arrays-two-pointers-1" && at.starts_with("2026-01-05T13:00")
+    });
+    if !attempted {
+        wrong.push(format!("drill attempt: {attempts}"));
+    }
+    let lock = home.read("plugins.lock.json");
+    if !lock.contains("\"installed_at\": \"2026-01-05T13:00") {
+        wrong.push(format!("plugin installed_at: {lock}"));
+    }
     for (args, line) in [
         (&["cards", "stats"][..], "reviewed today 1"),
         (&["metrics", "weekly"], "weekly-2026-W02"),
@@ -343,7 +353,9 @@ fn every_later_record_has_the_pinned_time() {
     let sealed = fs::read(&bundle).unwrap();
     let plain = careerbrew_vault::backup::decrypt_archive(&sealed, key.trim()).unwrap();
     let plain = String::from_utf8(plain).unwrap();
-    if !plain.contains("2026-01-05T13:00") {
+    let exported: Value = serde_json::from_str(&plain).unwrap();
+    let at = exported["at"].as_str().unwrap_or_default();
+    if !at.starts_with("2026-01-05T13:00") {
         wrong.push(format!("sync export: {plain}"));
     }
     // A stamp at 20:00 at UTC-4 is the next day in UTC.
