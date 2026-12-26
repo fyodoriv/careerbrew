@@ -9,7 +9,7 @@ use oracle::{answer, prepare_setup, result, start};
 
 #[test]
 fn work_project_show_matches_python() {
-    strict("2026-11-30T09:00:00");
+    strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "map-2088-project-show",
         cli: &[],
