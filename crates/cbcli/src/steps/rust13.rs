@@ -3006,63 +3006,108 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
-/// The first installed Jira source provides assignments before inbox writes.
-fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(String, Pairs)>> {
-    use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+/// The Jira search of one source, checked and ready to send.
+struct TicketSearch {
+    transport: careerbrew_sources::transport::Transport,
+    url: String,
+    headers: [(&'static str, String); 1],
+    allowed: Option<Vec<String>>,
+}
 
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if !policy["allowed_connectors"].is_null()
-        && !policy["allowed_connectors"]
-            .as_array()?
-            .iter()
-            .any(|kind| kind == "jira")
-    {
-        return None;
-    }
-    let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
-    if transport.requires_proxy_handoff() {
-        return None;
-    }
-    let base = cstr(config, "base_url")?.trim_end_matches('/');
-    let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
-    let allowed = allowed_hosts().ok()?;
-    http::check_host(&url, allowed.as_deref()).ok()?;
-    let email = cstr(config, "email").unwrap_or_default();
-    let token = transport::secret(cstr(config, "token")?).ok()?;
-    let headers = [("Authorization", connectors::jira_auth(email, &token))];
-    let (answer, body) = match transport.get_json_text(&url, &headers, allowed.as_deref()) {
-        Ok(answer) => answer,
-        Err(_) => return Some(Vec::new()),
-    };
-    let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
-    let issues = match answer.get("issues") {
-        Some(issues) => issues.as_array()?.as_slice(),
-        None => &[],
-    };
-    let mut candidates = Vec::new();
-    for (at, issue) in issues.iter().enumerate() {
-        let key = issue["key"].as_str()?;
-        if !tracked.contains(key) {
-            // Python's text holds `str(summary or "")`; its title holds
-            // `str(summary)`, so a null summary reads `None` there.
-            let summary = issue["fields"].get("summary");
-            let title = match summary {
-                Some(summary) => ordered
-                    .as_ref()
-                    .and_then(|answer| saved_summary(answer, at))
-                    .and_then(careerbrew_day::py_str_ordered)
-                    .or_else(|| careerbrew_day::py_str(summary))?,
-                None => String::new(),
-            };
-            let said = if careerbrew_day::truthy(summary) {
-                title.clone()
-            } else {
-                String::new()
-            };
-            candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
+impl TicketSearch {
+    /// Every check of the source that can hand over to Python. It reads the
+    /// token, which may run a password tool, and sends nothing.
+    fn check(config: &Canon) -> Option<TicketSearch> {
+        use careerbrew_sources::{allowed_hosts, connectors, http, transport};
+
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if !policy["allowed_connectors"].is_null()
+            && !policy["allowed_connectors"]
+                .as_array()?
+                .iter()
+                .any(|kind| kind == "jira")
+        {
+            return None;
         }
+        let transport = transport::Transport::from_env().within(std::time::Duration::from_secs(30));
+        if transport.requires_proxy_handoff() {
+            return None;
+        }
+        let base = cstr(config, "base_url")?.trim_end_matches('/');
+        let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
+        let allowed = allowed_hosts().ok()?;
+        http::check_host(&url, allowed.as_deref()).ok()?;
+        let email = cstr(config, "email").unwrap_or_default();
+        let token = transport::secret(cstr(config, "token")?).ok()?;
+        let headers = [("Authorization", connectors::jira_auth(email, &token))];
+        Some(TicketSearch {
+            transport,
+            url,
+            headers,
+            allowed,
+        })
     }
-    Some(candidates)
+
+    /// The first installed Jira source provides assignments before inbox
+    /// writes. It asks once, and the caller never hands over after it: None
+    /// is an answer this port cannot list.
+    fn send(self, tracked: &str) -> Option<Vec<(String, Pairs)>> {
+        let (answer, body) =
+            match self
+                .transport
+                .get_json_text(&self.url, &self.headers, self.allowed.as_deref())
+            {
+                Ok(answer) => answer,
+                Err(_) => return Some(Vec::new()),
+            };
+        let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
+        let issues = match answer.get("issues") {
+            None => &[],
+            // Python walks an empty mapping or text as no ticket.
+            Some(Value::Object(map)) if map.is_empty() => &[],
+            Some(Value::String(text)) if text.is_empty() => &[],
+            Some(issues) => issues.as_array()?.as_slice(),
+        };
+        let mut candidates = Vec::new();
+        for (at, issue) in issues.iter().enumerate() {
+            let key = issue["key"].as_str()?;
+            if !tracked.contains(key) {
+                // Python's text holds `str(summary or "")`; its title holds
+                // `str(summary)`, so a null summary reads `None` there.
+                let summary = issue["fields"].get("summary");
+                let title = match summary {
+                    Some(summary) => ordered
+                        .as_ref()
+                        .and_then(|answer| saved_summary(answer, at))
+                        .and_then(careerbrew_day::py_str_ordered)
+                        .or_else(|| careerbrew_day::py_str(summary))?,
+                    None => String::new(),
+                };
+                let said = if careerbrew_day::truthy(summary) {
+                    title.clone()
+                } else {
+                    String::new()
+                };
+                candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
+            }
+        }
+        Some(candidates)
+    }
+}
+
+/// A saved open ticket item, as the candidate Jira would give for it: a
+/// proposal with no origin.
+fn saved_ticket(item: &Canon) -> Option<(String, Pairs)> {
+    let Canon::Map(pairs) = item else {
+        return None;
+    };
+    if cstr(item, "status")? != "open" || cstr(item, "kind")? != "new-task" {
+        return None;
+    }
+    let mut fields = pairs.clone();
+    fields.retain(|(key, _)| !matches!(key, Canon::Str(key) if key == "origin"));
+    inbox::set_key(&mut fields, "type", ctext("proposal"));
+    Some((cstr(item, "id")?.to_owned(), fields))
 }
 
 /// `row` with each truthy value of `keys` replaced by Python's `str()` of
@@ -3337,11 +3382,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
     fresh.extend(memory_questions(&store, root)?);
-    let mut assigned = Vec::new();
-    if let Some(config) = jira {
-        assigned = assigned_ticket_candidates(&config, &tracked.join(" "))?;
-    }
-    fresh.splice(tickets_at..tickets_at, assigned);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
@@ -3352,10 +3392,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
-    let merge = |items| {
+    let merge = |items, fresh: &[(String, Pairs)]| {
         merge_inbox(
             items,
-            (&fresh, resets.as_ref()),
+            (fresh, resets.as_ref()),
             &proposed,
             signals.as_ref(),
             &created,
@@ -3363,7 +3403,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             (terms, show, &view, at.to_utc(), question_limit),
         )
     };
-    let checked = merge(stored)?;
     let failed = || {
         cli_error(
             ctx,
@@ -3372,6 +3411,26 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "could not refresh the inbox; check the saved inbox before retrying",
         )
     };
+    // A saved inbox this port cannot merge hands over here, before the token
+    // is read and Jira is asked. A saved open ticket stays in this dry merge,
+    // as if Jira still gave it, so an odd one is found now.
+    let mut dry = fresh.clone();
+    if jira.is_some() {
+        dry.extend(stored.iter().filter_map(saved_ticket));
+    }
+    let mut checked = merge(stored.clone(), &dry)?;
+    if let Some(config) = &jira {
+        let search = TicketSearch::check(config)?;
+        // From this request on, nothing goes to Python.
+        let Some(assigned) = search.send(&tracked.join(" ")) else {
+            return failed();
+        };
+        fresh.splice(tickets_at..tickets_at, assigned);
+        let Some(merged) = merge(stored, &fresh) else {
+            return failed();
+        };
+        checked = merged;
+    }
     let Ok(_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
         return failed();
     };
@@ -3386,7 +3445,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         maybe,
     } = if current == before {
         checked
-    } else if let Some(refreshed) = merge(latest) {
+    } else if let Some(refreshed) = merge(latest, &fresh) {
         refreshed
     } else {
         return failed();
