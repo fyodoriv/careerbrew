@@ -7620,6 +7620,27 @@ missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
 Before retrying, check the request headers without a token and observe which
 files the resolver opens. Repeat the sample against the updated proofs.
 
+**Review of the first three audit groups (#2276).** Classify each missing
+assertion before changing a proof. A needs a native test of the result,
+saved data, owner policy or privacy boundary. B drops a detail of the old
+check. C describes a Python implementation detail.
+
+| Group | A | B | C | Total |
+|---|---:|---:|---:|---:|
+| Watcher, signals, day end, sources, job search, mail and proof pack | 32 | 0 | 3 | 35 |
+| Actions, Indie, sign-in, links, quiet projects, learning, clocks and corrections | 16 | 5 | 0 | 21 |
+| Cache, work steps, profile, Levels, backup and public cards | 6 | 4 | 0 | 10 |
+| Total | 54 | 9 | 3 | 66 |
+
+- **Hypothesis**: A separate reason for a dropped detail lets reviewers see
+  what was omitted without giving an unproved function a covered verdict.
+- **Measurement**: Run `cargo xtask check-unit-test-map` in hosted checks and
+  the proof checker tests in the hosted `xtask` part.
+- **Success**: All 9 omissions have a reason and a companion proof. Accept
+  0 empty reasons and 0 covered functions supported only by an omission.
+- **Pivot**: If 1 omission can replace a proof, keep the file partly covered.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
+
 #### Developer tool parity
 
 **Hypothesis.** The native event lists, work-day counters and model
