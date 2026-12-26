@@ -601,7 +601,9 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
     let fixture = cases();
     let mut wrong = Vec::new();
     for case in fixture["cases"].as_array().unwrap() {
-        if case["owner"] != "python" {
+        // The pinned replay holds the recorded `native` cases. The `python`
+        // and `native-live` cases are only here.
+        if case["owner"] == "native" {
             continue;
         }
         let id = case["id"].as_str().unwrap();
@@ -615,6 +617,12 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
             let body = mask(home, &body);
             let mut body: Value = serde_json::from_str(&body).unwrap_or(Value::String(body));
             mask_minute(&mut body);
+            // The warmer's progress is a race between two servers.
+            if id == "live-ping" {
+                if let Some(body) = body.as_object_mut() {
+                    body.remove("warm");
+                }
+            }
             let after: BTreeMap<&str, Option<String>> = case["after"]
                 .as_array()
                 .into_iter()
