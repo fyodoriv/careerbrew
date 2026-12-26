@@ -515,3 +515,41 @@ fn assert_clock_end(fixture: ClockEndHome) {
 fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
     assert_clock_end(ClockEndHome::ConfiguredCycle);
 }
+
+// Live: `day end` prints the write time of a file that it has just made.
+#[test]
+fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-grow-goal",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("goals.yaml", GROW_GOAL),
+            ("work/tasks.yaml", GROW_TASKS),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+        let (got, _) = compare_live(&home, args, true, "a first end with a grow goal");
+        assert!(got
+            .files
+            .iter()
+            .any(|f| f.starts_with("growth/days.jsonl ")));
+        assert!(got.events.iter().any(|row| row.contains("growth.day")));
+    }
+    restore(&home);
+    let first = observe_current(&home, &["day", "end"], &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    // The ended day is where the next runs start.
+    std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
+    let live = home.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    common::copy_tree(live, &snap);
+    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
+        let (got, _) = compare_live(&home, args, true, "a repeated end with a grow goal");
+        assert!(got.events.iter().any(|row| row.contains("growth.day")));
+    }
+}

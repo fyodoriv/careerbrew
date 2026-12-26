@@ -90,8 +90,32 @@ fn prepare_setup(setup: &Setup) -> Home {
             keep(&home);
         }
     }
+    name_random_setup_values(setup, &home);
     home
 }
+
+/// A setup command makes a random web token or project id. Each gets one
+/// fixed value, so that two recordings start from the same files.
+fn name_random_setup_values(setup: &Setup, home: &Home) {
+    if setup.cli.iter().any(|args| args.contains(&"rotate-token")) {
+        let token = json!({"token": "synthetic-web-token-0123456789",
+            "created": "2026-11-20T09:00:00+00:00"});
+        std::fs::write(home.data.join("day/web-token.json"), token.to_string()).unwrap();
+        keep(home);
+    }
+    let path = home.data.join("work/projects.yaml");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        let ids = identities(home);
+        if !setup.cli.is_empty() && !ids.is_empty() {
+            let text = ids.iter().fold(text, |text, id| text.replace(id, FIXED_ID));
+            std::fs::write(&path, text).unwrap();
+            keep(home);
+        }
+    }
+}
+
+/// A `uuid4().hex` with letters, so that YAML never reads it as a number.
+const FIXED_ID: &str = "aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa";
 
 const NOW: &str = "2026-11-20T09:00:00";
 
@@ -375,12 +399,34 @@ fn selected_team_schedule_matches_python() {
                     "sample:\n  work_start: '08:30'\n  work_end: '15:30'\n  work_wrap_minutes: 15\n  work_days: [0, 1, 2, 3, 4]\n",
                 )
                 .unwrap();
-            let added = python(home, &["plugin", "add", plugin.to_str().unwrap()])
-                .env("CAREERBREW_NATIVE", "off")
-                .output()
-                .unwrap();
-            assert!(added.status.success(), "{added:?}");
+            let lock = home.data.join("plugins.lock.json");
+            let root = home.home.parent().unwrap().parent().unwrap();
+            let root = root.to_str().unwrap();
+            if oracle::recording() {
+                let added = python(home, &["plugin", "add", plugin.to_str().unwrap()])
+                    .env("CAREERBREW_NATIVE", "off")
+                    .output()
+                    .unwrap();
+                assert!(added.status.success(), "{added:?}");
+            }
+            let key = format!("team-plugin/{}", setup.id);
+            let saved = oracle::answer(&key, json!(setup.id), || {
+                json!(std::fs::read_to_string(&lock)
+                    .unwrap()
+                    .replace(root, "<root>"))
+            });
+            if !oracle::recording() {
+                let text = saved.as_str().unwrap().replace("<root>", root);
+                std::fs::write(&lock, text).unwrap();
+                let dir = home.data.join("plugins/test-clock");
+                std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+                common::copy_tree(&plugin, &dir);
+            }
         });
+        let mut home = home;
+        // The lock names the plugin's folder, which is random.
+        let root = home._dir.path().display().to_string();
+        home.aliases.push((root, "<root>"));
         for args in [
             &["day", "wrap", "--json"][..],
             &["day", "wrap", "--at", "16:30"],
@@ -1220,7 +1266,10 @@ fn day_loop_runs_a_review_ask_step_like_python() {
         let day: serde_json::Value = serde_json::from_str(&day).unwrap();
         (got.code, output["steps"].clone(), day["questions"].clone())
     };
-    assert_eq!(measure(Side::Native), measure(Side::Python));
+    let want = python_side(&home, &["day", "loop", "pass", "--json"], || {
+        json!(measure(Side::Python))
+    });
+    assert_eq!(json!(measure(Side::Native)), want);
 }
 
 #[test]
@@ -1276,43 +1325,6 @@ fn day_end_with_a_damaged_growth_record_writes_nothing() {
 }
 
 /// The first end and a repeated one both save the day's growth counts.
-#[test]
-fn day_end_with_a_growth_goal_saves_the_counts_like_python() {
-    strict(NOW);
-    let mut home = prepare_setup(&Setup {
-        id: "end-grow-goal",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
-            ("goals.yaml", GROW_GOAL),
-            ("work/tasks.yaml", GROW_TASKS),
-        ],
-    });
-    with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
-    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
-        let (got, _) = compare_live(&home, args, true, "a first end with a grow goal");
-        assert!(got
-            .files
-            .iter()
-            .any(|f| f.starts_with("growth/days.jsonl ")));
-        assert!(got.events.iter().any(|row| row.contains("growth.day")));
-    }
-    restore(&home);
-    let first = observe_current(&home, &["day", "end"], &Side::Native);
-    assert_eq!(first.code, Some(0), "{first:?}");
-    // The ended day is where the next runs start.
-    std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
-    let live = home.home.parent().unwrap();
-    let snap = live.with_file_name("snap");
-    std::fs::remove_dir_all(&snap).unwrap();
-    common::copy_tree(live, &snap);
-    for args in [&["day", "end"][..], &["day", "end", "--json"][..]] {
-        let (got, _) = compare_live(&home, args, true, "a repeated end with a grow goal");
-        assert!(got.events.iter().any(|row| row.contains("growth.day")));
-    }
-}
-
 #[derive(PartialEq)]
 enum ClockEndHome {
     GrowGoal,
@@ -1625,6 +1637,10 @@ fn day_loop_ends_a_due_day_with_default_settings_like_python() {
             assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
             // The time the log file was written.
             day["end"]["pm"]["updated_at"] = "log mtime".into();
+            // The page path holds the random folder of this home.
+            let root = home._dir.path().to_str().unwrap();
+            let page = day["end"]["page"].as_str().unwrap().replace(root, "<root>");
+            day["end"]["page"] = page.into();
             (
                 got.code,
                 day,
@@ -2486,7 +2502,17 @@ fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<St
     };
     if matches!(side, Side::Python) {
         let saved = python_side(home, args, || {
-            let (got, text, ids) = run();
+            let (mut got, text, ids) = run();
+            if !ids.is_empty() {
+                // The id is in the file, so its digest is random too. Callers
+                // compare the masked text and the file name.
+                for file in &mut got.files {
+                    if file.starts_with("work/projects.yaml ") {
+                        *file = "work/projects.yaml <random id>".to_owned();
+                    }
+                }
+            }
+            let ids = vec![FIXED_ID; ids.len()];
             json!([oracle::result(&got), text, ids])
         });
         return (
