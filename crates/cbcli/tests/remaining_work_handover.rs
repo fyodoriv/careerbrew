@@ -6,7 +6,7 @@ mod oracle;
 mod terminal;
 
 use common::{observe, strict, Home, Setup, Side};
-use oracle::{compare_live, control};
+use oracle::compare_live;
 use serde_json::{json, Value};
 use std::fs;
 
@@ -32,7 +32,11 @@ fn prepare(setup: &Setup) -> Home {
     let root = home._dir.path().to_str().unwrap().to_owned();
     home.aliases.push((root, "<root>"));
     let path = home.data.join("work/projects.yaml");
-    if let Ok(text) = fs::read_to_string(&path) {
+    // Only a setup command makes a random id. A planted file stays as it is.
+    if let Some(text) = fs::read_to_string(&path)
+        .ok()
+        .filter(|_| !setup.cli.is_empty())
+    {
         let fixed = fixed_ids(&text);
         if fixed != text {
             fs::write(&path, fixed).unwrap();
@@ -141,6 +145,16 @@ fn portable(home: &Home, value: Value) -> Value {
     let root = home._dir.path().to_str().unwrap();
     let text = serde_json::to_string(&value).unwrap();
     serde_json::from_str(&text.replace(root, "<root>")).unwrap()
+}
+
+/// The first proposal id in the outcome list. The listing must match Python.
+/// The recorded output is filtered, so the id comes from the native run.
+fn listed_proposal(home: &Home) -> String {
+    let args = ["work", "promise", "outcomes", "--json"];
+    compare_live(home, &args, true, "promise outcomes");
+    let listed = observe(home, &args, &Side::Native);
+    let outcomes: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    outcomes["outcomes"][0]["id"].as_str().unwrap().to_owned()
 }
 
 #[test]
@@ -306,9 +320,7 @@ fn promise_accept_creates_missing_lock_files_under_the_same_lock_order() {
         cli: &[],
         files: &[(".plaintext", ""), FILE, SAVED_PM, RECEIPT, BINDING],
     });
-    let listed = control(&without_locks, &["work", "promise", "outcomes", "--json"]);
-    let outcomes: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
-    let proposal = outcomes["outcomes"][0]["id"].as_str().unwrap();
+    let proposal = &listed_proposal(&without_locks);
     let args = ["work", "promise", "accept", proposal, "--yes"];
     let want = terminal::observe_tty(&without_locks, &args, &Side::Python);
     assert_eq!(want.code, Some(0), "{want:?}");
@@ -735,9 +747,7 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
             RECEIPT,
         ],
     });
-    let listed = control(&before, &["work", "promise", "outcomes", "--json"]);
-    let proposals: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
-    let proposal = proposals["outcomes"][0]["id"].as_str().unwrap();
+    let proposal = &listed_proposal(&before);
     let malformed = prepare(&Setup {
         id: "promise-receipt-extra-field",
         cli: &[],
