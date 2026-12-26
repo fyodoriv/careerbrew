@@ -108,7 +108,7 @@ fn shown(value: &Canon) -> Option<String> {
 
 /// `cli.main` on a caught error: `error: <message>`, exit 2, one
 /// `cli.error` row and no `cli.run` row.
-fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
+pub(super) fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
     work::emit(
         ctx,
         "cli.error",
@@ -137,12 +137,16 @@ fn unknown_task(ctx: &Ctx, command: &str, id: &str) -> Option<Outcome> {
 }
 
 /// `priorities.hours(value)`: the hours, or the `ValueError` text.
-fn hours(text: &str) -> Option<Result<f64, String>> {
+pub(super) fn hours(text: &str) -> Option<Result<f64, String>> {
     let h: f64 = text.parse().ok()?;
     if h.is_finite() && (0.05..=MAX_HOURS).contains(&h) {
         return Some(Ok(h));
     }
-    let shown = float_repr(h)?;
+    // From 1e-5 to 1e-4 Python writes an exponent and Rust does not.
+    if (1e-5..1e-4).contains(&h.abs()) {
+        return None;
+    }
+    let shown = careerbrew_career::py::float_repr(h);
     Some(Err(format!(
         "hours must be a number from 0.05 to 200, not {shown}"
     )))
@@ -1426,12 +1430,7 @@ pub(super) mod populated {
             return None;
         }
         let settings = rust18::peek_map_yaml(&root.join("settings.yaml"))?;
-        if settings
-            .get("feed_keep_days")
-            .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))
-        {
-            return None;
-        }
+        careerbrew_feed::feed::keep_cut(&serde_json::Value::Object(settings))?;
         if ctx.plugins_present() {
             if !root.join("plugins").is_dir()
                 || (!live_cycle && ctx.team_layers()?.contains_key("project_priority"))
@@ -1491,12 +1490,16 @@ pub(super) mod populated {
                 return None;
             }
         }
-        for path in [
-            "work/live-sources.yaml",
-            "work/feed-rules.yaml",
-            "work/team.yaml",
-        ] {
-            rust14::read_yaml(root, path)?;
+        rust14::read_yaml(root, "work/live-sources.yaml")?;
+        // `team::load` and `feed::rules` read these as PyYAML does.
+        for path in ["work/feed-rules.yaml", "work/team.yaml"] {
+            let saved = store.read_bytes(&root.join(path), false).ok()?;
+            if !saved.is_none_or(|bytes| {
+                std::str::from_utf8(&bytes)
+                    .is_ok_and(|text| careerbrew_vault::pyyaml_read::read(text).is_ok())
+            }) {
+                rust14::read_yaml(root, path)?;
+            }
         }
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;
