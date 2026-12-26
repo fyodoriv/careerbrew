@@ -909,10 +909,10 @@ fn job_switch_checks() {
         (Some(5), vec![4.0, 5.0, 6.0, 7.5], vec![3, 4]),
         (Some(10), vec![10.0], vec![]),
     ] {
-        let saved = pace.map_or(
-            json!({}),
-            |p| json!({"started": "2026-12-07", "hours_per_week": p}),
-        );
+        // `search.start` raises the weekly cap to a pace above 8 h.
+        let saved = pace.map_or(json!({}), |p: u64| {
+            json!({"started": "2026-12-07", "hours_per_week": p, "cap_hours_week": p.max(8)})
+        });
         home.write(STARTED.0, &saved.to_string());
         let mut file = clean.clone();
         file["measures"] = json!([]);

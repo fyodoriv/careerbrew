@@ -2174,6 +2174,7 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
+    today.keeps_due = careerbrew_web::day_views::due_is_no_date;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
