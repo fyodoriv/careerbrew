@@ -298,7 +298,15 @@ pub(super) fn save_web<T>(
     today.calendar_snapshot = preview.calendar.clone();
     let view = View::Web(Some(Box::new(today)));
     // The day's own records, checked as `day log` in the terminal checks them.
-    save(ctx, wall, view, &crate::steps::rust15::used_day_file, check)
+    // The PM draft of this view reads the edit history and its resets
+    // (`pm_report`); the sent updates are not opened.
+    let used = |rel: &str| {
+        crate::steps::rust15::used_day_file(rel)
+            || crate::steps::rust15::pm_plan_file(rel)
+            || rel == careerbrew_day::pm_learn::HISTORY
+            || rel == careerbrew_day::pm_learn::RESETS
+    };
+    save(ctx, wall, view, &used, check)
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one

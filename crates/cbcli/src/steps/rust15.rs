@@ -1518,7 +1518,7 @@ fn kept_plan_file(rel: &str) -> bool {
         .is_some_and(day_form)
 }
 
-fn pm_plan_file(rel: &str) -> bool {
+pub(super) fn pm_plan_file(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
     };

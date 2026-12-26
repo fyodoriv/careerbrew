@@ -254,10 +254,20 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
 
 #[test]
 fn the_web_app_reads_a_started_day_with_ordinary_settings_natively() {
-    let settings = "timezone: Etc/UTC\npm_slack: '#synthetic'\npm_report_title: Weekly\nwork_checkouts: []\nwork_wrap_minutes: 20\nserve_port: 8765\nweb_tab_cache: false\nstart_watch: false\nfirst_run_checklist: false\n";
-    let h = home("map-2476-web", settings);
+    // `day start` reads a fixed list of settings; the views accept more.
+    let started = "timezone: Etc/UTC\npm_slack: '#synthetic'\npm_report_title: Weekly\nwork_checkouts: []\nwork_wrap_minutes: 20\n";
+    let h = home("map-2476-web", started);
     ok(&h, &["day", "start", "--yes"]);
+    let web =
+        "serve_port: 8765\nweb_tab_cache: false\nstart_watch: false\nfirst_run_checklist: false\n";
+    fs::write(h.data.join("settings.yaml"), format!("{started}{web}")).unwrap();
     let log = ok(&h, &["__web-daylog"]);
     assert!(log.stdout.contains("\"markdown\""), "{log:?}");
     ok(&h, &["day", "inbox"]);
+    // A sent update leaves its copy and the edit history; the view reads past both.
+    let sent = h.home.join("sent.md");
+    fs::write(&sent, "Weekly\n\n- shipped a synthetic thing\n").unwrap();
+    ok(&h, &["day", "pm-sent", sent.to_str().unwrap()]);
+    assert!(h.data.join("day/pm-edits.jsonl").exists());
+    ok(&h, &["__web-daylog"]);
 }
