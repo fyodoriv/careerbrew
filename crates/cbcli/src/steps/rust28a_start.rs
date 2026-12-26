@@ -853,11 +853,7 @@ struct LogCounts<'a> {
 }
 
 /// `cmd_start`'s step lines, printed with `run_pages` off, in its order.
-fn step_lines(
-    ready: &Ready,
-    run: &Run,
-    log: &LogCounts<'_>,
-) -> Option<String> {
+fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
     use careerbrew_day::inbox;
     let vault = log.vault;
     let store = vault.store();
