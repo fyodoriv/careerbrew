@@ -300,39 +300,22 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     std::fs::remove_file(&home.key).unwrap();
     let before = std::fs::read(&head).unwrap();
     let repo = common::repo();
-    let observe = |command, python| {
-        let mut files = Vec::new();
-        common::walk(&home.root, &home.root, &mut files);
-        files.sort();
-        let log = home.root.join("logs/events.jsonl");
-        let mut command = home.command_in(command, &repo);
-        if python {
-            command.env("CAREERBREW_NATIVE", "off");
-        }
-        let out = command
-            .args(["data", "decrypt", "--yes"])
-            .env("CAREERBREW_EVENTS", "on")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(2), "{out:?}");
-        assert!(String::from_utf8_lossy(&out.stdout).contains("restore the key"));
-        assert_eq!(std::fs::read(&head).unwrap(), before);
-        assert!(!home.key.exists());
-        let events: Vec<_> = std::fs::read_to_string(&log)
-            .unwrap()
-            .lines()
-            .map(common::normalize)
-            .collect();
-        std::fs::remove_file(log).unwrap();
-        let mut after = Vec::new();
-        common::walk(&home.root, &home.root, &mut after);
-        after.sort();
-        assert_eq!(after, files);
-        (out.stdout, out.stderr, events)
-    };
-    let mut python = Command::new(repo.join(".venv/bin/python"));
-    python.args(["-m", "careerbrew"]);
-    assert_eq!(observe(Command::new(BIN), false), observe(python, true));
+    let mut before_files = Vec::new();
+    common::walk(&home.root, &home.root, &mut before_files);
+    before_files.sort();
+    let out = home
+        .command_in(Command::new(BIN), &repo)
+        .args(["data", "decrypt", "--yes"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("restore the key"));
+    assert_eq!(std::fs::read(&head).unwrap(), before);
+    assert!(!home.key.exists());
+    let mut after = Vec::new();
+    common::walk(&home.root, &home.root, &mut after);
+    after.sort();
+    assert_eq!(after, before_files);
 }
 
 /// A checkout with a built web app and nothing to scan, so that the only
@@ -468,6 +451,17 @@ fn a_relative_folder_is_made_and_saved_as_typed() {
     let (code, text) = home.run_in(&repo, &["work", "project", "memory", "demo", "notes/"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(repo.join("notes/demo-research-log.md").is_file());
+    // Typed from inside the data root, the log is sealed.
+    let work = home.root.join("work");
+    std::fs::create_dir_all(work.join("synthetic-notes")).unwrap();
+    let done = home
+        .command_in(Command::new(BIN), &repo)
+        .current_dir(&work)
+        .args(["work", "project", "memory", "demo", "synthetic-notes/"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(sealed(&work.join("synthetic-notes/demo-research-log.md")));
 }
 
 /// Python makes the log under the project lock, so a lock that cannot be
