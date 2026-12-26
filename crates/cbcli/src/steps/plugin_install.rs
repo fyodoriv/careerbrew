@@ -815,35 +815,29 @@ impl Prepared {
     }
 }
 
+fn write_command_sources(lock: &Canon) -> careerbrew_setup::Result<()> {
+    plugins::sync_command_sources_as(&value::from_canon(lock), |document| {
+        crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
+            .ok_or_else(|| "could not write plugin command metadata".to_owned())
+    })
+}
+
 impl Deployment {
     pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Option<()> {
-        plugins::sync_command_sources_as(&value::from_canon(lock), |document| {
-            crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
-                .ok_or_else(|| "could not write plugin command metadata".to_owned())
-        })
-        .ok()?;
+        write_command_sources(lock).ok()?;
         self.sync(&ctx.root.join("agentbrew"))
     }
 
     fn sync(&self, folder: &Path) -> Option<()> {
-        self.run(
+        run_agentbrew(
+            &self.tool,
             folder,
             &["sync", "--only", "commands"],
             std::process::Stdio::null(),
-        )?;
+        ).ok()?;
         if self.clients.is_empty() {
             return Some(());
         }
-        use std::io::{Read, Seek};
-        let mut output = tempfile::tempfile().ok()?;
-        self.run(
-            folder,
-            &["commands", "list", "--json"],
-            output.try_clone().ok()?.into(),
-        )?;
-        output.rewind().ok()?;
-        let report: Value =
-            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
         let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).ok()?;
         let Canon::Map(items) = careerbrew_vault::json_yaml::yaml_read(&text).ok()? else {
             return None;
@@ -851,6 +845,20 @@ impl Deployment {
         let Some(Canon::List(commands)) = super::rust24::get(&items, "commands") else {
             return None;
         };
+        if commands.is_empty() {
+            return Some(());
+        }
+        use std::io::{Read, Seek};
+        let mut output = tempfile::tempfile().ok()?;
+        run_agentbrew(
+            &self.tool,
+            folder,
+            &["commands", "list", "--json"],
+            output.try_clone().ok()?.into(),
+        ).ok()?;
+        output.rewind().ok()?;
+        let report: Value =
+            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
         for command in commands {
             let Canon::Str(path) = command else {
                 return None;
@@ -862,24 +870,32 @@ impl Deployment {
         Some(())
     }
 
-    fn run(&self, folder: &Path, args: &[&str], output: std::process::Stdio) -> Option<()> {
-        use std::process::{Command, Stdio};
-        use wait_timeout::ChildExt;
-        let mut child = Command::new(&self.tool)
-            .current_dir(folder)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(output)
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        match child.wait_timeout(std::time::Duration::from_secs(120)) {
-            Ok(Some(status)) => status.success().then_some(()),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                None
-            }
+}
+
+fn run_agentbrew(
+    tool: &Path,
+    folder: &Path,
+    args: &[&str],
+    output: std::process::Stdio,
+) -> Result<(), &'static str> {
+    use std::process::{Command, Stdio};
+    use wait_timeout::ChildExt;
+    const UNAVAILABLE: &str = "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew";
+    let mut child = Command::new(tool)
+        .current_dir(folder)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(output)
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| UNAVAILABLE)?;
+    match child.wait_timeout(std::time::Duration::from_secs(120)) {
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(_)) => Err("common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(UNAVAILABLE)
         }
     }
 }
@@ -1226,18 +1242,20 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
     if installed.plugins.is_empty() {
         let terms = ctx.say_terms()?;
-        let deployment = match removal_deployment(&vault, &installed.plugins, "") {
-            Ok(deployment) => deployment,
-            Err(message) => return ctx.python_error("plugin.refresh", "pluginerror", message),
-        };
         // A removal can save the empty fragment before its deployer fails.
         // Refresh must retry that deployment even when there is no plugin left.
-        if deployment.is_some_and(|plan| plan.write_fragment(ctx, &lock).is_none()) {
-            return ctx.python_error(
-                "plugin.refresh",
-                "pluginerror",
-                "common command sync failed; inspect agentbrew status, then run careerbrew plugin refresh",
-            );
+        let folder = ctx.root.join("agentbrew");
+        if folder.join("Agentfile.yaml").exists() {
+            let error = |message| ctx.python_error("plugin.refresh", "pluginerror", message);
+            if let Err(failed) = write_command_sources(&lock) {
+                return error(&failed.message);
+            }
+            let Some(tool) = agentbrew_tool() else {
+                return error("command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh");
+            };
+            if let Err(message) = run_agentbrew(&tool, &folder, &["sync", "--only", "commands"], std::process::Stdio::null()) {
+                return error(message);
+            }
         }
         let text = super::say_text("refreshed 0 plugin(s): none installed", &terms);
         return super::unowned::ok(text, 0);

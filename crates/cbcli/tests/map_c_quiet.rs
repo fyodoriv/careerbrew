@@ -64,6 +64,14 @@ fn reopening_a_quiet_project_reuses_the_handoff_on_its_return() {
         let shown: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(shown["id"], "new");
         assert_eq!(shown["brief"], handoff);
+        let saved: Value = serde_json::from_str(&locked()).unwrap();
+        let reopened = saved["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "new")
+            .unwrap();
+        assert_eq!(reopened["handoff"], "");
     }
 }
 

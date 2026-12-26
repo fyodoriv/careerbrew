@@ -83,6 +83,51 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
         fs::read_to_string(home.base.join("calls")).unwrap(),
         "sync\nsync\nsync\nsync\n"
     );
+
+    run(&add, 0);
+    assert!(fragment().contains("commands/new.md"));
+    run(&["plugin", "remove", "map-commands"], 0);
+    assert_eq!(fragment(), "commands: []\n");
+    assert!(!installed.exists());
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        6
+    );
+}
+
+#[test]
+fn empty_refresh_saves_before_sync_and_never_queries_client_readiness() {
+    for (deployer, message) in [
+        (Some("exit 0"), "refreshed 0 plugin(s): none installed"),
+        (None, "command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh"),
+        (Some("echo synthetic-deployer-payload; exit 7"), "common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
+        (Some("exec /bin/sleep 150"), "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew"),
+    ] {
+        let home = Home::new(&[]);
+        let client = home.base.join(".claude/commands");
+        fs::create_dir_all(&client).unwrap();
+        let owned = client.join("owner.md");
+        fs::write(&owned, "synthetic owner command").unwrap();
+        home.write("agentbrew/Agentfile.yaml", "commands: [/synthetic/stale.md]\n");
+        if let Some(body) = deployer {
+            let tool = home.base.join("agentbrew");
+            fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/calls\"\n[ \"$*\" = 'sync --only commands' ] || exit 99\n[ \"$(/bin/cat Agentfile.yaml)\" = 'commands: []' ] || exit 98\n{body}\n")).unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let (code, out, err) = home.run_with(NOW, &[("PATH", home.base.to_str().unwrap())], &["plugin", "refresh"]);
+        let success = deployer == Some("exit 0");
+        assert_eq!(code, if success { 0 } else { 2 }, "{message}: {out}{err}");
+        let wanted = if success { format!("{message}\n") } else { format!("error: {message}\n") };
+        assert_eq!(out, wanted);
+        assert!(err.is_empty(), "{err}");
+        assert_eq!(home.read("agentbrew/Agentfile.yaml"), "commands: []\n");
+        assert_eq!(fs::read_to_string(owned).unwrap(), "synthetic owner command");
+        let calls = fs::read_to_string(home.base.join("calls")).ok();
+        assert_eq!(calls.as_deref(), deployer.map(|_| "sync --only commands\n"));
+    }
 }
 
 #[test]

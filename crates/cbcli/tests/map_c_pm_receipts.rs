@@ -84,6 +84,15 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     assert!(!root.join(&path).exists());
     assert_eq!(read(), MANUAL);
 
+    home.write(
+        "work/feed/events.jsonl",
+        &jsonl(&[event("untrusted-id", "me")]),
+    );
+    home.write(
+        "work/feed/originals.jsonl",
+        &jsonl(&[json!({"id":"untrusted-id","text":EDIT})]),
+    );
+    let log = root.join("logs/events.jsonl");
     for invalid in [
         json!(["not-a-receipt"]),
         json!("not-a-receipt"),
@@ -93,20 +102,23 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     ] {
         let bytes = careerbrew_vault::seal(&key, invalid.to_string().as_bytes()).unwrap();
         fs::write(root.join(&path), &bytes).unwrap();
-        assert_eq!(read(), MANUAL);
+        let before = fs::read_to_string(&log).unwrap();
+        assert_eq!(read(), MANUAL, "{invalid}");
+        let after = fs::read_to_string(&log).unwrap();
+        let events = after.strip_prefix(&before).unwrap();
+        let rows: Vec<Value> = events
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 1, "{invalid}: {events}");
+        assert_eq!(rows[0]["event"], "day.source.error", "{invalid}");
+        assert_eq!(rows[0]["source_kind"], "pm-receipt", "{invalid}");
+        assert_eq!(rows[0]["error"], "invalidreceipt", "{invalid}");
+        assert_eq!(rows[0]["story"], "us-59", "{invalid}");
         pm_learn::learn_sent(root, DAY, &ProsePromises).unwrap();
         assert_eq!(fs::read(root.join(&path)).unwrap(), bytes);
+        assert_eq!(home.read(&pm_learn::sent_relative(DAY)).trim(), MANUAL);
     }
-    let events = fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
-    assert!(events
-        .lines()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .any(|row| {
-            row["event"] == "day.source.error"
-                && row["source_kind"] == "pm-receipt"
-                && row["error"] == "invalidreceipt"
-                && row["story"] == "us-59"
-        }));
 }
 
 #[test]
@@ -207,8 +219,25 @@ fn edits_of_one_sent_day_do_not_count_as_two_days() {
 
 #[test]
 fn readers_and_learners_wait_for_the_complete_sent_pair() {
+    use careerbrew_day::promises::PromiseRecorder;
+    use std::path::Path;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    struct PauseWriter(mpsc::Sender<()>, mpsc::Receiver<()>);
+    impl PromiseRecorder for PauseWriter {
+        fn record(
+            &self,
+            root: &Path,
+            day: &str,
+            text: &str,
+            revision: &str,
+        ) -> careerbrew_day::Result<()> {
+            self.0.send(()).unwrap();
+            self.1.recv_timeout(Duration::from_secs(5)).unwrap();
+            ProsePromises.record(root, day, text, revision)
+        }
+    }
 
     let _guard = ENV.lock().unwrap();
     let home = Home::new(&[(
@@ -233,9 +262,13 @@ fn readers_and_learners_wait_for_the_complete_sent_pair() {
         Some(EDIT)
     );
 
-    let held =
-        careerbrew_vault::lock::acquire_exact(&root.join("day/.pm-sent-2026-10-21.lock")).unwrap();
-    home.write(&pm_learn::sent_relative(DAY), &format!("{MANUAL}\n"));
+    let (inside, entered) = mpsc::channel();
+    let (release, go) = mpsc::channel();
+    let writer_root = root.clone();
+    let writer = std::thread::spawn(move || {
+        pm_learn::save_sent(&writer_root, DAY, MANUAL, None, &PauseWriter(inside, go)).unwrap();
+    });
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
     let (ready, started) = mpsc::channel();
     let (done, finished) = mpsc::channel();
     let reader = {
@@ -257,10 +290,10 @@ fn readers_and_learners_wait_for_the_complete_sent_pair() {
     for _ in 0..2 {
         started.recv_timeout(Duration::from_secs(5)).unwrap();
     }
-    let while_torn = finished.recv_timeout(Duration::from_millis(200));
-    pm_learn::save_sent_locked(root, DAY, MANUAL, None, &ProsePromises).unwrap();
-    drop(held);
-    assert_eq!(while_torn, Err(mpsc::RecvTimeoutError::Timeout));
+    let while_writing = finished.recv_timeout(Duration::from_millis(200));
+    release.send(()).unwrap();
+    writer.join().unwrap();
+    assert_eq!(while_writing, Err(mpsc::RecvTimeoutError::Timeout));
     let mut after = [
         finished.recv_timeout(Duration::from_secs(5)).unwrap(),
         finished.recv_timeout(Duration::from_secs(5)).unwrap(),
