@@ -14523,6 +14523,7 @@ Without a business-read grant the list prints no such ID.
 `xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
 Each step is one `careerbrew` command, run by the release program.
 Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
+A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
 `web_seed.py` keeps the two Python servers of the suite.
 The `python_need` census still seeds with Python, so its homes do not change.
 
