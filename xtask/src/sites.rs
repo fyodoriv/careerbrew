@@ -3,7 +3,7 @@
 //!
 //! Embedded code: an interpreter call with inline code (`python3 -c`,
 //! `node -e`, `bash -c`, a `<<'PY'` heredoc, an inline `<script>`) on one
-//! line of an executed file. Entry points: pyproject console scripts,
+//! line of an executed file. Entry points: native CLI binaries,
 //! package.json `bin` and `scripts`, Agentfile commands and hooks, git hooks
 //! and lefthook `run` lines. A site's key is its trimmed line or its name.
 
@@ -135,7 +135,7 @@ fn executed(path: &str) -> bool {
 }
 
 fn entry_file(path: &str) -> bool {
-    path == "pyproject.toml"
+    path == "crates/cbcli/Cargo.toml"
         || path == "Agentfile.yaml"
         || (path.ends_with("package.json") && !path.contains("node_modules/"))
 }
@@ -164,8 +164,8 @@ pub fn discover(files: &[(String, Vec<u8>)]) -> Result<BTreeSet<Site>, &'static 
                 }
             }
         }
-        if path == "pyproject.toml" {
-            pyproject_scripts(path, text, &mut found);
+        if path == "crates/cbcli/Cargo.toml" {
+            cargo_bins(path, text, &mut found)?;
         }
         if path.ends_with("package.json") && !path.contains("node_modules/") {
             package_entries(path, text, &mut found)?;
@@ -268,19 +268,23 @@ fn agent_dirs(texts: &[(&str, &str)]) -> Result<(Vec<String>, Vec<String>), &'st
     Ok((commands, skills))
 }
 
-fn pyproject_scripts(path: &str, text: &str, found: &mut Found) {
-    let mut inside = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            inside = line == "[project.scripts]"
-                || line == "[project.gui-scripts]"
-                || line.starts_with("[project.entry-points.");
-        } else if inside {
-            if let Some((name, _)) = line.split_once('=') {
-                found.add("pyproject-script", path, name.trim().trim_matches('"'));
-            }
-        }
+fn cargo_bins(path: &str, text: &str, found: &mut Found) -> Result<(), &'static str> {
+    let bad = "unreadable CLI binaries";
+    let manifest: toml::Table = toml::from_str(text).map_err(|_| bad)?;
+    let bins = manifest
+        .get("bin")
+        .and_then(toml::Value::as_array)
+        .filter(|b| !b.is_empty())
+        .ok_or(bad)?;
+    for bin in bins {
+        let name = bin
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .filter(|n| !n.is_empty())
+            .ok_or(bad)?;
+        found.add("cargo-bin", path, name);
     }
+    Ok(())
 }
 
 fn package_entries(path: &str, text: &str, found: &mut Found) -> Result<(), &'static str> {
@@ -351,7 +355,7 @@ fn staged_files() -> Result<Vec<(String, Vec<u8>)>, &'static str> {
         let mut parts = metadata.split(' ');
         let mode = parts.next().ok_or("invalid Git index entry")?;
         let oid = parts.next().ok_or("invalid Git index entry")?;
-        if mode.starts_with("100") {
+        if mode.starts_with("100") && !matches!(path, "pyproject.toml" | "uv.lock") {
             entries.push((path.to_owned(), oid.to_owned()));
         }
     }

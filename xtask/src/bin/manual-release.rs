@@ -35,23 +35,12 @@ struct Home {
     package: &'static str,
 }
 
-/// `pyproject.toml` until #304 removes it; then the vault crate, which the
-/// native program takes its version from.
 fn home() -> Home {
-    if std::path::Path::new("pyproject.toml").is_file() {
-        Home {
-            manifest: "pyproject.toml",
-            lock: "uv.lock",
-            table: "project",
-            package: "careerbrew",
-        }
-    } else {
-        Home {
-            manifest: "crates/vault/Cargo.toml",
-            lock: "Cargo.lock",
-            table: "package",
-            package: "careerbrew-vault",
-        }
+    Home {
+        manifest: careerbrew_xtask::project::VERSION,
+        lock: "Cargo.lock",
+        table: "package",
+        package: "careerbrew-vault",
     }
 }
 

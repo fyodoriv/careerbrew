@@ -40,6 +40,9 @@ agent-skill,skills/careerbrew-weekly-review/SKILL.md,skills/careerbrew-weekly-re
 agent-skill,skills/careerbrew-work-companion/SKILL.md,skills/careerbrew-work-companion/SKILL.md,rust-27
 agent-skill,skills/careerbrew-work-day/SKILL.md,skills/careerbrew-work-day/SKILL.md,rust-27
 agent-skill,skills/careerbrew-work-plan/SKILL.md,skills/careerbrew-work-plan/SKILL.md,rust-27
+cargo-bin,crates/cbcli/Cargo.toml,careerbrew-native,rust-26
+cargo-bin,crates/cbcli/Cargo.toml,careerbrew-sponsors-count,rust-26
+cargo-bin,crates/cbcli/Cargo.toml,review-github-inventory,rust-26
 embedded,hooks/block-local-tests.sh,# `python -c` code that names pytest counts as `pytest`. Quoted words that,rust-27
 embedded,hooks/block-local-tests.sh,"# after `bash -c`, `sh -c`, `env -S`, `eval` or `npx -c`/`npm exec -c`, a",rust-27
 embedded,hooks/block-local-tests.sh,"# xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.",rust-27
@@ -104,8 +107,6 @@ npm-script,web/package.json,test,rust-27
 npm-script,web/package.json,typecheck,rust-27
 npm-script,web/package.json,visual,rust-27
 npm-script,web/package.json,visual:update,rust-27
-pyproject-script,pyproject.toml,careerbrew,rust-26
-pyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,run: |,rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,run: | #2,rust-27
@@ -150,7 +151,6 @@ workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] 
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: scripts/public-readiness.sh --released,rust-27
-workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #2,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #3,rust-27

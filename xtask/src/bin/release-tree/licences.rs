@@ -2,15 +2,14 @@
 use super::{allow_rules, Finding, Tree, BAD_ALLOW};
 use serde_json::Value as Json;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     env, fs, io,
     path::{Path, PathBuf},
 };
 use toml::Value as Toml;
 
 type Licences = BTreeMap<String, Option<String>>;
-const LOCKS: [(&str, &str, &str); 3] = [
-    ("python", "pyproject.toml", "uv.lock"),
+const LOCKS: [(&str, &str, &str); 2] = [
     ("rust", "Cargo.toml", "Cargo.lock"),
     ("web", "web/package.json", "web/package-lock.json"),
 ];
@@ -33,7 +32,6 @@ const OK: &[&str] = &[
     "blueoak-1.0.0",
 ];
 use std::sync::LazyLock;
-static DIST_NAME: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"[-_.]+").unwrap());
 static TOKEN: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"[()]|[A-Za-z0-9.+-]+").unwrap());
 
@@ -155,10 +153,6 @@ fn json(tree: &Tree, path: &str) -> Option<Json> {
     serde_json::from_slice(&tree.files.get(path)?.bytes).ok()
 }
 
-fn name(value: &str) -> String {
-    DIST_NAME.replace_all(value, "-").to_ascii_lowercase()
-}
-
 fn children(dir: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match dir.read_dir() {
         Ok(entries) => entries,
@@ -172,138 +166,13 @@ fn children(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn installed() -> io::Result<BTreeMap<(String, String), String>> {
-    // PYTHONPATH is also where the synthetic fixture puts its installed metadata.
-    let mut dirs: Vec<_> =
-        env::split_paths(&env::var_os("PYTHONPATH").unwrap_or_default()).collect();
-    for p in children(Path::new(".venv/lib"))? {
-        if p.file_name()
-            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"python"))
-        {
-            dirs.push(p.join("site-packages"));
-        }
-    }
-    let mut result = BTreeMap::new();
-    for dir in dirs {
-        for p in children(&dir)? {
-            let file = match p.extension().and_then(|s| s.to_str()) {
-                Some("dist-info") => p.join("METADATA"),
-                Some("egg-info") if p.is_file() => p,
-                Some("egg-info") => p.join("PKG-INFO"),
-                _ => continue,
-            };
-            let Ok(text) = fs::read_to_string(file) else {
-                continue;
-            };
-            let mut headers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-            for line in text.lines().take_while(|ln| !ln.is_empty()) {
-                if let Some((key, value)) = line.split_once(':') {
-                    headers.entry(key).or_default().push(value.trim());
-                }
-            }
-            if let (Some(n), Some(v)) = (headers.get("Name"), headers.get("Version")) {
-                let first = |k| {
-                    headers
-                        .get(k)
-                        .map(|values| values[0])
-                        .filter(|s| !s.is_empty())
-                };
-                let classifiers = headers
-                    .get("Classifier")
-                    .into_iter()
-                    .flatten()
-                    .filter(|c| c.starts_with("License ::"))
-                    .filter_map(|s| s.rsplit("::").next())
-                    .map(|c| format!("({})", canonical(c)))
-                    .collect::<Vec<_>>()
-                    .join(" AND ");
-                let licence = first("License-Expression")
-                    .or((!classifiers.is_empty()).then_some(classifiers.as_str()))
-                    .or_else(|| first("License"))
-                    .unwrap_or_default();
-                result
-                    .entry((name(n[0]), v[0].into()))
-                    .or_insert_with(|| licence.into());
-            }
-        }
-    }
-    Ok(result)
-}
-
-fn python(tree: &Tree) -> Option<Licences> {
-    let lock = toml(tree, LOCKS[0].2)?;
-    let packages = lock
-        .get("package")?
-        .as_array()?
-        .iter()
-        .map(|p| Some((name(p.get("name")?.as_str()?), p)))
-        .collect::<Option<BTreeMap<_, _>>>()?;
-    let roots: BTreeSet<_> = packages
-        .iter()
-        .filter_map(|(n, p)| {
-            let source = p.get("source")?;
-            (source.get("editable").is_some() || source.get("virtual").is_some())
-                .then_some(n.clone())
-        })
-        .collect();
-    if roots.is_empty() {
-        return None;
-    }
-    let mut todo: Vec<_> = roots.iter().cloned().map(|n| (n, String::new())).collect();
-    let mut seen = BTreeSet::new();
-    let mut walked = BTreeSet::new();
-    while let Some((n, extra)) = todo.pop() {
-        if !walked.insert((n.clone(), extra.clone())) {
-            continue;
-        }
-        let Some(package) = packages.get(&n) else {
-            continue;
-        };
-        let deps = if extra.is_empty() {
-            package.get("dependencies")
-        } else {
-            package
-                .get("optional-dependencies")
-                .and_then(|d| d.get(&extra))
-        };
-        for dep in deps.and_then(Toml::as_array).into_iter().flatten() {
-            let n = name(dep.get("name")?.as_str()?);
-            seen.insert(n.clone());
-            todo.push((n.clone(), String::new()));
-            for e in dep
-                .get("extra")
-                .and_then(Toml::as_array)
-                .into_iter()
-                .flatten()
-            {
-                todo.push((n.clone(), e.as_str()?.into()));
-            }
-        }
-    }
-    let installed = installed().ok()?;
-    let mut out = BTreeMap::new();
-    for n in seen.difference(&roots) {
-        let key = packages
-            .get(n)
-            .and_then(|p| p.get("version"))
-            .and_then(Toml::as_str)
-            .map(|v| (n.clone(), v.into()));
-        let meta = key
-            .and_then(|k| installed.get(&k))
-            .cloned()
-            .unwrap_or_default();
-        out.insert(n.clone(), Some(meta));
-    }
-    Some(out)
-}
-
 fn rust(tree: &Tree) -> Option<Licences> {
     let root = env::var_os("CARGO_HOME")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|p| Path::new(&p).join(".cargo")))?;
     let sources = children(&root.join("registry/src")).ok()?;
-    let lock = toml(tree, LOCKS[1].2)?;
+    let lock = toml(tree, LOCKS[0].2)?;
     let mut out = BTreeMap::new();
     for p in lock.get("package")?.as_array()? {
         let Some(source) = p.get("source") else {
@@ -338,7 +207,7 @@ fn rust(tree: &Tree) -> Option<Licences> {
 }
 
 fn web(tree: &Tree) -> Option<Licences> {
-    let lock = json(tree, LOCKS[2].2)?;
+    let lock = json(tree, LOCKS[1].2)?;
     let mut out = BTreeMap::new();
     for (path, p) in lock["packages"].as_object()? {
         if path.is_empty()
@@ -367,18 +236,18 @@ fn own_gaps(tree: &Tree) -> Option<usize> {
             .get("LICENSE")
             .is_none_or(|b| String::from_utf8_lossy(&b.bytes).trim().is_empty()),
     );
-    if tree.files.contains_key("pyproject.toml") {
-        let manifest = toml(tree, "pyproject.toml")?;
-        gaps += usize::from(
-            manifest
-                .get("project")
-                .and_then(|p| p.get("license"))
-                .is_none(),
-        );
-    }
     if tree.files.contains_key("Cargo.toml") {
         let manifest = toml(tree, "Cargo.toml")?;
         let workspace = manifest.get("workspace");
+        let metadata = workspace
+            .and_then(|w| w.get("metadata"))
+            .and_then(|m| m.get("careerbrew"));
+        gaps += usize::from(
+            metadata
+                .and_then(|m| m.get("license"))
+                .and_then(Toml::as_str)
+                .is_none_or(|v| v.trim().is_empty()),
+        );
         let shared = workspace
             .and_then(|w| w.get("package"))
             .and_then(|p| p.get("license"))
@@ -443,10 +312,9 @@ pub(super) fn check(tree: &Tree) -> Finding {
     }
     let mut found = BTreeMap::new();
     let mut totals = vec![];
-    for ((ecosystem, _, lock), read) in
-        LOCKS
-            .into_iter()
-            .zip([python as fn(&Tree) -> Option<Licences>, rust, web])
+    for ((ecosystem, _, lock), read) in LOCKS
+        .into_iter()
+        .zip([rust as fn(&Tree) -> Option<Licences>, web])
     {
         let licences = if tree.files.contains_key(lock) {
             let Some(licences) = read(tree) else {

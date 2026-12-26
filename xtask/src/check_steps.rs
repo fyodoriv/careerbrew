@@ -229,7 +229,7 @@ impl Gate {
             }
         }
         // These two read no Python, so they stay when pyproject.toml goes (#2462).
-        if Path::new("pyproject.toml").is_file() || Path::new("crates/cbcli/registry").is_dir() {
+        if Path::new("Cargo.toml").is_file() || Path::new("crates/cbcli/registry").is_dir() {
             self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",

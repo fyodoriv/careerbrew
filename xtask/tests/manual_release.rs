@@ -36,22 +36,18 @@ fn fixture() -> tempfile::TempDir {
         root.join("scripts/release.sh"),
     )
     .unwrap();
+    fs::create_dir_all(root.join("crates/vault")).unwrap();
     fs::write(
-        root.join("pyproject.toml"),
-        "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\n",
+        root.join("crates/vault/Cargo.toml"),
+        "[package]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    // What `uv lock` wrote: the fixture starts no uv and no Python.
     fs::write(
-        root.join("uv.lock"),
-        "version = 1\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"careerbrew\"\n\
-         version = \"0.1.0\"\nsource = { virtual = \".\" }\n",
+        root.join("Cargo.lock"),
+        "[[package]]\nname = \"careerbrew-vault\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    git(
-        root,
-        &["add", "scripts/release.sh", "pyproject.toml", "uv.lock"],
-    );
+    git(root, &["add", "scripts/release.sh", "crates", "Cargo.lock"]);
     git(root, &["commit", "-qm", "chore: initialize"]);
     dir
 }
@@ -81,7 +77,7 @@ fn versions_branch_cleanliness_and_lock_agreement() {
     git(root, &["switch", "-qc", "preview"]);
     fs::write(root.join("CHANGELOG.md"), "uncommitted").unwrap();
     reject("1.0.0");
-    let path = root.join("uv.lock");
+    let path = root.join("Cargo.lock");
     fs::write(
         &path,
         fs::read_to_string(&path).unwrap().replace("0.1.0", "1.1.0"),
@@ -115,7 +111,7 @@ fn preview_matches_release_files_without_mutating_history() {
         let files = serde_json::from_slice::<serde_json::Value>(&preview.stdout).unwrap();
         let old = run(root, "0.10.0", false);
         assert!(old.status.success(), "{old:?}");
-        for name in ["CHANGELOG.md", "pyproject.toml", "uv.lock"] {
+        for name in ["CHANGELOG.md", "crates/vault/Cargo.toml", "Cargo.lock"] {
             assert_eq!(files[name], fs::read_to_string(root.join(name)).unwrap());
         }
     }

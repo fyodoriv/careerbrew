@@ -858,8 +858,7 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
-`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
-Without `pyproject.toml` (#304) both move the version in `crates/vault/Cargo.toml` and `Cargo.lock`.
+`crates/vault/Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` as a JSON object.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release
@@ -1853,7 +1852,9 @@ any check fails. The input checks apply to every revision.
 
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
-S10 reads local Cargo sources, the web lock and package metadata from the checkout’s `.venv` without starting Python.
+S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
+Run `cargo fetch --locked` if a crate is missing. The check rejects missing licences and stale exceptions.
+S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 
