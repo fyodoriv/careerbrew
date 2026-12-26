@@ -339,8 +339,6 @@ fn a_mark_without_a_report_creates_no_report_lock() {
 
 // Linux exposes whether the native thread is actually blocked in flock.
 #[cfg(target_os = "linux")]
-// Linux exposes whether the native thread is actually blocked in flock.
-#[cfg(target_os = "linux")]
 #[test]
 fn the_check_waits_for_the_settings_lock() {
     use std::os::unix::fs::MetadataExt;
@@ -455,6 +453,8 @@ fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     write(&data, "sensitive-terms.txt", term);
     let no_reader = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
     let mut request = packet["cases"][2]["request"].clone();
+    let mut target = request.clone();
+    target["to"] = json!(term);
     request["meanings"] = json!([format!("Synthetic role={term}")]);
     let expected = (
         400,
@@ -462,6 +462,7 @@ fn the_native_front_rejects_sensitive_questions_before_the_public_reader() {
     );
     assert_eq!(ask(&reader, "POST", Some(&request)), expected);
     assert_eq!(ask(&no_reader, "POST", Some(&request)), expected);
+    assert_eq!(ask(&reader, "POST", Some(&target)), expected);
     assert!(!tmp.path().join("request").exists());
     assert!(!data.join("jobs/profession.yaml").exists());
     assert!(!data.join(packet["path"].as_str().unwrap()).exists());
@@ -543,4 +544,19 @@ fn the_history_readers_keep_python_rows_and_columns() {
         report["private"]["funnel"],
         json!({"applied": 2, "screen": 1, "onsite": 1, "offer": 0})
     );
+}
+
+#[test]
+fn a_source_reader_privacy_error_is_the_blocked_refusal() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, data, _ctx, front, packet) = fixture();
+    write(
+        tmp.path(),
+        "source",
+        &json!({"error": "privacy"}).to_string(),
+    );
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("the public job search contains a sensitive term"));
+    assert!(!data.join("jobs/profession.yaml").exists());
 }
