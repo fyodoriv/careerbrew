@@ -570,6 +570,7 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
             | "work_steps"
             | "jobs_weakest_first"
             | "jobs_last_funnel"
+            | "indie_session_model"
     ) {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),

@@ -226,6 +226,16 @@ fn semantic(trace: &Trace) -> Writes {
 fn write_counts(before: &Trace, after: &Trace) -> BTreeMap<String, u64> {
     let mut counts = BTreeMap::new();
     for (path, entry) in after {
+        // `plugin add` reads its candidate in a folder of its own under TMPDIR,
+        // which changes the time of TMPDIR. Still count replacements, mode
+        // changes and every surviving child.
+        if path == "tmp"
+            && before
+                .get(path)
+                .is_some_and(|old| old.inode == entry.inode && old.semantic == entry.semantic)
+        {
+            continue;
+        }
         if before.get(path) != Some(entry) {
             *counts.entry(path.clone()).or_insert(0) += 1;
         }
