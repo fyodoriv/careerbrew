@@ -583,3 +583,136 @@ fn the_team_and_plugin_values_reach_the_views() {
     let names: Vec<&Value> = projects.map(|project| &project["name"]).collect();
     assert_eq!(names, ["beta", "alpha"], "{ranked}");
 }
+
+/// A team home with two proposals to act on.
+fn team_home() -> Home {
+    let inbox = json!({"items": [{"id": "goal-1", "type": "proposal", "kind": "goal", "status": "open", "text": "synthetic goal", "why": "synthetic why", "created_at": "2026-11-19T09:00:00+00:00", "data": {"kind": "promotion", "title": "Close the synthetic gap", "date": "2027-02-01", "minutes_per_day": 30}}]});
+    let notice = json!({"popups": [], "items": [{"id": "n1", "kind": "suggestion", "sub": "goal", "item": "goal-1", "key": "inbox:goal-1", "status": "new", "priority": 3, "priority_why": "synthetic", "why": "synthetic why", "headline": "synthetic goal", "next": "synthetic next", "source": "inbox", "at": "2026-11-19T09:00:00+00:00", "count": 1, "refs": [], "popup": "sent", "popup_id": "p1", "resolved": null, "snooze_until": null}]});
+    Home::new(&[
+        ("settings.yaml", "selected_team: team-a\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": false}}}"#,
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '11:30', work_wrap_minutes: 45}\n",
+        ),
+        (
+            "plugins/demo/teams.yaml",
+            "team-a: {work_days: [0, 1, 2, 3, 4, 5]}\n",
+        ),
+        ("day/inbox.json", &inbox.to_string()),
+        ("day/notifications.json", &notice.to_string()),
+    ])
+}
+
+#[test]
+fn team_home_actions_answer_and_save_with_the_team_hours() {
+    let _held = env();
+    let home = team_home();
+    let drill = json!({"item": "arrays-two-pointers-1", "confirm": true, "met": ["clarify", "approach", "correct", "complexity"], "source": "typed", "seconds": 90});
+    for (path, body) in [
+        ("/api/drill/voice", drill.to_string()),
+        ("/api/notifications/n1/accept", "{}".to_owned()),
+    ] {
+        let (status, answer) = post(&home, path, &body).expect("native");
+        assert_eq!(status, 200, "{path}: {answer}");
+    }
+    let readiness = home.read("tutor/readiness.jsonl");
+    assert_eq!(readiness.lines().count(), 1, "{readiness}");
+    let goals = home.read("goals.yaml");
+    assert!(goals.contains("Close the synthetic gap"), "{goals}");
+    let plan: Value = serde_json::from_str(&home.read("day/plan-2026-11-20.json")).unwrap();
+    let schedule = plan["schedule"].as_array().unwrap();
+    assert!(!schedule.is_empty(), "{plan}");
+    for entry in schedule {
+        let end = &entry["end"].as_str().unwrap()[11..16];
+        assert!(end <= "11:30", "{entry}");
+    }
+}
+
+#[test]
+fn every_get_view_of_a_team_home_is_served_natively() {
+    let _held = env();
+    let home = team_home();
+    for path in [
+        "/api/checks",
+        "/api/overview",
+        "/api/today",
+        "/api/week",
+        "/api/daylog",
+        "/api/daylog/2026-11-20",
+        "/api/inbox",
+        "/api/jobs",
+        "/api/jobs/search",
+        "/api/jobs/profession",
+        "/api/interviews",
+        "/api/interviews/example",
+        "/api/work",
+        "/api/work/projects",
+        "/api/standup",
+        "/api/priority",
+        "/api/focus",
+        "/api/focus/now",
+        "/api/focus/today",
+        "/api/focus/week",
+        "/api/focus/month",
+        "/api/focus/quarter",
+        "/api/focus/year",
+        "/api/focus/company",
+        "/api/focus/tomorrow",
+        "/api/focus/stale",
+        "/api/promises",
+        "/api/agents",
+        "/api/feed/asks",
+        "/api/feed/health",
+        "/api/notifications",
+        "/api/checklist",
+        "/api/review",
+        "/api/reports",
+        "/api/reports/no-such-report",
+        "/api/time-saved",
+        "/api/config",
+        "/api/actions",
+        "/api/setup",
+        "/api/cards",
+        "/api/library",
+        "/api/library/no-such-page",
+        "/api/teach",
+        "/api/teach/improvements",
+        "/api/drill",
+        "/api/goals",
+        "/api/growth",
+        "/api/mistakes",
+        "/api/exercises",
+        "/api/indie",
+    ] {
+        let (status, body) = home
+            .get(NOW, path)
+            .unwrap_or_else(|| panic!("{path} went to Python"));
+        assert!(status < 500, "{path}: {status} {body}");
+    }
+}
+
+#[test]
+fn a_web_event_carries_the_project_version_whatever_the_environment_says() {
+    let _held = env();
+    let home = Home::new(&[]);
+    std::env::set_var("CAREERBREW_EVENTS", "on");
+    std::env::set_var("CAREERBREW_VERSION", "98.76.54");
+    let answer = home.get(NOW, "/api/goals");
+    std::env::remove_var("CAREERBREW_EVENTS");
+    std::env::remove_var("CAREERBREW_VERSION");
+    assert_eq!(answer.expect("native").0, 200);
+    let rows = lines(&home, "logs/events.jsonl");
+    assert!(!rows.is_empty());
+    for row in rows {
+        let row: Value = serde_json::from_str(&row).unwrap();
+        assert_eq!(
+            row["v"],
+            careerbrew_vault::events::project_version(),
+            "{row}"
+        );
+    }
+}
