@@ -874,11 +874,11 @@ pub fn settings_text_readable(text: &str) -> bool {
                     tab_lines.retain(|&line| line <= mark.line() || line > end);
                 }
             }
-            TokenType::Scalar(TScalarStyle::Literal | TScalarStyle::Folded, _) => {
-                if let Some((end, indent)) = block_scalar_extent(&lines, mark.line()) {
-                    tab_lines.retain(|&line| {
-                        line <= mark.line() || line > end || indentation(lines[line - 1]) < indent
-                    });
+            TokenType::Scalar(TScalarStyle::Literal | TScalarStyle::Folded, value)
+                if value.contains('\t') =>
+            {
+                if let Some(end) = block_scalar_end(&lines, mark) {
+                    tab_lines.retain(|&line| line < mark.line() || line > end);
                 }
             }
             _ => {}
@@ -905,23 +905,18 @@ fn indentation(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// The body of a block scalar with implicit indentation, in source lines.
-fn block_scalar_extent(lines: &[&str], start: usize) -> Option<(usize, usize)> {
-    let header = lines.get(start.checked_sub(1)?)?;
-    if !header.trim_end().ends_with(['|', '>']) {
+/// A nonempty block scalar token starts at its first content character.
+fn block_scalar_end(lines: &[&str], start: Marker) -> Option<usize> {
+    let body = lines.get(start.line().checked_sub(1)?..)?;
+    let indent = start.col();
+    if indent == 0 || indentation(body.first()?) != indent {
         return None;
     }
-    let body = lines.get(start..)?;
-    let blank = |line: &str| line.trim_matches([' ', '\t']).is_empty();
-    let indent = indentation(body.iter().find(|line| !blank(line))?);
-    if indent <= indentation(header) {
-        return None;
-    }
-    let len = body
+    let count = body
         .iter()
-        .take_while(|line| blank(line) || indentation(line) >= indent)
+        .take_while(|line| line.trim_matches(' ').is_empty() || indentation(line) >= indent)
         .count();
-    Some((start + len, indent))
+    Some(start.line() - 1 + count)
 }
 
 fn quoted_end_line(text: &str, start: Marker) -> Option<usize> {
