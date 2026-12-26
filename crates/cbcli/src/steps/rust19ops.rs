@@ -1199,4 +1199,29 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn a_corporate_machine_owes_no_daily_scan() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.path().into(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(root.path(), false, &keys);
+        assert!(scan_due(&ctx, &store).unwrap().is_some());
+        std::fs::write(root.path().join("machine.yaml"), "role: corporate\n").unwrap();
+        assert!(scan_due(&ctx, &store).unwrap().is_none());
+    }
 }
