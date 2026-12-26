@@ -247,7 +247,7 @@ if [ ! -f pyproject.toml ] && [ -d crates/cbcli/registry ]; then
   step unit python_retired
 fi
 # These two read no Python, so they stay when pyproject.toml goes (#2462).
-if [ -f Cargo.toml ] || [ -d crates/cbcli/registry ]; then
+if [ -f crates/cbcli/Cargo.toml ] || [ -d crates/cbcli/registry ]; then
   # Check the committed registry against its routes without Python or a cache (rust-03).
   # xtask/tests/gen_registry.rs checks snapshot imports and rejected writes.
   registry_checks() {
