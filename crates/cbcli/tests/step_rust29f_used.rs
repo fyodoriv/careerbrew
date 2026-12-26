@@ -487,6 +487,68 @@ fn a_start_with_daily_settings_is_like_python() {
     same(&h, ARGS, false, "used settings");
 }
 
+const GIT_SOURCE: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+);
+const MISSING_REPO: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/no-such-repo}\n",
+);
+
+const TWO_GITS: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~nobody/repo}\n",
+);
+const CONNECTOR: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+);
+
+/// A later source that is Python's hands the start over before git has run
+/// for the earlier one.
+#[test]
+fn a_later_source_hands_over_before_git_runs() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-used-git-connector",
+            &[PLAIN, USED_TASKS, GIT_SOURCE, CONNECTOR][..],
+        ),
+        ("rust29f-used-git-user", &[PLAIN, USED_TASKS, TWO_GITS][..]),
+    ] {
+        let mut h = used(id, &[&["init"]], files);
+        git_home(&h);
+        fake_tools(
+            &mut h,
+            &[(
+                "git",
+                "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; exit 1",
+            )],
+        );
+        assert_refused_unwritten(&h, ARGS, id);
+        let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
+        assert!(!calls.contains("sample-repo"), "{id}: {calls}");
+    }
+}
+
+/// The turn of a start collects a local repository, and counts one that fails.
+#[test]
+fn a_start_with_a_git_source_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-used-git", &[PLAIN, USED_TASKS, GIT_SOURCE][..]),
+        (
+            "rust29f-used-git-missing",
+            &[PLAIN, USED_TASKS, MISSING_REPO][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        git_home(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
 /// An active job search saves `jobs/search.json`, which a start reads none of.
 #[test]
 fn a_start_with_an_active_job_search_is_like_python() {

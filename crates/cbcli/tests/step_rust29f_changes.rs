@@ -340,6 +340,83 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+const GIT_SOURCE: &str =
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+
+/// The evidence step collects a local repository. The next turn reads the
+/// cache; a turn without the cache collects again and finds nothing new.
+#[test]
+fn a_work_turn_with_a_git_source_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS),
+        ("work/sources.yaml", GIT_SOURCE),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    git_home(&h);
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("work.collect")),
+        "{:?}",
+        first.events
+    );
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    let cache = cache_entries(&h);
+    assert!(!cache.is_empty());
+    let cached = one_turn(&h, &Side::Native);
+    assert!(
+        cached.events.iter().any(|e| e.contains("work.collect"))
+            && !cached
+                .events
+                .iter()
+                .any(|e| e.contains("work.collect.error")),
+        "{:?}",
+        cached.events
+    );
+    // A miss would write the entry again, with a new time.
+    assert_eq!(cache_entries(&h), cache, "the turn reads the cache");
+    restore(&h);
+    // A cache file name hashes the temporary repository path, so it would
+    // change the signature of the recorded case on every run.
+    std::fs::remove_dir_all(h.data.join("cache")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-git-again");
+}
+
+/// Each cache file with its bytes.
+fn cache_entries(h: &Home) -> Vec<(std::ffi::OsString, Vec<u8>)> {
+    let mut entries: Vec<_> = std::fs::read_dir(h.data.join("cache"))
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), std::fs::read(entry.path()).unwrap())
+        })
+        .collect();
+    entries.sort();
+    entries
+}
+
 const CALENDARS: &str = "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n";
 const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
 
