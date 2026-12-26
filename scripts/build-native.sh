@@ -70,7 +70,9 @@ libraries() {
     echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
   fi
 }
-if current "$program"; then libraries; exit 0; fi
+# The commit a build here came from: no older release replaces it (scripts/native-program.sh).
+stamp() { git rev-parse --verify -q HEAD >"$program.commit" 2>/dev/null || rm -f "$program.commit"; }
+if current "$program"; then stamp; libraries; exit 0; fi
 
 staged=""
 log=""
@@ -153,5 +155,6 @@ done
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 rm -f "$program.old" "$program.release"
+stamp
 
 libraries

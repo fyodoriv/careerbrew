@@ -51,13 +51,6 @@ native=0
 # The role decides whether a download needs a yes, before the program can read it.
 get_program() { if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then CAREERBREW_MACHINE_ROLE="$role" bash scripts/native-program.sh || native=$?; fi; }
 program="$PWD/target/release/careerbrew-native"
-if [ "$uv" = 0 ]; then
-  get_program
-  if [ -z "${CAREERBREW_BIN:-}" ] && [ ! -x "$program" ]; then
-    echo "careerbrew is not installed: there is no program for this machine (the reason is above). Install uv (curl -LsSf https://astral.sh/uv/install.sh | sh) or the Rust release in rust-toolchain.toml, then rerun" >&2
-    exit 1
-  fi
-fi
 cb() {
   if [ -n "${CAREERBREW_BIN:-}" ]; then "$CAREERBREW_BIN" "$@"
   elif [ "$uv" = 0 ]; then CAREERBREW_NATIVE_REPO="$PWD" "$program" "$@"
@@ -65,14 +58,26 @@ cb() {
   else uv run --quiet careerbrew "$@"; fi
 }
 
+# Before any download: a corporate answer must stop it.
 # Issue #175: ask for the role on a terminal instead of keeping one silently; a setup chain never waits.
 if [ -z "$role" ] && [ -t 0 ] && [ -t 1 ]; then
-  current="$(cb machine show 2>/dev/null | sed -n 's/^role: \([a-z]*\).*/\1/p' || true)"  # a CLI that fails here fails loudly at init
-  current="${current:-personal}"
+  data="${CAREERBREW_HOME:-$PWD/private}"
+  case "$data" in "~/"*) data="$HOME/${data#??}" ;; esac
+  # Without uv there is no program yet, so a plain file is read as it is. A CLI that fails here fails loudly at init.
+  current="$({ cb machine show || cat "$data/machine.yaml"; } 2>/dev/null | sed -n 's/^role: \([a-z]*\).*/\1/p' || true)"
+  # A saved role that nobody can read gets no default: Enter must not turn a corporate machine personal.
+  [ -n "$current" ] || [ -e "$data/machine.yaml" ] || current=personal
   printf 'Which machine is this? personal (job hunt and your own work) or corporate (a work laptop: job-hunt commands are blocked) [%s]: ' "$current"
   read -r answer || answer=""
   role="$(printf %s "${answer:-$current}" | tr '[:upper:]' '[:lower:]')"
   case "$role" in personal|corporate) ;; *) echo "unknown role $role: use personal or corporate (or pass --role)" >&2; exit 2 ;; esac
+fi
+if [ "$uv" = 0 ]; then
+  get_program
+  if [ -z "${CAREERBREW_BIN:-}" ] && [ ! -x "$program" ]; then
+    echo "careerbrew is not installed: there is no program for this machine (the reason is above). Install uv (curl -LsSf https://astral.sh/uv/install.sh | sh) or the Rust release in rust-toolchain.toml, then rerun" >&2
+    exit 1
+  fi
 fi
 # Role first, so a corporate install never writes job-hunt files, not even briefly.
 if [ -n "$role" ]; then cb machine set "$role" ${label:+--label "$label"}; fi

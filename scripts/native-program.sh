@@ -44,6 +44,9 @@ personal() {
     shown="$(CAREERBREW_NATIVE_REPO="$PWD" "$program" machine show 2>/dev/null </dev/null || true)"
   elif [ -x .venv/bin/careerbrew ]; then
     shown="$(.venv/bin/careerbrew machine show 2>/dev/null </dev/null || true)"
+  else
+    # No program yet: a plain file answers, a sealed one stays unread.
+    shown="$(cat "$data/machine.yaml" 2>/dev/null || true)"
   fi
   grep -q '^role: personal' <<<"$shown"
 }
@@ -87,7 +90,10 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+built="$(cat "$program.commit" 2>/dev/null || true)"
 for tag in $([ -z "$name" ] || tags); do
+  # A release without the commit of a program built here is older than that program.
+  [ -z "$built" ] || git merge-base --is-ancestor "$built" "$tag" 2>/dev/null || continue
   if downloaded && [ "$(cat "$marker")" = "$tag" ]; then exit 0; fi
   file="careerbrew-$name.tar.gz"
   mkdir -p target/release
@@ -106,7 +112,7 @@ for tag in $([ -z "$name" ] || tags); do
     exit 1
   }
   # The build key says "built from this source", which is not true of a download.
-  rm -f "$program.key"
+  rm -f "$program.key" "$program.commit"
   # One rename each: the old program answers until the new one is in place.
   for built in "$work/files"/*; do
     [ -f "$built" ] && [ -x "$built" ] || continue

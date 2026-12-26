@@ -199,6 +199,16 @@ fn the_wrong_rust_is_one_line_with_both_versions_and_its_own_exit() {
     );
 }
 
+/// Without uv no Python answers, so a failed build keeps the program (#2251).
+#[test]
+fn without_uv_a_failed_build_keeps_the_program() {
+    shell(
+        r#"
+        [ -z "$(command -v uv)" ] || rm "$HOME/tools/uv"
+        build; : >"$HOME/break-build"; pull; says 1 "the program you have stays"; [ -x $P ]; [ ! -e $P.old ]"#,
+    );
+}
+
 #[test]
 fn install_builds_the_program_with_the_pinned_rust() {
     shell(

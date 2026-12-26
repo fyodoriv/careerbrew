@@ -329,6 +329,73 @@ fn a_newer_release_is_downloaded_and_the_program_is_kept() {
     machine.works_without_python();
 }
 
+/// The installer asks which machine this is before it gets the program (#2251).
+/// `script` gives it the terminal it needs to ask.
+#[test]
+fn the_installer_asks_for_the_role_before_it_downloads() {
+    use std::io::Write;
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let shown = machine.fake.join("terminal.txt");
+    let mut command = machine.command("script");
+    if cfg!(target_os = "macos") {
+        command.args(["-q", "/dev/null", "bash", "scripts/install.sh"]);
+    } else {
+        command.args(["-e", "-q", "-c", "bash scripts/install.sh", "/dev/null"]);
+    }
+    let out = std::fs::File::create(&shown).unwrap();
+    let mut child = command
+        .stdin(std::process::Stdio::piped())
+        .stdout(out.try_clone().unwrap())
+        .stderr(out)
+        .spawn()
+        .unwrap();
+    // Held open until the installer ends: `script` stops at the end of its input.
+    let mut typed = child.stdin.take().unwrap();
+    typed.write_all(b"corporate\n").unwrap();
+    let status = child.wait().unwrap();
+    drop(typed);
+    let shown = std::fs::read_to_string(shown).unwrap();
+    assert!(!status.success(), "{shown}");
+    assert!(shown.contains("Which machine is this?"), "{shown}");
+    assert!(shown.contains("allowDownload"), "{shown}");
+    assert!(!machine
+        .checkout
+        .join("target/release/careerbrew-native")
+        .exists());
+}
+
+/// A program built from a commit that no release holds yet is the newer one.
+#[test]
+fn an_older_release_does_not_replace_a_program_built_here() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    ok(machine
+        .command("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["commit", "-q", "--allow-empty", "-m", "after the release"]));
+    let head = ok(machine.command("git").args(["rev-parse", "HEAD"]));
+    let release = machine.checkout.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    let program = release.join("careerbrew-native");
+    script(&program, "echo built-here");
+    std::fs::write(release.join("careerbrew-native.commit"), head).unwrap();
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(3), "{}", text(&done));
+    assert!(std::fs::read_to_string(&program)
+        .unwrap()
+        .contains("built-here"));
+}
+
 #[test]
 fn a_corporate_machine_downloads_only_after_a_yes() {
     if triple().is_none() {
@@ -344,6 +411,18 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
             .unwrap()
     };
     let program = machine.checkout.join("target/release/careerbrew-native");
+    // The role of the machine file counts when the installer names none.
+    let data = machine.checkout.join("private");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("machine.yaml"), "role: corporate\n").unwrap();
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(text(&done).contains("allowDownload"), "{}", text(&done));
+    assert!(!program.exists());
     let done = get();
     assert!(!done.status.success(), "{}", text(&done));
     assert!(text(&done).contains("allowDownload"), "{}", text(&done));

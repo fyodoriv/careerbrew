@@ -119,7 +119,8 @@ On a machine with no `uv`, the install needs no Python and no Rust:
 
 - It downloads the program of the newest release that the clone holds, for
   macOS on Apple silicon or Linux on x86-64.
-- It checks the SHA-256. A wrong checksum stops the install and changes nothing.
+- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
+- A release that is older than a program you built yourself never replaces it.
 - On a corporate machine it downloads only after
   `git -C <DIR> config careerbrew.allowDownload true`
   ([docs/corporate-machine.md](docs/corporate-machine.md)).

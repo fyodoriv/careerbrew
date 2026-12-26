@@ -116,4 +116,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/program/careerbrew-*
+          set -euo pipefail
+          have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          # Only the files the release lacks: a second run adds the platform that failed.
+          for file in "$RUNNER_TEMP"/program/careerbrew-*; do
+            grep -qxF "${file##*/}" <<<"$have" || gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$file"
+          done
