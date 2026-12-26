@@ -341,6 +341,7 @@ __pycache__/
 !/crates/cbcli/tests/map_workday.rs
 !/crates/cbcli/tests/map_2088_telemetry.rs
 !/crates/cbcli/tests/map_2088_339.rs
+!/crates/cbcli/tests/map_2531_run_pages.rs
 !/crates/cbcli/tests/map_2088_plugins_privacy.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
