@@ -384,9 +384,17 @@ fn a_handed_over_turn_starts_no_git() {
     age_cursors(&h);
     let log = h.home.join("git-calls");
     let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
-    fake_tools(&mut h, &[("git", &body)]);
-    // No Python, so every call counted is a native one.
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "none");
+    // In Python's place: it notes the handover and stops the watcher, which
+    // counts no turn that neither side ran.
+    let marker = h.home.join("handed");
+    let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
+    fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);
+    let stand_in = h._dir.path().join("fake-bin/stand-in");
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        &stand_in.to_string_lossy(),
+    );
     let served = one_turn(&h, &Side::Native);
     let calls = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!calls.is_empty(), "{:?}", served.events);
@@ -402,11 +410,7 @@ fn a_handed_over_turn_starts_no_git() {
     .unwrap();
     fresh_calendar_cursor(&h);
     let handed = one_turn(&h, &Side::Native);
-    assert!(
-        !handed.events.iter().any(|e| e.contains("day.cycle")),
-        "{:?}",
-        handed.events
-    );
+    assert!(marker.is_file(), "{:?}", handed.events);
     assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
 }
 
