@@ -193,9 +193,9 @@ impl Home {
                     open.push(path);
                 } else {
                     let text = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
-                    for part in text.split("live cycle: ").skip(1) {
-                        found.push(part.lines().next().unwrap_or_default().to_owned());
-                    }
+                    // The saved file wraps a long line: join its parts.
+                    let text = text.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+                    found.extend(text.split("live cycle: ").skip(1).map(str::to_owned));
                 }
             }
         }
@@ -439,7 +439,7 @@ fn an_event_joins_its_project_and_the_change_is_recorded_once() {
     assert!(actions(&record, REVIEW).contains(&"project shop-api updated".to_owned()));
     let updates = home.updates();
     assert_eq!(updates.len(), 1, "{updates:?}");
-    assert!(updates[0].contains("review"), "{updates:?}");
+    assert!(updates[0].contains("please review"), "{updates:?}");
     home.again();
     assert_eq!(home.cycle()["followups"], json!([]));
     assert_eq!(home.updates().len(), 1);
