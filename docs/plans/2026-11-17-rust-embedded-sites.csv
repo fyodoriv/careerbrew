@@ -80,12 +80,6 @@ embedded,src/careerbrew/workday/start.py,"sed_rc, sed_path = runner([""sh"", ""-
 embedded,src/careerbrew/workday/steps.py,"head = (head[head.index(""-c"") + 1 :] or [""""])[0].split()  # the first word of `sh -c '...'`",rust-15
 embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""sh"", ""bash"", ""zsh"") and ""-c"" in head[1:]:",rust-15
 embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
-embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c 'import sys",rust-27
-embedded,tests/e2e/lib.sh,"CAREERBREW_E2E_PORT=""$(""$ROOT/.venv/bin/python"" -c 'import socket; s = socket.socket(); s.bind((""127.0.0.1"", 0)); print(s.getsockname()[1])')""",rust-27
-embedded,tests/e2e/lib.sh,"cb config set serve_port ""$(""$ROOT/.venv/bin/python"" -c 'import socket; s = socket.socket(); s.bind((""127.0.0.1"", 0)); print(s.getsockname()[1])')"" >/dev/null",rust-27
-embedded,tests/e2e/lib.sh,"data_cat() { ""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store; sys.stdout.write(store.read_text(Path(sys.argv[1])) or """")' ""$CAREERBREW_HOME/$1""; }",rust-27
-embedded,tests/e2e/lib.sh,"data_write() { ""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store; store.write_text(Path(sys.argv[1]), sys.stdin.read())' ""$CAREERBREW_HOME/$1""; }",rust-27
-embedded,tests/e2e/lib.sh,"pid=""$(data_cat day/web.json 2>/dev/null | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin).get(""pid"", """"))' 2>/dev/null || true)""",rust-27
 embedded,tests/e2e/lib.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
 embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
 embedded,tests/e2e/us-04-strategy.sh,"dups=""$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)[""tiers""]; c=[r[""company""] for v in t.values() for r in v]; print(len(c)-len(set(c)))')""",rust-27
