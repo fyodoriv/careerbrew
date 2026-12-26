@@ -420,6 +420,8 @@ The standup report drops an evidence or feed time with no digit, as Python
 drops a time it cannot read (#1835).
 The web app reads and saves the day log natively also when a plugin sets
 `agent_may_read_business`: an accept or dismiss there stays native (#1835).
+A calendar file that is one event with no calendar around it is read
+natively, so a subscribed feed is fetched once (#1835).
 
 **The `day` commands in that home (#2165).** Four things sent them to Python.
 Notification and speech settings: only the watcher, `notify` and voice practice read them.

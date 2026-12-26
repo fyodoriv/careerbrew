@@ -133,9 +133,24 @@ fn calendar_text(text: String) -> Option<Read> {
     }
     match shape(&text) {
         Shape::Refused => Some(Err("ValueError")),
-        Shape::One => plain_ics(&text).then_some(Ok(text)),
+        Shape::One if plain_ics(&text) => Some(Ok(text)),
+        Shape::One => lone_event(&text).map(Ok),
         Shape::Python => None,
     }
+}
+
+/// A file that is one event with no calendar around it, inside one: Python's
+/// `walk` reads that event, and a feed is already downloaded here, so handing
+/// it over would fetch it twice. None for any other first component.
+fn lone_event(text: &str) -> Option<String> {
+    unfold(text)
+        .split(['\r', '\n'])
+        .find(|line| !line.is_empty())?
+        .eq_ignore_ascii_case("BEGIN:VEVENT")
+        .then(|| {
+            let event = text.trim_end_matches(['\r', '\n']);
+            format!("BEGIN:VCALENDAR\r\n{event}\r\nEND:VCALENDAR\r\n")
+        })
 }
 
 /// What follows the first whole component of a calendar text.
@@ -646,6 +661,18 @@ fn graph_error(error: careerbrew_sources::SourceError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lone_event_is_read_as_pythons_walk_reads_it() {
+        let lone =
+            "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261007T130000Z\r\nSUMMARY:S\r\nEND:VEVENT\r\n";
+        let text = calendar_text(lone.to_owned()).unwrap().unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 7).unwrap();
+        let zone = calendar::zone("Etc/UTC").unwrap();
+        let events = calendar::parse_ics(&text, day, zone, &[]).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].title, "S");
+    }
 
     #[test]
     fn only_a_calendar_that_starts_with_its_marker_is_read() {
