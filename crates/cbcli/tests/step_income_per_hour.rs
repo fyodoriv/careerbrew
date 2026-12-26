@@ -122,63 +122,121 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
     }
 }
 
-/// Prints what Python does, then fails on purpose.
-#[test]
-fn zz_probe_python_odd_income_inputs() {
-    strict(NOW);
-    let args: &[&str] = &["jobs", "metric", "income-per-hour", "--json"];
-    let mut seen = Vec::new();
-    let mut probe = |label: &str, preferences: Option<&[u8]>, readings: &str| {
-        let home = prepare_setup(&Setup {
-            id: "income-probe",
-            cli: &[],
-            files: &[
-                (".plaintext", ""),
-                (
-                    "indie/bets.yaml",
-                    "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n",
-                ),
-            ],
-        });
-        for data in [home.data.clone(), home._dir.path().join("snap/data")] {
-            std::fs::create_dir_all(data.join("jobs")).unwrap();
-            match preferences {
-                Some(bytes) => std::fs::write(data.join(PREFERENCES), bytes).unwrap(),
-                None => std::fs::create_dir_all(data.join(PREFERENCES)).unwrap(),
-            }
-            std::fs::write(data.join("indie/measures.jsonl"), readings).unwrap();
-        }
-        let got = observe(&home, args, &Side::Python);
-        seen.push(format!(
-            "PROBE {label}: exit {:?} out {:?} events {:?}",
-            got.code, got.stdout, got.events
-        ));
+const BET: &str = "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n";
+const PAY: &str = "current_pay_cad_year: 48\ncurrent_hours_week: 1\n";
+
+/// A reading whose value is `value`, or has none.
+fn reading(value: &str) -> &'static str {
+    let value = if value.is_empty() {
+        String::new()
+    } else {
+        format!("\"value\":{value},")
     };
-    let good: &[u8] = b"current_pay_cad_year: 48\ncurrent_hours_week: 1\n";
-    for value in [
-        "null", "\"\"", "[]", "{}", "false", "true", "\"abc\"", "[1]", "1e999",
-    ] {
-        let row = format!("{{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":{value},\"baseline\":true}}\n");
-        probe(value, Some(good), &row);
-    }
-    let row = "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"baseline\":true}\n";
-    probe("no value", Some(good), row);
-    probe("not utf-8", Some(b"current_pay_cad_year: \xff\n"), "");
-    probe("a folder", None, "");
+    Box::leak(
+        format!("{{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",{value}\"baseline\":true}}\n")
+            .into_boxed_str(),
+    )
+}
+
+#[test]
+fn a_huge_integer_is_read_as_float_does() {
     let huge = format!(
         "current_pay_cad_year: 1{}\ncurrent_hours_week: 40\n",
         "0".repeat(400)
     );
-    probe("10**400", Some(huge.as_bytes()), "");
-    probe(
-        "2**60",
-        Some(b"current_pay_cad_year: 1152921504606846976\ncurrent_hours_week: 40\n"),
-        "",
+    for (id, preferences) in [
+        ("income-ten-to-400", &*huge.leak()),
+        (
+            "income-pay-two-to-60",
+            "current_pay_cad_year: 1152921504606846976\ncurrent_hours_week: 40\n",
+        ),
+        (
+            "income-hours-two-to-60",
+            "current_pay_cad_year: 48\ncurrent_hours_week: -1152921504606846976\n",
+        ),
+    ] {
+        check(id, vec![(PREFERENCES, preferences)]);
+    }
+}
+
+#[test]
+fn a_false_baseline_value_is_printed_with_no_change() {
+    for (id, value) in [
+        ("income-base-null", "null"),
+        ("income-base-text", "\"\""),
+        ("income-base-list", "[]"),
+        ("income-base-map", "{}"),
+        ("income-base-false", "false"),
+        ("income-base-true", "true"),
+    ] {
+        let files = vec![
+            (PREFERENCES, PAY),
+            ("indie/bets.yaml", BET),
+            ("indie/measures.jsonl", reading(value)),
+        ];
+        check(id, files);
+    }
+}
+
+#[test]
+fn a_baseline_reading_with_no_value_is_named() {
+    let files = vec![
+        (PREFERENCES, PAY),
+        ("indie/bets.yaml", BET),
+        ("indie/measures.jsonl", reading("")),
+    ];
+    check("income-base-no-value", files);
+}
+
+/// A home whose preferences file is made by `make`.
+fn odd_file(id: &'static str, make: impl Fn(&std::path::Path)) -> common::Home {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[(".plaintext", ""), ("indie/bets.yaml", BET)],
+    });
+    for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+        std::fs::create_dir_all(data.join("jobs")).unwrap();
+        make(&data.join(PREFERENCES));
+    }
+    home
+}
+
+#[test]
+fn a_file_that_cannot_be_read_as_text_is_answered() {
+    let args: &[&str] = &["jobs", "metric", "income-per-hour"];
+    let id = "income-not-utf8";
+    let home = odd_file(id, |path| {
+        std::fs::write(path, b"current_pay_cad_year: \xff\n").unwrap();
+    });
+    assert!(assert_same(&home, args, true, id));
+
+    // Python ends in a traceback; native says why in one line.
+    let home = odd_file("income-folder", |path| {
+        std::fs::create_dir_all(path).unwrap();
+    });
+    let got = observe(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(
+        got.stdout.contains("is a folder, not a file"),
+        "{}",
+        got.stdout
     );
-    probe(
-        "-2**60",
-        Some(b"current_pay_cad_year: 48\ncurrent_hours_week: -1152921504606846976\n"),
-        "",
-    );
-    panic!("{}", seen.join("\n"));
+
+    // A truthy text baseline is a `TypeError` in Python.
+    let files = vec![
+        (".plaintext", ""),
+        (PREFERENCES, PAY),
+        ("indie/bets.yaml", BET),
+        ("indie/measures.jsonl", reading("\"abc\"")),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "income-base-word",
+        cli: &[],
+        files: files.leak(),
+    });
+    let got = observe(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(1), "{}", got.stdout);
+    assert!(got.stdout.contains("is not a number"), "{}", got.stdout);
 }

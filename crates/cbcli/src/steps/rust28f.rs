@@ -20,7 +20,10 @@
 //! The measure itself (`search.compute`) is in `careerbrew_career::search`,
 //! so the web server can use it too (#1356).
 use super::rust18::{ok, py_now_utc, read_map_yaml};
+use super::rust25::BrokenBaseline;
 use crate::handover::blame;
+use careerbrew_vault::atomic::StoreError;
+use std::io::ErrorKind;
 type Preferences = serde_json::Map<String, serde_json::Value>;
 use super::{run_page, Ctx};
 use crate::args::Parsed;
@@ -740,20 +743,35 @@ fn funnel_metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
 /// `jobs metric income-per-hour`: yearly pay over yearly hours worked.
 fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     const NAME: &str = "income-per-hour";
-    let value = match careerbrew_career::center::income_per_hour(io)? {
+    let Some(read) = careerbrew_career::center::income_per_hour(io) else {
+        return unread_preferences(ctx, io);
+    };
+    let value = match read {
         Ok(value) => value,
         Err(why) => return ctx.python_error("jobs.metric", "searcherror", &why),
     };
     let bet = super::rust25::income_bet(ctx)?;
+    match bet.as_ref().and_then(|bet| bet.broken) {
+        Some(BrokenBaseline::NoValue) => return ctx.python_key_error("jobs.metric", "value"),
+        Some(BrokenBaseline::NotANumber) => {
+            let why = "income-per-hour: the baseline reading of the careerbrew bet has a value that is not a number (careerbrew data edit indie/measures.jsonl)";
+            return crashed(ctx, "typeerror", why);
+        }
+        None => {}
+    }
     let (success, pivot, baseline) = match bet {
         Some(bet) => (bet.success, bet.pivot, bet.baseline),
         None => (J::Null, J::Null, None),
     };
-    let change = match &baseline {
-        Some((base, _)) if base.num() != 0.0 => {
-            J::Float(py_round((value - base.num()) / base.num() * 100.0, 1))
-        }
-        _ => J::Null,
+    // Python counts `True` as 1.
+    let base = baseline.as_ref().map_or(0.0, |(base, _)| match base {
+        J::Bool(true) => 1.0,
+        other => other.num(),
+    });
+    let change = if base == 0.0 {
+        J::Null
+    } else {
+        J::Float(py_round((value - base) / base * 100.0, 1))
     };
     if args.flag("json") {
         let (base, started) = match baseline {
@@ -779,6 +797,35 @@ fn income_metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<
     };
     let label = super::say_text(&format!("{NAME}: {what}{suffix}"), terms);
     ok(format!("{label}{value:.2}\n"), 0)
+}
+
+/// Python ends in a traceback here: one line says why, with exit 1.
+fn crashed(ctx: &Ctx, class: &str, why: &str) -> Option<Outcome> {
+    let mut outcome = ctx.python_error("jobs.metric", class, why)?;
+    outcome.code = 1;
+    Some(outcome)
+}
+
+/// The preferences file gave no text: say what Python says. None for a YAML
+/// form the shared reader does not decide about.
+fn unread_preferences(ctx: &Ctx, io: &Io) -> Option<Outcome> {
+    let path = io.jobs("preferences-2027.yaml")?;
+    match io.store().read_bytes(&path, true) {
+        Ok(Some(bytes)) => {
+            let why = super::rust28a_checkup::decode_error(&bytes)?;
+            ctx.python_error("jobs.metric", "unicodedecodeerror", &why)
+        }
+        Err(StoreError::Io(error)) if error.kind() == ErrorKind::IsADirectory => crashed(
+            ctx,
+            "isadirectoryerror",
+            "income-per-hour: jobs/preferences-2027.yaml is a folder, not a file",
+        ),
+        Err(StoreError::Io(error)) if error.kind() == ErrorKind::PermissionDenied => {
+            let why = super::rust25::python_os_error(&error, &path);
+            ctx.python_error("jobs.metric", "permissionerror", &why)
+        }
+        _ => None,
+    }
 }
 
 fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
