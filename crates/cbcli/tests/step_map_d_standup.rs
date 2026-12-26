@@ -229,6 +229,22 @@ fn indie_dashboard_reveals_values_only_in_the_owner_view() {
     }
 
     home.write("machine.yaml", "role: corporate\n");
+    let marker = home.base.join("ran");
+    let bet = json!({"bets":{"synthetic":{"path":home.base,"state":"active",
+        "users_command":format!("touch {}",marker.display())}}});
+    home.write("indie/bets.yaml", &bet.to_string());
+    let state = home.front(NOW);
+    let refused = || {
+        matches!(
+            careerbrew_web::work_rest::indie_dashboard(&state.ctx, true),
+            Some(Err((403, _)))
+        )
+    };
+    assert!(refused(), "direct dashboard must refuse a corporate home");
+    assert!(!marker.exists());
+    // An unreadable project must never preempt the role check.
+    home.write("indie/bets.yaml", "bets: [");
+    assert!(refused());
     let (code, out, err) = home.run(NOW, &["indie", "dashboard"]);
     assert!(!matches!(code, 0 | 64), "{out}{err}");
     let (status, _) = home.get(NOW, "/api/indie").expect("native role response");
