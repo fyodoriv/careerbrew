@@ -1095,6 +1095,117 @@ fn learn_list_serves_odd_forms_as_python_does() {
     }
 }
 
+/// Forms only Python read before (#2380): merge keys, `NaN`, a lone
+/// surrogate, and a card id that is a list, a mapping, a date or a time.
+#[test]
+fn learn_list_serves_what_python_reads_another_way() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "deck-served",
+        cli: &[START_ALPHA],
+        files: &[],
+    });
+    let args = &["learn", "list"][..];
+    let put = |file: &str, text: &str| {
+        let path = home.data.join("learn").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let deck = "alpha/srs/decks/concepts.yaml";
+    let log = "alpha/log.jsonl";
+    let card = |id: &str| format!("cards: [{{id: {id}, topic: core}}]\n");
+    let nan = "{\"concept\":\"a\",\"mode\":\"pretest\",\"n\":NaN,\"m\":-Infinity}\n";
+    for (key, file, text) in [
+        (
+            "yaml-merge-key",
+            deck,
+            "base: &b {topic: core}\ncards: [{<<: *b, id: one}]\n".to_owned(),
+        ),
+        ("card-list-id", deck, card("[1, x, 1.5, true, null]")),
+        ("card-map-id", deck, card("{k: \"it's\"}")),
+        ("card-date-id", deck, card("2026-01-01")),
+        ("card-time-id", deck, card("2026-01-01 10:00:00")),
+        ("log-nan", log, nan.to_owned()),
+        (
+            "log-surrogate",
+            log,
+            "{\"concept\":\"\\ud800\",\"mode\":\"pretest\"}\n".to_owned(),
+        ),
+        (
+            "model-nan",
+            "alpha/model.json",
+            "{\"x\": NaN, \"y\": Infinity}".to_owned(),
+        ),
+        (
+            "manifest-nan",
+            "alpha/manifest.json",
+            "{\"sources\": [NaN]}".to_owned(),
+        ),
+    ] {
+        let input = serde_json::json!([NOW, file, text]);
+        // A card with an odd id has a saved state that is due, under
+        // Python's `str(id)`.
+        let id = match key {
+            "card-list-id" => Some("[1, 'x', 1.5, True, None]"),
+            "card-map-id" => Some("{'k': \"it's\"}"),
+            "card-date-id" => Some("2026-01-01"),
+            "card-time-id" => Some("2026-01-01 10:00:00"),
+            _ => None,
+        };
+        let said = served(&home, args, key, input, &|| {
+            put(file, &text);
+            if let Some(id) = id {
+                let stamp = "2020-01-01T00:00:00+00:00";
+                let state = serde_json::json!({id: {"card_id": 1, "state": 2, "step": null,
+                    "stability": 1.0, "difficulty": 5.0, "due": stamp, "last_review": stamp}});
+                put("alpha/srs/card-state.json", &state.to_string());
+            }
+        });
+        assert!(said.contains("learn project(s)"), "{key}: {said}");
+        if id.is_some() {
+            assert!(said.contains("1 due"), "{key}: {said}");
+        }
+    }
+}
+
+/// Python stops with a traceback on these: native says what is wrong (#2380).
+#[test]
+fn learn_list_names_what_python_stops_on() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "deck-stops",
+        cli: &[START_ALPHA],
+        files: &[],
+    });
+    let args = &["learn", "list"][..];
+    let put = |file: &str, text: &str| {
+        let path = home.data.join("learn").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    for (key, level) in [
+        ("level-missing", ""),
+        ("level-unknown", ",\"level\":\"zzz\""),
+        ("level-number", ",\"level\":5"),
+    ] {
+        let row = format!(
+            "{{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\
+             \"confidence\":\"high\"{level}}}\n"
+        );
+        let want = "error: learn/alpha/log.jsonl has an answer whose level is not one of";
+        let input = serde_json::json!([NOW, level]);
+        named_where_python_stops(&home, args, key, input, want, &|| {
+            put("alpha/concepts.yaml", "concepts: [{id: a, section: s}]\n");
+            put("alpha/log.jsonl", &format!("{row}{row}"));
+        });
+    }
+    let want = "error: learn/alpha/concepts.yaml is not valid YAML";
+    let input = serde_json::json!([NOW, "broken yaml"]);
+    named_where_python_stops(&home, args, "yaml-broken", input, want, &|| {
+        put("alpha/concepts.yaml", "concepts: *nope\n")
+    });
+}
+
 /// Python reads these, or stops on them another way: native writes nothing.
 #[test]
 fn learn_list_leaves_what_python_reads_to_python() {
@@ -1110,38 +1221,18 @@ fn learn_list_leaves_what_python_reads_to_python() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    for (key, file, text) in [
-        (
-            "yaml-merge-key",
-            "alpha/srs/decks/concepts.yaml",
-            "base: &b {topic: core}\ncards: [{<<: *b, id: one}]\n",
-        ),
-        (
-            "log-nan",
-            "alpha/log.jsonl",
-            "{\"concept\":\"a\",\"mode\":\"pretest\",\"n\":NaN}\n",
-        ),
-    ] {
-        let input = serde_json::json!([NOW, file, text]);
-        left_to_python(&home, args, key, input, "learn project(s)", &|| {
-            put(file, text)
-        });
-    }
-    // Python writes these ids in its own way.
-    for (key, id) in [("card-list-id", "[1]"), ("card-date-id", "2026-01-01")] {
-        let text = format!("cards: [{{id: {id}, topic: core}}]\n");
-        let input = serde_json::json!([NOW, text]);
-        left_to_python(&home, args, key, input, "learn project(s)", &|| {
-            put("alpha/srs/decks/concepts.yaml", &text)
-        });
-    }
-    // Python stops on these, and says it.
-    let row =
-        "{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n";
-    assert_hands_over_damaged(&home, args, "level reached and missing", || {
-        put("alpha/concepts.yaml", "concepts: [{id: a, section: s}]\n");
-        put("alpha/log.jsonl", &format!("{row}{row}"));
-    });
+    // Python writes a date in a list in its own way.
+    let text = "cards: [{id: [2026-01-01], topic: core}]\n";
+    let input = serde_json::json!([NOW, text]);
+    left_to_python(
+        &home,
+        args,
+        "card-nested-date",
+        input,
+        "learn project(s)",
+        &|| put("alpha/srs/decks/concepts.yaml", text),
+    );
+    // Python stops on this one, and says it.
     assert_hands_over_damaged(&home, args, "learn is a file", || {
         std::fs::remove_dir_all(home.data.join("learn")).unwrap();
         std::fs::write(home.data.join("learn"), "").unwrap();

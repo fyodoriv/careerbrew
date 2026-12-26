@@ -190,7 +190,7 @@ pub fn build(
         if used.contains(&t.id) {
             return false;
         }
-        let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
+        let due = t.due.as_deref().and_then(|d| plan::saved_due_days(d, day));
         due.is_some_and(|d| d <= 31) || t.est >= 4.0
     });
     let ladder = ladder(&planner.inputs, at)?;
@@ -284,7 +284,10 @@ pub fn planned(planner: &plan::Planner, now: i64) -> Option<Horizons> {
         if used.contains(&task.id) || month.len() >= 3 {
             continue;
         }
-        let due = task.due.as_deref().and_then(|d| plan::due_days(d, day));
+        let due = task
+            .due
+            .as_deref()
+            .and_then(|d| plan::saved_due_days(d, day));
         let soon = due.filter(|&d| d <= 31);
         if soon.is_none() && task.est < 4.0 {
             continue;

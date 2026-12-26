@@ -496,7 +496,10 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
     };
     let requests = Arc::new(AtomicUsize::new(0));
     let seen = requests.clone();
+    let first = Arc::new(std::sync::OnceLock::new());
+    let came = first.clone();
     let server = Fixture::respond(move |_| {
+        came.get_or_init(Instant::now);
         seen.fetch_add(1, Ordering::Relaxed);
         std::thread::sleep(Duration::from_millis(1700));
         reply(200)
@@ -507,9 +510,10 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
         &home,
         (0..1100).map(|n| json!({"event":"cli.run","command":"review","n":n})),
     );
-    let start = Instant::now();
     assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
-    assert!(start.elapsed() < Duration::from_secs(5));
+    // Three seconds in all, plus the end of the process.
+    let waited = first.get().expect("a request came").elapsed();
+    assert!(waited < Duration::from_millis(3600), "{waited:?}");
     let offset = state(&home)["offset"].as_u64().unwrap() as usize;
     assert_eq!(
         home.read("logs/events.jsonl")[..offset].lines().count(),
