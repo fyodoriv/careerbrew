@@ -65,17 +65,10 @@ fn fixture() -> tempfile::TempDir {
     for file in ["Cargo.toml", "web/package.json", "notice file"] {
         fs::write(root.join(file), "base\n").unwrap();
     }
-    // Exercise the Python reference against the fixture, never the build checkout.
+    // Scan the fixture, never the build checkout.
     executable(
         &root.join("scripts/leak-check.sh"),
-        r#"#!/bin/sh
-exec "$REFERENCE_PYTHON" -c '
-import os,sys
-from argparse import Namespace
-from careerbrew.cli import cmd_privacy_scan
-sys.exit(cmd_privacy_scan(Namespace(repo=os.getcwd(),files=[],show=False,staged=False)))
-'
-"#,
+        "#!/bin/sh\nexec \"$REFERENCE_SCAN\" leak-check --repo \"$PWD\" --configured\n",
     );
     for cmd in ["scripts/e2e.sh", "bin/cargo", "bin/npm", "bin/gitleaks"] {
         let path = root.join(cmd);
@@ -130,10 +123,7 @@ fn invoke(
         .env("CAREERBREW_NATIVE_TOOLS", "0")
         .env("CHECK_STEPS", steps)
         .env("FAIL_CMD", fail)
-        .env(
-            "REFERENCE_PYTHON",
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python"),
-        )
+        .env("REFERENCE_SCAN", env!("CARGO_BIN_EXE_careerbrew-xtask"))
         .env("HOME", root)
         .env("CAREERBREW_HOME", root.join(".metrics/data"))
         .env("CAREERBREW_KEY_FILE", root.join(".metrics/key"))

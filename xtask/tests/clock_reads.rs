@@ -142,6 +142,10 @@ fn reads(source: &str) -> Vec<(String, usize)> {
 
 #[test]
 fn direct_clock_reads_match_the_reviewed_counts() {
+    // Retired with Python (#304): it counts clock reads in Python files.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let files = Command::new("git")
         .current_dir(root)

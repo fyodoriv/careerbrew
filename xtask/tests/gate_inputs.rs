@@ -131,6 +131,10 @@ fn root() -> &'static Path {
 }
 
 fn text(rel: &str) -> String {
+    // #304 removes the listed Python files.
+    if rel.ends_with(".py") && careerbrew_xtask::project::retired_here() {
+        return String::new();
+    }
     String::from_utf8_lossy(&fs::read(root().join(rel)).unwrap()).into_owned()
 }
 

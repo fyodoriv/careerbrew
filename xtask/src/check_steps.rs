@@ -212,7 +212,7 @@ impl Gate {
             self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
         }
         // These two read no Python, so they stay when pyproject.toml goes (#2462).
-        if Path::new("Cargo.toml").is_file() && Path::new("scripts/native.sh").is_file() {
+        if Path::new("pyproject.toml").is_file() || Path::new("crates/cbcli/registry").is_dir() {
             self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",
