@@ -505,7 +505,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Some(running) = watch_ready(&store, &root) else {
             // With run pages off too: Python fails here after some steps.
             args.accept(&["no_refresh"]); // Nothing starts.
-            return stopped_watcher(&store, &root);
+            return stopped_watcher(ctx, &store, &root, "start");
         };
         Some(running)
     } else {
@@ -1403,19 +1403,12 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-        Some(Canon::Str(text)) => token::py_int(text)?,
+        Some(Canon::Str(text)) => version_text(text)?,
+        // `int()` cuts a float and reads a bool as 0 or 1.
+        Some(Canon::Bool(on)) => i64::from(*on),
+        Some(Canon::Float(n)) if n.is_finite() => *n as i64,
         Some(_) => return None,
     };
-    match get_pair(&pairs, "pid") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Int(n)) => {
-            let pid = n.to_string().parse::<i64>().ok()?;
-            if !(1..=i64::from(i32::MAX)).contains(&pid) {
-                return None;
-            }
-        }
-        Some(_) => return None,
-    }
     if version < 2 {
         let mut out = vec![
             (key("reloads"), Canon::Int(0.into())),
@@ -1430,6 +1423,23 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
         pairs = out;
     }
     Some(pairs)
+}
+
+/// `int(text)` of a saved version. Only its side of 2 matters, so a number
+/// that no `i64` holds keeps its sign; Python refuses more than 4300 digits.
+fn version_text(text: &str) -> Option<i64> {
+    token::py_int(text).or_else(|| {
+        let number = text.trim();
+        let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+        let long = (19..=4300).contains(&digits.len());
+        (long && digits.bytes().all(|b| b.is_ascii_digit())).then(|| {
+            if number.starts_with('-') {
+                i64::MIN
+            } else {
+                i64::MAX
+            }
+        })
+    })
 }
 
 /// `watch.running()` without creating the lock file: Some(true) when
@@ -1456,8 +1466,9 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// True where `read_state()` raises in Python: a file that does not read, a
 /// truthy value that is no map, or a `version` that `int()` rejects.
 fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(value) = store.read_json(&root.join("day/watch.json"), Canon::Null, false) else {
-        return true;
+    let path = root.join("day/watch.json");
+    let Ok(value) = store.read_json(&path, Canon::Null, false) else {
+        return !only_python_reads(store, &path);
     };
     match value {
         Canon::Map(pairs) => match get_pair(&pairs, "version") {
@@ -1467,6 +1478,20 @@ fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
         },
         other => careerbrew_day::inbox::truthy(&other),
     }
+}
+
+/// True for JSON that Python reads and the native reader does not: a lone
+/// surrogate escape, also beside `NaN` or `Infinity`.
+fn only_python_reads(store: &Store<'_>, path: &Path) -> bool {
+    let Ok(Some(text)) = store.read_text(path, None, false) else {
+        return false;
+    };
+    let plain = text
+        .replace("\\ud", "\\u0")
+        .replace("\\uD", "\\u0")
+        .replace("NaN", "0")
+        .replace("Infinity", "0");
+    serde_json::from_str::<serde_json::Value>(&plain).is_ok()
 }
 
 /// False only for ASCII text that Python's `int()` rejects.
@@ -1480,11 +1505,51 @@ fn int_may_read(text: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Python's error for a watcher state that does not open: the wrong or no
+/// key, or no permission. The file may be whole, so the advice is never to
+/// delete it: that loses the history and the marks that keep a notice from
+/// coming twice. `Some(None)` hands over.
+fn unopened_state(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    root: &Path,
+    command: &str,
+) -> Option<Option<Outcome>> {
+    use careerbrew_vault::atomic::StoreError;
+    let path = root.join("day/watch.json");
+    match store.read_json(&path, Canon::Null, false) {
+        Err(StoreError::Vault | StoreError::NoKey) => {}
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            // Python prints the path as a `repr`.
+            let plain = |shown: &&str| {
+                !shown.contains(['\'', '\\']) && !shown.chars().any(char::is_control)
+            };
+            return Some(path.to_str().filter(plain).and_then(|shown| {
+                let message = format!("[Errno 13] Permission denied: '{shown}'");
+                ctx.python_error(command, "permissionerror", &message)
+            }));
+        }
+        _ => return None,
+    }
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return Some(None);
+    };
+    let key = vault.key_file.display();
+    let message = if vault.key_file.is_file() {
+        format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)")
+    } else {
+        format!("the key at {key} is missing but data files are encrypted (fix: restore the key from your password manager)")
+    };
+    Some(ctx.python_error(command, "vaulterror", &message))
+}
+
 /// The fix for a watcher file that stops `watch_ready`; None hands over.
-fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
+fn stopped_watcher(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
+    } else if let Some(answer) = unopened_state(ctx, store, root, command) {
+        return answer;
     } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
     } else if root.join("day/watch.lock").is_dir() {

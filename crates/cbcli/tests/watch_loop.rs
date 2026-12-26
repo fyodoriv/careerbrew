@@ -837,7 +837,7 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
     assert_eq!(configured.state()["last_cycle"]["added"], 0);
     // A home with stored evidence: one start a turn, and the log names the steps.
     let busy = Home::new();
-    busy.write("work/evidence.jsonl", "");
+    busy.write("work/evidence.jsonl", CUT);
     let mut logged = 0;
     for turn in 1..=20 {
         let out = busy.run(&["__day-watch", "--interval=1", "--turns=1"]);
@@ -877,6 +877,16 @@ fn a_manual_cycle_runs_while_the_watcher_is_off() {
     assert!(out.status.success(), "{out:?}");
     assert!(busy.python_starts().is_empty());
     assert_eq!(busy.cycles(), 1);
+
+    // So does an empty feed or evidence file (#1835).
+    for rel in ["work/evidence.jsonl", "work/feed/events.jsonl"] {
+        let home = Home::new();
+        home.write(rel, "");
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{rel}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{rel}");
+        assert_eq!(home.cycles(), 1, "{rel}");
+    }
 }
 
 #[test]
@@ -1110,10 +1120,13 @@ fn day_watch_on_starts_the_native_loop_once() {
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
+/// A kept record cut in the middle: its turn is still Python's.
+const CUT: &str = "{\"id\": ";
+
 /// A home whose turns need Python, which waits while `hold` exists.
 fn held() -> Home {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     fs::write(home.dir.path().join("hold"), "").unwrap();
     home
 }
@@ -1185,7 +1198,7 @@ fn an_install_without_python_takes_a_binary_update() {
 #[test]
 fn a_turn_that_finds_no_python_says_so() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let log = home.dir.path().join("watcher.log");
     let mut cmd = home.command(&["__day-watch", "--interval=1"]);
     cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
@@ -1449,7 +1462,7 @@ fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
 #[test]
 fn a_full_disk_under_the_log_does_not_end_the_watcher() {
     let home = Home::new();
-    home.write("work/evidence.jsonl", "");
+    home.write("work/evidence.jsonl", CUT);
     let full = fs::OpenOptions::new()
         .write(true)
         .open("/dev/full")
@@ -1539,6 +1552,275 @@ fn the_command_line_controls_a_running_loop() {
         !starts.iter().any(|line| line.starts_with("-m ")),
         "{starts:?}"
     );
+}
+
+/// Python stops on this file too, so native names the fix and writes nothing.
+#[test]
+fn day_watch_on_refuses_a_state_file_python_cannot_read() {
+    for state in ["{\"state\": ", "[1]"] {
+        let home = Home::new();
+        home.write("day/watch.json", state);
+        let out = home.run(&["day", "watch", "on"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(said.contains("delete day/watch.json"), "{said}");
+        let kept = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert_eq!(kept, state);
+        assert!(!home.data().join("day/watch.lock").exists());
+        assert!(home.python_starts().is_empty());
+    }
+}
+
+/// `planner._at` raises on these before any write: the loop says so and
+/// starts no Python.
+#[test]
+fn a_work_hour_that_is_no_time_starts_no_python() {
+    for (name, line) in [
+        ("work_start", "work_start: 9am\n"),
+        ("work_end", "work_end: '25:00'\n"),
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", line);
+        let log = home.dir.path().join("watcher.log");
+        let _watcher = start_logged(&home, &log);
+        let named = format!("{name} is not a time; fix it with `careerbrew config set {name} ");
+        until("the watcher names the setting", || said(&log, &named) > 0);
+        assert!(home.python_starts().is_empty(), "{line}");
+        assert_eq!(home.cycles(), 0, "{line}");
+    }
+}
+
+/// A child that names each signal it gets and ends on a line of input.
+fn listener(on_term: &str, dir: &Path) -> (Watcher, BufReader<std::process::ChildStdout>) {
+    let script = format!(
+        "trap 'echo usr1' USR1; trap 'echo usr2' USR2; trap '{on_term}' TERM; echo ready; read x; echo end"
+    );
+    let mut child = Watcher(
+        Command::new("/bin/sh")
+            .args(["-c", &script, "listener"])
+            .arg(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut out = BufReader::new(child.0.stdout.take().unwrap());
+    let mut ready = String::new();
+    out.read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+    (child, out)
+}
+
+/// The pid in `watch.json`, or in a loop file nothing locks, is stale or a
+/// stranger's: no control signals it.
+#[test]
+fn no_control_signals_a_pid_that_is_not_the_live_loop() {
+    for action in ["off", "pause", "resume", "reload"] {
+        for stale_file in [false, true] {
+            let home = Home::new();
+            let (mut other, mut out) = listener("echo term", &home.data());
+            let pid = other.0.id();
+            home.write(
+                "day/watch.json",
+                &format!("{{\"state\": \"on\", \"pid\": {pid}}}"),
+            );
+            if stale_file {
+                home.write("day/watch.loop.lock", &pid.to_string());
+            }
+            // Something holds the watcher's lock, so `reload` wants to signal.
+            let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+            if action == "reload" {
+                held.lock().unwrap();
+            }
+            let done = home.run(&["day", "watch", action]);
+            assert!(done.status.success(), "{action}: {done:?}");
+            let _ = other.0.stdin.take().unwrap().write_all(b"\n");
+            let mut said = String::new();
+            out.read_to_string(&mut said).unwrap();
+            assert_eq!(said, "end\n", "{action}, stale file {stale_file}");
+        }
+    }
+}
+
+/// A state no control can read goes to Python before any write or signal.
+#[test]
+fn a_control_hands_over_a_state_it_cannot_read() {
+    for kind in ["cut", "a folder", "sealed"] {
+        for action in ["off", "pause", "resume", "reload"] {
+            let home = Home::new();
+            let data = home.data();
+            let path = data.join("day/watch.json");
+            match kind {
+                "cut" => home.write("day/watch.json", "{\"state\": "),
+                "a folder" => {
+                    fs::remove_file(&path).unwrap();
+                    fs::create_dir(&path).unwrap();
+                }
+                _ => {
+                    let key = home.dir.path().join("other.key");
+                    let keys =
+                        |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+                    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+                    fs::remove_file(data.join(".plaintext")).unwrap();
+                    store.write_text(&path, "{\"state\": \"on\"}").unwrap();
+                    home.write(".plaintext", "");
+                    fs::remove_file(&key).unwrap();
+                }
+            }
+            let before = fs::read(&path).ok();
+            let out = home.run(&["day", "watch", action]);
+            assert_eq!(out.status.code(), Some(64), "{kind}, {action}: {out:?}");
+            assert_eq!(fs::read(&path).ok(), before, "{kind}, {action}");
+            assert_eq!(path.is_dir(), kind == "a folder");
+            assert!(home.python_starts().is_empty(), "{kind}, {action}");
+        }
+    }
+}
+
+/// A state sealed under another key is whole: `on` says to restore the key,
+/// in Python's words, and keeps the file.
+#[test]
+fn on_names_the_key_for_a_state_sealed_under_another_one() {
+    let home = Home::new();
+    let data = home.data();
+    let path = data.join("day/watch.json");
+    let [written, current] = ["written.key", "current.key"].map(|name| home.dir.path().join(name));
+    let store_of = |key: &Path| {
+        let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, key, create);
+        let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+        store
+            .write_text(&path, "{\"state\": \"on\", \"version\": 2}")
+            .unwrap();
+    };
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    // The second write makes the other key; the first one seals the state.
+    store_of(&current);
+    fs::remove_file(&path).unwrap();
+    store_of(&written);
+    home.write(".plaintext", "");
+    let before = fs::read(&path).unwrap();
+    let out = home
+        .command(&["day", "watch", "on"])
+        .env("CAREERBREW_KEY_FILE", &current)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        said.contains("is not the one it was written with (fix: restore the key"),
+        "{said}"
+    );
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(home.python_starts().is_empty());
+}
+
+/// The loop's lock cannot be asked after the signal: the change is made, so
+/// Python must not run the command again.
+#[test]
+fn a_control_that_cannot_finish_says_so() {
+    let home = Home::new();
+    let (other, _out) = listener("chmod 000 \"$1/day/watch.lock\"", &home.data());
+    home.write("day/watch.loop.lock", &other.0.id().to_string());
+    let loop_lock = fs::File::open(home.data().join("day/watch.loop.lock")).unwrap();
+    loop_lock.lock().unwrap();
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let out = home.run(&["day", "watch", "off"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: the watcher control started but did not finish; check careerbrew day watch status\n"
+    );
+    assert_eq!(home.state()["state"], "off");
+}
+
+/// A running watcher keeps the pid it finds in the state; the line prints it
+/// as Python's `str()` does, and nothing starts or gets a signal.
+#[test]
+fn day_watch_on_prints_an_odd_pid_like_python() {
+    for (saved, shown) in [
+        ("\"123\"", "123"),
+        ("1.5", "1.5"),
+        ("true", "True"),
+        ("[\"a\", 1]", "['a', 1]"),
+        ("{\"a\": null}", "{'a': None}"),
+        ("NaN", "nan"),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"pid\": {saved}}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!(
+                "day watcher on (pid {shown}) \u{2014} already running. \
+                 Pause any time: careerbrew day watch pause\n"
+            )
+        );
+        // Read as text: `NaN` is no JSON.
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert!(after.contains("\"state\": \"on\""), "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// `int()` reads a number text that no `i64` holds: below 2 it gets the
+/// version 2 keys, else it stays as saved.
+#[test]
+fn day_watch_on_reads_a_long_version_text_like_python() {
+    for (saved, filled) in [
+        ("99999999999999999999", false),
+        ("-99999999999999999999", true),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"version\": \"{saved}\"}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        let after = home.state();
+        assert_eq!(after.get("reloads").is_some(), filled, "{saved}: {after}");
+        assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// A home with no work that keeps one row takes the work turn (#1835).
+#[test]
+fn a_watch_once_beside_a_kept_row_needs_no_python() {
+    let noted = Home::new();
+    for args in [&["init"][..], &["work", "note", "Shipped a sample change"]] {
+        let out = noted.run(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+    let fed = Home::new();
+    fed.write(
+        "work/feed/events.jsonl",
+        "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"e1\", \"kind\": \"review\", \
+         \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\"}\n",
+    );
+    for home in [noted, fed] {
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{out:?}");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(home.cycles(), 1);
+    }
+}
+
+/// Python reads a lone surrogate escape, so nobody is told to delete the file.
+#[test]
+fn day_watch_on_hands_over_a_state_only_python_reads() {
+    let home = Home::new();
+    let state = r#"{"state":"off","note":"\ud800"}"#;
+    home.write("day/watch.json", state);
+    let out = home.run(&["day", "watch", "on"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
 }
 
 #[test]
@@ -2127,5 +2409,103 @@ fn a_work_turn_delivers_a_pop_up() {
     while fs::read_to_string(&shown).unwrap_or_default().is_empty() {
         assert!(std::time::Instant::now() < deadline, "no pop-up");
         std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A state with no read permission is whole: `on` reports the permission, as
+/// Python does, and keeps the file.
+#[test]
+fn on_names_the_permission_for_a_state_it_cannot_open() {
+    let home = Home::new();
+    let path = home.data().join("day/watch.json");
+    let before = fs::read(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(said.contains("[Errno 13] Permission denied"), "{said}");
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+/// A turn in a home with an empty evidence file and a Git source: a cache file
+/// that does not read hands the turn to Python before `git` starts and before
+/// the turn writes.
+#[test]
+fn a_damaged_evidence_cache_hands_over_before_git_starts() {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let text = |value: &str| Canon::Str(value.to_owned());
+    // `entry` is the content of the source's own cache file, under the key the
+    // run computes. `None` puts a file that is no JSON under another name.
+    let turn = |entry: Option<Option<&str>>| {
+        let home = Home::new();
+        let source = home.dir.path().join("repo");
+        fs::create_dir_all(source.join(".git")).unwrap();
+        fs::write(source.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let packed = format!("{HEAD} refs/heads/main\n");
+        fs::write(source.join(".git/packed-refs"), packed).unwrap();
+        home.write(
+            "work/sources.yaml",
+            &format!(
+                "sources:\n- kind: git\n  path: {}\n  authors: [sample@example.com]\n",
+                source.display()
+            ),
+        );
+        home.write("work/evidence.jsonl", "");
+        let key = careerbrew_vault::helpers::digest(&[
+            text("git-evidence"),
+            text(source.to_str().unwrap()),
+            text(HEAD),
+            Canon::List(vec![text("sample@example.com")]),
+        ])
+        .unwrap();
+        let name = match entry {
+            Some(None) => "cache/damaged.json".to_owned(),
+            _ => format!("cache/{key}.json"),
+        };
+        let content = entry.map(|body| body.unwrap_or("{\"at\": 1, \"value\": ["));
+        if let Some(content) = content {
+            home.write(&name, content);
+        }
+        let script = format!(
+            "echo \"$*\" >> \"$HOME/git.log\"\ncase \"$*\" in *rev-parse*) echo {HEAD};; esac"
+        );
+        let path = home.fake_tool("git", &script);
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        if let Some(content) = content {
+            assert_eq!(
+                fs::read_to_string(home.data().join(&name)).unwrap(),
+                content
+            );
+        }
+        let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
+        let written = home.data().join("day/inbox.json").exists();
+        (git.lines().count(), home.python_starts().len(), written)
+    };
+    // Without the damage the turn is native: `rev-parse` and `log`.
+    let (git, python, _) = turn(None);
+    assert_eq!((git, python), (2, 0));
+    // An empty mapping or text holds no items, as in Python: no `log`.
+    for body in ["{\"at\": 1, \"value\": {}}", "{\"at\": 1, \"value\": \"\"}"] {
+        let (git, python, _) = turn(Some(Some(body)));
+        assert_eq!((git, python), (1, 0), "{body}");
+    }
+    assert_eq!(turn(Some(None)), (0, 1, false));
+    for body in [
+        "{\"at\": 1}",
+        "[]",
+        "{\"at\": 1, \"value\": 5}",
+        "{\"at\": 1, \"value\": {\"a\": 1}}",
+        "{\"at\": 1, \"value\": [5]}",
+        "{\"at\": 1, \"value\": [{\"title\": 1}]}",
+    ] {
+        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
     }
 }
