@@ -229,7 +229,8 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
             "#!/bin/sh\necho alert >> \"$HOME/alerts\"\ntries=0; while [ -f \"$HOME/hold\" ] && [ \"$tries\" -lt 400 ]; do sleep 0.025; tries=$((tries+1)); done\n",
         )
         .unwrap();
-        fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+        // Native hands over when only the owner may run the notifier.
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         std::env::set_var("PATH", format!("{}:/usr/bin:/bin", home.base.display()));
         std::env::set_var("CAREERBREW_NOTIFY", "on");
         home.ok(TODAY, &["work", "project", "add", "billing"]);
