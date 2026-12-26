@@ -41,6 +41,7 @@
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; `day inbox` redacts inside, because it writes the inbox
 //! after it builds its lines. Python renders a grant to read business text.
+use super::rust28b2_collect::py_space;
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::handover::blame;
@@ -3531,48 +3532,95 @@ fn inbox_lines(
 
 // ---------- wave 9: work task (an agent's proposal) ----------
 
-/// A `--link` value as `priorities.parse_link` reads it: (label, url, web).
-/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads
-/// it. None for a bracketed (IPv6) host, whose checks this does not repeat.
-fn is_web(url: &str) -> Option<bool> {
-    let Some((scheme, rest)) = url.trim().split_once(':') else {
-        return Some(false);
+/// The characters whose NFKC form holds `/`, `?`, `#`, `@` or `:`, which
+/// `urlsplit` refuses in an address (`_checknetloc`).
+const HIDES_A_SEPARATOR: &[char] = &[
+    '\u{2047}', '\u{2048}', '\u{2049}', '\u{2100}', '\u{2101}', '\u{2105}', '\u{2106}', '\u{2a74}',
+    '\u{fe13}', '\u{fe16}', '\u{fe55}', '\u{fe56}', '\u{fe5f}', '\u{fe6b}', '\u{ff03}', '\u{ff0f}',
+    '\u{ff1a}', '\u{ff1f}', '\u{ff20}',
+];
+
+/// `priorities.is_web`: an http(s) address with a host, as `urlsplit` reads it.
+fn is_web(url: &str) -> bool {
+    // `strip`, then `urlsplit` drops leading controls and every tab or newline.
+    let url: String = url
+        .trim_matches(py_space)
+        .trim_start_matches(|c| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+        .collect();
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return false;
     };
     let known = ["http", "https"]
         .iter()
         .any(|known| scheme.eq_ignore_ascii_case(known));
     let Some(rest) = rest.strip_prefix("//").filter(|_| known) else {
-        return Some(false);
+        return false;
     };
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if netloc.contains(['[', ']']) {
-        return None;
+    let (open, close) = (netloc.contains('['), netloc.contains(']'));
+    if open != close || netloc.contains(HIDES_A_SEPARATOR) {
+        return false;
     }
     let host = netloc.rsplit('@').next().unwrap_or("");
-    Some(!host.split(':').next().unwrap_or("").is_empty())
+    let bracketed = host.split_once('[');
+    let name = match bracketed {
+        Some((_, inner)) => inner.split(']').next().unwrap_or(""),
+        None => host.split(':').next().unwrap_or(""),
+    };
+    // `_check_bracketed_netloc`: it also runs for brackets before the `@`.
+    if open {
+        if let Some((before, inner)) = bracketed {
+            let after = inner.split_once(']').map_or("", |(_, after)| after);
+            if !before.is_empty() || !(after.is_empty() || after.starts_with(':')) {
+                return false;
+            }
+        }
+        if !bracket_host(name) {
+            return false;
+        }
+    }
+    !name.is_empty()
+}
+
+/// `_check_bracketed_host`: an IPv6 address, or an `IPvFuture` one.
+fn bracket_host(name: &str) -> bool {
+    if let Some(future) = name.strip_prefix(['v', 'V']) {
+        return future.split_once('.').is_some_and(|(hex, rest)| {
+            !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) && !rest.is_empty()
+        });
+    }
+    let (address, zone) = match name.split_once('%') {
+        Some((address, zone)) => (address, Some(zone)),
+        None => (name, None),
+    };
+    zone.is_none_or(|zone| !zone.is_empty() && !zone.contains('%'))
+        && address.parse::<std::net::Ipv6Addr>().is_ok()
 }
 
 /// `priorities.parse_link`: the label, the url, and whether the web app shows
-/// the url as a link. None for a value this module does not read the way
-/// Python does: not printable ASCII, or a bracketed host.
-fn task_link(value: &str) -> Option<(String, String, bool)> {
-    if !printable(value) {
-        return None;
-    }
-    let value = one_line(value);
-    let (label, url) = if is_web(&value)? {
+/// the url as a link.
+fn task_link(value: &str) -> (String, String, bool) {
+    // `" ".join(value.split())`.
+    let value = value
+        .split(py_space)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (label, url) = if is_web(&value) {
         ("", value.as_str())
     } else {
         match value.split_once('=') {
-            Some((label, rest)) if !label.trim().is_empty() && is_web(rest)? => {
+            Some((label, rest)) if !label.trim().is_empty() && is_web(rest) => {
                 (label.trim(), rest.trim())
             }
             _ => ("", value.as_str()),
         }
     };
     let url: String = url.chars().take(300).collect();
-    let web = is_web(&url)?;
-    Some((label.chars().take(80).collect(), url, web))
+    let web = is_web(&url);
+    (label.chars().take(80).collect(), url, web)
 }
 
 /// A `YYYY-MM-DD` that `date.fromisoformat` reads.
@@ -3701,7 +3749,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value)?;
+        let (label, url, web) = task_link(value);
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",

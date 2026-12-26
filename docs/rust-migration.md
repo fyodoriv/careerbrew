@@ -6183,6 +6183,7 @@ Still handed over: a linked output in a home with tasks or goals (the full
 planner's home check), a day file in an odd shape that Python reads, a ladder
 `name` that is not text, an `id` that is not text or a whole number, odd `signals`, number text that only Python
 reads, `.nan` or `.inf`, and a float, list or mapping where Python prints text.
+The day file in an odd shape goes with the planner work of #1995, which needs the same checks as `day.plan` and `day.log`.
 
 Hand-written ladder forms (#2274), with what Python does:
 
@@ -6190,6 +6191,7 @@ Hand-written ladder forms (#2274), with what Python does:
 - A number id and a text id with equal priority: Python cannot sort them and stops. Native stops with one sentence.
 - A number as `weight` is served. A text as `weight` stops both.
 - A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
+
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -14057,6 +14059,21 @@ With no company, it says that careerbrew cannot make the `jobs` folder and exits
 - Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
 - Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Task links and impact records (#2274)
+
+`work task --link` reads a link as `parse_link` and `is_web` do, with `urlsplit`'s rules for hosts in brackets and for characters that hide a `/`, `?`, `#`, `@` or `:`.
+`day send` prints an impact value of any type with `str()`, as the report does.
+A record the report cannot read (a text in place of a map, or a number where it joins or counts) ends the run with one sentence and exit 2, and nothing is sent.
+Python prints a traceback for these.
+A date or a date-time inside a list or a map prints as `repr()` prints it.
+On a record the report cannot read, Python leaves the day log and the plan written before its traceback. Native writes neither.
+
+- Hypothesis: a task link and an impact record need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust13 step_handover_2171"`.
+- Success: 0 `port` rows for the two inputs and 0 differences from Python in the new cases.
 - Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
