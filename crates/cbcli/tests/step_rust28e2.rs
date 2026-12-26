@@ -285,7 +285,10 @@ fn stopped_in(home: &Home, input: &str, needle: &str) {
 /// The child is gone before the write, so the pipe is surely broken.
 #[test]
 fn input_for_a_child_that_already_exited_is_not_a_failure() {
-    let mut child = Command::new("true").stdin(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new("/bin/true")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
     // `wait` would close stdin first; `try_wait` keeps it open.
     while child.try_wait().unwrap().is_none() {
         std::thread::yield_now();

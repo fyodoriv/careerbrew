@@ -68,21 +68,22 @@ fn http_fixtures(home: &mut Home, path: &std::path::Path) {
 #[test]
 fn telemetry_users_matches_python() {
     strict(NOW);
-    let h = home("rust28g-users", &[ZONE, PLAIN]);
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", "");
+    let mut h = home("rust28g-users", &[ZONE, PLAIN]);
+    with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(&h, &["telemetry", "users"], "users no key");
-    let plugin = prepare_setup(&Setup {
+    let mut plugin = prepare_setup(&Setup {
         id: "rust28g-users-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
     });
+    with_env(&mut plugin, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(
         &plugin,
         &["telemetry", "users"],
         "users no key with a plugin",
     );
 
-    let profiled = home(
+    let mut profiled = home(
         "rust28g-users-profile",
         &[
             ZONE,
@@ -91,6 +92,7 @@ fn telemetry_users_matches_python() {
         ],
     );
     let args = ["telemetry", "users"];
+    with_env(&mut profiled, "CAREERBREW_POSTHOG_PERSONAL_KEY", "");
     same(&profiled, &args, "telemetry users with matching terms");
     let want = oracle::answer("users/stderr", oracle::start(&profiled, &args), || {
         let output = python(&profiled, &args)
@@ -129,11 +131,10 @@ fn telemetry_users_matches_python() {
         &["telemetry", "users", "--days", "x"],
         "users days text",
     );
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", "not-a-key");
+    with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", "not-a-key");
     same(&h, &["telemetry", "users"], "users odd key");
     // A made-up value of the key shape, built at run time (no key literal).
     let shaped = ["phx", "fake"].join("_");
-    std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", shaped);
     // Recorded answers stand for PostHog, so no run here uses the network.
     let answers = tempfile::tempdir().unwrap();
     let recorded = answers
@@ -142,6 +143,7 @@ fn telemetry_users_matches_python() {
     std::fs::create_dir_all(recorded.parent().unwrap()).unwrap();
     let mut read = home("rust28g-users-read", &[ZONE, PLAIN]);
     http_fixtures(&mut read, answers.path());
+    with_env(&mut read, "CAREERBREW_POSTHOG_PERSONAL_KEY", &shaped);
     same(&read, &["telemetry", "users"], "users no recorded answer");
     for (body, label) in [
         (r#"{"results": [[42]]}"#, "users count"),
@@ -156,8 +158,6 @@ fn telemetry_users_matches_python() {
         std::fs::write(&recorded, body).unwrap();
         same(&read, &["telemetry", "users"], label);
     }
-    std::env::remove_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY");
-    // In one test function: the variable above would reach these homes too.
     users_keychain(answers.path(), &recorded);
     users_roles(answers.path(), &recorded);
     users_request();
@@ -561,7 +561,7 @@ fn indie_dashboard_reads_a_checkout() {
         std::fs::write(
             h.data.join("indie/bets.yaml"),
             format!(
-                "bets:\n  sample-live:\n    path: {}\n    state: active\n    users_command: echo 12\n",
+                "bets:\n  sample-live:\n    path: {}\n    state: active\n    users_command: /bin/echo 12\n",
                 repo.display()
             ),
         )
@@ -602,7 +602,7 @@ fn indie_dashboard_with_a_proxy() {
     let address = format!("http://{}", tunnel.local_addr().unwrap());
     tunnel.set_nonblocking(true).unwrap();
     const RED: &str = "timezone: Etc/UTC\nindie_red_first: true\n";
-    const USERS: &str = "users_command: echo 12";
+    const USERS: &str = "users_command: /bin/echo 12";
     const UNUSABLE: &str = "socks5://127.0.0.1:9";
     for (id, settings, bet, proxy, code, said) in [
         (
