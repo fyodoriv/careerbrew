@@ -75,6 +75,13 @@ check_answer() {
     ' "$file") || return 1
     if [[ $count != 0 ]]; then
         echo "${file##*/}: $count machine path(s)" >&2
+        # TEMPORARY: name the case and the field, and the text before the path.
+        jq -r --arg tmp "$RUNNER_TEMP" '
+            paths(strings) as $p | getpath($p)
+            | select(test("/home/|/Users/|/var/folders") or contains($tmp))
+            | "PATHAT " + ($p | map(tostring) | join(".")) + " :: "
+              + (match("/home/|/Users/|/var/folders").offset as $o | .[([$o - 60, 0] | max):($o + 90)] | tojson)
+        ' "$file" | head -20
         return 1
     fi
 }
