@@ -14617,7 +14617,6 @@ The cases that those rows still list as unproven are covered by the Python unit 
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 The nightly run also counts the story files that pass with no `python3` and no `uv` ([`ci.md`](ci.md), "Stories without Python").
-`tests/e2e/web-seed-and-serve.sh` starts the release program as the web server.
 
 ## A watcher turn learns the sent updates (#1835)
 

@@ -583,7 +583,7 @@ fn failed_story_stages_keep_both_streams_and_exit_status() {
 
 #[test]
 fn seeded_launcher_honors_both_backends() {
-    for backend in ["release", "native"] {
+    for backend in ["python", "native"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let mut cmd = fixture(dir, "web-seed-and-serve.sh");
@@ -592,10 +592,7 @@ fn seeded_launcher_honors_both_backends() {
             &tools.join("python"),
             r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
         );
-        stub(
-            &dir.join("story-source/target/release/careerbrew-native"),
-            "echo release",
-        );
+        stub(&tools.join("careerbrew"), "echo python");
         // The prebuilt seed: with it the launcher runs no cargo, and this PATH has none.
         let seed = dir.join("prebuilt/web-seed");
         stub(&seed, "exit 0");
