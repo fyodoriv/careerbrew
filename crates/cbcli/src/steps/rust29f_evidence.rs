@@ -18,7 +18,8 @@ pub(super) struct Evidence {
     pub(super) runs: bool,
     /// The rows today's results do not hold in this version yet.
     pub(super) added: usize,
-    /// The local git repositories of `work/sources.yaml`.
+    /// The local git repositories of `work/sources.yaml`, and whether a
+    /// connector is configured.
     git: GitRead,
 }
 
@@ -77,6 +78,10 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
     let mut saved = saved(ctx, store)?;
     let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store)?;
+    // Every check of `work collect`, before the turn's first write.
+    if git.connectors {
+        crate::steps::rust28b2_collect::collect_ready(ctx)?;
+    }
     for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
@@ -98,6 +103,12 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 }
 
 impl Evidence {
+    /// A connector is configured. Its rows are not known yet, so the log
+    /// and inbox checks run before the first write.
+    pub(super) fn connectors(&self) -> bool {
+        self.git.connectors
+    }
+
     /// The git sources that failed, for the `work.collect` row.
     pub(super) fn failed(&self) -> usize {
         self.git.failed

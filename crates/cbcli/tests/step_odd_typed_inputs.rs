@@ -123,11 +123,13 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
         ("project_priority:\n-\talpha\n", 2, tab),
         ("x:\n- -\ta\n", 2, tab),
         ("x:\n- - \ta\nserve_port: 1\n", 2, tab),
+        // A dash behind `?` or `:` (review of #2296).
+        ("? a\n: -\ta\n", 2, tab),
+        ("? - \ta\n: 1\n", 1, tab),
         ("a: |\n  \tx\n", 2, tab),
         ("a: 'x'\r  \t\r", 1, carriage),
         ("note: |\n  \t\n  x\n", 2, tab),
         ("a: |\n  \t\nb: 1\n", 2, tab),
-        ("a: |2\n    x\n  \t\nb: 1\n", 3, tab),
         ("project_priority:\n- alpha\n  \t\n", 3, tab),
         ("p:\n  a: 1\n    \t\n", 3, tab),
         ("timezone: Etc/UTC\n\n  \t\n", 3, tab),
@@ -137,7 +139,6 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
         ("a: [1,\n  \t\n  2]\n", 2, tab),
         ("note: \"a\n\t\nb\"\n", 2, tab),
         ("timezone: Etc/UTC\n  \t\n", 2, tab),
-        ("note: |\n  a\n  \t\n  b\n", 3, tab),
         ("timezone: Etc/UTC\r\n\t# c\r\n", 2, tab),
         ("timezone: Etc/UTC\r\nserve_port: 8800\r", 2, carriage),
     ] {
@@ -154,6 +155,9 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
         "timezone: Etc/UTC\t\n",
         "note: \"a\tb\"\n",
         "a: 1 # x\ty\n",
+        // Both PyYAML loaders read a tab line inside block text (#2381).
+        "note: |\n  a\n  \t\n  b\n",
+        "a: |2\n    x\n  \t\nb: 1\n",
         "timezone: Etc/UTC\r\n",
     ] {
         save(&home, "settings.yaml", text);
