@@ -49,6 +49,8 @@ pub const STEP: super::Step = super::Step {
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     if name.starts_with("learn.") {
+        // As in `rust12`: Python stops on a damaged `settings.yaml` (#2139).
+        super::rust16::zone_settings(&ctx.root)?;
         return learnw::run(name, args, ctx);
     }
     // Read before any write: this refusal must come first.

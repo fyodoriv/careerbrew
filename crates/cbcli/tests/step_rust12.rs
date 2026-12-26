@@ -1199,3 +1199,50 @@ fn the_file_python_stops_on_is_named_after_the_healthy_projects() {
     );
     assert!(got.stderr.is_empty());
 }
+
+/// Python reads `settings.yaml` for the clock in the learn commands and stops
+/// on a damaged one, so Python gets each command before any write (#2139).
+#[test]
+fn a_damaged_settings_file_hands_over_each_learn_command() {
+    strict(NOW);
+    let home = studied();
+    let concepts = in_home(&home, "in/concepts.yaml");
+    let concepts = concepts.to_str().unwrap();
+    let settings = home.data.join("settings.yaml");
+    let commands: [&[&str]; 8] = [
+        &["learn", "list"],
+        &["learn", "status", "alpha"],
+        &["learn", "next", "alpha"],
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "queue",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "teach",
+        ],
+        &["learn", "note", "alpha", "core/queue.md"],
+        &["learn", "concepts", "alpha", concepts],
+        &["learn", "tour", "export", "alpha", "first"],
+        &["learn", "replay", "list", "alpha"],
+    ];
+    for args in commands {
+        for text in [
+            "{",
+            "[1]\n",
+            "5\n",
+            "timezone: 5\n",
+            "timezone: Not/AZone\n",
+        ] {
+            assert_hands_over_damaged(&home, args, text, || {
+                std::fs::write(&settings, text).unwrap();
+            });
+        }
+    }
+}

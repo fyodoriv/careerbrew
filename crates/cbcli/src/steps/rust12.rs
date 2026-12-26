@@ -64,6 +64,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() {
         return None;
     }
+    // Python reads `settings.yaml` for the clock and stops on a damaged one
+    // (#2139). This comes before any write.
+    super::rust16::zone_settings(&ctx.root)?;
     // Python prints each text through `privacy.redact` (`say`). The terms
     // are read first, so a refusal here comes before any write.
     let terms = ctx.say_terms()?;
@@ -409,10 +412,51 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
             }
         }
     }
-    object("srs/card-state.json")?;
-    object("srs/card-meta.json")?;
-    rows(store, root, &at("srs/card-reviews.jsonl"))?;
-    Ok(())
+    let states = object("srs/card-state.json")?;
+    let meta = object("srs/card-meta.json")?;
+    let reviews = rows(store, root, &at("srs/card-reviews.jsonl"))?;
+    let states_fit = states
+        .as_object()
+        .is_none_or(|states| states.values().all(card_state_fits));
+    let meta_fits = meta.get("suspended").is_none_or(|value| match value {
+        serde_json::Value::Array(ids) => ids.iter().all(|id| !id.is_array() && !id.is_object()),
+        other => other.is_string() || other.is_object(),
+    });
+    let reviews_fit = reviews.iter().all(|(_, row)| {
+        row["at"].as_str().is_some_and(stamp_ok)
+            && row
+                .get("card")
+                .is_some_and(|card| !card.is_array() && !card.is_object())
+            && row.get("rating").is_some()
+            && row.get("topic").is_some()
+    });
+    // Python's card counts stop on any other form, so it gets the command.
+    if states_fit && meta_fits && reviews_fit {
+        Ok(())
+    } else {
+        Err(Stop::HandOver)
+    }
+}
+
+/// True when `Card.from_dict` of Python's FSRS library takes this state.
+fn card_state_fits(state: &serde_json::Value) -> bool {
+    let number = |key: &str| {
+        state
+            .get(key)
+            .is_some_and(|value| value.is_null() || value.is_number())
+    };
+    let stamp = |value: &serde_json::Value| value.as_str().is_some_and(stamp_ok);
+    (state["card_id"].is_i64() || state["card_id"].is_u64())
+        && state["state"]
+            .as_u64()
+            .is_some_and(|value| (1..=3).contains(&value))
+        && state.get("step").is_some()
+        && number("stability")
+        && number("difficulty")
+        && stamp(&state["due"])
+        && state
+            .get("last_review")
+            .is_some_and(|last| last.is_null() || stamp(last))
 }
 
 fn project_shape(root: &Path, name: &str) -> Option<()> {
@@ -689,7 +733,15 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
     if base.is_dir() {
         for entry in std::fs::read_dir(&base).ok()? {
             let entry = entry.ok()?;
-            if entry.path().join("manifest.json").exists() {
+            let manifest = std::fs::metadata(entry.path().join("manifest.json"));
+            // Python stops on a project folder it cannot enter.
+            if manifest
+                .as_ref()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+            {
+                return None;
+            }
+            if manifest.is_ok() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 // Python reads `learn/<slug(name)>`: a folder whose name is
                 // not its own slug is another project's folder.
