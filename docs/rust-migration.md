@@ -15101,3 +15101,14 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Null evidence times, and no program in the weekly preflight (#1835)
+
+A kept evidence row with `at: null` or `at: ""` has no time, as in Python.
+The watcher turn now reads both natively.
+
+The watcher checks the weekly numbers before its first write.
+That check started career-ops' `calibrate.mjs`, so the program ran twice, or ran before a hand-over.
+The check now only reads where the program is.
+The write step starts it once.
+

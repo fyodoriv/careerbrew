@@ -1137,6 +1137,93 @@ fn weekly_numbers_over_untimed_evidence_like_python() {
     );
 }
 
+/// Python reads a null or empty time as no time, alone and beside a time.
+#[test]
+fn a_work_turn_reads_null_and_empty_evidence_times_like_python() {
+    strict(NOW);
+    for (id, evidence) in [
+        ("rust29f-null-times", NULL_TIMES.to_owned()),
+        ("rust29f-null-and-timed", format!("{NULL_TIMES}{TIMED}")),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let out = weekly_due(&mut h, "{\"machine_id\": \"0123456789abcdef\"}");
+        plant(&h, &[("work/evidence.jsonl", &evidence)]);
+        same_turn(&h, id);
+        assert!(out.join("weekly-2026-W49.json").is_file(), "{id}");
+    }
+}
+
+const NULL_TIMES: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": "user", "source": "github", "title": "Resolved a sample incident"}
+{"at": "", "id": "e2", "kind": "review", "origin": "user", "source": "github", "title": "Reviewed a sample change"}
+"#;
+const TIMED: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e3", "kind": "review", "origin": "user", "source": "github", "title": "Shipped a sample fix"}
+"#;
+
+/// The preflight reads the weekly numbers without starting career-ops'
+/// `calibrate.mjs`: one start in a turn that writes, none before a hand-over.
+#[test]
+fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
+    strict(NOW);
+    let args = &["day", "watch", "once"];
+    for (id, machine, starts) in [
+        (
+            "rust29f-calibrate-once",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            1,
+        ),
+        // The machine id is read after the review: Python's to answer.
+        ("rust29f-calibrate-refused", "[1]", 0),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        fake_tools(
+            &mut h,
+            &[("node", "echo start >> \"$HOME/node-starts\"; echo '{}'")],
+        );
+        let code = h.home.join("career-ops-code");
+        std::fs::create_dir_all(&code).unwrap();
+        std::fs::write(code.join("calibrate.mjs"), "").unwrap();
+        with_env(&mut h, "CAREERBREW_CAREER_OPS_DIR", code.to_str().unwrap());
+        std::fs::create_dir_all(h.data.join("career-ops")).unwrap();
+        weekly_due(&mut h, machine);
+        if starts == 1 {
+            let done = observe(&h, args, &Side::Native);
+            assert_eq!(done.code, Some(0), "{id}: {done:?}");
+        } else {
+            assert_refused_unwritten(&h, args, id);
+        }
+        let seen = std::fs::read_to_string(h.home.join("node-starts")).unwrap_or_default();
+        assert_eq!(seen.lines().count(), starts, "{id}");
+    }
+}
+
+/// A work turn that owes the week's numbers; the folder they go to.
+fn weekly_due(h: &mut Home, machine: &str) -> std::path::PathBuf {
+    let out = h.home.join("weekly");
+    with_env(h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(
+        h,
+        &[("work/tasks.yaml", TASKS), ("metrics-share.json", machine)],
+    );
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(h);
+    out
+}
+
 /// A marked event whose evidence row is kept in the form Python writes, and
 /// an event the agent reviewed.
 const MARKED: &[(&str, &str)] = &[
