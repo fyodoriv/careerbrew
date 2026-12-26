@@ -723,6 +723,20 @@ pub fn observe_configured(
 }
 
 pub fn observation(home: &Home, output: std::process::Output) -> Observed {
+    // TEMPORARY: print what two recordings disagree on.
+    let name = std::thread::current().name().unwrap_or("").to_owned();
+    if name.starts_with("a_business_grant_serves_day") || name.starts_with("first_day_end_grades_against")
+    {
+        use std::io::Write;
+        let mut err = std::io::stderr();
+        let show = |text: &str| portable(text.to_owned(), &home.aliases).replace('\n', "\\n");
+        for rel in ["day/loops.json", "work/projects.yaml", "work/sessions.json", "day/work-2026-11-20.json"] {
+            if let Ok(text) = std::fs::read_to_string(home.data.join(rel)) {
+                let _ = writeln!(err, "DUMP {name} {rel} {}", show(&text));
+            }
+        }
+        let _ = writeln!(err, "DUMP {name} stdout {}", show(&String::from_utf8_lossy(&output.stdout)));
+    }
     let mut files = Vec::new();
     walk_with(&home.data, &home.data, &mut files, &home.aliases);
     // A sealed day record embeds the checkout path. Compare its normalized
