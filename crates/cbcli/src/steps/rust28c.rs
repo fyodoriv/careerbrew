@@ -1364,6 +1364,11 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if command != DayCommand::NextAfterHours {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+            return Some(Some(stop));
+        }
+    }
     let days = work_days(ctx, &store);
     let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
@@ -1376,6 +1381,50 @@ pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Optio
         _ => "US-24",
     };
     Some(Some(super::rust16::fail(&unread_input(&rel), story)))
+}
+
+pub(super) fn damaged_stop(message: String) -> Outcome {
+    Outcome {
+        code: 1,
+        stdout: String::new(),
+        stderr: format!("{message}\n"),
+        emit_event: false,
+    }
+}
+
+pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::{self, Reader};
+    let log = matches!(command, DayCommand::Log | DayCommand::End);
+    if let Some(problem) =
+        saved_inputs::tasks(store, root, Reader::Day).or_else(|| saved_inputs::goals(store, root))
+    {
+        return Some(damaged_stop(problem));
+    }
+    if !log {
+        return None;
+    }
+    damaged_loop(store, root)
+}
+
+pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
+    damaged_day(store, root, DayCommand::Plan).or_else(|| damaged_loop(store, root))
+}
+
+fn damaged_loop(store: &Store, root: &Path) -> Option<Outcome> {
+    use careerbrew_day::saved_inputs::Record;
+    let record = Record::read(store, root, "day/loops.json")?;
+    let state: serde_json::Value = serde_json::from_str(record.text()).ok()?;
+    let rows = state.get("loops")?.as_array()?;
+    rows.iter().enumerate().find_map(|(i, row)| {
+        let key = careerbrew_workexec::watch::invalid_loop_key(row)?;
+        Some(damaged_stop(record.problem(
+            "loops",
+            i,
+            key,
+            &format!("invalid {key} field in the loop record"),
+            "restore the file from a backup",
+        )))
+    })
 }
 
 fn unread_input(rel: &str) -> String {

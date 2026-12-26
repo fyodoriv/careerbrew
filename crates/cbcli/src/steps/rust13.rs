@@ -3378,6 +3378,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let today = day.to_string();
     let context = vault_context()?;
     let store = context.store();
+    if let Some(message) = careerbrew_day::saved_inputs::tasks(
+        &store,
+        root,
+        careerbrew_day::saved_inputs::Reader::Inbox { show },
+    ) {
+        return Some(super::rust28c::damaged_stop(message));
+    }
     let owner_rules = inbox_feed_rules(&store, root)?;
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;

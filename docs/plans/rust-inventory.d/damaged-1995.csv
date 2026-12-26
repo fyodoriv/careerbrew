@@ -1,1 +1,3 @@
 crates/vault/src/damaged.rs,keep-native,rust-00,Safe damaged record diagnostics and source lines (#1995)
+crates/day/src/saved_inputs.rs,keep-native,rust-00,Day input checks before planning and inbox requests (#1995)
+crates/cbcli/tests/day_damaged.rs,keep-native,rust-00,Day command and web refusal proofs (#1995)
