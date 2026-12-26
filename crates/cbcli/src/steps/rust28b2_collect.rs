@@ -1672,14 +1672,6 @@ fn collect(
         }) {
             return None;
         }
-        // Outlook signs in with its own client.
-        if wanted
-            .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
-            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
-        {
-            return None;
-        }
         // Asked before the caller's first request: this run would refuse
         // such an address.
         if run == Run::Checks

@@ -125,13 +125,11 @@ fn proxy_routes() {
         let want = oracle::answer(id, json!([oracle::start(&h, args)]), || {
             oracle::result(&observe(&h, args, &Side::Python))
         });
-        // Record the device flow's source error before switching its transport.
         if id == "outlook" {
             assert!(want["stdout"]
                 .as_str()
                 .unwrap()
                 .contains("1 source error(s)"));
-            continue;
         }
         if !oracle::recording() {
             let got = observe(&h, args, &Side::Native);

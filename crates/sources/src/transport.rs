@@ -623,7 +623,7 @@ impl Transport {
                     None,
                     false,
                     false,
-                    own_proxy,
+                    page_proxy,
                     false,
                 )?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
