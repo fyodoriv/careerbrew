@@ -282,6 +282,26 @@ const CASES: &[Case] = &[
         ],
         "uses a bracketed IPv6 address",
     ),
+    (
+        &[("empty.json", "")],
+        &["work", "standup", "--rows", "empty.json"],
+        "A --rows input is invalid",
+    ),
+    (
+        &[
+            ("rows.json", "[{\"title\": \"Order export\"}]"),
+            ("bad.json", "[\"a list\"]"),
+        ],
+        &[
+            "work",
+            "standup",
+            "--rows",
+            "rows.json",
+            "--proof",
+            "bad.json",
+        ],
+        "A --talk, --extra or --proof input is refused",
+    ),
 ];
 
 /// Refused inputs near a named cause that have another cause, with the part
