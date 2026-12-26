@@ -65,6 +65,7 @@ pub(in crate::steps) use refresh::evidence_source;
 #[path = "watch_loop.rs"]
 mod watch_loop;
 pub use watch_loop::run_watcher;
+pub use watch_loop::suggestion_popup;
 pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
@@ -96,7 +97,7 @@ impl Item {
 
 /// The example files `cmd_init` copies, as (relative path, text).
 fn examples() -> Option<Vec<(String, String)>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
+    let dir = careerbrew_vault::checkout::program().join("profile/examples");
     let mut rels = Vec::new();
     walk(&dir, &dir, &mut rels)?;
     rels.sort();
@@ -620,6 +621,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
 
     let stamp = stamp(&ready)?;
+    // Python redacts every field of the summary and every line it says.
+    let terms = if own_terms {
+        ctx.say_terms()?
+    } else {
+        Vec::new()
+    };
     let mut run = Run {
         at: stamp.at.clone(),
         id: stamp.id.clone(),
@@ -636,14 +643,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
-        // A start whose redaction changes a text was handed over above.
-        terms: Vec::new(),
+        terms: terms.clone(),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // Python redacts each of these texts with the owner's terms. A start
-    // whose texts it would change stays with Python.
+    // A start whose listed texts redaction would change stays with Python.
     if own_terms {
-        let terms = ctx.say_terms()?;
         let items = run.done.iter().chain(&run.blockers).chain(&run.next);
         let fields =
             items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);

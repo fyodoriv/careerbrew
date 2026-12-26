@@ -538,16 +538,22 @@ pub fn normalize(every: &mut Value) {
             let kind = text(field(&source, "kind"));
             let original = text(field(&source, "ref"));
             let reference_only = field(&source, "reference") == Some(&Value::Bool(true));
+            // Python's `_source_ref` strips the ref first; where it raises,
+            // the saved text stays as it is.
+            let stripped = careerbrew_policy::text::strip(&original);
+            let linked = stripped.contains("://");
             let replacement = if reference_only && kind != "tracker" {
                 original.clone()
-            } else if kind == "chat" && channel_id.is_match(&original) {
-                original[1..].to_owned()
+            } else if kind == "chat" && channel_id.is_match(stripped) {
+                stripped[1..].to_owned()
             } else if kind == "memory" {
-                original.clone()
+                stripped.to_owned()
             } else {
-                match detect(&original) {
+                match detect(stripped) {
                     Ok((detected, value)) if detected == kind => value,
-                    _ => original.clone(),
+                    Ok(_) if linked && kind != "url" => original.clone(),
+                    Err(_) if linked => original.clone(),
+                    _ => stripped.to_owned(),
                 }
             };
             if replacement != original {

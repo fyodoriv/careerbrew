@@ -83,7 +83,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     if !same_repo() {
         return None;
     }
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let features = manifest["features"].as_object()?;
     if name == "ops.coverage" {
@@ -304,7 +304,7 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const SCAN_KEEP: usize = 14;
 
 /// The watcher's desktop notice.
-type Notify = fn(&str) -> Option<()>;
+type Notify = fn(&Path, &str) -> Option<()>;
 
 /// The scan one watch turn owes: today's date and the runs kept so far.
 struct Due {
@@ -467,7 +467,7 @@ fn record_scan(
     due: Due,
     notify: Notify,
 ) -> Option<()> {
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let home = checkout(
         manifest["tag"].as_str()?,
@@ -530,9 +530,9 @@ fn record_scan(
         ],
     );
     if let Some(said) = scan_notice(added) {
-        let said = careerbrew_policy::outputs::redact(&said, &ctx.say_terms()?);
         // The record is written: a notice that fails is not a failed scan.
-        let _ = notify(&said);
+        // The pop-up path redacts it.
+        let _ = notify(&ctx.root, &said);
     }
     Some(())
 }
@@ -1319,7 +1319,7 @@ mod tests {
             assert_eq!(said, super::scan_notice(Some(3)).unwrap());
             return;
         };
-        fn say(text: &str) -> Option<()> {
+        fn say(_: &std::path::Path, text: &str) -> Option<()> {
             let dir = std::env::var_os("NOTICE_TEST_HOME")?;
             std::fs::write(std::path::Path::new(&dir).join("said"), text).ok()
         }

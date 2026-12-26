@@ -1,7 +1,7 @@
 //! A bare start in a home whose owner changed `profile.yaml`,
 //! `sensitive-terms.txt` or a setting of daily use. The first two only add
 //! redaction terms, so the start stays native unless Python would redact one
-//! of its texts. The answers were recorded from Python on 2026-12-26.
+//! of its texts. `step_start_terms` compares the text with recorded Python.
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -114,11 +114,23 @@ fn a_changed_term_list_runs_one_watch_cycle_natively() {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
     let files = [
-        ("sensitive-terms.txt", "quillstone\n"),
+        ("sensitive-terms.txt", "result\n"),
         ("day/watch.json", "{\"state\": \"on\"}"),
     ];
     let out = run(&base, &files, &["day", "watch", "once"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let line = String::from_utf8_lossy(&out.stdout);
-    assert!(line.starts_with("cycle: 0 new result(s)"), "{line}");
+    assert!(line.starts_with("cycle: 0 new [REDACTED](s)"), "{line}");
+}
+
+/// No listed text holds the term, but the page title does.
+#[test]
+fn a_listed_term_in_the_title_is_redacted() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let out = run(&base, &[("sensitive-terms.txt", "matters\n")], START);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let saved = std::fs::read_to_string(base.join("data/out/reports/latest.json")).unwrap();
+    assert!(saved.contains("what [REDACTED] now"), "{saved}");
+    assert!(!saved.contains("what matters now"), "{saved}");
 }

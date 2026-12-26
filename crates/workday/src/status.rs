@@ -305,8 +305,8 @@ pub fn update(
             });
         if !valid {
             return Err(value_error(format!(
-                "--handled {:?}: use checkout:<path> or pr:<repo>#<number> (no spaces)",
-                crate::chars(item, 40)
+                "--handled {}: use checkout:<path> or pr:<repo>#<number> (no spaces)",
+                careerbrew_policy::approvals::py_repr(&crate::chars(item, 40))
             )));
         }
     }
