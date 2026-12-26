@@ -2144,6 +2144,31 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
     }
 }
 
+/// A git log that is not UTF-8 fails its source in a turn with a connector,
+/// as Python's decode does, and the connector still runs.
+#[test]
+fn a_work_turn_with_a_connector_and_a_bad_git_log_is_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-git-bytes", CONNECTOR);
+    replies(&mut h, FOUND);
+    plant(&h, &[("work/sources.yaml", GIT_SOURCE)]);
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$*\" in *--no-merges*) printf 'caf\\351\\n';; *) PATH=/usr/bin:/bin exec git \"$@\";; esac",
+        )],
+    );
+    age_cursors(&h);
+    connector_turn(
+        &h,
+        "rust29f-connector-git-bytes",
+        "work.collect.error",
+        true,
+    );
+}
+
 /// A loopback server: it answers each request with `body`, or never.
 fn serve(port: u16, body: Option<&'static str>) {
     use std::io::{Read, Write};

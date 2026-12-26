@@ -1563,8 +1563,9 @@ fn collect(
                     Err(text) => Err(text),
                 };
                 // `work collect` shows Python's own decode error text, which
-                // this does not spell.
-                if matches!(&result, Err(text) if text == NOT_UTF8) {
+                // this does not spell. A watcher turn has written by now and
+                // only counts the error, as Python does.
+                if run != Run::Turn && matches!(&result, Err(text) if text == NOT_UTF8) {
                     return None;
                 }
                 ("git", result)
