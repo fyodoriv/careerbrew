@@ -179,24 +179,49 @@ fn a_terminal_import_stops_where_python_stops() {
     }
 }
 
-/// The project file is a link to a file that the user may not read. The
-/// target stands outside the home, so that the home can still be copied.
+/// A project file that the user may not read stops the import before the
+/// first write, and the repair in the message works.
 #[test]
-fn a_terminal_import_stops_on_a_file_it_may_not_read() {
+fn a_terminal_import_refuses_a_file_it_may_not_read() {
     use std::os::unix::fs::PermissionsExt;
     strict(NOW);
+    let want = concat!(
+        "error: work/projects.yaml, whole file: no permission to read it ",
+        "(fix: run chmod u+r work/projects.yaml in the data folder). Nothing was changed.\n",
+    );
     for (id, files) in [
         ("projects-closed", &[][..]),
         ("projects-closed-sync-off", &[SYNC_OFF][..]),
     ] {
         let h = home(id, files);
-        let closed = h.home.parent().unwrap().with_file_name("closed.yaml");
-        std::fs::write(&closed, "projects: {}\n").unwrap();
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
-        std::fs::create_dir_all(h.data.join("work")).unwrap();
-        std::os::unix::fs::symlink(&closed, h.data.join(PROJECTS)).unwrap();
-        common::keep(&h);
-        let want = python_answer(&h, id);
-        same_as_python(&h, id, &want);
+        let projects = h.data.join(PROJECTS);
+        std::fs::create_dir_all(projects.parent().unwrap()).unwrap();
+        std::fs::write(&projects, "projects: {}\n").unwrap();
+        let mode = |bits| {
+            std::fs::set_permissions(&projects, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        let data = || {
+            let mut rows = Vec::new();
+            common::walk(&h.data, &h.data, &mut rows);
+            rows.retain(|row| !row.starts_with("logs"));
+            rows.sort();
+            rows
+        };
+        let file = h.data.join(EVENTS.0);
+        let args = ["work", "feed", "add", file.to_str().unwrap()];
+        let before = data();
+        mode(0o000);
+        let refused = common::terminal_current(&h, &args);
+        mode(0o600);
+        assert_eq!(refused.code, Some(1), "{id}: {}", refused.stdout);
+        assert_eq!(refused.stdout.replace('\r', ""), want, "{id}");
+        assert_eq!(data(), before, "{id}");
+        let added = common::terminal_current(&h, &args);
+        assert_eq!(added.code, Some(0), "{id}: {}", added.stdout);
+        assert!(
+            added.stdout.starts_with("added 2 event(s)"),
+            "{id}: {}",
+            added.stdout
+        );
     }
 }

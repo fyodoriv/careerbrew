@@ -1370,21 +1370,40 @@ pub(super) mod populated {
     /// Two cases stay with Python, before the first write: YAML that this
     /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
     /// terminal a file that fails to read for another reason than its
-    /// permissions.
+    /// permissions (`closed_projects` answers that one).
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
             Err(StoreError::Codec(_)) => None,
-            Err(e) if denied(&e) => Some(allowed),
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                Some(allowed)
+            }
             Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
             _ => Some(allowed),
         }
     }
 
-    fn denied(error: &StoreError) -> bool {
-        matches!(error, StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    /// The refusal for a project file that the user may not read (#2496). It
+    /// comes before the first write.
+    pub(crate) fn closed_projects(ctx: &Ctx) -> Option<Outcome> {
+        let error = std::fs::File::open(ctx.root.join("work/projects.yaml")).err()?;
+        if error.kind() != std::io::ErrorKind::PermissionDenied {
+            return None;
+        }
+        let message = careerbrew_vault::damaged::message(
+            "work/projects.yaml",
+            "whole file",
+            "no permission to read it",
+            "run chmod u+r work/projects.yaml in the data folder",
+        );
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("{message}\n"),
+            code: 1,
+            emit_event: true,
+        })
     }
 
     /// The class of the exception Python's project memory sync stops with on
@@ -1400,15 +1419,11 @@ pub(super) mod populated {
             "isadirectoryerror"
         } else {
             let context = careerbrew_feed::context().ok()?;
-            match context.store().read_yaml(&path, Canon::Null, false) {
-                Ok(value)
-                    if !matches!(value, Canon::Map(_)) && careerbrew_day::inbox::truthy(&value) =>
-                {
-                    "attributeerror"
-                }
-                Err(e) if denied(&e) => "permissionerror",
-                _ => return None,
+            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
+                return None;
             }
+            "attributeerror"
         };
         // Python forgets the personal notes before it reads the file.
         let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);

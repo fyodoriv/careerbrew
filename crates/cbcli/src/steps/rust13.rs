@@ -2582,7 +2582,7 @@ fn printed_alike(written: &str) -> bool {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
+    use super::rust09::populated::{closed_projects, memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2667,6 +2667,9 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         }
     }
     let allowed = ready_for_add(ctx)?;
+    if let Some(stopped) = allowed.then(|| closed_projects(ctx)).flatten() {
+        return Some(stopped);
+    }
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
@@ -2679,14 +2682,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     if let Some(class) = memory_stop(ctx, allowed) {
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        let what = if class == "permissionerror" {
-            "cannot be read (no permission)"
-        } else {
-            "is a list, a bare value or a folder"
-        };
-        stopped.stderr = format!(
-            "error: work/projects.yaml {what}, so the project memory was not updated; fix it.\n"
-        );
+        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
         stopped.code = 1;
         return Some(stopped);
     }

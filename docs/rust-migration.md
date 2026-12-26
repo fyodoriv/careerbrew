@@ -15182,7 +15182,7 @@ Python prints the `added` line, and its project memory sync then stops on the fi
 Native now does the same, with one sentence in the place of the traceback.
 Both first forget the notes of events that became personal, and log `work.memory.forget`.
 With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
-A file with no read permission does the same, and the sentence says so.
+A file with no read permission is different: on a terminal, native refuses it before the first write, names the file and the repair, and changes nothing (owner decision of 26 December 2026).
 A file that fails to read for another reason, such as a broken encryption, still uses Python on a terminal.
 
 - **Hypothesis**: native gives Python's screen and exit code in these cases.
