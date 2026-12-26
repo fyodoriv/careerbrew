@@ -1755,7 +1755,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let output = run(&both, std::process::Stdio::null());
     assert_eq!(output.status.code(), Some(64), "{output:?}");
     // Linux opens a redirected file again for each name, so both get all of it.
-    if cfg!(target_os = "linux") {
+    if std::env::consts::OS == "linux" {
         std::fs::write(&note, "{}\n").unwrap();
         let file = std::fs::File::open(&note).unwrap();
         served(run(
