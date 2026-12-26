@@ -28,15 +28,9 @@ fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -
     std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
     let mut h = home::snapshot(true);
     common::with_env(&mut h, "TZ", ZONE);
-    h.aliases.push((h.home.display().to_string(), "<home>"));
-    h.aliases.push((
-        h._dir.path().canonicalize().unwrap().display().to_string(),
-        "<root>",
-    ));
+    home::stable_release(&mut h);
     let snap = h.data.parent().unwrap().with_file_name("snap");
     let root = snap.join("records");
-    // A refusal is checked for no events, so start with no earlier rows.
-    fs::remove_file(root.join("logs/events.jsonl")).unwrap();
     let installed = root.join("plugins/demo");
     let path = installed.join("careerbrew-plugin.yaml");
     let text = fs::read_to_string(&path).unwrap();
@@ -51,15 +45,6 @@ fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -
     );
     let keys = |create| key_for_data(&root, &key, create);
     let store = Store::new(&root, true, &keys);
-    // The census setup verifies the real synthetic tag before installing it.
-    // Keep the saved provenance fields stable across two fresh recordings.
-    let lock = root.join("plugins.lock.json");
-    let mut value: serde_json::Value =
-        serde_json::from_str(&store.read_text(&lock, None, false).unwrap().unwrap()).unwrap();
-    let entry = &mut value["plugins"]["demo"];
-    entry["tag_oid"] = "0123456789abcdef0123456789abcdef01234567".into();
-    entry["signer_fingerprint"] = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
-    store.write_text(&lock, &value.to_string()).unwrap();
     for (name, body) in data {
         let target = root.join(name);
         fs::create_dir_all(target.parent().unwrap()).unwrap();
