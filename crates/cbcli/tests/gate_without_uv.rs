@@ -221,7 +221,8 @@ fn overlapping_plugin_terms_are_scanned_and_redacted() {
         "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
     );
     checkout.write("data/plugins/demo/terms.txt", "abcqzv\n");
-    checkout.write("repo/zqxabcqzv.md", "an ordinary line\n");
+    // The name holds both terms; the scan prints it for the leak inside.
+    checkout.write("repo/zqxabcqzv.md", "zqxabc\n");
     checkout.write("repo/notes.md", "zqxabc\nabcqzv\n");
     checkout.git(&["add", "zqxabcqzv.md"]);
     let done = checkout.scan(&[]);
@@ -229,7 +230,7 @@ fn overlapping_plugin_terms_are_scanned_and_redacted() {
     let out = String::from_utf8_lossy(&done.stdout);
     assert!(out.contains("LEAK  notes.md:1: t-"), "{out}");
     assert!(out.contains("LEAK  notes.md:2: t-"), "{out}");
-    assert!(out.contains("[REDACTED]"), "{out}");
+    assert!(out.contains("LEAK  [REDACTED].md:1: t-"), "{out}");
     assert!(!out.contains("zqx") && !out.contains("qzv"), "{out}");
     assert!(!checkout.path("home/interpreter-calls").exists());
 }
