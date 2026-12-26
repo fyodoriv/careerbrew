@@ -552,6 +552,8 @@ fn py_repr(value: &Canon) -> Option<String> {
         Canon::Float(f) => py::float_repr(*f),
         Canon::Str(text) => py::repr(text),
         Canon::List(items) => format!("[{}]", join(items.iter().map(py_repr).collect())?),
+        // Python joins equal keys, so such a mapping prints otherwise.
+        Canon::Map(pairs) if joins_keys(pairs) => return None,
         Canon::Map(pairs) => format!(
             "{{{}}}",
             join(
@@ -562,6 +564,26 @@ fn py_repr(value: &Canon) -> Option<String> {
             )?
         ),
         _ => return None,
+    })
+}
+
+/// Whether a Python dict holds fewer entries than `pairs`: two keys are
+/// equal (`True`, `1` and `1.0` are one key), or a key is NaN, which Python
+/// may keep once or twice.
+fn joins_keys(pairs: &[(Canon, Canon)]) -> bool {
+    let number = |key: &Canon| match key {
+        Canon::Bool(on) => Some(f64::from(u8::from(*on))),
+        Canon::Int(n) => n.to_string().parse::<f64>().ok(),
+        Canon::Float(f) => Some(*f),
+        _ => None,
+    };
+    pairs.iter().enumerate().any(|(i, (key, _))| {
+        let value = number(key);
+        value.is_some_and(f64::is_nan)
+            || pairs[..i].iter().any(|(other, _)| match value {
+                Some(value) => number(other) == Some(value),
+                None => other == key,
+            })
     })
 }
 

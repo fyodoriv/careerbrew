@@ -14012,6 +14012,7 @@ These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
 - an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
+- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key;
 - a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
 - a text `urgency` or `estimate_h`.
 
