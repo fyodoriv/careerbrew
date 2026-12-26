@@ -556,7 +556,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ctx,
                 "metrics.weekly",
                 "shareerror",
-                &super::say_text(refusal, &terms),
+                super::say_text(refusal, &terms).trim_end_matches('\n'),
             ));
         }
         Some(dir) => {

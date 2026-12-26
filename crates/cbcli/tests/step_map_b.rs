@@ -2504,7 +2504,7 @@ fn weekly_numbers_never_land_in_protected_data() {
         let external = home.home.join("external");
         fs::create_dir(&external).unwrap();
         std::os::unix::fs::symlink(&original, external.join("weekly-2026-W44.json")).unwrap();
-        for dir in [protected.join("metrics"), link.join("metrics"), external] {
+        for dir in [protected.join("metrics"), link.join("metrics")] {
             with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
             let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
             assert!(
@@ -2519,6 +2519,21 @@ fn weekly_numbers_never_land_in_protected_data() {
             // The collection writes the machine id, so it did not run.
             assert!(!home.data.join("metrics-share.json").exists());
         }
+        // A link to a record is refused with Python's words, and stays.
+        with_env(
+            &mut home,
+            "CAREERBREW_METRICS_DIR",
+            external.to_str().unwrap(),
+        );
+        let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
+        assert!(
+            code == Some(2)
+                && out.starts_with("error: metrics output cannot be in a protected data root"),
+            "{sealed}: {code:?} {out}"
+        );
+        assert!(external.join("weekly-2026-W44.json").is_symlink());
+        assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+        assert_eq!(fs::read_dir(&protected).unwrap().count(), 1);
     }
 }
 
