@@ -957,11 +957,14 @@ fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
         format!("Etc/GMT{:+}", -offset_hours)
     };
     let day = Utc::now().with_timezone(&offset).date_naive();
-    watch_interpreter(
+    let native_checkout = home._dir.path().join("native-only");
+    std::fs::create_dir(&native_checkout).unwrap();
+    with_env(
         &mut home,
-        r#"printf '%s\n' "$3 $4" >> "$CAREERBREW_HOME/clock-child"
-exec "$CB_TEST_PYTHON" "$@""#,
+        "CAREERBREW_NATIVE_REPO",
+        native_checkout.to_str().unwrap(),
     );
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
     restore(&home);
     std::fs::create_dir_all(home.data.join("day")).unwrap();
     std::fs::write(
@@ -1005,17 +1008,16 @@ mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
     assert_eq!(result["wrap_up"]["phase"], "wrap-up");
     let cycle_stamps = std::fs::read_to_string(home.data.join("cycle-start")).unwrap();
     let started = cycle_stamps.trim().parse::<i64>().unwrap();
-    let tick = std::fs::read_to_string(home.data.join("clock-child")).unwrap();
-    let tick =
-        chrono::DateTime::parse_from_rfc3339(tick.trim().strip_prefix("tick ").unwrap()).unwrap();
-    assert!(
-        tick.timestamp() >= started + 2,
-        "the tick used the pre-cycle clock"
-    );
+    let handoff = std::fs::read_to_string(home.data.join(format!("day/work-{day}.json"))).unwrap();
+    let handoff: serde_json::Value = serde_json::from_str(&handoff).unwrap();
+    let wrapped = handoff["wrapup"]["at"].as_str().unwrap();
+    let (minute, offset) = wrapped.split_at(16);
+    let wrap_at = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
+    assert!(wrap_at.timestamp() + 59 >= started + 2);
     let next = result["next_at"].as_str().unwrap();
     let (minute, offset) = next.split_at(16);
     let next = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
-    assert!(next >= tick + chrono::Duration::seconds(55));
+    assert!(next >= wrap_at + chrono::Duration::seconds(55));
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
     assert_eq!(saved["catchup"]["status"], "done");
