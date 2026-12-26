@@ -74,6 +74,8 @@ fn record(key: &str, value: Value) {
         json!({"revision": PIN, "cases": {}})
     };
     let cases = suite["cases"].as_object_mut().unwrap();
+    let mut value = value;
+    value["signed"] = json!(SIGNED.with_borrow(Clone::clone)); // TEMPORARY
     assert!(
         cases.insert(key.to_string(), value).is_none(),
         "duplicate case {key}"
@@ -283,6 +285,7 @@ fn note(name: &str, value: &Value) {
 /// The parts of one `start`: the fixture, each data file, each variable, the arguments and
 /// each tool script or outside file.
 fn note_start(inputs: &Value) {
+    SIGNED.with_borrow_mut(Vec::clear); // TEMPORARY
     for (at, part) in inputs.as_array().into_iter().flatten().enumerate() {
         match (at, part) {
             (0, _) => note("fixture", part),
