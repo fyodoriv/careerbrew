@@ -507,6 +507,51 @@
       },
       "served": true,
       "start": "cecdfc84e60424180c15e5d35ae378a6a1f05a94d4a014faa1f0cfbb5042302c"
+    },
+    "two-names/dash-extra": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 37 70fe56e50c39c3ec"
+        ],
+        "stdout": "error: extra is a list of at most 200 actions (fix: for example [{\"title\": \"Agreed the schema\", \"at\": \"2026-10-16T14:00\", \"kind\": \"meeting\", \"row\": \"Order export\"}])\n"
+      },
+      "start": "72a4c77084b958b765016d6eb384b8c1f66862730d02b40782b77529068b20b8"
+    },
+    "two-names/extra-proof": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 37 70fe56e50c39c3ec"
+        ],
+        "stdout": "error: proof is a mapping of row title to its check (fix: for example {\"Order export\": {\"verdict\": \"pass\", \"proofs\": [{\"source\": \"github\", \"url\": \"https://github.example.com/acme/shop/pull/12\", \"checked_at\": \"2026-10-19T09:40\", \"quote\": \"Merged\"}], \"reason\": \"the PR merged on Friday\"}})\n"
+      },
+      "start": "c0baf94a03c7151ce7573125120336f75214203477cd7a6fe0b856092e84ef2b"
+    },
+    "two-names/talk-extra": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 37 70fe56e50c39c3ec"
+        ],
+        "stdout": "error: extra is a list of at most 200 actions (fix: for example [{\"title\": \"Agreed the schema\", \"at\": \"2026-10-16T14:00\", \"kind\": \"meeting\", \"row\": \"Order export\"}])\n"
+      },
+      "start": "8d0bfa9270c4c3c3bb662b41430cca6aff5e5ee39b89391600504a926f1e4af3"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
