@@ -103,7 +103,22 @@ fn a_failed_write_keeps_the_old_file_and_leaves_no_temporary() {
     if let Some(base) = std::env::var_os("MAP423_FAILING_BASE") {
         let base = PathBuf::from(base);
         let parent = base.join("external");
-        let error = write_private_export(&parent, NAME, &base.join("records"), "{}").unwrap_err();
+        let payload = serde_json::json!({
+            "machine_id": "synthetic",
+            "metrics": {
+                "day_plans": 1,
+                "evidence_items": 2,
+                "keep_share": 0.5,
+                "promo_coverage": 0.25,
+                "sessions": 3,
+            },
+            "tool": "careerbrew",
+            "version": "0",
+            "week": "2026-W45",
+        });
+        let error =
+            write_private_export(&parent, NAME, &base.join("records"), &payload.to_string())
+                .unwrap_err();
         // The temporary-file library adds the path, which drops the raw code.
         let cause = format!("os error {}", libc::EFBIG);
         assert!(error.to_string().contains(&cause), "{error}");
