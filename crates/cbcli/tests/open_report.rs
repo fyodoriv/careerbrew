@@ -93,3 +93,84 @@ fn a_data_folder_with_a_space_opens_with_an_escaped_address() {
         format!("file://{}\n", page.replace(' ', "%20"))
     );
 }
+
+/// With a built web app `open --report` opens the newest page there. The
+/// address holds the sign-in token; the output does not. A script stands for
+/// the web server.
+#[test]
+fn a_built_web_app_opens_the_newest_page_with_its_token() {
+    const NEWER: &str = "review-20261130-100000";
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let data = base.join("data");
+    let pages = data.join("out/reports");
+    std::fs::create_dir_all(&pages).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    for (id, run, seq) in [(ID, "start", 1), (NEWER, "review", 2)] {
+        let summary = format!(
+            "{{\"id\": \"{id}\", \"run\": \"{run}\", \"at\": \"2026-11-30T09:00:00+00:00\", \"seq\": {seq}}}"
+        );
+        std::fs::write(pages.join(format!("{id}.json")), summary).unwrap();
+        std::fs::write(pages.join(format!("{id}.html")), "<p>page</p>").unwrap();
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    std::fs::write(data.join("settings.yaml"), format!("serve_port: {port}\n")).unwrap();
+    let dist = base.join("repo/web/dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "").unwrap();
+    for (name, body) in [
+        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
+        ("browser", "echo \"$1\" >> \"$HOME/seen\""),
+    ] {
+        let path = base.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let pid = base.join("pid");
+    let started = pid.clone();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        while !started.is_file() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        for stream in held.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
+        }
+    });
+    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["open", "--report", "latest"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin:/usr/sbin")
+        .env("HOME", &base)
+        .env("BROWSER", base.join("browser"))
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+        .env("CAREERBREW_ENCRYPT", "off")
+        .env("CAREERBREW_NATIVE_REPO", base.join("repo"))
+        .env("CAREERBREW_WEB_BIN", base.join("server"))
+        .env("CAREERBREW_WEB_DIST", &dist)
+        .env("CAREERBREW_NATIVE_PYTHON", "/bin/sh")
+        .env("DO_NOT_TRACK", "1")
+        .output()
+        .unwrap();
+    let server = std::fs::read_to_string(&pid).unwrap_or_default();
+    let _ = Command::new("/bin/kill").arg(server.trim()).status();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.starts_with(&format!("opened run page {NEWER} ")),
+        "{said}"
+    );
+    assert!(!said.contains("token"), "{said}");
+    let opened = std::fs::read_to_string(base.join("seen")).unwrap();
+    let want = format!("http://127.0.0.1:{port}/#/reports/{NEWER}");
+    assert!(opened.starts_with(&want), "{opened}");
+    assert!(opened.contains("token="), "{opened}");
+}
