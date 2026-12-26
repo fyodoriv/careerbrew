@@ -14903,3 +14903,16 @@ The same suite replays a fixed sample of 1,000 small texts built from 23 YAML pa
 **Machine search.** A one-time hosted run tried every text of up to 5 parts and 2,000,000 texts of 6 parts (8,728,903 texts) against both loaders.
 On `yaml-rust2` the reader gave 68,673 wrong answers.
 On the port with the refusal rules it gave 0.
+
+## A first start on a clean install (#2488)
+
+The install writes `private/machine.yaml`, and the native start did not list it, so the first `careerbrew start` refused on a machine with no `uv`.
+A start and a watcher turn now pass over that file when it is a mapping of a personal machine.
+A corporate machine and a file that is not a mapping are not served by this rule.
+`day watch off` on that home is the ledger row of #2345.
+
+- **Hypothesis**: a start on a freshly installed home runs natively.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="ready_program"`.
+- **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
+- **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
+- **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html

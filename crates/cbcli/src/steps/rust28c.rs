@@ -1984,7 +1984,7 @@ fn unread_record(rel: &str) -> bool {
 }
 
 /// The machine role changes the study blocks of a corporate machine only.
-fn personal_machine(rel: &str) -> bool {
+pub(super) fn personal_machine(rel: &str) -> bool {
     rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
 }
 
