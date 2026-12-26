@@ -347,6 +347,27 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
     assert!(String::from_utf8_lossy(&refused.stdout).contains("a proof needs a claim"));
 }
 
+/// `NaN` is no JSON number to Python's YAML reader, so it is a bad fetch time.
+#[test]
+fn a_proofs_file_with_nan_is_refused() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-nan",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let file = h._dir.path().join("save.json");
+    let args = ["work", "proofs", "save", "--file", file.to_str().unwrap()];
+    for number in ["NaN", "Infinity", "-Infinity"] {
+        let bad = format!(
+            r#"{{"claim":"c","url":"https://example.com/a","fetched_at":{number},"snapshot":"s"}}"#
+        );
+        fs::write(&file, format!("[{CLAIM},{bad}]")).unwrap();
+        assert_same(&h, &args, true, number);
+    }
+    assert!(!h.data.join("work/proofs").exists(), "no file changed");
+}
+
 /// A refused correction, retirement or month says why and saves nothing.
 #[test]
 fn proof_corrections_are_refused_by_name() {

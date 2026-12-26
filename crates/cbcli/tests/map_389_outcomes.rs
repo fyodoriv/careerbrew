@@ -675,19 +675,26 @@ fn a_failed_write_of_the_receipt_retires_the_old_proposal() {
     let old = fx.id(&original);
     let day = text(&fx.d["next_day"]).to_owned();
     let receipt = fx.root.join(pm_learn::receipt_relative(&day));
+    let before = std::fs::read(&receipt).unwrap();
     block(&receipt);
     let body = text(&fx.d["O02"]["sent"]);
     let next = Some(&fx.d["next_receipt"]);
     assert!(save_to(&fx.root, &day, body, next, &ProsePromises).is_err());
+    // The save removed the old revision before the write that failed.
+    let revision = fx.root.join(pm_learn::outcome_relative(&day));
+    assert!(!revision.exists());
     std::fs::remove_dir(&receipt).unwrap();
+    std::fs::write(&receipt, before).unwrap();
     retired(&fx, &original, &old);
 }
 
+/// The folder stands in place of the old revision, so no check here can say
+/// what became of the old proposal: the text and receipt stops show that a
+/// save of a changed update removes it before the first write.
 #[test]
-fn a_failed_write_of_the_revision_retires_the_old_proposal() {
+fn a_failed_write_of_the_revision_is_reported() {
     let (fx, original) = setup();
     fx.next("O01");
-    let old = fx.id(&original);
     let day = text(&fx.d["next_day"]).to_owned();
     let revision = fx.root.join(pm_learn::outcome_relative(&day));
     block(&revision);
@@ -696,5 +703,7 @@ fn a_failed_write_of_the_revision_retires_the_old_proposal() {
     let next = Some(&fx.d["next_receipt"]);
     assert!(save_to(&fx.root, &day, body, next, &ProsePromises).is_err());
     std::fs::remove_dir(&revision).unwrap();
-    retired(&fx, &original, &old);
+    assert!(fx.record(&original)["promise"].get("closed").is_none());
+    fx.next("O02");
+    assert_eq!(fx.row(&original)["state"], "moved");
 }
