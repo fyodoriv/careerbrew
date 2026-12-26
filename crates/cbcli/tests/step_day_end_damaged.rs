@@ -68,6 +68,7 @@ fn a_damaged_store_stops_the_day_loop_end_as_python_does() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
+        keep(&home);
         for args in [
             &["day", "loop", "end"][..],
             &["day", "loop", "end", "--json"],
