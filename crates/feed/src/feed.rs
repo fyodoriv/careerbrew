@@ -96,8 +96,13 @@ pub fn source_name(value: &str) -> Result<String> {
     Ok(source)
 }
 
+/// Python's `str(x or "")`: a false value reads as empty.
+fn said(value: Option<&Value>) -> String {
+    text(value.filter(|value| truthy(Some(value))))
+}
+
 fn short(value: &Value, limit: usize) -> String {
-    text(Some(value))
+    said(Some(value))
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -164,7 +169,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
             missing.join(", ")
         )));
     }
-    let source = text(object.get("source")).trim().to_lowercase();
+    let source = said(object.get("source")).trim().to_lowercase();
     let source = if source.is_empty() {
         "plugin".to_owned()
     } else {
@@ -176,14 +181,18 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
             source.chars().take(40).collect::<String>()
         )));
     }
-    let actor = text(object.get("actor"));
+    let actor = said(object.get("actor"));
     let actor = if actor.is_empty() { "other" } else { &actor };
     if !ACTORS.contains(&actor) {
         return Err(FeedError::feed(format!(
             "{where_}: actor must be one of me, other, bot"
         )));
     }
-    let tags = object.get("tags").cloned().unwrap_or_else(|| json!([]));
+    let tags = object
+        .get("tags")
+        .filter(|tags| truthy(Some(tags)))
+        .cloned()
+        .unwrap_or_else(|| json!([]));
     let Some(tags) = tags.as_array() else {
         return Err(FeedError::feed(format!(
             "{where_}: tags is a list of words"
@@ -210,17 +219,17 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     Ok(json!({
         "id": short(object.get("id").unwrap_or(&Value::Null), 200),
         "source": source,
-        "kind": short(object.get("kind").filter(|value| !text(Some(value)).is_empty()).unwrap_or(&json!("event")), 40).to_lowercase(),
+        "kind": short(object.get("kind").filter(|value| truthy(Some(value))).unwrap_or(&json!("event")), 40).to_lowercase(),
         "at": at,
         "title": short(object.get("title").unwrap_or(&Value::Null), 200),
         "actor": actor,
         "actor_id": short(object.get("actor_id").unwrap_or(&Value::Null), 120),
         "to_me": truthy(object.get("to_me")),
-        "url": text(object.get("url")).chars().take(500).collect::<String>(),
+        "url": said(object.get("url")).chars().take(500).collect::<String>(),
         "thread": short(object.get("thread").unwrap_or(&Value::Null), 200),
         "tags": tags,
         "personal": truthy(object.get("personal")),
-        "text": text(object.get("text")).chars().take(20000).collect::<String>(),
+        "text": said(object.get("text")).chars().take(20000).collect::<String>(),
         "original": object.get("original").cloned().unwrap_or_else(|| json!({})),
         "channel": short(object.get("channel").unwrap_or(&Value::Null), 120),
         "from": short(object.get("from").unwrap_or(&Value::Null), 120),
@@ -230,61 +239,141 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     }))
 }
 
-fn check_rule(raw: &Value, where_: &str) -> Result<Value> {
+const RULES_FIX: &str = "(fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)";
+
+/// Python `_check_rule`. `order` holds the keys of `when` as the file writes
+/// them, so the first bad one is the one Python names.
+fn check_rule(raw: &Value, where_: &str, order: &[String]) -> Result<Value> {
+    let refuse = |said: String| Err(FeedError::feed(format!("{where_}: {said} {RULES_FIX}")));
     let Some(rule) = raw.as_object() else {
-        return Err(FeedError::feed(format!("{where_}: a rule is a mapping")));
+        return refuse(
+            "a rule is a mapping with `when` and at least one of triage, personal, evidence".into(),
+        );
     };
+    // The map is sorted, as Python sorts these names.
     let unknown = rule
         .keys()
         .filter(|key| !["name", "when", "triage", "personal", "evidence"].contains(&key.as_str()))
         .cloned()
         .collect::<Vec<_>>();
     if !unknown.is_empty() {
-        return Err(FeedError::feed(format!("{where_}: unknown key(s)")));
+        return refuse(format!(
+            "unknown key(s) {}; a rule has name, when, triage, personal, evidence",
+            unknown.join(", ")
+        ));
     }
-    let when = rule.get("when").cloned().unwrap_or_else(|| json!({}));
+    let when = rule
+        .get("when")
+        .filter(|when| truthy(Some(when)))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     let Some(when_map) = when.as_object() else {
-        return Err(FeedError::feed(format!("{where_}: `when` is a mapping")));
+        return refuse("`when` is a mapping such as {source: slack, channel: 'alerts-*'}".into());
     };
-    for (key, value) in when_map {
+    let written = order.iter().filter(|key| when_map.contains_key(*key));
+    let others = when_map.keys().filter(|key| !order.contains(key));
+    for key in written.chain(others) {
+        let value = &when_map[key];
         if !WHEN_KEYS.contains(&key.as_str()) {
-            return Err(FeedError::feed(format!(
-                "{where_}: unknown key {key} in when"
-            )));
+            return refuse(format!(
+                "unknown key {key} in when; use {}",
+                WHEN_KEYS.join(", ")
+            ));
         }
-        if matches!(key.as_str(), "to_me" | "team") && !value.is_boolean() {
-            return Err(FeedError::feed(format!("{where_}: {key} is true or false")));
+        let word = |value: &Value| value.as_str().is_some_and(|word| !word.is_empty());
+        if matches!(key.as_str(), "to_me" | "team") {
+            if !value.is_boolean() {
+                return refuse(format!("{key} is true or false"));
+            }
+        } else if !(word(value)
+            || value
+                .as_array()
+                .is_some_and(|list| !list.is_empty() && list.iter().all(word)))
+        {
+            return refuse(format!("{key} is a word or glob, or a list of them"));
         }
     }
     if !SET_KEYS.iter().any(|key| rule.contains_key(*key)) {
-        return Err(FeedError::feed(format!(
-            "{where_}: set triage, personal or evidence"
-        )));
+        return refuse("set at least one of triage, personal, evidence".into());
     }
-    if let Some(triage) = rule.get("triage").and_then(Value::as_str) {
-        if !TRIAGES.contains(&triage) {
-            return Err(FeedError::feed(format!(
-                "{where_}: triage is one of act, fyi, noise, mine"
-            )));
+    if rule
+        .get("triage")
+        .is_some_and(|triage| !triage.as_str().is_some_and(|t| TRIAGES.contains(&t)))
+    {
+        return refuse(format!("triage is one of {}", TRIAGES.join(", ")));
+    }
+    for key in ["personal", "evidence"] {
+        if rule.get(key).is_some_and(|value| !value.is_boolean()) {
+            return refuse(format!("{key} is true or false"));
         }
     }
-    Ok(raw.clone())
+    let mut checked = raw.clone();
+    checked["when"] = when;
+    Ok(checked)
 }
 
+/// The entry `key` of a stored mapping.
+fn entry<'a>(data: &'a Canon, key: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = data else { return None };
+    pairs
+        .iter()
+        .find(|(name, _)| matches!(name, Canon::Str(name) if name == key))
+        .map(|(_, value)| value)
+}
+
+/// The owner's rules (checked, in file order), then the built-in rules.
 pub fn rules(root: &Path) -> Result<Vec<Value>> {
-    let data = read_yaml(root, "work/feed-rules.yaml", json!({}))?;
-    let own = field(&data, "rules")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    rules_from(&own)
+    let data = crate::context()?.store().read_yaml(
+        &root.join("work/feed-rules.yaml"),
+        Canon::Map(Vec::new()),
+        true,
+    )?;
+    let plain = careerbrew_setup::value::from_canon(&data);
+    let listed = || {
+        FeedError::feed(
+            "work/feed-rules.yaml: put the rules in a list under `rules:` (fix: careerbrew data edit work/feed-rules.yaml)",
+        )
+    };
+    // Python's `read_yaml(...) or {}`.
+    let own = if !truthy(Some(&plain)) {
+        Vec::new()
+    } else {
+        match plain.as_object().ok_or_else(listed)?.get("rules") {
+            None => Vec::new(),
+            Some(Value::Array(own)) => own.clone(),
+            Some(_) => return Err(listed()),
+        }
+    };
+    let order = match entry(&data, "rules") {
+        Some(Canon::List(rows)) => rows
+            .iter()
+            .map(|row| match entry(row, "when") {
+                Some(Canon::Map(pairs)) => pairs
+                    .iter()
+                    .map(|(key, _)| text(Some(&careerbrew_setup::value::from_canon(key))))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    checked_rules(&own, &order)
 }
 
 pub fn rules_from(own: &[Value]) -> Result<Vec<Value>> {
+    checked_rules(own, &[])
+}
+
+fn checked_rules(own: &[Value], order: &[Vec<String>]) -> Result<Vec<Value>> {
     let mut out = Vec::new();
     for (index, raw) in own.iter().enumerate() {
-        let mut rule = check_rule(raw, &format!("work/feed-rules.yaml rule {}", index + 1))?;
-        let name = text(field(&rule, "name"));
+        let order = order.get(index).map_or(&[][..], Vec::as_slice);
+        let mut rule = check_rule(
+            raw,
+            &format!("work/feed-rules.yaml rule {}", index + 1),
+            order,
+        )?;
+        let name = said(field(&rule, "name"));
         rule["name"] = json!(if name.is_empty() {
             format!("rule-{}", index + 1)
         } else {

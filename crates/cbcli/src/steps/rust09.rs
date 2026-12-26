@@ -1358,14 +1358,16 @@ pub(super) mod populated {
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false)
+        ready_with_plugins(ctx, false, false)
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true)
+        ready_with_plugins(ctx, true, false)
     }
 
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool) -> Option<bool> {
+    /// `source_rules`: the caller records a bad feed rules file for each
+    /// source, as Python's `pull` does.
+    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, source_rules: bool) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1445,7 +1447,11 @@ pub(super) mod populated {
         ] {
             rust14::read_yaml(root, path)?;
         }
-        feed::rules(root).ok()?;
+        match feed::rules(root) {
+            Ok(_) => {}
+            Err(error) if source_rules && error.class == "FeedError" => {}
+            Err(_) => return None,
+        }
         Provider.declaration(root).ok()?;
         ctx.business_visibility()
     }
@@ -1566,7 +1572,7 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
-        let allowed = ready(ctx)?;
+        let allowed = ready_with_plugins(ctx, false, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
             Err(e) => {

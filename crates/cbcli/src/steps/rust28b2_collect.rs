@@ -1342,6 +1342,8 @@ fn collect(
     // "user", then each plugin's evidence files with its origin.
     let items = evidence_sources(root, &store, &plugins)?;
     let mut wanted = Vec::new();
+    // The origin of each connector in `wanted`, by its place there.
+    let mut origins = std::collections::BTreeMap::new();
     for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {
             return None;
@@ -1354,6 +1356,7 @@ fn collect(
             "git" => wanted.push(Want::Git(git_source(item, origin)?)),
             "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
+                origins.insert(wanted.len(), origin.clone());
                 wanted.push(Want::Connector(other.to_owned(), item.clone()));
             }
             other if RUN_KINDS.contains(&other) => return None,
@@ -1361,14 +1364,12 @@ fn collect(
         }
     }
     // Slack recognition and PagerDuty evidence pass the work feed's rules,
-    // marks and team roster; the port knows only the built-in rules. A
-    // roster only turns a `noise` triage into `fyi`, which neither the
-    // personal flag nor the evidence (always `mine`) reads, so a roster
-    // that `team.load` reads cleanly changes nothing.
+    // marks and team roster (`feed_judge`). A roster that `team.load` cannot
+    // read stays with Python.
     let feed_judged = wanted.iter().any(
         |want| matches!(want, Want::Connector(kind, _) if kind == "slack" || kind == "pagerduty"),
     );
-    if feed_judged && (!absent(&root.join("work/feed-rules.yaml")) || !team_reads(root)) {
+    if feed_judged && !team_reads(root) {
         return None;
     }
     // The connector state only when a connector runs: a fixtures folder
@@ -1448,8 +1449,10 @@ fn collect(
     if !feed_rows_ok(&feed) {
         return None;
     }
-    if feed_judged && feed.iter().any(|(_, row)| get(row, "marked").is_some()) {
-        return None;
+    if feed_judged {
+        if let Some(conn) = conn.as_mut() {
+            conn.judge = feed_judge(root, &feed)?;
+        }
     }
     // Python reads `personal` as truth, the note writer as `true` alone. A
     // stored row they read two ways hands over before any source runs; a
@@ -1500,6 +1503,7 @@ fn collect(
                 Some(text) => (kind.as_str(), Err(text)),
                 None => {
                     let conn = conn.as_mut()?;
+                    conn.origin = origins.get(&n)?.clone();
                     let result = conn.run(cfg, kind, refreshed);
                     events.append(&mut conn.events);
                     (
@@ -1812,6 +1816,43 @@ fn refusal(kind: &str, allowed: Option<&[String]>) -> Option<String> {
         "connector {kind} is not allowed by plugin policy (allowed: [{}])",
         names.join(", ")
     ))
+}
+
+/// The judge of Slack and PagerDuty rows. Some(None) with no rules file and
+/// no marked event: then the built-in rules change nothing. None hands over a
+/// rules file or a roster this cannot read.
+fn feed_judge(
+    root: &Path,
+    feed: &[(String, Canon)],
+) -> Option<Option<super::rust29b_connectors::Judge>> {
+    // `feed._marks()`; a stored null is no mark.
+    let marks: std::collections::BTreeMap<String, bool> = feed
+        .iter()
+        .filter_map(|(id, row)| match get(row, "marked") {
+            None | Some(Canon::Null) => None,
+            marked => Some((id.clone(), canon_truthy(marked))),
+        })
+        .collect();
+    let owned = !absent(&root.join("work/feed-rules.yaml"));
+    if !owned && marks.is_empty() {
+        return Some(None);
+    }
+    let rules = match careerbrew_feed::feed::rules(root) {
+        Ok(rules) => Ok(rules),
+        Err(error) if error.class == "FeedError" => Err(error.message),
+        Err(_) => return None,
+    };
+    // Only an owner rule can match on the roster.
+    let roster = if owned {
+        careerbrew_feed::feed::roster(root).ok()?
+    } else {
+        Vec::new()
+    };
+    Some(Some(super::rust29b_connectors::Judge {
+        rules,
+        marks,
+        roster,
+    }))
 }
 
 /// True when `work/team.yaml` is absent, or `team.load` reads it with no
