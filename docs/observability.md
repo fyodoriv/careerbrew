@@ -23,6 +23,7 @@ reading user data. Built in from the first commit, not added later.
 | Event | When | Fields |
 |---|---|---|
 | `check.step` | each step of `scripts/check.sh` | `name`, `seconds`, `ok` |
+| `cli.start`, `cli.launcher` | the installed `careerbrew` launcher started a command (`cli.start`), or `scripts/install-launcher.sh` changed its mode (`cli.launcher`) (#2245); local log only | `status` (`native` or `python`: the side the launcher started). Days with native starts: `jq -r 'select(.event=="cli.start" and .status=="native").ts[:10]' private/logs/events.jsonl \| sort -u`. Switches back: `grep -c '"cli.launcher", "status": "python"' private/logs/events.jsonl`. A `native` row does not prove that no Python started: `start` and `checkup` hand a refused input to Python. A day without Python has no `cli.start` row with `python`, and no `python` line in [the hand-over log](#hand-over-count). Its days with one (dates in local time; `cli.start` is UTC): `grep -l 'python$' ~/.local/state/careerbrew/handovers/*`; the web app's hand-overs are `web.python_handoff` rows |
 | `cli.run`, `cli.error` | every command | `command`, `status` / `error` (exception class, lowercase), `via` (where it ran: `cli` a terminal, `ui` the web app's Actions, `agent` an agent's shell, read from `CLAUDECODE` or `CODEX_SANDBOX`); `cli.run` also `ms` (duration) and, for an action that replaces manual work, `saves` (its id in `time_saved.ACTIONS`; read by `careerbrew metrics time-saved` and `metrics field`) |
 | `cli.native_fallback`, `cli.native_unsupported` | The console could not launch the binary, the native command refused with exit 64, or it delegated execution to Python | `command`, `via`, fixed `reason` from [the local report](#python-hand-overs) |
 | `web.python_handoff` | The native web server wrote a request to the Python handler | `command` from the static route table and fixed `reason`. No request values. |
@@ -183,10 +184,10 @@ missing qualifier can change the number several times over.
 
 | Metric | Goal | Pivot | Command |
 |---|---|---|---|
-| Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `uv run careerbrew review` |
+| Success metric: share of outcome metrics in KEEP (see `docs/VISION.md`) | >= 75% | < 50% after 12 weeks | `careerbrew review` |
 | Capability coverage (build) | 17/17 | < 15/17 | `scripts/metrics.sh capability-coverage` |
 | Errors per day, by story | 0 broken stories | any story failing 2 days running | `grep '"cli.error"' private/logs/events.jsonl \| cut -c1-11 \| sort \| uniq -c` |
-| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time uv run careerbrew work collect` |
+| Speed of `work collect` (wall time) | < 10 s with cache | > 60 s | `time careerbrew work collect` |
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |

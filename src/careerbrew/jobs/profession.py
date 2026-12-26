@@ -31,7 +31,7 @@ from .. import calendar, connectors, events, paths, privacy, store
 from . import career_ops, search, strategy
 from . import profession_rules as rules
 
-BRIDGE = paths.REPO_ROOT / "src" / "careerbrew" / "jobs" / "career_ops_postings.mjs"
+BRIDGE = paths.REPO_ROOT / "crates" / "web" / "src" / "profession" / "career_ops_postings.mjs"
 BRIDGE_TIMEOUT_S = 600
 INPUTS_FILE = ("jobs", "profession.yaml")
 DAY = 24 * 3600
