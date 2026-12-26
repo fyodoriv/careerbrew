@@ -34,7 +34,10 @@ event_seen report.write
 # 3. scripts/checkup.sh: the whole repo checkup becomes one page; stdout is the path and one line.
 repo="$SCRATCH/repo"; mkdir -p "$repo/scripts" "$repo/.metrics"
 cp "$ROOT/scripts/checkup.sh" "$ROOT/scripts/report-html.sh" "$repo/scripts/"
-ln -s "$ROOT/.venv" "$repo/.venv"
+native_build
+mkdir -p "$repo/target/release"
+ln -s "$NATIVE" "$repo/target/release/careerbrew-native"
+printf '%s\n' '#!/usr/bin/env bash' 'exec target/release/careerbrew-native "$@"' > "$repo/scripts/native.sh"
 printf '#!/usr/bin/env bash\necho "OPEN  #7 feat: synthetic (branch feat/x, updated 2026-10-19)"\necho "      next: review, then merge when the gate is green"\nexit 1\n' > "$repo/scripts/open-prs.sh"
 printf '#!/usr/bin/env bash\necho "ok    git installed"\n' > "$repo/scripts/doctor.sh"
 printf '#!/usr/bin/env bash\necho "check.sh: full gate passed"\n' > "$repo/scripts/check.sh"

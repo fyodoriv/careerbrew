@@ -419,7 +419,7 @@ fn a_failed_gate_a_broken_story_and_the_last_run_are_told() {
 }
 
 #[test]
-fn the_script_asks_python_when_the_binary_does_not_know_the_entry() {
+fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     let home = Home::new();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/report-html.sh");
     home.write(
@@ -429,21 +429,42 @@ fn the_script_asks_python_when_the_binary_does_not_know_the_entry() {
     for (name, body) in [
         (
             "repo/target/release/careerbrew-native",
-            "#!/bin/sh\nexit 64\n",
+            "#!/bin/sh\nexit \"$RELEASE_CODE\"\n",
         ),
-        ("repo/.venv/bin/python", "#!/bin/sh\necho \"python $*\"\n"),
+        (
+            "repo/.venv/bin/python",
+            "#!/bin/sh\ntouch unexpected; exit 91\n",
+        ),
+        (
+            "repo/scripts/native.sh",
+            "#!/bin/sh\nexec \"$RENDERER\" \"$@\"\n",
+        ),
     ] {
         home.write(name, body);
         let mode = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(home.path(name), mode).unwrap();
     }
-    let mut command = Command::new("/bin/bash");
-    home.env(&mut command);
-    let output = command
-        .arg(home.path("repo/scripts/report-html.sh"))
-        .args(["t", "a", "b"])
-        .output()
-        .unwrap();
+    home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
+    let render = |code: &str| {
+        let mut command = Command::new("/bin/bash");
+        home.env(&mut command);
+        command
+            .current_dir(home.path("repo"))
+            .env("RENDERER", BIN)
+            .env("RELEASE_CODE", code)
+            .args([
+                "scripts/report-html.sh",
+                "test report",
+                "run.log",
+                "copy.html",
+            ])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(render("1").status.code(), Some(1));
+    assert!(!home.path("repo/copy.html").exists());
+    let output = render("64");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert_eq!(said(&output), "python -m careerbrew.report html t a b\n");
+    assert!(home.read("repo/copy.html").contains("status-ok"));
+    assert!(!home.path("repo/unexpected").exists());
 }
