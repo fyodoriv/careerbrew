@@ -167,17 +167,49 @@ fn a_bad_source_before_a_bad_time_is_python_s_to_name() {
     common::assert_refused_unwritten(&h, &args, "bad source and time");
 }
 
+/// Each case passes the older checks, so only the size guard hands it over.
+#[test]
+fn a_number_too_large_for_a_float_hands_over_at_any_depth() {
+    const AT: &str = "\"at\":\"2026-10-21T10:00:00Z\"";
+    let cases = [
+        // Without the guard the file keeps `1e999`; Python writes `Infinity`.
+        (
+            "nested",
+            format!("{{\"id\":\"a\",{AT},\"title\":\"A\",\"original\":{{\"n\":[1e999]}}}}\n"),
+        ),
+        // Without the guard native says that the id is missing too.
+        (
+            "no-title",
+            format!("{{\"id\":1e999,{AT}}}\n"),
+        ),
+        // Without the guard a tool reply stores the exponent as written.
+        (
+            "reply",
+            "{\"messages\":[{\"id\":\"m1\",\"subject\":\"A\",\"date\":\"2026-10-21T10:00:00Z\",\"n\":-1e999}]}\n".to_owned(),
+        ),
+    ];
+    for (case, lines) in cases {
+        let h = home(
+            &format!("2088-too-large-{case}"),
+            &[("in/events.jsonl", Box::leak(lines.into_boxed_str()))],
+        );
+        let file = h.data.join("in/events.jsonl");
+        common::assert_refused_unwritten(
+            &h,
+            &["work", "feed", "add", file.to_str().unwrap()],
+            case,
+        );
+    }
+}
+
 /// Python prints these another way than the line writes them.
 #[test]
 fn a_value_that_python_prints_otherwise_hands_over_unwritten() {
-    let long = format!("1{}", "0".repeat(400));
     for (case, id) in [
         ("yes", "true"),
         ("list", "[\"a\"]"),
         ("zeros", "1.50"),
         ("power", "1E3"),
-        ("too-large", "1e400"),
-        ("too-long", long.as_str()),
     ] {
         let line = format!("{{\"id\":{id},\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}}\n");
         let h = home(

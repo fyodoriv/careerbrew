@@ -2571,6 +2571,19 @@ fn printed_alike(written: &str) -> bool {
                 .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
 }
 
+/// True when a number at any depth is too large for a float. Python reads an
+/// exponent like this as infinity; here it would read as no value, or stay in
+/// the file as written.
+fn holds_too_large(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Number(n) => n.as_f64().is_none_or(|n| !n.is_finite()),
+        Value::Array(items) => items.iter().any(holds_too_large),
+        Value::Object(map) => map.values().any(holds_too_large),
+        _ => false,
+    }
+}
+
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
     use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
@@ -2588,6 +2601,13 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         return cli_error(ctx, "work.feed", "feederror", &message);
     }
+    if std::iter::once(text)
+        .chain(text.lines())
+        .filter_map(|part| serde_json::from_str::<Value>(part).ok())
+        .any(|value| holds_too_large(&value))
+    {
+        return None;
+    }
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {
             Ok(events) => events.is_some(),
@@ -2599,14 +2619,6 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     // interpret the same way.
     for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
         let row: Value = serde_json::from_str(line).ok()?;
-        // A number too large for a float reads as no value here; Python keeps
-        // it.
-        if ["id", "at", "title"].iter().any(|key| {
-            row.get(key)
-                .is_some_and(|v| v.is_number() && v.as_f64().is_none_or(|n| !n.is_finite()))
-        }) {
-            return None;
-        }
         // Python's `not str(item.get(key) or "").strip()`, and a line that is
         // no object. `add_lines` names the line; Python reads no later line.
         let lacks = !row.is_object()
