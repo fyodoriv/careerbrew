@@ -473,6 +473,88 @@
       "served": true,
       "start": "eba973bc14ce35cf7293681f6fb3b967b00db0e171b1ecf9a5a396a70e207d04"
     },
+    "checkup_redacts_and_folds_a_printed_ref_as_python_does#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "rust28a-checkup-term",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5471 fcb7603d6342eb22",
+          "out/reports/checkup-20261130-090000.json 2348 035cfe3049f2234a",
+          "out/reports/latest.html 5471 fcb7603d6342eb22",
+          "out/reports/latest.json 2348 035cfe3049f2234a",
+          "sensitive-terms.txt 9 da3447511f906473",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 74 389c32e7943d880f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: read it, then careerbrew work project check atlas [REDACTED] (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "1e980cb2e78e8d4beb4e1bd41de8c11c31faea5828921bd764b6ea6c985768d4"
+    },
+    "checkup_redacts_and_folds_a_printed_ref_as_python_does#1": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "rust28a-checkup-term-lines",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "sensitive-terms.txt 9 da3447511f906473",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 74 389c32e7943d880f"
+        ],
+        "stdout": "FAIL  project sources fresh (1 stale; stalest: atlas memory [REDACTED])  -> read it, then careerbrew work project check atlas [REDACTED]\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "046d096bfa1e3c53ff9c478b9d4e6196d4a0d57b07ce9dfe701fa896d20ed1ce"
+    },
+    "checkup_redacts_and_folds_a_printed_ref_as_python_does#2": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "rust28a-checkup-spaces",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5559 30ff0ac1e6c2aea2",
+          "out/reports/checkup-20261130-090000.json 2416 3370af1e33cf8a4c",
+          "out/reports/latest.html 5559 30ff0ac1e6c2aea2",
+          "out/reports/latest.json 2416 3370af1e33cf8a4c",
+          "sensitive-terms.txt 9 da3447511f906473",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 98 b360f6fda6a30e74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: read it, then careerbrew work project check atlas one two\u000bthree four\u001cfivesix (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "163dc9c1e187111b6a28bf3c15f8d46824ba4c897ebf8bebd6ba52a18b7eb2a1"
+    },
     "plugin/rust28a-checkup-odd-text-read": {
       "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "839481a0672fb81af4d3e2dd416b83d3abafcf37ca554386d9122764f42e178a"
