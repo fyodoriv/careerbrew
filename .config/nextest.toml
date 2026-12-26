@@ -1,6 +1,7 @@
 # Time limits for every test run by nextest (docs/ci.md, "Test time limits", #2022).
 # A limit is period x terminate-after. It is at least 3 times the slowest green
-# time of the test on hosted Linux. A test over its limit is stopped and fails.
+# time of the test on hosted Linux, but `broken_inputs` has no green time yet.
+# A test over its limit is stopped and fails.
 
 [profile.default]
 # 5 minutes.
