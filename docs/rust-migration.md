@@ -509,6 +509,7 @@ What the suite does not check:
 - `day.next` takes 1 copy in 8. It shares the planner and the files of `day.plan`, which takes every copy.
 - `day.log`, `day.run`, `day.start` and `day.end` take 1 copy in 8. They read most of the home, so every copy would more than double the run.
 - `open` and `notify.open` start the web app and do not end, so the suite does not run them.
+- `start` runs as `start --no-refresh --no-web --no-watch`: this form ends. It takes 1 copy in 8. `day watch once` is not in the suite yet: it differs on the undamaged home (#2694).
 - `checkup` takes about a minute, so it gets 24 copies spread over its files.
 - A file that a command reads and the used home does not hold has a small valid copy in `broken_inputs/samples.json`. Only its damaged copies are written: native hands over a home with a file it does not know. A test fails when a sample is missing.
 - A test fails when the undamaged home hands over, because then no copy is compared.
