@@ -87,7 +87,7 @@ Mastered means two correct answers that were not low-confidence, one at Bloom `a
 
 ### Hands-on: replay a PR, walk a tour
 
-- When `learn next` says `task`, or a section is mastered, offer a replay: `careerbrew learn replay list <project>`, pick a PR that touches the section, then `careerbrew learn replay start <project> <pr>`. Give the PR title as the brief, never the diff. The learner edits the clone it names; `careerbrew learn replay check <project> <pr>` grades it with the PR's own tests. Record it with `learn answer ... --mode task --kind task --level apply` on the concept it exercised.
+- When `learn next` says `task`, or a section is mastered, offer a replay: `careerbrew learn replay list <project>`, pick a PR that touches the section, then `careerbrew learn replay start <project> <pr> --python PATH`. Use an interpreter with pytest and the project's test dependencies. Give the PR title as the brief, never the diff. The learner edits the clone it names; `careerbrew learn replay check <project> <pr>` grades it with the PR's own tests. Record it with `learn answer ... --mode task --kind task --level apply` on the concept it exercised.
 - For a first look at a section, offer a code tour: write the tour JSON (each step a file, a line, a short explanation, and its concept), add it with `careerbrew learn tour add <project> <name> FILE --consume`, and export it with `careerbrew learn tour export <project> <name>`. Tell the user a tour is unreviewed until a maintainer runs `learn tour approve`. Mastered steps fade to a prediction on the next export.
 
 ### 4. Report

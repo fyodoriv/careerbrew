@@ -1017,3 +1017,34 @@ fn setup_doctor_and_ops_name_one_node_range() {
         &format!("const REQUIREMENT: &str = \"{range}\";"),
     );
 }
+
+#[test]
+fn the_project_explainer_sources_exist_in_a_native_only_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = root();
+    let example = "skills/careerbrew-project-explainer/references/example-careerbrew.md";
+    for path in [
+        example,
+        "crates/cbcli/registry/registry.json",
+        "crates/web/src/server.rs",
+        "crates/projects/src/projects.rs",
+        "crates/sources/src/connectors.rs",
+        "crates/learn/src/explain.rs",
+        "crates/vault/src/store.rs",
+    ] {
+        let into = dir.path().join(path);
+        fs::create_dir_all(into.parent().unwrap()).unwrap();
+        fs::copy(src.join(path), into).unwrap();
+    }
+    let example = text(dir.path(), example);
+    assert!(!example.contains(".py"));
+    let locators: Vec<_> = example
+        .lines()
+        .filter_map(|line| line.split('|').nth(3).map(str::trim))
+        .filter(|path| path.starts_with("crates/"))
+        .collect();
+    assert_eq!(locators.len(), 6);
+    for path in locators {
+        assert!(dir.path().join(path).is_file(), "{path}");
+    }
+}

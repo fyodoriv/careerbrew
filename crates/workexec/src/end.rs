@@ -37,6 +37,11 @@ fn control_of(data: &Value) -> Value {
 }
 
 fn clock_time(value: &str) -> Result<NaiveTime> {
+    if value.len() == 2 && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        let hour = value.parse().map_err(|_| value_error("invalid hour"))?;
+        return NaiveTime::from_hms_opt(hour, 0, 0)
+            .ok_or_else(|| value_error(format!("Invalid isoformat string: {value:?}")));
+    }
     match crate::parse_iso(&format!("2000-01-01T{value}")) {
         Some(crate::Stamp::Naive(at)) => Ok(at.time()),
         _ => Err(value_error(format!("Invalid isoformat string: {value:?}"))),

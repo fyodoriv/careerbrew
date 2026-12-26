@@ -9256,7 +9256,7 @@ narrow case and refuses (exit 64) every other:
 
 | Command | Served natively | Refused (Python runs it) |
 | --- | --- | --- |
-| learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (`--python`, else the checkout's `.venv/bin/python`, as `sys.executable`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, no interpreter, test output that is not UTF-8 (each before any event) |
+| learn.replay.measure | every real run since rust-28b3: `git log`, `git show` per squash-merged PR, the shared clone in a temp folder, both test runs (with the learner's `--python`), text or `--json`, and the `learn.replay` row | a git failure, a missing or `~` repo, test output that is not UTF-8 (each before any event) |
 | peer.status | the usual run (wide since 2026-12-01): the lessons of `CAREERBREW_PEER_ROOT` or of the checkout, a known, unknown or missing marker (the 30-day window), an open trial, the work-day history and each live indie bet's `git log` | a lessons file that is not plain ASCII, a record with a missing key or an odd type, a logged day not `YYYY-MM-DD`, a commit stamp that is not strict ISO |
 | day.run | the `work_steps` setting is set and neither empty nor a list: the `StepError` line, exit 2; since rust-28 (2026-12-02) the usual text run in a plain-text plan home (careerbrew's step and `work_steps` with no plugin, as `day check` reads it in `steps/rust15.rs`): the title and counts, the `about` warnings, each step's status, stage, origin, `[not installed here]`, overdue flag and source commit, the stage, question and handled counts | `--json` (its `start_of_day` runs the shell and MCP preflight); a plugin, a machine record or any other file the plan reads; business text that may show; a `machine.yaml` role other than `personal` (these lines name a personal machine) |
 | indie.run | the usual run (wide since 2026-12-01, `steps/rust28b2_indie.rs`): the scan of `indie_roots` (two levels, `git remote get-url origin`), every bet state, logged days and the UCB score, readings and the pivot hold, each bet's `git log` and `TASKS.md`, the goal, the run page or the text lines with `run_pages` off; and a word for `work_session_cap` with no records: `ValueError`, exit 2 | a corporate machine role (Python's `machine.guard` refuses, #849); `--json`; a scan that would add a bet or move a bet's path (it writes `bets.yaml`); `indie_session_model` or `indie_session_effort` set; a setting, bet or record of an odd type; a root, folder or bet path that is not plain ASCII and absolute; a `TASKS.md` that is not UTF-8 or holds a rare line break; a commit stamp that is not strict ISO |
@@ -15164,3 +15164,18 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+## Product paths after the Python cutover (#2464)
+
+Setup prints the Node install command before it starts a build that needs Node.
+When the legacy package or uv is absent, setup installs the native launcher.
+A learning replay uses the tested repository's interpreter from `--python PATH` for both start and measure.
+Without it, a replay that needs to run tests prints the option and exits before cloning.
+
+The native work-day loop reads the clock again after each cycle.
+It can finish a newly due wrap-up, read a bare work-end hour such as `18`, and keep running if a live source disappears.
+Once it has recorded a pass, it handles the next pass or clock transition in Rust.
+If the current inputs cannot be prepared, it stops with the native watch error.
+The review inventory still accepts old settings that name the retired script, and invokes the Rust inventory from the checkout.
+
+The setup fixtures, the CLI replay and watcher suites, and the review inventory test use scratch checkouts without the retired product files.

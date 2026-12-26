@@ -38,16 +38,16 @@ untouched section, then the weakest section's next concept whose prerequisites a
 ## Replay a PR
 
 `learn replay list <project>` lists the newest small squash-merged PRs (at most 12 files
-and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr>`
+and 500 changed lines) in the project's staged repo. `learn replay start <project> <pr> --python PATH`
 makes a shared clone at the PR's parent with only the PR's tests brought in; you make them
 pass, and `learn replay check` grades it. The PR title is the brief; the diff stays hidden.
-The tests run with `--python PATH` when you pass it.
-Without it, they run with careerbrew's checkout Python, and with none the replay refuses to start.
-The project's own `.venv` is never picked: an editable install there can import your original checkout, and the check would pass with no work done.
+Give `--python PATH` an interpreter with pytest and the project's test dependencies.
+Use an interpreter that imports code from the replay clone. An editable install
+of the original checkout can make the tests pass without your changes.
 Doing the real change is the strongest test of understanding: it is the `apply` and
 `analyze` levels with the project's own grader.
 
-`learn replay measure --repo PATH` reports how many of the last 50 small PRs make a
+`learn replay measure --repo PATH --python PATH` reports how many of the last 50 small PRs make a
 runnable task: their tests fail before the PR and pass after it. Python tests only for now.
 
 ## Code tours

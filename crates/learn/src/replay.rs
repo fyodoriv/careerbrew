@@ -134,15 +134,17 @@ fn hide_ours(process: &mut Command) {
     process.env_remove("PYTHONHOME");
 }
 
-/// `--python`, else the checkout's, as Python uses its own interpreter. The
-/// project's `.venv` is never picked: an editable install there can import
-/// the original checkout, and `check` would pass with no work done.
-fn test_python(supplied: Option<&str>, checkout: Option<&str>) -> Result<String> {
-    // `CAREERBREW_RUST12_PYTHON` is set by the tests and xtask only.
+/// Select the interpreter of the repository whose tests will run.
+pub fn test_python(supplied: Option<&str>) -> Result<String> {
     supplied
+        .filter(|python| !python.is_empty())
         .map(str::to_owned)
-        .or_else(|| std::env::var("CAREERBREW_RUST12_PYTHON").ok())
-        .or_else(|| checkout.map(str::to_owned))
+        // This override is for synthetic fixtures and xtask.
+        .or_else(|| {
+            std::env::var("CAREERBREW_RUST12_PYTHON")
+                .ok()
+                .filter(|python| !python.is_empty())
+        })
         .ok_or_else(|| {
             error(
                 "ValueError",
@@ -266,7 +268,6 @@ pub fn start(
     pr: u64,
     supplied_repo: Option<&str>,
     python: Option<&str>,
-    checkout: Option<&str>,
 ) -> Result<Value> {
     let repo = repo(root, project_name, supplied_repo)?;
     let candidate = pick(&repo, pr)?;
@@ -279,7 +280,7 @@ pub fn start(
         .trim()
         .to_owned();
     // Refuses before the clone, the first write.
-    let python = test_python(python, checkout)?;
+    let python = test_python(python)?;
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
@@ -342,7 +343,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
         .tempdir()?;
     let dest = temp.path().join("clone");
     clone(repo, &dest, &parent, &sha, &tests)?;
-    let command = command(&tests, &test_python(python, None)?);
+    let command = command(&tests, &test_python(python)?);
     let now = careerbrew_vault::clock::raw();
     let (before, _) = run(&dest, &command, now.as_deref())?;
     if before {
@@ -385,15 +386,9 @@ pub fn measure(repo: &Path, limit: usize, python: Option<&str>) -> Result<Value>
 mod tests {
     use super::*;
 
-    /// `--python`, else the checkout's, else a refusal that names the option.
-    /// The project's own environment is not an input.
     #[test]
-    fn replay_takes_the_supplied_python_then_the_checkouts() {
-        let supplied = test_python(Some("/mine/python"), Some("/checkout/python"));
+    fn replay_takes_the_supplied_python() {
+        let supplied = test_python(Some("/mine/python"));
         assert_eq!(supplied.unwrap(), "/mine/python");
-        let fallback = test_python(None, Some("/checkout/python"));
-        assert_eq!(fallback.unwrap(), "/checkout/python");
-        let refused = test_python(None, None).unwrap_err();
-        assert!(refused.message.contains("--python"), "{}", refused.message);
     }
 }

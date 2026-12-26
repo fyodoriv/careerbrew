@@ -931,17 +931,11 @@ fn stop_test_watch_run(state: &std::path::Path) -> bool {
     finish_test_watch_run(state, 1, "2026-11-20T09:00+00:00", || {})
 }
 
-fn watch_interpreter(home: &mut Home, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    let wrapper = home._dir.path().join("watch-interpreter");
-    std::fs::write(&wrapper, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
-    with_env(home, "CAREERBREW_NATIVE_PYTHON", wrapper.to_str().unwrap());
-    with_env(
-        home,
-        "CB_TEST_PYTHON",
-        repo().join(".venv/bin/python").to_str().unwrap(),
-    );
+fn native_watch_checkout(home: &mut Home) {
+    let checkout = home._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(home, "CAREERBREW_NATIVE_PYTHON", "");
 }
 
 #[test]
@@ -957,14 +951,7 @@ fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
         format!("Etc/GMT{:+}", -offset_hours)
     };
     let day = Utc::now().with_timezone(&offset).date_naive();
-    let native_checkout = home._dir.path().join("native-only");
-    std::fs::create_dir(&native_checkout).unwrap();
-    with_env(
-        &mut home,
-        "CAREERBREW_NATIVE_REPO",
-        native_checkout.to_str().unwrap(),
-    );
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
+    native_watch_checkout(&mut home);
     restore(&home);
     std::fs::create_dir_all(home.data.join("day")).unwrap();
     std::fs::write(
@@ -1024,61 +1011,57 @@ mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
 }
 
 #[test]
-fn day_loop_resumes_after_the_last_native_pass_when_the_feed_starts() {
+fn day_loop_keeps_running_when_the_feed_has_no_sources() {
     strict(NOW);
     let mut home = prepare_setup(&PLAIN);
-    watch_interpreter(
-        &mut home,
-        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
-printf 'watch loop ended after %s pass(es)\n' "$4""#,
-    );
+    native_watch_checkout(&mut home);
     restore(&home);
     let root = home.data.clone();
     let stop = std::thread::spawn(move || {
-        finish_test_watch_run(
+        let first = finish_test_watch_run(
             &root.join("day/loops.json"),
             1,
             "2026-11-19T09:00+00:00",
             || {
                 std::fs::write(root.join("work/live/state.json"), r#"{"running":true}"#).unwrap();
             },
-        )
+        );
+        let second = finish_test_watch_run(
+            &root.join("day/loops.json"),
+            2,
+            "2026-11-20T09:00+00:00",
+            || {},
+        );
+        first && second
     });
     let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
     assert!(stop.join().unwrap());
     assert_eq!(got.code, Some(0), "{got:?}");
-    assert_eq!(got.stdout, "watch loop ended after 1 pass(es)\n");
-    assert_eq!(
-        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
-        "-m careerbrew.workday.watch resume 1\n"
-    );
+    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
+    assert!(home.data.join("work/live/cycles.jsonl").is_file());
     assert_eq!(
         got.events
             .iter()
             .filter(|row| row.contains("workday.loop"))
             .count(),
-        1
+        2
     );
 }
 
 #[test]
-fn day_loop_real_python_continues_after_a_change_it_cannot_run() {
+fn day_loop_accepts_a_bare_work_end_hour_between_passes() {
     strict(NOW);
     const STEPS: &str = r#"timezone: Etc/UTC
 work_steps:
   - step: /check-backend
-    cycle: /bin/sh -c 'if [ -f "$CAREERBREW_HOME/resume-child" ]; then echo python; else echo rust; fi >> "$CAREERBREW_HOME/cycle-backends"'
+    cycle: /bin/sh -c 'echo pass >> "$CAREERBREW_HOME/cycle-runs"'
 "#;
     let mut home = prepare_setup(&Setup {
         id: "resume-bare-hour",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
     });
-    watch_interpreter(
-        &mut home,
-        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
-exec "$CB_TEST_PYTHON" "$@""#,
-    );
+    native_watch_checkout(&mut home);
     restore(&home);
     let root = home.data.clone();
     let stop = std::thread::spawn(move || {
@@ -1098,17 +1081,13 @@ exec "$CB_TEST_PYTHON" "$@""#,
     assert_eq!(got.code, Some(0), "{got:?}");
     assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
     assert_eq!(
-        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
-        "-m careerbrew.workday.watch resume 1\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(home.data.join("cycle-backends")).unwrap(),
-        "rust\npython\n"
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "pass\npass\n"
     );
 }
 
 #[test]
-fn day_loop_saves_a_finished_cycle_when_the_new_clock_refuses() {
+fn day_loop_saves_the_cycle_across_a_change_to_a_dst_zone() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "clock-refusal-after-cycle",
@@ -1119,11 +1098,7 @@ fn day_loop_saves_a_finished_cycle_when_the_new_clock_refuses() {
         ],
     });
     with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00");
-    watch_interpreter(
-        &mut home,
-        r#"printf '%s\n' "$3" >> "$CAREERBREW_HOME/clock-child"
-exec "$CB_TEST_PYTHON" "$@""#,
-    );
+    native_watch_checkout(&mut home);
     restore(&home);
     let step = r#"work_steps:
   - step: /move-zone
@@ -1151,11 +1126,11 @@ exec "$CB_TEST_PYTHON" "$@""#,
     assert!(saved["inputs"]["/move-zone"].is_string());
     assert_eq!(saved["catchup"]["status"], "done");
     assert_eq!(
-        std::fs::read_to_string(home.data.join("clock-child")).unwrap(),
-        "tick\n"
+        caught["pass"]["wrap_up"]["wrap_at"],
+        "2026-11-01T17:00-05:00"
     );
-
-    let following = observe_current(&home, &["day", "loop", "pass"], &Side::Python);
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00-05:00");
+    let following = observe_current(&home, &["day", "loop", "pass"], &Side::Native);
     assert!(
         following.stdout.contains("/move-zone unchanged"),
         "{following:?}"
@@ -1678,22 +1653,22 @@ fn assert_clock_end(fixture: ClockEndHome) {
 }
 
 #[test]
-fn day_loop_refuses_unsupported_work_before_writing() {
+fn a_running_feed_without_sources_produces_a_native_pass_result() {
     strict(NOW);
-    for setup in [Setup {
-        id: "running-feed",
+    let mut home = prepare_setup(&Setup {
+        id: "running-feed-no-sources",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
             ("work/live/state.json", r#"{"running":true}"#),
         ],
-    }] {
-        let home = prepare_setup(&setup);
-        for action in ["pass", "catch-up", "run"] {
-            assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
-        }
-    }
+    });
+    native_watch_checkout(&mut home);
+    let got = observe(&home, &["day", "loop", "pass", "--json"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let pass: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_eq!(pass["live"]["status"], "failed");
+    assert!(home.data.join("work/live/cycles.jsonl").is_file());
 }
 
 /// The end-of-day check refreshes a device sign-in before it can read the

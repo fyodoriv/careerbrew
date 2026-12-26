@@ -1701,10 +1701,9 @@ fn learn_replay_check_runs_the_task_command() {
     }
 }
 
-/// With no `--python`, `start` uses the checkout's Python, never the
-/// project's `.venv`, and with none refuses before the clone.
+/// A native-only checkout can start a replay with the learner's interpreter.
 #[test]
-fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
+fn learn_replay_start_accepts_the_learner_interpreter_without_shipped_python() {
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "replay-python",
@@ -1726,15 +1725,22 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
     let venv = repo.join(".venv/bin");
     std::fs::create_dir_all(&venv).unwrap();
     std::os::unix::fs::symlink("/usr/bin/true", venv.join("python")).unwrap();
-    // An empty value: no checkout Python.
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "");
+    let checkout = home._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_REPO",
+        checkout.to_str().unwrap(),
+    );
+    // An installed interpreter for Careerbrew is not the learner's selection.
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
     let refused = observe(&home, &args, &Side::Native);
     assert_eq!(refused.code, Some(2), "{refused:?}");
     assert!(refused.stdout.contains("--python"), "{}", refused.stdout);
     assert!(!replay.join("7").exists() && !replay.join("7.json").exists());
 
     // Never run here: `start` only saves the command.
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/bin/sh");
+    let args = [args.as_slice(), &["--python", "/bin/sh"]].concat();
     let started = observe(&home, &args, &Side::Native);
     assert_eq!(started.code, Some(0), "{started:?}");
     let task = std::fs::read_to_string(replay.join("7.json")).unwrap();

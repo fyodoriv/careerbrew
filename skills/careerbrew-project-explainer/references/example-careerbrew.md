@@ -12,24 +12,24 @@
 |---|---|---|
 | The owner | runs `careerbrew` in a terminal and reads the web app [S1] | [S1] |
 | A coding agent | runs `/careerbrew` and discovers actions with `careerbrew actions --json` [S1] | [S1] |
-| Work tools | read through connectors in `src/careerbrew/connectors.py` [S1] | [S1] |
+| Work tools | read through native connectors [S6] | [S6] |
 | Model providers | named only in `config/models.yaml`, local route first [S1] | [S1] |
 
 ## Containers (C4 level 2)
 
 | Container | Job | Deploys as | Source |
 |---|---|---|---|
-| Command-line app | every action, built from one argument parser [S3] | Python package run with `careerbrew` [S1] | [S1] [S3] |
+| Command-line app | the action registry and CLI dispatch [S3] | native program run by `careerbrew` [S1] | [S1] [S3] |
 | Local JSON (JavaScript Object Notation) server | the data behind the web app, bound to localhost [S4] | process started by `careerbrew serve` [S4] | [S4] |
 | Web app | views over the same actions [S1] | TypeScript build served from `web/dist` [S4] | [S1] [S4] |
 | Data folder | personal data, encrypted at rest [S1] | files under `private/` [S1] | [S1] |
 
 ## Codemap
 
-- Where actions are listed: `actions.py` reads the argument parser, so a new command is an action at once [S1].
-- Where project records live: `work/projects.py` (sources, read dates, stale flags) [S5].
-- Where this explanation is checked: `work/explain.py` [S5].
-- Where encrypted reads and writes happen: `store.py` (`read_text`, `write_text`) [S1].
+- Where actions are listed: the CLI reads its action registry [S3].
+- Where project records live: the projects crate keeps sources, read dates, and stale flags [S5].
+- Where this explanation is checked: the learning crate checks its structure [S7].
+- Where encrypted reads and writes happen: the vault store provides `read_text` and `write_text` [S8].
 
 ## Invariants and boundaries
 
@@ -51,7 +51,7 @@
 ## Gotchas
 
 - Read data files with `store.read_text`, never a plain file read: they are encrypted [S1].
-- After the clone moves, run `uv sync --reinstall`, because virtual-environment scripts keep old absolute paths [S1].
+- Use `careerbrew where` to find the active checkout [S1].
 
 ## Read next
 
@@ -63,7 +63,7 @@
 - Where do you add a model name? [S1]
   <details>In `config/models.yaml` only.</details>
 - How does a new command reach the web app? [S1]
-  <details>`actions.py` reads the parser, so it is listed at once.</details>
+  <details>The CLI and web actions use the same registry.</details>
 - What does a bug fix start with? [S1]
   <details>A failing test that reproduces it.</details>
 
@@ -78,6 +78,9 @@
 |---|---|---|---|
 | S1 | primary | AGENTS.md@c334531 | c334531 |
 | S2 | primary | docs/VISION.md@c334531 | c334531 |
-| S3 | primary | src/careerbrew/actions.py@c334531 | c334531 |
-| S4 | primary | src/careerbrew/server.py@c334531 | c334531 |
-| S5 | primary | src/careerbrew/work/ | 2026-10-21 |
+| S3 | primary | crates/cbcli/registry/registry.json | 2026-12-26 |
+| S4 | primary | crates/web/src/server.rs | 2026-12-26 |
+| S5 | primary | crates/projects/src/projects.rs | 2026-12-26 |
+| S6 | primary | crates/sources/src/connectors.rs | 2026-12-26 |
+| S7 | primary | crates/learn/src/explain.rs | 2026-12-26 |
+| S8 | primary | crates/vault/src/store.rs | 2026-12-26 |

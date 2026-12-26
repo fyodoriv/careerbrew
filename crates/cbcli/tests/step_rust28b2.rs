@@ -125,6 +125,24 @@ fn replay_measure_runs_real_prs() {
     assert_same(&h, &args, true, "replay prs limit");
 }
 
+#[test]
+fn replay_measure_names_the_interpreter_option_without_shipped_python() {
+    strict(NOW);
+    let mut h = home("rust28b2-replay-native-only", &[ZONE, PLAIN]);
+    let checkout = h._dir.path().join("native-only");
+    std::fs::create_dir(&checkout).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    fake_tools(&mut h, &[("git", PR_GIT)]);
+    let repo = h.home.display().to_string();
+    let got = observe(
+        &h,
+        &["learn", "replay", "measure", "--repo", &repo],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("pass --python PATH"), "{got:?}");
+}
+
 const INDIE_LESSONS: &str = "# Lessons\n\n- [L-indie-1] keep sessions short\n- [L-work-1] adopted: prove each step\n- [L-work-2] Trial: one change at a time\nPeer source reviewed at: 1111111\n";
 const WORK_LESSONS: &str = "- [L-work-1] prove each step\n- [L-work-2] one change at a time\n- [L-work-3] check twice\n- [L-indie-1] declined: not for work\n  Peer source reviewed at: 2222222  \n";
 

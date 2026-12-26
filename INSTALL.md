@@ -177,6 +177,9 @@ scripts/setup.sh                                  # dev deps, local folders, git
 scripts/check.sh fast                             # the fast gate: lint, types, unit tests
 ```
 
+On a Mac without Node, run `brew install node`, then rerun setup.
+Setup installs the native launcher when the checkout has no Python package or uv is absent.
+
 Setup retains an existing Git hook path and names `hooks/pre-commit` as this
 repository's entry point. It does not verify that the retained hook calls it.
 The repository hook runs Lefthook's configured checks without automatic hook

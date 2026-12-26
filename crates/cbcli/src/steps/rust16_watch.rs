@@ -1,8 +1,8 @@
 //! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
 
 use super::{
-    add_team_hours, check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store,
-    restore_now, Value,
+    add_team_hours, check_wrap_clock, fail, out, pin_local_clock, read_loop_store, restore_now,
+    zone_settings, Value,
 };
 use crate::args::Parsed;
 use crate::steps::rust15::end_first::{clock_end, clock_end_ready, records_readable, Wrap};
@@ -11,16 +11,13 @@ use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 struct Prepared {
     steps: Vec<Value>,
     prior: String,
     live: Feed,
-    native_wrap: bool,
     reviews: Option<rust15::ReviewAsks>,
 }
 
@@ -95,7 +92,6 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
     let data = careerbrew_workexec::day_data(root, day).ok()?;
     let phase = end::phase(root, at).ok()?;
     let (wrap, close) = end::times(root, at).ok()?;
-    let mut native_wrap = false;
     let mut also_ends = false;
     if !matches!(phase, "held" | "ended") {
         let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
@@ -103,7 +99,6 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
             Wrap::prepare(ctx, at)?;
             // Past the end time the same pass also ends the day.
             also_ends = at >= close;
-            native_wrap = true;
         }
     }
     let live = feed(ctx)?;
@@ -177,7 +172,6 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<std::result::Result<Prepared, 
         steps,
         prior,
         live,
-        native_wrap,
         reviews,
     }))
 }
@@ -214,7 +208,7 @@ fn feed(ctx: &Ctx) -> Option<Feed> {
     let state = careerbrew_live::live::state(root).ok()?;
     if careerbrew_projects::truthy(state.get("running")) {
         let terms = ctx.say_terms()?;
-        let show = rust14::live_ready(ctx, &terms)?.show;
+        let show = rust14::live_ready(ctx, &terms, true)?.show;
         return Some(Feed::Running { terms, show });
     }
     Some(Feed::Stopped(json!({"status": health_status(root).ok()?})))
@@ -269,7 +263,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at
                 },
-                tick: &mut || tick(ctx, pin, self.native_wrap),
+                tick: &mut || tick(ctx, pin),
                 review: Some(&mut |step, seconds| {
                     self.reviews
                         .as_ref()
@@ -280,94 +274,53 @@ impl Prepared {
     }
 }
 
-fn legacy_watch(action: &str, value: &str) -> Result<Command> {
-    let python = crate::steps::rust28a::checkout_python().ok_or_else(unavailable)?;
-    let mut command = Command::new(python);
-    command
-        .args(["-m", "careerbrew.workday.watch", action, value])
-        .env_remove("CAREERBREW_NATIVE_HANDOFF");
-    Ok(command)
-}
-
-/// A transition can become due while a cycle runs. Finish just the clock
-/// step under the pass lock, leaving the completed cycles and claim alone.
-fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
+/// A cycle can move the wrap-up or change the clock. Re-read both under the
+/// pass lock and finish only the due transition.
+fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     let root = ctx.root.as_path();
-    let receipt_clock = careerbrew_vault::clock::read().ok();
     restore_now(pin);
-    let stamp = if let Some(settings) = pin_clock(root) {
-        let at = now();
-        match end::tick(root, at, true) {
-            Err(error) if error.class == "NotPorted" => {
-                let (starts, ends) = end::times(root, at)?;
-                let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
-                let late = native_wrap && at >= ends;
-                if at >= ends && (late || careerbrew_projects::truthy(wrapped.get("wrapup"))) {
-                    let started = std::cell::RefCell::new(None);
-                    let first = || {
-                        let done = Wrap::prepare(ctx, at)
-                            .and_then(|wrap| wrap.start(root, at, starts).ok().flatten());
-                        let ok = done.is_some();
-                        *started.borrow_mut() = done;
-                        ok
-                    };
-                    let first: Option<&dyn Fn() -> bool> = if late { Some(&first) } else { None };
-                    if let Some(result) = clock_end(ctx, pages(&settings), first) {
-                        if result.code != 0 {
-                            return Err(unavailable());
-                        }
-                        let mut ended = started.take().unwrap_or_else(|| {
-                            json!({
-                                "started": false, "reminded": "",
-                                "wrap_at": careerbrew_workexec::iso_minutes(&starts),
-                                "end_at": careerbrew_workexec::iso_minutes(&ends),
-                            })
-                        });
-                        ended["phase"] = json!("ended");
-                        ended["ended"] = json!(true);
-                        return Ok(ended);
-                    }
-                    // A wrap-up that is saved must not run again in Python.
-                    if started.borrow().is_some() {
-                        return Err(unavailable());
-                    }
-                }
-                if native_wrap && at < ends {
-                    if let Some(wrap) = Wrap::prepare(ctx, at) {
-                        if let Some(result) = wrap.start(root, at, starts)? {
-                            return Ok(result);
-                        }
-                    }
-                }
-                careerbrew_workexec::iso_auto(&at)
-            }
-            result => return result,
-        }
-    } else {
-        // Python reads its original zone so a clock-change day still gets
-        // the right offset at wrap-up and at the end of the day.
-        restore_now(receipt_clock.as_deref());
-        String::new()
-    };
-    let mut child = legacy_watch("tick", &stamp)?;
-    if stamp.is_empty() {
-        match pin {
-            Some(pin) => child.env("CAREERBREW_NOW", pin),
-            None => child.env_remove("CAREERBREW_NOW"),
+    let settings = zone_settings(root).ok_or_else(unavailable)?;
+    pin_local_clock(root).ok_or_else(unavailable)?;
+    let at = now();
+    match end::tick(root, at, true) {
+        Err(error) if error.class == "NotPorted" => {}
+        result => return result,
+    }
+
+    let (starts, ends) = end::times(root, at)?;
+    if at < ends {
+        let wrap = Wrap::prepare(ctx, at).ok_or_else(unavailable)?;
+        return match wrap.start(root, at, starts)? {
+            Some(result) => Ok(result),
+            None => end::tick(root, at, true),
         };
     }
-    let output = child.stdin(Stdio::null()).output()?;
-    if !output.status.success() {
+
+    let day = careerbrew_workexec::day_data(root, at.date_naive())?;
+    let needs_wrap = !careerbrew_projects::truthy(day.get("wrapup"));
+    let started = std::cell::RefCell::new(None);
+    let first = || {
+        let result =
+            Wrap::prepare(ctx, at).and_then(|wrap| wrap.start(root, at, starts).ok().flatten());
+        let ok = result.is_some();
+        *started.borrow_mut() = result;
+        ok
+    };
+    let first: Option<&dyn Fn() -> bool> = needs_wrap.then_some(&first);
+    let result = clock_end(ctx, pages(&settings), first).ok_or_else(unavailable)?;
+    if result.code != 0 {
         return Err(unavailable());
     }
-    Ok(serde_json::from_slice(&output.stdout)?)
-}
-
-fn resume(count: usize, pin: Option<&str>) -> Result<Value> {
-    restore_now(pin);
-    let mut command = legacy_watch("resume", &count.to_string())?;
-    crate::handovers::record("day.loop", true);
-    Err(command.exec().into())
+    let mut ended = started.into_inner().unwrap_or_else(|| {
+        json!({
+            "started": false, "reminded": "",
+            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+            "end_at": careerbrew_workexec::iso_minutes(&ends),
+        })
+    });
+    ended["phase"] = json!("ended");
+    ended["ended"] = json!(true);
+    Ok(ended)
 }
 
 pub(super) fn run(
@@ -392,10 +345,10 @@ pub(super) fn run(
         "catch-up" => watch::catch_up_with(root, || prepared.pass(ctx, pin, false)),
         "run" => watch::run_with(
             root,
-            |count| {
+            |_| {
                 // Keep wall time and settings fresh on every production pass.
                 restore_now(pin);
-                let settings = pin_clock(root);
+                let settings = zone_settings(root).filter(|_| pin_local_clock(root).is_some());
                 if settings.is_some()
                     && watch::load(root)?["ended"]
                         .as_str()
@@ -409,8 +362,7 @@ pub(super) fn run(
                 });
                 match settings.and_then(|settings| prepare(ctx, &settings)) {
                     Some(Ok(next)) => next.pass(ctx, pin, false),
-                    Some(Err(_)) => Err(unavailable()),
-                    None => resume(count, pin),
+                    Some(Err(_)) | None => Err(unavailable()),
                 }
             },
             |seconds| {
@@ -423,7 +375,7 @@ pub(super) fn run(
         _ => return None,
     };
 
-    // An execution error is final. Only the run boundary may resume in Python.
+    // An execution error is final once a pass has started.
     Some(match result {
         Ok(result) => render(action, args.flag("json"), &result, terms),
         Err(_) => out(

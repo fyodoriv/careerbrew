@@ -586,6 +586,10 @@ pub(crate) fn fail(message: &str, story: &str) -> Outcome {
 
 // ---------- day wrap ----------
 
+fn wrap_clock_form(text: &str) -> bool {
+    clock_form(text) || (text.len() == 2 && digits(text.as_bytes()) && text <= "23")
+}
+
 fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> {
     // `int(config.get("work_wrap_minutes"))` and
     // `time.fromisoformat(str(config.get("work_end")))`: only the forms the
@@ -598,7 +602,7 @@ fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> 
         }
     }
     if let Some(end) = settings.get("work_end") {
-        if !clock_form(end.as_str()?) {
+        if !wrap_clock_form(end.as_str()?) {
             return None;
         }
     }
@@ -615,7 +619,7 @@ fn check_wrap_clock(root: &Path, settings: &Value, writing: bool) -> Option<()> 
             }
             if let Some(chosen) = control.get("at") {
                 let chosen = chosen.as_str()?;
-                if !chosen.is_empty() && !clock_form(chosen) {
+                if !chosen.is_empty() && !wrap_clock_form(chosen) {
                     return None;
                 }
             }

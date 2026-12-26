@@ -203,10 +203,6 @@ fn installed() -> tempfile::TempDir {
         "scripts/build-native.sh",
         "rust-toolchain.toml",
     ] {
-        // The Node installer is Python until #2464 replaces it.
-        if name.ends_with(".py") && careerbrew_xtask::project::retired_here() {
-            continue;
-        }
         fs::copy(source.join(name), root.join(name)).unwrap();
     }
     let bin = root.join("bin");
@@ -478,6 +474,32 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
     );
     stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
     assert!(run_script(root, "scripts/setup.sh", &[], 1).1.is_empty());
+}
+
+#[test]
+fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
+    let dir = installed();
+    let root = dir.path();
+    for path in ["pyproject.toml", "bin/python3", "bin/uv", "bin/node"] {
+        fs::remove_file(root.join(path)).unwrap();
+    }
+    fs::write(root.join("web/package.json"), "{}").unwrap();
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[], 1);
+    assert!(out.trim().ends_with("(brew install node)."), "{out}");
+    assert_eq!(out.lines().count(), 1);
+    assert!(calls.is_empty(), "{calls}");
+
+    stub(&root.join("bin/node"), "echo v22.13.0");
+    stub(&root.join("bin/npm"), r#"echo "npm $*" >> ../calls"#);
+    stub(&root.join(DOCTOR), "exit 0");
+    stub(
+        &root.join("scripts/install-launcher.sh"),
+        r#"[ "$*" = --native ]"#,
+    );
+    let (out, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
+    assert!(calls.contains("npm ci --no-audit --no-fund"), "{calls}");
+    assert!(calls.contains("npm run build"), "{calls}");
+    assert!(out.contains("Ready."), "{out}");
 }
 
 #[test]
