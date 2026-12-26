@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_argparse.rs,keep-native,rust-00,recorded argparse texts of the pinned parser against the native binary: help pages; missing arguments; conflicting options (issue 2247)
