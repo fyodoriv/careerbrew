@@ -214,6 +214,43 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
         }
         inputs.as_array_mut().unwrap().push(json!(scripts));
     }
+    if !home.oracle_inputs.is_empty() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let key = snap.join("home/backup.key");
+        let mut files = std::collections::BTreeMap::new();
+        for path in &home.oracle_inputs {
+            let name = normalize(path.to_str().unwrap());
+            let entry = match fs::symlink_metadata(path) {
+                Ok(metadata) if metadata.is_dir() => {
+                    json!(["directory", snapshot(path, &key, normalize, mask)])
+                }
+                Ok(metadata) if metadata.is_symlink() => {
+                    json!([
+                        "link",
+                        normalize(fs::read_link(path).unwrap().to_str().unwrap())
+                    ])
+                }
+                Ok(metadata) => {
+                    assert!(metadata.is_file());
+                    let bytes = fs::read(path).unwrap();
+                    let content = match std::str::from_utf8(&bytes) {
+                        Ok(text) => json!(mask(&name, normalize(text))),
+                        Err(_) => json!(bytes),
+                    };
+                    json!([
+                        "file",
+                        metadata.permissions().mode() & 0o777,
+                        digest(&content)
+                    ])
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!(["missing"]),
+                Err(error) => panic!("cannot read synthetic fixture {name}: {error}"),
+            };
+            files.insert(name, entry);
+        }
+        inputs.as_array_mut().unwrap().push(json!(files));
+    }
     digest(&inputs)
 }
 
@@ -244,6 +281,17 @@ fn lookup(key: &str, start: &str) -> Value {
     check_start(case, start, key);
     mark_used(key);
     case.take()
+}
+
+/// A file that a test makes outside the data folder is an input too: this adds
+/// it to what `start` signs.
+#[allow(dead_code)]
+pub fn sign_files(home: &mut Home, files: &[&str]) {
+    for name in files {
+        let text = fs::read_to_string(home._dir.path().join(name)).unwrap();
+        let text = common::portable(text, &home.aliases);
+        home.fixture += &format!("\n{name} {}", digest(&json!(text)));
+    }
 }
 
 /// Auxiliary probes must supply their own inputs, including the command
@@ -308,7 +356,11 @@ pub fn prepare_setup(setup: &Setup) -> Home {
             common::python_setup(home, scenario);
         }
         for args in scenario.cli {
-            if let ["plugin", "add", source] = **args {
+            // A source under the synthetic home falls to the native install.
+            if let Some(source) = match **args {
+                ["plugin", "add", source] if !source.starts_with('~') => Some(source),
+                _ => None,
+            } {
                 // Python stores an absolute checkout path. Keep the installed
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
@@ -484,13 +536,24 @@ fn recorded_answers_map_only_the_web_server_row() {
     assert_eq!(before_1952(saved), saved);
 }
 
+/// Only answers of an older pin predate US-133. A current one is compared whole.
+fn older_than_us133() -> bool {
+    static OLDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    !recording() && *OLDER.get_or_init(|| file().exists() && read()["revision"] != PIN)
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(before_1952(&before_us133(&observed.stdout)))
+        let stdout = if older_than_us133() {
+            before_us133(&observed.stdout)
+        } else {
+            observed.stdout.clone()
+        };
+        json!(before_1952(&stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
@@ -884,6 +947,16 @@ fn replay_signs_files_arguments_and_environment() {
     )
     .unwrap();
     assert_ne!(edited, start(&home, args));
+    let external = home._dir.path().join("external");
+    let response = external.join("response.json");
+    home.oracle_inputs.push(external.clone());
+    let missing = start(&home, args);
+    fs::create_dir(&external).unwrap();
+    fs::write(&response, "{\"items\":[]}").unwrap();
+    let planted = start(&home, args);
+    assert_ne!(missing, planted);
+    fs::write(&response, "{\"items\":[1]}").unwrap();
+    assert_ne!(planted, start(&home, args));
 }
 
 #[test]

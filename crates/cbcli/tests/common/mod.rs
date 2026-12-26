@@ -84,6 +84,8 @@ pub struct Home {
     pub env: Vec<(String, String)>,
     /// Names of variables that are no input of a recorded case.
     pub unrecorded: Vec<&'static str>,
+    /// Generated files outside the data snapshot that a recorded case reads.
+    pub oracle_inputs: Vec<PathBuf>,
 }
 
 /// Puts stub tools (`git`, `gh`) first on `PATH` for the Python, console and
@@ -554,6 +556,7 @@ fn prepare_with(
         aliases: Vec::new(),
         env: Vec::new(),
         unrecorded: Vec::new(),
+        oracle_inputs: Vec::new(),
         _dir: dir,
     };
     std::fs::create_dir_all(&home.home).unwrap();
@@ -596,6 +599,34 @@ pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+}
+
+/// Damages the home, then requires exit 1, a stderr line that starts with
+/// `want`, and every data file as it was (#2275).
+#[allow(dead_code)]
+pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let data = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows.sort();
+        rows
+    };
+    let before = data();
+    let mut cmd = Command::new(BIN);
+    cmd.args(args);
+    base(&mut cmd, home);
+    cmd.current_dir(&home.data);
+    let got = cmd.output().unwrap();
+    let said = String::from_utf8_lossy(&got.stdout);
+    let line = said.lines().last().unwrap_or_default();
+    assert!(line.starts_with(want), "{want}: {said}");
+    assert!(got.stderr.is_empty(), "{want}");
+    assert_eq!(got.status.code(), Some(1), "{want}");
+    assert_eq!(said.matches("error: ").count(), 1, "{said}");
+    assert_eq!(data(), before, "{want}: wrote");
 }
 
 /// Damages one file of the home (a folder or a mode the snapshot cannot
@@ -824,11 +855,21 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
 
 /// `native_terminal` with `typed` waiting on the terminal for the command.
 pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    restore(home);
+    terminal_current_typed(home, args, typed)
+}
+
+/// `native_terminal` on the home as it is now, without the restore.
+#[allow(dead_code)]
+pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
+    terminal_current_typed(home, args, "")
+}
+
+fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
     use std::{
         io::{Read, Write},
         process::Command,
     };
-    restore(home);
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
@@ -1071,4 +1112,18 @@ exec "$STEP_BIN" "$@"
         with_env(h, "STEP_BIN", BIN);
         h.console_bin = launcher;
     }
+}
+
+#[allow(dead_code)]
+pub fn assert_field_machine_label(label: &str, salt: &str) {
+    let output = Command::new("/usr/bin/uname").arg("-n").output().unwrap();
+    assert!(output.status.success());
+    let node = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .trim_end_matches('\n');
+    let digest = careerbrew_policy::canary::sha256_hex(&format!("{}:{node}", salt.trim()));
+    assert!(
+        label == format!("m-{}", &digest[..10]),
+        "field label must match the salt and host"
+    );
 }

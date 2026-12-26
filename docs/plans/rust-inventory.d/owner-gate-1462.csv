@@ -1,1 +1,2 @@
 crates/cbcli/tests/step_owner_gate.rs,keep-native,rust-00,Piped owner checks on ordinary homes (#1462)
+crates/cbcli/tests/step_team_files.rs,keep-native,rust-00,Team files that Python reads compared with live Python (#2397)

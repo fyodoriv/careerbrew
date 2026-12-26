@@ -515,4 +515,114 @@ mod tests {
             assert!(!plain_name(&member(name)), "{name}");
         }
     }
+
+    /// `alias -> .` then `alias/profile.yaml` would pass every name check.
+    #[test]
+    fn a_link_member_is_refused_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data");
+        let key_path = dir.path().join("backup.key");
+        let key = general_purpose::URL_SAFE.encode((0_u8..32).collect::<Vec<_>>());
+        std::fs::write(&key_path, &key).unwrap();
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::default(),
+        ));
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        header.set_mode(0o600);
+        tar.append_link(&mut header, "alias", ".").unwrap();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(2);
+        header.set_mode(0o600);
+        tar.append_data(&mut header, "alias/profile.yaml", &b"x\n"[..])
+            .unwrap();
+        let raw = tar.into_inner().unwrap().finish().unwrap();
+        let archive = dir.path().join(format!(
+            "careerbrew-20261202T100000Z-{}.cbk",
+            &sha(&raw)[..12]
+        ));
+        std::fs::write(&archive, cipher(&key).unwrap().encrypt(&raw)).unwrap();
+        let destination = dir.path().join("dest");
+        let restored = restore_archive(
+            &archive,
+            &destination,
+            &key_path,
+            &root,
+            Role::Personal,
+            |mode| mode,
+        );
+        assert!(matches!(restored, Err(BackupError::InvalidNames)));
+        assert!(!destination.exists());
+    }
+
+    /// Seals `raw` as an archive and restores it into `dir/dest` on a personal machine.
+    fn restore_raw(dir: &Path, raw: &[u8]) -> Result<usize, BackupError> {
+        let key = general_purpose::URL_SAFE.encode((0_u8..32).collect::<Vec<_>>());
+        let key_path = dir.join("backup.key");
+        std::fs::write(&key_path, &key).unwrap();
+        let archive = dir.join(format!(
+            "careerbrew-20261202T100000Z-{}.cbk",
+            &sha(raw)[..12]
+        ));
+        std::fs::write(&archive, cipher(&key).unwrap().encrypt(raw)).unwrap();
+        let root = dir.join("data");
+        let role = Role::Personal;
+        restore_archive(
+            &archive,
+            &dir.join("dest"),
+            &key_path,
+            &root,
+            role,
+            |mode| mode,
+        )
+    }
+
+    /// One file with exactly this name: `set_path` would clean `./` away.
+    fn one_file(name: &str) -> Vec<u8> {
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::default(),
+        ));
+        let mut header = tar::Header::new_gnu();
+        header.as_gnu_mut().unwrap().name[..name.len()].copy_from_slice(name.as_bytes());
+        header.set_size(2);
+        header.set_mode(0o600);
+        header.set_cksum();
+        tar.append(&header, &b"x\n"[..]).unwrap();
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn a_restore_refuses_a_file_name_careerbrew_never_writes() {
+        for name in [
+            "./jobs/tracker.yaml",
+            "./machine.yaml",
+            "work/../machine.yaml",
+            "./profile.yaml",
+            "/profile.yaml",
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let restored = restore_raw(dir.path(), &one_file(name));
+            assert!(matches!(restored, Err(BackupError::InvalidNames)), "{name}");
+            assert!(!dir.path().join("dest").exists(), "{name}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            restore_raw(dir.path(), &one_file("..notes.md")),
+            Ok(1)
+        ));
+    }
+
+    #[test]
+    fn a_link_on_a_restored_path_gets_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("dest");
+        std::fs::create_dir(&dest).unwrap();
+        std::os::unix::fs::symlink(".", dest.join("work")).unwrap();
+        let restored = restore_raw(dir.path(), &one_file("work/note.md"));
+        assert!(matches!(restored, Err(BackupError::DestinationLink)));
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 1);
+    }
 }

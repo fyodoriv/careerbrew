@@ -1,5 +1,8 @@
-//! Live comparisons for changes to the populated PM grade and send paths.
+//! Recorded comparisons for changes to the populated PM grade and send paths.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 #[path = "common/rust29g_home.rs"]
 mod fixture;
 
@@ -42,7 +45,10 @@ fn an_error_after_the_plan_write_stays_native() {
         cli: &[],
         files: fixture::HOME,
     });
-    for side in [Side::Native, Side::Console] {
+    for side in [Side::Native, Side::Console]
+        .into_iter()
+        .take(if oracle::recording() { 2 } else { 1 })
+    {
         restore(&home);
         fs::create_dir_all(home.data.join("day/.pm-sent-2026-12-01.lock")).unwrap();
         let seen = observe_current(&home, &["day", "pm-grade"], &side);
@@ -70,7 +76,10 @@ fn send_with_a_blocked_history_lock_keeps_the_day_untouched() {
         cli: &[],
         files: fixture::HOME,
     });
-    for side in [Side::Native, Side::Console] {
+    for side in [Side::Native, Side::Console]
+        .into_iter()
+        .take(if oracle::recording() { 2 } else { 1 })
+    {
         restore(&home);
         fs::create_dir_all(home.data.join("day/.pm-sent-2026-12-01.lock")).unwrap();
         let seen = observe_current(&home, &["day", "send", "--via", "email"], &side);

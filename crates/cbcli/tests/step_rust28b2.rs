@@ -1524,6 +1524,53 @@ fn work_collect_keeps_a_command_row_with_a_time_and_no_zone() {
     }
 }
 
+#[test]
+fn work_collect_keeps_a_command_row_with_a_numeric_url() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-numeric-url",
+        &[
+            COLLECT,
+            PLAIN,
+            NOTES_PROJECT,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/sh collect.sh\n",
+            ),
+            (
+                "plugins/synth/collect.sh",
+                "printf 'call\\n' >> calls\n/bin/cat rows.jsonl\n",
+            ),
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"title\": \"Synthetic design review\", \"repo\": \"synth/repo\", \"at\": \"2026-11-19T10:00:00\", \"url\": 42}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    let calls = std::fs::read_to_string(h.data.join("plugins/synth/calls")).unwrap();
+    assert_eq!(calls, "call\n");
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(row["id"], "synth:a");
+    assert_eq!(row["url"], 42);
+    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
+    assert!(
+        notes.contains("2026-11-19 external: Synthetic design review <42>"),
+        "{notes}"
+    );
+
+    add_data(&h, "notes/synth.md", "# Notes\n\nAn unread owner edit.\n");
+    let handed_over = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(handed_over.code, Some(64), "{handed_over:?}");
+    assert!(!h.data.join("plugins/synth/calls").exists());
+    assert!(!h.data.join("work/evidence.jsonl").exists());
+}
+
 /// #2162: plugin commands run last. A source listed after a command that
 /// hands over does so before the command ran.
 #[test]

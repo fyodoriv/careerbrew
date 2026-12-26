@@ -6,6 +6,8 @@
 //! remember"). Every table comes from the interpreter that runs the oracle, so
 //! a Python upgrade that moves its Unicode version shows up as a new table and a
 //! new `UNIDATA_VERSION`. Python only reads its own data; Rust writes the file.
+//! The interpreter is named with `--python`: nothing here starts uv, and no gate
+//! runs this, so the committed table stays as it is once Python is gone.
 
 use serde::Deserialize;
 use std::{
@@ -150,16 +152,8 @@ fn render(facts: &Facts) -> String {
     .join("\n")
 }
 
-fn generate(python: Option<&Path>, out: &Path) -> Result<(), String> {
-    let mut command = match python {
-        Some(path) => Command::new(path),
-        None => {
-            let mut command = Command::new("uv");
-            command.args(["run", "--quiet", "python"]);
-            command
-        }
-    };
-    let facts = command
+fn generate(python: &Path, out: &Path) -> Result<(), String> {
+    let facts = Command::new(python)
         .args(["-I", "-c", FACTS])
         .output()
         .map_err(|_| "cannot run Python".to_owned())?;
@@ -176,16 +170,13 @@ fn generate(python: Option<&Path>, out: &Path) -> Result<(), String> {
 
 pub fn command(args: &[OsString]) -> ExitCode {
     let (python, out) = match args {
-        [out] => (None, PathBuf::from(out)),
-        [flag, python, out] if flag == "--python" => {
-            (Some(PathBuf::from(python)), PathBuf::from(out))
-        }
+        [flag, python, out] if flag == "--python" => (PathBuf::from(python), PathBuf::from(out)),
         _ => {
-            eprintln!("usage: cargo xtask gen-policy-tables [--python <path>] <out.rs>");
+            eprintln!("usage: cargo xtask gen-policy-tables --python <path> <out.rs>");
             return ExitCode::from(2);
         }
     };
-    match generate(python.as_deref(), &out) {
+    match generate(&python, &out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
             eprintln!("gen-policy-tables: {reason}");

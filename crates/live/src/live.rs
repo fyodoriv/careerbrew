@@ -7,6 +7,7 @@ use crate::{
 };
 use careerbrew_feed::{feed, transcript, ComponentProvider, Declaration};
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::json_yaml::json_packed_python;
 use chrono::{DateTime, SecondsFormat, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -293,6 +294,10 @@ pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
 
 pub fn state(root: &Path) -> Result<Value> {
     let mut state = read_json(root, "work/live/state.json", json!({}))?;
+    // Python's `or {}`: a stored `[]`, `null` or `0` is an empty state.
+    if !truthy(Some(&state)) {
+        state = json!({});
+    }
     for (key, value) in [
         ("running", json!(false)),
         ("cursors", json!({})),
@@ -373,7 +378,9 @@ pub fn stop(root: &Path) -> Result<Value> {
 }
 
 pub fn identity(root: &Path, source: &Value) -> Result<String> {
-    let mut bound = source.clone();
+    let mut bound = [source.clone()];
+    let pulls = mark_odd_pulls(root, &mut bound)?;
+    let [mut bound] = bound;
     bound["max_age_minutes"] = json!(source
         .get("max_age_minutes")
         .and_then(Value::as_i64)
@@ -383,7 +390,162 @@ pub fn identity(root: &Path, source: &Value) -> Result<String> {
         let path = PathBuf::from(shellexpand(&inbox));
         bound["inbox"] = json!(crate::resolve(&path).unwrap_or(path).to_string_lossy());
     }
-    json_digest(&bound)
+    spliced_digest(&bound, &pulls)
+}
+
+/// `json_digest` with each marked text put back as the JSON it stands for.
+pub(crate) fn spliced_digest(value: &Value, pulls: &[(String, String)]) -> Result<String> {
+    if pulls.is_empty() {
+        return json_digest(value);
+    }
+    let fail = |_| crate::error("ValueError", "cannot bind synthetic identity");
+    let mut text = json_packed_python(&careerbrew_setup::value::to_canon(value)).map_err(fail)?;
+    for (mark, json) in pulls {
+        let mark = json_packed_python(&Canon::Str(mark.clone())).map_err(fail)?;
+        text = text.replace(&mark, json);
+    }
+    Ok(crate::digest(&text))
+}
+
+/// A serde value loses `.nan`, `.inf` and the kind of a key that is no text,
+/// and Python's source identity holds them. Marks each such `pull` in `rows`
+/// and gives the JSON of its YAML value for `spliced_digest`.
+pub(crate) fn mark_odd_pulls(root: &Path, rows: &mut [Value]) -> Result<Vec<(String, String)>> {
+    let mut files = vec![("user".to_owned(), config_path(root))];
+    files.extend(plugin_files("sources")?);
+    let mut pulls = Vec::new();
+    for (origin, path) in files {
+        if !path.exists() {
+            continue;
+        }
+        let config = crate::context()?
+            .store()
+            .read_yaml(&path, Canon::Map(Vec::new()), true)
+            .map_err(|_| live_error(format!("{origin} live sources are not YAML")))?;
+        let Some(Canon::List(sources)) = canon_field(&config, "sources") else {
+            continue;
+        };
+        for source in sources {
+            let Some(pull) = canon_field(source, "pull").filter(|pull| odd(pull)) else {
+                continue;
+            };
+            let name = canon_field(source, "name").map(careerbrew_setup::value::from_canon);
+            let name = text(name.as_ref());
+            let Some(json) = python_json(pull) else {
+                continue;
+            };
+            for row in rows.iter_mut() {
+                if text(field(row, "origin")) == origin && text(field(row, "name")) == name {
+                    let mark = format!("\u{1}pull {}", pulls.len());
+                    row["pull"] = json!(mark);
+                    pulls.push((mark, json.clone()));
+                }
+            }
+        }
+    }
+    Ok(pulls)
+}
+
+fn canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .find(|(key, _)| matches!(key, Canon::Str(text) if text == name))
+        .map(|(_, value)| value)
+}
+
+fn odd(value: &Canon) -> bool {
+    match value {
+        Canon::Float(number) => !number.is_finite(),
+        Canon::List(items) => items.iter().any(odd),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .any(|(key, value)| !matches!(key, Canon::Str(_)) || odd(value)),
+        _ => false,
+    }
+}
+
+/// `json.dumps(value, sort_keys=True, separators=(",", ":"))` of a YAML value.
+/// None where Python stops: a date, or keys that it cannot compare or write.
+pub fn python_json(value: &Canon) -> Option<String> {
+    let scalar = |value: &Canon| json_packed_python(value).ok();
+    Some(match value {
+        Canon::Date(_) | Canon::DateTime(_) => return None,
+        Canon::List(items) => {
+            let items = items.iter().map(python_json).collect::<Option<Vec<_>>>()?;
+            format!("[{}]", items.join(","))
+        }
+        Canon::Map(pairs) => {
+            let number = |key: &Canon| match key {
+                Canon::Bool(flag) => Some(f64::from(u8::from(*flag))),
+                Canon::Int(n) => n.to_string().parse().ok(),
+                Canon::Float(n) => Some(*n),
+                _ => None,
+            };
+            let numbers = pairs.iter().all(|(key, _)| number(key).is_some());
+            let texts = pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_)));
+            if !numbers && !texts && !matches!(&pairs[..], [(Canon::Null, _)]) {
+                return None;
+            }
+            // A dict keeps the first of two equal keys and the last value.
+            let mut items: Vec<(&Canon, &Canon)> = Vec::new();
+            for (key, value) in pairs {
+                let same = |old: &Canon| old == key || numbers && number(old) == number(key);
+                match items.iter_mut().find(|(old, _)| same(old)) {
+                    Some(item) => item.1 = value,
+                    None => items.push((key, value)),
+                }
+            }
+            python_sort(&mut items, |a, b| match (a.0, b.0) {
+                (Canon::Str(a), Canon::Str(b)) => a < b,
+                (Canon::Int(a), Canon::Int(b)) => a < b,
+                (a, b) => number(a) < number(b),
+            });
+            let items = items
+                .into_iter()
+                .map(|(key, value)| {
+                    let key = match key {
+                        Canon::Str(_) => scalar(key)?,
+                        _ => format!("\"{}\"", scalar(key)?),
+                    };
+                    Some(format!("{key}:{}", python_json(value)?))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            format!("{{{}}}", items.join(","))
+        }
+        other => scalar(other)?,
+    })
+}
+
+/// CPython's `list.sort` for fewer than 64 items: the first run, then binary
+/// insertion. A `.nan` key orders as it does there.
+fn python_sort<T: Copy>(items: &mut [T], less: impl Fn(T, T) -> bool) {
+    if items.len() < 2 {
+        return;
+    }
+    let falling = less(items[1], items[0]);
+    let mut run = 2;
+    while run < items.len() && less(items[run], items[run - 1]) == falling {
+        run += 1;
+    }
+    if falling {
+        items[..run].reverse();
+    }
+    for i in run..items.len() {
+        let pivot = items[i];
+        let (mut low, mut high) = (0, i);
+        while low < high {
+            let middle = (low + high) / 2;
+            if less(pivot, items[middle]) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        items[low..=i].rotate_right(1);
+    }
 }
 
 /// `Path.expanduser()` for `~` and `~name`. An unknown account stays as
@@ -472,7 +634,9 @@ fn source_health(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if text(field(&receipt, "identity")) != identity
-        || field(&receipt, "fingerprint") != field(row, "fingerprint")
+        // A connector row has no fingerprint: its saved `null` matches that.
+        || field(&receipt, "fingerprint").unwrap_or(&Value::Null)
+            != field(row, "fingerprint").unwrap_or(&Value::Null)
         || text(field(&receipt, "acquired_at")) != utc_iso(acquisition)
     {
         return Ok(());

@@ -25,6 +25,7 @@
 //! and a missing data root go to Python. The handler writes nothing.
 use super::{pathlib_str, say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
+use crate::handover::blame;
 use crate::registry::{self, Json};
 use crate::Outcome;
 use careerbrew_policy::access;
@@ -53,7 +54,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let terms = ctx.say_terms()?;
+    // The scan is the commit gate: overlapping terms must not stop it.
+    let (terms, ties) = match name {
+        "privacy.scan" => ctx.scan_terms()?,
+        _ => (ctx.say_terms()?, false),
+    };
     // One `say` text per command: an `error:` line or the result.
     let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
     match name {
@@ -63,7 +68,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             routed => one(routed),
         },
         "draft.judge" => one(draft_judge(args)?),
-        "privacy.scan" => privacy_scan(args, ctx, &terms),
+        "privacy.scan" => privacy_scan(args, ctx, &terms, ties),
         "approvals.request" => approvals_request(args, ctx, &terms),
         "data.edit" => one(data_edit(args, ctx)?),
         "secret.set" => one(secret_set(args, ctx)?),
@@ -364,12 +369,18 @@ fn scan_answer(
     hint: bool,
     code: i32,
     terms: &[String],
+    ties: bool,
 ) -> Option<Outcome> {
     use std::io::{IsTerminal as _, Write as _};
     let mut out = String::new();
     // On a terminal the two streams share the screen, so print in order.
     let live = std::io::stdout().is_terminal();
     for (line, secret) in rows {
+        let line = if ties {
+            careerbrew_policy::outputs::redact_union(&line, terms)
+        } else {
+            line
+        };
         out.push_str(&say_text(&line, terms));
         let Some(secret) = secret else {
             continue;
@@ -400,7 +411,7 @@ fn scan_answer(
     served(out, code)
 }
 
-fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String], ties: bool) -> Option<Outcome> {
     let files = args.list("files");
     let show = args.flag("show");
     let repo = args.text("repo").filter(|name| !name.is_empty());
@@ -412,7 +423,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let report = careerbrew_setup::leak_check::scan_repo(&repo, args.flag("staged"), terms);
         let code = i32::from(!report.findings.is_empty());
         let hint = !show && !report.spans.is_empty();
-        return scan_answer(ctx, report.shown(show), hint, code, terms);
+        return scan_answer(ctx, report.shown(show), hint, code, terms, ties);
     }
     if args.flag("staged") || repo.is_some() {
         return ctx.python_error(
@@ -447,7 +458,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
                 ) =>
             {
-                return None
+                return blame("draft file cannot be opened")
             }
             _ => {
                 let message = format!("privacy scan: no such draft file: {name}");
@@ -514,7 +525,7 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     );
     rows.push((total, None));
     let code = i32::from(!findings.is_empty());
-    scan_answer(ctx, rows, !show && !spans.is_empty(), code, terms)
+    scan_answer(ctx, rows, !show && !spans.is_empty(), code, terms, ties)
 }
 
 // ---------- wave 10b: approvals request, data edit, secret set ----------

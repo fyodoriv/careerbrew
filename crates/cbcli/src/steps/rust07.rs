@@ -2139,13 +2139,16 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
     use careerbrew_setup::team_settings::{layers, LayerError};
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let settings = ctx.root.join("settings.yaml");
     if let Some(broken) = super::rust05::broken_plugin(ctx, "settings", &vault) {
         return Some(broken);
     }
     let installed = checked_plugins(ctx, &vault)?;
     let team = Canon::Str(name.into());
-    let store = vault.store();
     let prepare = || match layers(&vault, Some(&team), true) {
         Err(LayerError::Unsupported) => None,
         Err(LayerError::NoUniqueTeam) => Some(Err(())),

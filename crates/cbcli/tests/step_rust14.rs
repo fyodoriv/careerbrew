@@ -95,14 +95,6 @@ fn work_live_stop_refuses_what_it_cannot_copy() {
         ),
         // A state file Python cannot read: it prints its own error.
         ("live-corrupt", &[("work/live/state.json", "{\n")][..]),
-        // A cycle count Python prints but the native line cannot.
-        (
-            "live-odd-count",
-            &[(
-                "work/live/state.json",
-                "{\"cycles\": \"3\", \"running\": true}\n",
-            )][..],
-        ),
     ] {
         let home = prepare_setup(&Setup {
             id,
@@ -3194,17 +3186,12 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
             inbox,
         );
     }
-    for extra in [
-        "  pull: {limit: .inf}\n",
-        "  pull: {1: one}\n",
-        "  max_age_minutes: 10081\n",
-    ] {
-        let yaml: &'static str = Box::leak(format!("{NULL_INBOX}{extra}").into_boxed_str());
-        refused(
-            &direct_home("direct-source", &[("work/live-sources.yaml", yaml)]),
-            extra,
-        );
-    }
+    let extra = "  max_age_minutes: 10081\n";
+    let yaml: &'static str = Box::leak(format!("{NULL_INBOX}{extra}").into_boxed_str());
+    refused(
+        &direct_home("direct-source", &[("work/live-sources.yaml", yaml)]),
+        extra,
+    );
     for file in [DIRECT, STATE, STANDUP, "settings.yaml"] {
         let home = direct_home("direct-locked", &[]);
         let path = home.data.join(file);

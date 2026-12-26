@@ -248,8 +248,7 @@ fn a_start_beside_a_project_file_is_like_python() {
     assert!(summary.contains("stale-parser"), "{summary}");
 }
 
-/// A later start of a day beside a project file. `day watch once` with a
-/// stale source still goes to Python, before any write.
+/// A later start of a day, and `day watch once`, beside a project file.
 #[test]
 fn a_later_start_beside_a_project_file_is_like_python() {
     strict(NOW);
@@ -257,7 +256,112 @@ fn a_later_start_beside_a_project_file_is_like_python() {
     let id = "rust29f-later-projects";
     let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
     same(&h, ARGS, false, id);
-    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+    let id = "rust29f-once-projects";
+    let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
+    same(&h, ONCE, false, id);
+}
+
+const ONCE: &[&str] = &["day", "watch", "once"];
+
+/// The first cycle of a day builds the log, with and without tasks.
+#[test]
+fn a_first_watch_once_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-first-once", &[PLAIN, STALE_PROJECTS][..]),
+        (
+            "rust29f-first-once-tasks",
+            &[PLAIN, USED_TASKS, STALE_PROJECTS][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        same(&h, ONCE, false, id);
+    }
+}
+
+/// With no tasks and the log saved, a later start reads the kept records.
+#[test]
+fn a_later_start_with_no_tasks_and_kept_records_is_like_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    for (id, files) in [
+        (
+            "rust29f-later-evidence",
+            &[
+                PLAIN,
+                LOG,
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"e1\", \"kind\": \"note\", \"title\": \"Synthetic note\", \"at\": \"2026-11-20T09:00:00+00:00\"}\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust29f-later-events",
+            &[
+                PLAIN,
+                LOG,
+                ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n"),
+            ][..],
+        ),
+        (
+            "rust29f-later-rules",
+            &[PLAIN, LOG, ("work/feed-rules.yaml", "rules: []\n")][..],
+        ),
+        (
+            "rust29f-later-notices",
+            &[PLAIN, LOG, SAVED_NOTICES][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        same(&h, ARGS, false, id);
+    }
+}
+
+/// Open promises add a step with their count and how many are late. A closed
+/// one and an archived one do not count.
+const PROMISES: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  promise-late:\n    kind: promise\n    title: Send the synthetic numbers\n    created_at: '2026-11-01T09:00:00+00:00'\n    sources:\n    - {kind: url, ref: 'https://chat.example.com/p1', checked_at: null, status: ''}\n    tasks: []\n    promise: {event: '', to: Sam Example, due: '2026-11-10', made_at: '2026-11-01T09:00:00+00:00', steps: {}}\n  promise-open:\n    kind: promise\n    title: Read the synthetic draft\n    sources: []\n    tasks: []\n    promise: {event: '', to: '', due: '', made_at: '2026-11-02T09:00:00+00:00', steps: {research: done}}\n  promise-closed:\n    kind: promise\n    title: A closed synthetic one\n    archived_at: '2026-11-03T09:00:00+00:00'\n    sources: []\n    tasks: []\n    promise: {due: '2026-11-02', made_at: '2026-11-01T09:00:00+00:00', closed: done}\n",
+);
+
+#[test]
+fn a_start_beside_a_promise_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-promise", &[PLAIN, USED_TASKS, PROMISES][..]),
+        ("rust29f-promise-no-tasks", &[PLAIN, PROMISES][..]),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        same(&h, ARGS, false, id);
+        let summary = report(&h, "latest.json");
+        assert!(
+            summary.contains("2 open, 1 late") || summary.contains("2 open, 1 overdue"),
+            "{summary}"
+        );
+    }
+    let id = "rust29f-promise-no-refresh";
+    let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS, PROMISES]);
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, false, id);
+}
+
+/// `int()` reads the saved text of `stale_after_days`.
+const TEXT_LIMITS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  seven:\n    stale_after_days: '7'\n    sources:\n    - {kind: tracker, ref: SEV-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  wide:\n    stale_after_days: ' +3_0 '\n    sources:\n    - {kind: tracker, ref: WID-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  other-digits:\n    stale_after_days: \"\\u0661\\u0664\"\n    sources:\n    - {kind: tracker, ref: DIG-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  below:\n    stale_after_days: '-1'\n    sources:\n    - {kind: tracker, ref: NEG-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n",
+);
+
+#[test]
+fn a_start_beside_a_limit_saved_as_text_is_like_python() {
+    strict(NOW);
+    for (id, args) in [
+        ("rust29f-text-limit", ARGS),
+        ("rust29f-text-limit-once", ONCE),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, TEXT_LIMITS]);
+        same(&h, args, false, id);
+    }
 }
 
 /// Without the refresh the page lists the same items, with no Python.
@@ -428,15 +532,32 @@ fn a_start_with_an_empty_watch_value_is_like_python() {
     }
 }
 
-/// Python starts with these, and this port does not read them.
+/// Python reads the version with `int()`, so number text starts too. Text
+/// below 2 gets the version 2 keys; other text stays as saved.
 #[test]
-fn a_start_with_an_odd_watch_state_goes_to_python() {
+fn a_start_with_a_text_watch_version_is_like_python() {
     strict(NOW);
     for (id, value) in [
         (
             "rust29f-watch-version-text",
             r#"{"state":"on","version":"2"}"#,
         ),
+        (
+            "rust29f-watch-version-old-text",
+            r#"{"state":"off","version":" 1 "}"#,
+        ),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        same(&h, &["start", "--no-web"], true, id);
+    }
+}
+
+/// Python starts with these, and this port does not read them.
+#[test]
+fn a_start_with_an_odd_watch_state_goes_to_python() {
+    strict(NOW);
+    for (id, value) in [
         ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
         ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
     ] {
@@ -487,6 +608,68 @@ fn a_start_with_daily_settings_is_like_python() {
     same(&h, ARGS, false, "used settings");
 }
 
+const GIT_SOURCE: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+);
+const MISSING_REPO: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/no-such-repo}\n",
+);
+
+const TWO_GITS: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~nobody/repo}\n",
+);
+const CONNECTOR: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
+);
+
+/// A later source that is Python's hands the start over before git has run
+/// for the earlier one.
+#[test]
+fn a_later_source_hands_over_before_git_runs() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-used-git-connector",
+            &[PLAIN, USED_TASKS, GIT_SOURCE, CONNECTOR][..],
+        ),
+        ("rust29f-used-git-user", &[PLAIN, USED_TASKS, TWO_GITS][..]),
+    ] {
+        let mut h = used(id, &[&["init"]], files);
+        git_home(&h);
+        fake_tools(
+            &mut h,
+            &[(
+                "git",
+                "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; exit 1",
+            )],
+        );
+        assert_refused_unwritten(&h, ARGS, id);
+        let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
+        assert!(!calls.contains("sample-repo"), "{id}: {calls}");
+    }
+}
+
+/// The turn of a start collects a local repository, and counts one that fails.
+#[test]
+fn a_start_with_a_git_source_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-used-git", &[PLAIN, USED_TASKS, GIT_SOURCE][..]),
+        (
+            "rust29f-used-git-missing",
+            &[PLAIN, USED_TASKS, MISSING_REPO][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        git_home(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
 /// An active job search saves `jobs/search.json`, which a start reads none of.
 #[test]
 fn a_start_with_an_active_job_search_is_like_python() {
@@ -497,6 +680,25 @@ fn a_start_with_an_active_job_search_is_like_python() {
         &[PLAIN, USED_TASKS],
     );
     same(&h, ARGS, false, "used job search");
+}
+
+/// Accented names and files, links with other scripts in the host or path, a
+/// `%` host and an outer space: each is read, listed and saved as Python does.
+const OTHER_TEXT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  caf\u{e9}:\n    sources:\n    - {kind: tracker, ref: \"CAF\\u00c9-1\", checked_at: null, status: ''}\n    - {kind: repo, ref: \"\\u00fcber/r\\u00e9sum\\u00e9\", checked_at: null, status: ''}\n    - {kind: chat, ref: \"#\\u00e9quipe\", checked_at: null, status: ''}\n    - {kind: url, ref: \"https://example.com/sp\\u00e9c\\u2026\", checked_at: null, status: ''}\n    - {kind: url, ref: \"https://b\\u00fccher.example.com/a\", checked_at: null, status: ''}\n    - {kind: url, ref: 'https://%s.example.com/api', checked_at: null, status: ''}\n    - {kind: repo, ref: \"https://github.com/\\u00fcber/repo?q=\\u00e9\", checked_at: null, status: ''}\n    - {kind: doc, ref: \"notes/absent \\u00e9.md\\u00a0\", checked_at: null, status: ''}\n    - {kind: tracker, ref: \"TWO\\nLINES-1\", checked_at: null, status: ''}\n    tasks: []\n",
+);
+
+#[test]
+fn a_start_beside_text_outside_ascii_is_like_python() {
+    strict(NOW);
+    for (id, args) in [
+        ("rust29f-other-text", ARGS),
+        ("rust29f-other-text-once", ONCE),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, OTHER_TEXT]);
+        same(&h, args, false, id);
+    }
 }
 
 const SWITCH_GOAL: (&str, &str) = (
@@ -558,4 +760,23 @@ fn calendar_start(h: Home, label: &str) {
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
     same(&h, ARGS, false, label);
+}
+
+/// Links that `urlsplit` cleans, and ids beside a joiner or a combining mark,
+/// which Python's `\\w` leaves out.
+const ODD_LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  links:\n    sources:\n    - {kind: repo, ref: \"https://github.com/o/re\\npo\", checked_at: null, status: ''}\n    - {kind: chat, ref: \"https://x.slack.com/archives/C024\\u200d\", checked_at: null, status: ''}\n    - {kind: doc, ref: \"https://docs.google.com/document/d/abc\\u0301\", checked_at: null, status: ''}\n    - {kind: repo, ref: \"git\\thub/re\\u200dpo\", checked_at: null, status: ''}\n    tasks: []\n",
+);
+
+#[test]
+fn a_start_beside_links_that_python_cleans_is_like_python() {
+    strict(NOW);
+    for (id, args) in [
+        ("rust29f-odd-links", ARGS),
+        ("rust29f-odd-links-once", ONCE),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, ODD_LINKS]);
+        same(&h, args, false, id);
+    }
 }

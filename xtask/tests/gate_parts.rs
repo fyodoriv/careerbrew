@@ -1787,7 +1787,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2",
                 "test --doc -p careerbrew-cli",
-                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",
                 "nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all",

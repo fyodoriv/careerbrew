@@ -217,9 +217,7 @@ impl Gate {
                 &[
                     "-u",
                     "CAREERBREW_PUBLIC_CARDS",
-                    "uv",
-                    "run",
-                    "careerbrew",
+                    "scripts/native.sh",
                     "cards",
                     "public-check",
                 ],
@@ -442,6 +440,7 @@ fn rust_group(group: &str) -> bool {
                         "careerbrew-xtask",
                         "--exclude",
                         "careerbrew-cli",
+                        "--no-fail-fast",
                     ],
                 )
         }
