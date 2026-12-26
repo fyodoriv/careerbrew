@@ -1719,9 +1719,19 @@ fn prepare_research(
     let mut keyed = Vec::new();
     let mut ids = std::collections::BTreeSet::new();
     for row in rows {
-        let key = (cstr(&row, "at")?.to_owned(), cstr(&row, "id")?.to_owned());
-        if !ids.insert(key.1.clone()) {
+        let at = cstr(&row, "at")?.to_owned();
+        let Some(id) = cstr(&row, "id") else {
+            // An ID that is not text is read by Python: not a missing one.
+            let absent = matches!(&row, Canon::Map(pairs)
+                if !pairs.iter().any(|(key, _)| matches!(key, Canon::Str(k) if k == "id")));
+            if absent {
+                return blame("rows have missing IDs or duplicate IDs");
+            }
             return None;
+        };
+        let key = (at, id.to_owned());
+        if !ids.insert(key.1.clone()) {
+            return blame("rows have missing IDs or duplicate IDs");
         }
         keyed.push((key, row));
     }
@@ -2033,6 +2043,12 @@ fn tool_source_count(root: &Path) -> Option<usize> {
 fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     if name.is_empty() || name == "-" {
         return None;
+    }
+    if crate::events::expand_user(name, Some("/".into())).is_none() {
+        if crate::events::own_shorthand(name) {
+            return None;
+        }
+        return blame("names another user's home directory");
     }
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }

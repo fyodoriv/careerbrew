@@ -53,6 +53,7 @@
 use super::rust28b2_indie::{bets_yaml, found_repos, merge_scan, scan_scope};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_setup::redaction::plugin_resources;
@@ -215,7 +216,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let days = match get(&settings, "web_token_max_days") {
         None => token::DEFAULT_TOKEN_DAYS,
         Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
-        Some(_) => return None,
+        Some(_) => return blame("web_token_max_days setting is not a whole number"),
     };
     let created = token::local_now(&vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
