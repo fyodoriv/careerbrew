@@ -105,7 +105,14 @@ speed() { scripts/metrics.sh; }
 # the checkup page is not personal, so an agent may publish it.
 telemetry() {
   if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
-  bash scripts/native.sh __telemetry-brief
+  # An older downloaded program does not know this word: print no text of its.
+  local line
+  if line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]]; then
+    printf '%s\n' "$line"
+    return
+  fi
+  echo "telemetry: no line from this careerbrew program; run: careerbrew telemetry status"
+  return 1
 }
 
 open_work() { scripts/open-work.sh; }
