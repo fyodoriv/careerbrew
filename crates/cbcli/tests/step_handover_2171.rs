@@ -427,12 +427,13 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                     given("estimate_h", "2.0"),
                 )
             };
-            // The other task is nearly not urgent, so a wrong value changes
-            // the order or the saved plan.
+            // The titles earn the same ladder bonus, so the values alone give
+            // the order: each urgency answer of `float()` gives its own.
             let tasks = format!(
-                "tasks:\n{}{}",
+                "tasks:\n{}{}{}",
                 task("t001", "Ship the synthetic report", "3", true),
-                task("t002", "Fix the synthetic alert", "0.5", false)
+                task("t002", "Ship the synthetic summary", "0.5", false),
+                task("t003", "Ship the synthetic note", "2", false)
             );
             let files: &'static [(&'static str, &'static str)] =
                 Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
