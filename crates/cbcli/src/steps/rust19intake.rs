@@ -4,7 +4,7 @@ use super::rust24::{emit_json, quoted};
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_setup::value::{from_canon, to_canon};
-use careerbrew_vault::{json_yaml::json_line, store::Store, transfer::Context};
+use careerbrew_vault::{canon::Canon, json_yaml::json_line, store::Store, transfer::Context};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Read;
@@ -60,8 +60,8 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ("save", "saved", items)
             }
             "work.proofs.save" => match save_file(&path_arg)? {
-                Some(items) => ("save", "saved", items),
-                None => return Some(unsupported(NO_PROOF_LIST)),
+                Ok(items) => ("save", "saved", items),
+                Err(message) => return Some(unsupported(message)),
             },
             "work.proofs.import" => match cache(&store, &path_arg)? {
                 Ok((items, lost)) => {
@@ -233,20 +233,78 @@ fn bad_input(name: &str, path: &str) -> Option<Option<&'static str>> {
             (!line.is_empty() && line.chars().all(|c| c == ' ' || c.is_ascii_alphabetic()))
                 .then_some(NO_PROOF_LIST)
         }
-        Err(error) => {
-            (error.kind() == std::io::ErrorKind::NotFound).then_some("cannot read the proofs file")
-        }
+        // Missing, or not UTF-8 text.
+        Err(error) => matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
+        )
+        .then_some("cannot read the proofs file"),
     })
 }
 
-/// The entries of a proofs file; `Some(None)` when it holds no list of them.
-fn save_file(file: &str) -> Option<Option<Vec<Value>>> {
+/// The entries of a proofs file, or Python's refusal of it.
+fn save_file(file: &str) -> Option<Result<Vec<Value>, &'static str>> {
     if file == "-" || file.starts_with('~') || !Path::new(file).is_file() {
         return None;
     }
     let text = std::fs::read_to_string(file).ok()?;
-    let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    Some(list_entries(from_canon(&data)))
+    let data = match careerbrew_vault::json_yaml::yaml_read(&mark_surrogates(&text)) {
+        Ok(data) => data,
+        Err(reason) => return python_refuses(&text, &reason).then_some(Err(NOT_YAML)),
+    };
+    let items = list_entries(from_canon(&data));
+    // Python refuses a lone surrogate only in a snapshot, and reads it elsewhere.
+    if items.iter().flatten().any(stray_surrogate) {
+        return None;
+    }
+    Some(items.ok_or(NO_PROOF_LIST))
+}
+
+const NOT_YAML: &str = "the file is not JSON or YAML";
+
+/// A failure that PyYAML is known to share. An error of the native reader
+/// alone proves nothing, so every other failure is Python's to answer.
+fn python_refuses(text: &str, reason: &str) -> bool {
+    // An impossible date or time, or a flow document that never closes.
+    reason.ends_with("out of range") || unclosed_flow(text)
+}
+
+/// With no quote and no comment, every bracket of a flow document is an
+/// indicator, so more openers than closers cannot be read.
+fn unclosed_flow(text: &str) -> bool {
+    let text = text.trim();
+    let count = |marks: [char; 2]| text.matches(marks).count();
+    text.starts_with(['{', '['])
+        && !text.contains(['"', '\'', '#'])
+        && count(['{', '[']) > count(['}', ']'])
+}
+
+/// Stands for a lone surrogate escape, which Rust text cannot hold.
+const SURROGATE: &str = "\u{10fffd}surrogate\u{10fffd}";
+
+fn mark_surrogates(text: &str) -> String {
+    let code = |at: &str| {
+        let hex = at.strip_prefix("\\u")?.get(..4)?;
+        u32::from_str_radix(hex, 16).ok()
+    };
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (taken, kept) = match code(rest) {
+            Some(0xd800..=0xdbff) if matches!(code(&rest[6..]), Some(0xdc00..=0xdfff)) => {
+                (12, true)
+            }
+            Some(0xd800..=0xdfff) => (6, false),
+            // Any other escape passes whole, so `\\\\ud800` stays text.
+            _ => (1 + rest[1..].chars().next().map_or(0, char::len_utf8), true),
+        };
+        out.push_str(if kept { &rest[..taken] } else { SURROGATE });
+        rest = &rest[taken..];
+    }
+    out.push_str(rest);
+    out
 }
 
 const NO_PROOF_LIST: &str = "the file holds a list of proofs, or {proofs: [...]}";
@@ -303,21 +361,39 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
     let mut items = Vec::new();
     let mut skipped = 0;
     for path in paths {
-        let text = store.read_text_nofollow(&path, false).ok()?;
+        let Ok(text) = store.read_text_nofollow(&path, false) else {
+            // Python counts a plain file that is not UTF-8 and goes on.
+            let bytes = std::fs::read(&path).ok()?;
+            if bytes.starts_with(careerbrew_vault::MAGIC) || std::str::from_utf8(&bytes).is_ok() {
+                return None;
+            }
+            skipped += 1;
+            continue;
+        };
         let modified = stamp_of(&path)?;
         if path.extension().is_some_and(|ext| ext == "jsonl") {
             for line in careerbrew_policy::text::splitlines(&text) {
                 let line = careerbrew_policy::text::strip(line);
                 // A line that is no object is skipped, whatever else it is.
                 if line.starts_with('{') {
-                    items.push((serde_json::from_str(line).ok()?, modified.clone()));
+                    match json_line_value(line)? {
+                        Some(item) => items.push((item, modified.clone())),
+                        None => skipped += 1,
+                    }
                 } else if !line.is_empty() {
                     skipped += 1;
                 }
             }
         } else {
-            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            for entry in index_entries(from_canon(&data))? {
+            let data = match careerbrew_vault::json_yaml::yaml_read(&text) {
+                Ok(data) => data,
+                Err(reason) if python_refuses(&text, &reason) => {
+                    skipped += 1;
+                    continue;
+                }
+                Err(_) => return None,
+            };
+            for entry in index_entries(&data)? {
                 items.push((entry, modified.clone()));
             }
         }
@@ -397,6 +473,31 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
     Some(Ok((imported, skipped)))
 }
 
+/// One line of a `*.jsonl` file: the value, or `Some(None)` for a line that
+/// Python cannot read either. None hands the import to Python: it also reads
+/// NaN, Infinity, huge numbers, lone surrogates and deeper nesting.
+fn json_line_value(line: &str) -> Option<Option<Value>> {
+    // An impossible fetch time skips the row, as a number out of range does.
+    let fetch = regex::Regex::new(r#""(fetched_at|fetched|fetch_time)"\s*:\s*(NaN|-?Infinity)\b"#)
+        .expect("static pattern");
+    let line = fetch.replace_all(line, r#""$1":1e20"#);
+    match serde_json::from_str::<Value>(&line) {
+        Ok(value) => (!holds_huge(&value)).then_some(Some(value)),
+        // Only a line that ends too soon is known to fail in Python.
+        Err(error) => error.is_eof().then_some(None),
+    }
+}
+
+/// A number that Python reads as infinity.
+fn holds_huge(value: &Value) -> bool {
+    match value {
+        Value::Number(number) => !number.as_f64().is_some_and(f64::is_finite),
+        Value::Array(items) => items.iter().any(holds_huge),
+        Value::Object(fields) => fields.values().any(holds_huge),
+        _ => false,
+    }
+}
+
 /// Python's truth of a JSON value.
 fn truthy(value: &Value) -> bool {
     match value {
@@ -424,30 +525,72 @@ fn stamp_of(path: &Path) -> Option<String> {
     )
 }
 
-fn index_entries(data: Value) -> Option<Vec<Value>> {
-    if let Some(items) = list_entries(data.clone()) {
-        return Some(items);
+/// The entries of an index, in the order of the file, as Python's dict keeps
+/// them: a repeated key stays at its first place and has its last value.
+fn index_entries(data: &Canon) -> Option<Vec<Value>> {
+    if let Canon::List(items) = data {
+        return Some(items.iter().map(from_canon).collect());
     }
-    let all = data.as_object()?;
-    let claims = ["proofs", "claims", "entries", "items"]
-        .into_iter()
-        .find_map(|key| all.get(key).and_then(Value::as_object))
-        .unwrap_or(all);
-    claims
-        .iter()
-        .map(|(claim, data)| {
-            if let Some(fields) = data.as_object() {
-                let mut fields = fields.clone();
-                fields.entry("claim").or_insert_with(|| json!(claim));
-                Some(Value::Object(fields))
-            } else if data.is_string() || data.is_array() {
-                Some(json!({"claim":claim,"files":data}))
-            } else {
-                // Not an entry: the import counts it as skipped.
-                Some(Value::Null)
-            }
+    let Canon::Map(all) = data else { return None };
+    let all = in_file_order(all);
+    let mut claims = &all;
+    let inner;
+    // The first list key that holds a list or a mapping wins.
+    if let Some(found) = LIST_KEYS.iter().find_map(|name| {
+        all.iter().find(|(key, value)| {
+            matches!(key, Canon::Str(key) if key == name)
+                && matches!(value, Canon::List(_) | Canon::Map(_))
         })
-        .collect()
+    }) {
+        match found.1 {
+            Canon::List(items) => return Some(items.iter().map(from_canon).collect()),
+            Canon::Map(fields) => {
+                inner = in_file_order(fields);
+                claims = &inner;
+            }
+            _ => {}
+        }
+    }
+    Some(
+        claims
+            .iter()
+            .map(|(claim, data)| {
+                let claim = claim_value(claim);
+                // A date is no text, so it is no list of files either.
+                let listed = matches!(data, Canon::Str(_) | Canon::List(_));
+                let data = from_canon(data);
+                if let Value::Object(mut fields) = data {
+                    fields.entry("claim").or_insert(claim);
+                    Value::Object(fields)
+                } else if listed {
+                    json!({"claim": claim, "files": data})
+                } else {
+                    // Not an entry: the import counts it as skipped.
+                    Value::Null
+                }
+            })
+            .collect(),
+    )
+}
+
+fn in_file_order(pairs: &[(Canon, Canon)]) -> Vec<(&Canon, &Canon)> {
+    let mut out: Vec<(&Canon, &Canon)> = Vec::new();
+    for (key, value) in pairs {
+        match out.iter_mut().find(|(seen, _)| *seen == key) {
+            Some(entry) => entry.1 = value,
+            None => out.push((key, value)),
+        }
+    }
+    out
+}
+
+/// A claim written as a key. A number or a date is no text, and Python
+/// refuses such a claim.
+fn claim_value(key: &Canon) -> Value {
+    match key {
+        Canon::Str(key) => json!(key),
+        _ => json!(0),
+    }
 }
 
 const TEXT_FIELDS: &[&str] = &["snapshot", "content", "raw", "text", "body"];
@@ -687,6 +830,13 @@ pub(super) fn proof_token(value: &str) -> String {
 
 fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
     let fields = item.as_object()?;
+    let snapshot_refused = match item.get("sources") {
+        Some(Value::Array(sources)) => sources.iter().any(bad_snapshot),
+        _ => item.get("url").is_some_and(truthy) && bad_snapshot(item),
+    };
+    if snapshot_refused {
+        return None;
+    }
     let text = |k: &str| match item.get(k) {
         None | Some(Value::Null) => Some(""),
         Some(v) => v.as_str().map(careerbrew_policy::text::strip),
@@ -948,7 +1098,54 @@ pub(super) fn window_refusal(value: &Value) -> Option<&'static str> {
 }
 
 /// Why Python refuses one source. `None` also covers a source it accepts.
+fn holds_surrogate(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains(SURROGATE),
+        Value::Array(items) => items.iter().any(holds_surrogate),
+        Value::Object(fields) => fields.values().any(holds_surrogate),
+        _ => false,
+    }
+}
+
 fn source_refusal(item: &Value) -> Option<&'static str> {
+    // Python checks the address and the fetch time before the snapshot.
+    source_fields_refusal(item).or_else(|| bad_snapshot(item).then_some("a snapshot is UTF-8 text"))
+}
+
+/// The snapshot Python stores is the first text field that is not null.
+fn bad_snapshot(source: &Value) -> bool {
+    source
+        .as_object()
+        .and_then(|fields| first_field(fields, TEXT_FIELDS))
+        .and_then(Value::as_str)
+        .is_some_and(|text| text.contains(SURROGATE))
+}
+
+/// A lone surrogate anywhere but in a snapshot.
+fn stray_surrogate(item: &Value) -> bool {
+    let mut rest = item.clone();
+    let drop_snapshot = |source: &mut Value| {
+        if !bad_snapshot(source) {
+            return;
+        }
+        if let Some(fields) = source.as_object_mut() {
+            let chosen = TEXT_FIELDS
+                .iter()
+                .find(|key| fields.get(**key).is_some_and(|value| !value.is_null()));
+            if let Some(key) = chosen {
+                fields.remove(*key);
+            }
+        }
+    };
+    if let Some(sources) = rest.get_mut("sources").and_then(Value::as_array_mut) {
+        sources.iter_mut().for_each(drop_snapshot);
+    } else if rest.get("url").is_some_and(truthy) {
+        drop_snapshot(&mut rest);
+    }
+    holds_surrogate(&rest)
+}
+
+fn source_fields_refusal(item: &Value) -> Option<&'static str> {
     // Python reads a text source as `{url: text}`.
     let text_source;
     let fields = match item {

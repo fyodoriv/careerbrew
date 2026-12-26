@@ -32,9 +32,14 @@ esac"#;
 
 /// Each repair tool appends its call to a data file, which the recorded
 /// answer compares, and notes a wrong working folder.
+///
+/// The recorded Python predates `scripts/native-program.sh` (#2251), so its
+/// calls are logged under the old script name. `map_native_build` proves that
+/// the daily refresh runs the new script.
 fn log(name: &str) -> String {
     format!(
-        r#"echo "{name} $*" >> "$CAREERBREW_HOME/calls"; [ . -ef "$FAKE_TOP" ] || echo wrong-folder >> "$CAREERBREW_HOME/calls""#
+        r#"call="$*"; case "$call" in scripts/native-program.sh*) call="scripts/build-native.sh${{call#scripts/native-program.sh}}" ;; esac
+echo "{name} $call" >> "$CAREERBREW_HOME/calls"; [ . -ef "$FAKE_TOP" ] || echo wrong-folder >> "$CAREERBREW_HOME/calls""#
     )
 }
 

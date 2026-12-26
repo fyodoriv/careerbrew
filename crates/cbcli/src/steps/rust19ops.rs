@@ -83,7 +83,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     if !same_repo() {
         return None;
     }
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let features = manifest["features"].as_object()?;
     if name == "ops.coverage" {
@@ -467,7 +467,7 @@ fn record_scan(
     due: Due,
     notify: Notify,
 ) -> Option<()> {
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let home = checkout(
         manifest["tag"].as_str()?,
@@ -963,8 +963,15 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     let package: Value =
         serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
     let mut found = BTreeSet::new();
-    if let Some(scripts) = package["scripts"].as_object() {
-        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    // Python stops, or reads another list, for other shapes.
+    match package.as_object()?.get("scripts") {
+        None | Some(Value::Null) => {}
+        Some(scripts) => found.extend(
+            scripts
+                .as_object()?
+                .keys()
+                .map(|name| format!("script:{name}")),
+        ),
     }
     let modes = checkout.join("modes");
     for name in mode_files(&modes)? {
@@ -998,6 +1005,40 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
+/// `--write-lock`: the pinned feature list, replaced in one step. A write
+/// that fails changes nothing, so Python can answer it.
+fn write_lock(config: &Path, features: &[String]) -> Option<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let lock = config.join("career-ops-features.txt");
+    // As Python's `write_text`: through a link, keeping the mode.
+    let (target, mode) = match fs::canonicalize(&lock) {
+        Ok(target) => {
+            let mode = fs::metadata(&target).ok()?.permissions();
+            (target, Some(mode))
+        }
+        Err(_) if fs::symlink_metadata(&lock).is_err() => (lock, None),
+        // A link to no file: Python creates the file it names.
+        Err(_) => return None,
+    };
+    // Python stops on a lock it may not write, and a rename would replace it.
+    if mode.as_ref().is_some_and(|mode| mode.mode() & 0o200 == 0) {
+        return None;
+    }
+    let new = target.with_file_name(format!(".career-ops-features.{}", std::process::id()));
+    let text = format!(
+        "# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n{}\n",
+        features.join("\n")
+    );
+    let done = fs::write(&new, text)
+        .and_then(|()| mode.map_or(Ok(()), |mode| fs::set_permissions(&new, mode)))
+        .and_then(|()| fs::rename(&new, &target));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return None;
+    }
+    Some(())
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
@@ -1006,11 +1047,13 @@ fn coverage(
     // As Python: an empty value is no checkout, and `~` is expanded.
     let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
     let listed: Vec<String> = match checkout {
-        // Writing the lock from a checkout still belongs to Python.
-        Some(_) if args.flag("write_lock") => return None,
         Some(dir) => {
             let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
-            upstream_features(Path::new(&dir))?
+            let found = upstream_features(Path::new(&dir))?;
+            if args.flag("write_lock") {
+                write_lock(config, &found)?;
+            }
+            found
         }
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))
@@ -1260,5 +1303,198 @@ mod tests {
             !alive
         });
         assert!(gone, "the script's own child outlived the stopped run");
+    }
+
+    #[test]
+    fn the_lock_is_written_as_python_writes_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        // The committed lock is Python's own output, so a checkout with
+        // exactly its features must write the same bytes.
+        // Read when run: an embedded file would be a build input.
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let committed = std::fs::read_to_string(shipped.join("career-ops-features.txt")).unwrap();
+        let checkout = tempfile::tempdir().unwrap();
+        let modes = checkout.path().join("modes");
+        std::fs::create_dir_all(&modes).unwrap();
+        let mut scripts = serde_json::Map::new();
+        for line in committed.lines().skip(1) {
+            let file = match line.split_once(':').unwrap() {
+                ("script", name) => {
+                    scripts.insert(name.to_owned(), "node x.mjs".into());
+                    continue;
+                }
+                ("lang", name) => format!("{name}/x.md"),
+                ("mode", "onboarding") => "_onboarding.md".to_owned(),
+                (_, name) => format!("{name}.md"),
+            };
+            let file = modes.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "x\n").unwrap();
+        }
+        let package = serde_json::json!({ "scripts": scripts }).to_string();
+        std::fs::write(checkout.path().join("package.json"), package).unwrap();
+
+        let config = tempfile::tempdir().unwrap();
+        let lock = config.path().join("career-ops-features.txt");
+        let registry = crate::registry::Registry::load().unwrap();
+        let dir = checkout.path().display().to_string();
+        let words = ["--checkout".to_owned(), dir, "--write-lock".to_owned()];
+        let args = crate::args::parse(&registry, "ops.coverage", &words).unwrap();
+        let write = || coverage(&args, config.path(), &serde_json::Map::new()).is_some();
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        let chmod = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+
+        assert!(write());
+        assert_eq!(read(&lock), committed);
+
+        // A link stays a link, and the file it names keeps its mode.
+        let real = config.path().join("real.txt");
+        std::fs::rename(&lock, &real).unwrap();
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o640);
+        symlink(&real, &lock).unwrap();
+        assert!(write());
+        assert!(std::fs::symlink_metadata(&lock).unwrap().is_symlink());
+        assert_eq!(read(&real), committed);
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+
+        // A read-only lock and a link to no file go to Python.
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o400);
+        assert!(!write());
+        assert_eq!(read(&real), "old\n");
+        chmod(&real, 0o640);
+        std::fs::remove_file(&real).unwrap();
+        assert!(!write());
+        assert!(!real.exists());
+    }
+
+    #[test]
+    fn coverage_reports_a_new_feature_a_dropped_one_and_a_skip_without_a_reason() {
+        let config = tempfile::tempdir().unwrap();
+        let listed = "# release\nscript:new\nscript:scan\nscript:star\n";
+        std::fs::write(config.path().join("career-ops-features.txt"), listed).unwrap();
+        let mapping = serde_json::json!({
+            "script:scan": {"via": "run"},
+            "script:star": {"via": "skip"},
+            "script:dropped": {"via": "run"},
+        });
+        let registry = crate::registry::Registry::load().unwrap();
+        let args = crate::args::parse(&registry, "ops.coverage", &["--json".to_owned()]).unwrap();
+        let got = coverage(&args, config.path(), mapping.as_object().unwrap()).unwrap();
+        assert_eq!(got.code, 1);
+        let got: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(
+            got,
+            serde_json::json!({
+                "total": 3, "mapped": 2, "reachable": 1,
+                "unmapped": ["script:new"],
+                "stale": ["script:dropped"],
+                "invalid": ["script:star"],
+            })
+        );
+    }
+
+    #[test]
+    fn a_watch_turn_sends_the_scan_notice() {
+        // The install and `npm` come from the environment, so the test runs
+        // again in a child with a home of its own.
+        let Ok(dir) = std::env::var("NOTICE_TEST_HOME") else {
+            use std::os::unix::fs::PermissionsExt;
+            let home = tempfile::tempdir().unwrap();
+            let at = |rel: &str| home.path().join(rel);
+            for folder in ["records", "checkout", "bin"] {
+                std::fs::create_dir_all(at(folder)).unwrap();
+            }
+            std::fs::write(at("checkout/package.json"), "{}").unwrap();
+            let receipt = r#"{"version":"careerops.scan.receipt@1","scanned":4,"added":3}"#;
+            std::fs::write(at("bin/npm"), format!("#!/bin/sh\necho '{receipt}'\n")).unwrap();
+            let run = std::fs::Permissions::from_mode(0o700);
+            std::fs::set_permissions(at("bin/npm"), run).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
+                .env("NOTICE_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", at("records"))
+                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            let said = std::fs::read_to_string(at("said")).unwrap();
+            assert_eq!(said, super::scan_notice(Some(3)).unwrap());
+            return;
+        };
+        fn say(text: &str) -> Option<()> {
+            let dir = std::env::var_os("NOTICE_TEST_HOME")?;
+            std::fs::write(std::path::Path::new(&dir).join("said"), text).ok()
+        }
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.clone(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
+        watch_scan(&ctx, &store, say);
+    }
+
+    #[test]
+    fn a_corporate_machine_owes_no_daily_scan() {
+        // `scan_due` reads the machine role from this process's home, so the
+        // test runs again in a child with a home of its own.
+        let Ok(dir) = std::env::var("SCAN_TEST_HOME") else {
+            let home = tempfile::tempdir().unwrap();
+            std::fs::create_dir_all(home.path().join("records")).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("SCAN_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(home.path().join("records/machine.yaml").exists());
+            return;
+        };
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.clone(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
+        assert!(scan_due(&ctx, &store).unwrap().is_some());
+        std::fs::write(root.join("machine.yaml"), "role: corporate\n").unwrap();
+        assert!(scan_due(&ctx, &store).unwrap().is_none());
     }
 }
