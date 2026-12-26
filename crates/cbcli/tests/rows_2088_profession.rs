@@ -321,6 +321,46 @@ fn table<'a>(page: &'a Value, title: &str) -> &'a Value {
     found.unwrap_or_else(|| panic!("no table {title}: {tables:?}"))
 }
 
+/// The six public addresses, as recorded-answer files.
+const ADDRESSES: [&str; 6] = [
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_occupation_data.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_job_titles.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_education.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_software_skills.csv",
+    "www.onetcenter.org/dl_files_database_db_31_1_csv_knowledge.csv",
+    "www.bankofcanada.ca/valet_observations_group_FX_RATES_DAILY_json",
+];
+
+/// The public files and no other. A request whose path holds more than the
+/// fixed address finds no file. A request whose query holds one of `words`
+/// gets a recorded error.
+fn guarded(home: &mut Home, words: &[&str]) {
+    let all = home.fixtures.clone();
+    home.fixtures = home.path("guarded-fixtures");
+    for address in ADDRESSES {
+        let extension = if address.ends_with(".csv") {
+            "csv"
+        } else {
+            "json"
+        };
+        let file = format!("{address}.{extension}");
+        let to = home.path(&format!("guarded-fixtures/{file}"));
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(all.join(&file), to).unwrap();
+        for word in words {
+            home.write(
+                &format!("guarded-fixtures/{address}@{word}.json"),
+                "{\"__status\": 500}",
+            );
+        }
+    }
+}
+
+/// The names of the public reads that failed.
+fn unread(report: &Value) -> String {
+    report["result"]["unread"].to_string()
+}
+
 fn nothing_private_is_sent() {
     let home = Home::new();
     home.write(
@@ -349,12 +389,27 @@ fn nothing_private_is_sent() {
             assert!(!asked.contains(word), "{word}: {asked}");
         }
     };
-    home.check();
+    let mut home = home;
+    guarded(&mut home, &private);
+    let public = ["O*NET 31.1", "Bank of Canada rates"];
+    let report = home.check();
     clean(&home);
+    for name in public {
+        assert!(!unread(&report).contains(name), "{}", unread(&report));
+    }
     // The page's own numbers stay home too.
     let mine = json!({"pay_floor": "154321", "current_base": "165432"});
-    home.post(&with(question(), "me", mine));
+    let page = home.post(&with(question(), "me", mine));
     clean(&home);
+    let report = home.saved(text_of(&page["report"]["id"]));
+    for name in public {
+        assert!(!unread(&report).contains(name), "{}", unread(&report));
+    }
+    // The guard sees the query: a word the address does hold fails the read.
+    let mut seen = Home::new();
+    guarded(&mut seen, &["recent=1"]);
+    let failed = unread(&seen.check());
+    assert!(failed.contains("Bank of Canada rates"), "{failed}");
     // A profession name that holds a sensitive term starts no reader.
     fs::remove_file(home.path("bin/request.json")).unwrap();
     let to = json!(format!("engineer at {EMPLOYER}"));
@@ -974,6 +1029,21 @@ fn the_web_page() {
         text_of(&verdict(&saved)["text"]).contains(&estimate),
         "{estimate}"
     );
+
+    // The page's tables, row by row, are the run page's.
+    let (code, out) = home.cli(&["jobs", "profession", "show"]);
+    assert_eq!(code, 0, "{out}");
+    let file = home.path("data/out/reports/profession-switch-2026-12-21.json");
+    let run: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+    let rows = |tables: &Value| -> Vec<(String, Value)> {
+        let tables = tables.as_array().unwrap().iter();
+        tables
+            .filter(|t| !text_of(&t["title"]).starts_with("Sample for "))
+            .map(|t| (text_of(&t["title"]).to_owned(), t["rows"].clone()))
+            .collect()
+    };
+    assert!(!rows(&run["tables"]).is_empty(), "{run}");
+    assert_eq!(rows(&page["report"]["tables"]), rows(&run["tables"]));
 
     // Only the rows the page marked are saved.
     let home = Home::new();
