@@ -82,6 +82,10 @@ sys.exit(cli.main(sys.argv[2:]))"#;
 
 #[test]
 fn server_is_ready_only_when_listening_even_if_web_build_is_missing() {
+    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     for built in [true, false] {
         let tmp = tempfile::tempdir().unwrap();
         let addr = TcpListener::bind(("127.0.0.1", 0))
@@ -136,6 +140,10 @@ fn connect_when_ready(
 
 #[test]
 fn occupied_port_never_announces_readiness() {
+    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let holder = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = holder.local_addr().unwrap().port();
@@ -168,6 +176,10 @@ cb = seed['cb']
 
 #[test]
 fn seed_stops_on_failure_and_restores_environment_and_input() {
+    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let (out, err) = observe(
         tmp.path(),
@@ -208,6 +220,10 @@ except SystemExit as exc:
 
 #[test]
 fn native_readiness_requires_the_expected_front_and_handler() {
+    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     for port in [8799, 8798] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -264,6 +280,10 @@ print(json.dumps(result),file=sys.stderr)"#,
 
 #[test]
 fn web_seed_refuses_an_unmarked_home_before_any_write() {
+    // Retired with Python (#304): it runs tests/e2e/web_seed.py.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     for entry in ["native", "next-step", "shell", "web-seed"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();

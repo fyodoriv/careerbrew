@@ -118,6 +118,10 @@ mod session_contract {
     #[test]
     fn day_run_keeps_both_session_contracts() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        // The two can only drift while the Python file exists (#304).
+        if crate::project::python_retired(root) {
+            return;
+        }
         let mut expected = Contracts::default();
         visit(
             &read(root, "src/careerbrew/work/sessions.py").unwrap(),

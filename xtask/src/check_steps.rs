@@ -210,6 +210,18 @@ impl Gate {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "auto".into());
             self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
+        }
+        // #304 removed the Python code; the workflows still ask for these names.
+        if !Path::new("pyproject.toml").is_file() && Path::new("crates/cbcli/registry").is_dir() {
+            for name in ["format", "lint", "types", "unit"] {
+                self.step(name, || {
+                    println!("retired: #304 removed the Python code");
+                    true
+                })?;
+            }
+        }
+        // These two read no Python, so they stay when pyproject.toml goes (#2462).
+        if Path::new("pyproject.toml").is_file() || Path::new("crates/cbcli/registry").is_dir() {
             self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",

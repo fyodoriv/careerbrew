@@ -5,14 +5,24 @@ SCRIPT="$(cd "$(dirname "$0")" && pwd)/block-local-tests.sh"
 FAIL=0
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/block-local-tests.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
-# A fake careerbrew checkout (the two marker files) and two plain folders.
+# Fake careerbrew checkouts (one for each marker) and two plain folders.
 CHECKOUT="$TMP/careerbrew"
 OTHER="$TMP/other"
 LOOKALIKE="$TMP/lookalike"
-mkdir -p "$CHECKOUT/scripts" "$CHECKOUT/web" "$OTHER" "$LOOKALIKE/scripts"
+NATIVE="$TMP/native"
+UNNAMED="$TMP/unnamed"
+mkdir -p "$CHECKOUT/scripts" "$CHECKOUT/web" "$OTHER" "$LOOKALIKE/scripts" \
+  "$NATIVE/scripts" "$UNNAMED/scripts" "$UNNAMED/hooks"
+# A checkout without pyproject.toml, and one that lost both names.
+printf '[workspace]\n\n[workspace.metadata.careerbrew]\nname = "careerbrew"\n' > "$NATIVE/Cargo.toml"
+: > "$NATIVE/scripts/check.sh"
+: > "$UNNAMED/scripts/check.sh"
+: > "$UNNAMED/hooks/block-local-tests.sh"
 printf '[project]\nname = "careerbrew"\n' > "$CHECKOUT/pyproject.toml"
 : > "$CHECKOUT/scripts/check.sh"
 printf '[project]\nname = "other"\n' > "$LOOKALIKE/pyproject.toml"
+# The name outside the metadata table does not count.
+printf '[package]\nname = "careerbrew"\n' > "$LOOKALIKE/Cargo.toml"
 : > "$LOOKALIKE/scripts/check.sh"
 unset CAREERBREW_ALLOW_LOCAL_TESTS
 
@@ -130,6 +140,14 @@ check 0 "uv run pytest" "$OTHER"
 check 0 "scripts/check.sh" "$LOOKALIKE"
 
 # Opt-out from the hook's own environment.
+check 2 "cargo test" "$NATIVE"
+check 2 "cargo test" "$UNNAMED"
+check 0 "cargo test" "$LOOKALIKE"
+# A checkout that lost both names still says why it blocks.
+msg=$(printf '%s' '{"tool_input":{"command":"cargo test"}}' \
+  | (cd "$UNNAMED" && bash "$SCRIPT" 2>&1 >/dev/null))
+case "$msg" in *"no manifest names careerbrew"*) ;; *) echo "FAIL: no note for a lost name"; FAIL=1 ;; esac
+
 check 0 "uv run pytest" "$CHECKOUT" "CAREERBREW_ALLOW_LOCAL_TESTS=1"
 # Setting it in the command text does not opt out.
 check 2 "CAREERBREW_ALLOW_LOCAL_TESTS=1 uv run pytest"

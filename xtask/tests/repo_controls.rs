@@ -200,8 +200,9 @@ fn feedback_destination_matches_the_live_package_and_author() {
     let address = link.captures(&readme).expect("missing repository link");
     let repo = &address[1];
     let owner = repo.split_once('/').unwrap().0;
-    let project: toml::Table = toml::from_str(&text("pyproject.toml")).unwrap();
-    let author = project["project"]["authors"][0]["name"]
+    let project =
+        careerbrew_xtask::project::table(|path| fs::read_to_string(root().join(path)).ok());
+    let author = project["authors"][0]["name"]
         .as_str()
         .unwrap()
         .split_whitespace()
@@ -216,6 +217,9 @@ fn feedback_destination_matches_the_live_package_and_author() {
     );
 
     // Read the package attributes used by callers while Python ships.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = tempfile::tempdir().unwrap();
     let (status, stdout, _) = run(
         Command::new(root().join(".venv/bin/python"))
