@@ -501,6 +501,7 @@ __pycache__/
 !/xtask/src/bin/open-work.rs
 !/xtask/src/hosted_status.rs
 !/xtask/src/stories.rs
+!/xtask/src/project.rs
 !/xtask/src/bin/check-stories/
 !/xtask/src/bin/check-stories/main.rs
 !/xtask/src/workflows.rs
@@ -537,6 +538,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/project_identity.rs
 !/xtask/tests/web_answers.rs
 !/xtask/tests/policy_vectors.rs
 !/xtask/tests/activation_manifest.rs
