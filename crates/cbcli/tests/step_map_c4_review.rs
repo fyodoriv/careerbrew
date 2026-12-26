@@ -317,6 +317,7 @@ fn a_review_read_takes_a_direct_answer_and_follows_no_redirect() {
             assert_eq!(result["dropped"], json!([]), "{status}: {out}");
             assert_eq!(result["ask"][0]["id"], id.as_str(), "{status}");
             assert_eq!(result["ask"][0]["state"], "unknown", "{status}: {out}");
+            assert_eq!(result["ask"][0]["recheck"], "review-pr", "{status}: {out}");
             assert_eq!(day_bytes(&home), before, "{status}");
         }
         for private in [CANARY, TOKEN, "example/review-demo", &first, &second] {
