@@ -26,7 +26,7 @@ fn same(id: &'static str, evidence: &'static str) {
     });
     // The console script must run the binary built here, not an older one.
     native_checkout(&mut home);
-    assert_same(&home, &["day", "inbox"], false, id);
+    assert_same(&home, &["day", "inbox"], true, id);
 }
 
 #[test]
