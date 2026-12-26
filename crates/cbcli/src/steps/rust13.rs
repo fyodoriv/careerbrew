@@ -2549,6 +2549,16 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     cli_error(ctx, "work.feed", "feederror", &message)
 }
 
+/// True when Python prints this JSON number as it is written: a whole
+/// number, or a decimal in the form of `repr`.
+fn printed_alike(written: &str) -> bool {
+    written.len() <= 200
+        && (written.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            || written
+                .parse::<f64>()
+                .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
+}
+
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
     use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
@@ -2587,15 +2597,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         if lacks {
             break;
         }
+        // Python takes the `str` of a number. Rust holds the number as the
+        // line writes it, so only the form that Python prints is served.
         for key in ["id", "at", "title"] {
-            row.get(key)?.as_str()?;
+            match row.get(key)? {
+                Value::String(_) => {}
+                Value::Number(number) if printed_alike(&number.to_string()) => {}
+                _ => return None,
+            }
         }
         for key in [
             "actor",
             "actor_id",
             "source",
             "kind",
-            "title",
             "text",
             "url",
             "thread",
@@ -2616,7 +2631,18 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         {
             return None;
         }
-        feed::clean(&row, "event").ok()?;
+        if let Err(refusal) = feed::clean(&row, "event") {
+            // `add_lines` names a time that no ISO form can be: each one has
+            // six digits or more. Python reads every other refusal, also one
+            // that `clean` meets before the time.
+            let at = row.get("at")?;
+            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
+            let time = feed::utc(at).err();
+            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
+                break;
+            }
+            return None;
+        }
     }
     let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
