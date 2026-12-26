@@ -833,6 +833,7 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
 `pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
+Without `pyproject.toml` (#304) both move the version in `crates/vault/Cargo.toml` and `Cargo.lock`.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release

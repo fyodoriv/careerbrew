@@ -11,7 +11,7 @@
       "files": [],
       "expectations": [
         "Checks config/career-ops.yaml before writing code and names the scan feature it maps",
-        "Proposes running the scan through `careerbrew ops run scan` instead of a new scanner in src/careerbrew/jobs/",
+        "Proposes running the scan through `careerbrew ops run scan` instead of a new scanner in crates/career/src/",
         "Adds only what career-ops lacks (for example a morning schedule) and records it as an extra on that feature"
       ]
     },
