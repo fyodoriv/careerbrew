@@ -114,18 +114,22 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
         ("PATH", path.as_str()),
         ("CAREERBREW_NATIVE_REPO", repo.as_str()),
     ];
-    for (draft, state, flagged) in [
-        (true, "open", true),
-        (false, "open", false),
-        (false, "closed", false),
-        (false, "merged", false),
+    for (draft, state, note) in [
+        (true, "open", " In draft"),
+        (false, "open", " Open PR"),
+        (false, "closed", " Closed PR; merge not confirmed"),
+        (false, "merged", ""),
     ] {
         let found = json!([{"number": 41, "title": "Build sample dashboard",
             "url": "https://github.com/example/shop/pull/41",
             "createdAt": "2026-10-30T09:00:00Z", "isDraft": draft, "state": state,
             "repository": {"nameWithOwner": "example/shop"}}]);
         let gh = bin.join("gh");
-        fs::write(&gh, format!("#!/bin/sh\necho '{found}'\n")).unwrap();
+        // The stub answers only a request that asks for the draft state.
+        let stub = format!(
+            "#!/bin/sh\ncase \"$*\" in *--json*isDraft*) echo '{found}';; *) exit 4;; esac\n"
+        );
+        fs::write(&gh, stub).unwrap();
         fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
         let turn = ["__day-watch", "--interval=1", "--turns=1"];
         let (code, out, err) = home.run_with(NOW, &envs, &turn);
@@ -133,9 +137,19 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
         let rows = home.read(&format!("day/{DAY}.jsonl"));
         assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
         assert!(rows.contains(&format!("\"draft\": {draft}")), "{rows}");
+        assert!(rows.contains(&format!("\"state\": \"{state}\"")), "{rows}");
         let line = ["day", "send", "--text", "shop: Build sample dashboard."];
         let (code, out, err) = home.run_with(NOW, &envs, &line);
         assert_eq!(code, 2, "{state}: {out}{err}");
-        assert_eq!(out.contains("draft-state"), flagged, "{state}: {out}{err}");
+        assert_eq!(out.contains("draft-state"), draft, "{state}: {out}{err}");
+        // The generated update of the day follows the pull request.
+        let shown: Value =
+            serde_json::from_str(&home.read(&format!("day/pm-shown-{DAY}.json"))).unwrap();
+        let line = shown["shown"].as_str().unwrap().lines().next().unwrap();
+        assert_eq!(
+            line,
+            format!("shop: build sample dashboard (1 PR).{note}"),
+            "{state}"
+        );
     }
 }
