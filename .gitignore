@@ -325,6 +325,8 @@ __pycache__/
 !/crates/cbcli/tests/handover_project_records.rs
 !/crates/cbcli/tests/handover_review_parity.rs
 !/crates/cbcli/tests/remaining_work_handover.rs
+!/crates/cbcli/tests/remaining_work_live.rs
+!/crates/cbcli/tests/remaining_work_native.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/checkup_refresh.rs
 !/crates/cbcli/tests/connect_prompts.rs
