@@ -552,6 +552,7 @@ fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
         ("open", pr(false, "open"), Some(r#""draft": false"#)),
         ("merged", pr(false, "merged"), Some(r#""state": "merged""#)),
         ("failing", "exit 4".to_owned(), None),
+        ("not-json", "echo 'sample text'".to_owned(), None),
     ] {
         fake_tools(&mut h, &[("gh", &gh)]);
         age_cursors(&h);
