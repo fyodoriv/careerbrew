@@ -1904,7 +1904,7 @@ fn changes_ladder_replan_prints_a_list_or_a_decimal_field_like_python() {
         PLAIN,
         (
             "ladders/listed.yaml",
-            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n      - 1.0e+16\n      - {Reviews: \"the user's need\"}\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}}\n",
+            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n      - 1.0e+16\n      - {Reviews: \"the user's need\"}\n      - {2027: x}\n      - {b: 1, a: 2}\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}, two: {looks_like: [{3: a, 4: b}]}}\n",
         ),
         ("settings.yaml", "ladder: listed\ntarget_level: one\n"),
     ]);
@@ -2078,6 +2078,36 @@ fn changes_replan_writes_through_linked_outputs_like_python() {
     assert_same(&home, &["changes"], true, "linked outputs");
 }
 
+/// Python writes through a linked `changes` or `prep` folder and a linked
+/// `prep/stale.json`, and so does the binary.
+#[cfg(unix)]
+#[test]
+fn changes_replan_writes_through_linked_folders_like_python() {
+    strict(NOW);
+    for (id, marks) in [("linked folders", false), ("a linked mark file", true)] {
+        let mut home = ladder_home(&[PLAIN, LADDER]);
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        let snap = home._dir.path().join("snap");
+        let data = snap.join("data");
+        if marks {
+            std::fs::create_dir_all(data.join("prep")).unwrap();
+            std::fs::write(snap.join("kept-stale"), "{}").unwrap();
+            std::os::unix::fs::symlink("../../kept-stale", data.join("prep/stale.json")).unwrap();
+        } else {
+            for name in ["changes", "prep"] {
+                let kept = snap.join(format!("kept-{name}"));
+                if data.join(name).exists() {
+                    std::fs::rename(data.join(name), &kept).unwrap();
+                } else {
+                    std::fs::create_dir_all(&kept).unwrap();
+                }
+                std::os::unix::fs::symlink(format!("../kept-{name}"), data.join(name)).unwrap();
+            }
+        }
+        assert_same(&home, &["changes"], true, id);
+    }
+}
+
 /// Python stops on a broken `out` link (src/careerbrew/paths.py:35).
 #[cfg(unix)]
 #[test]
@@ -2170,10 +2200,8 @@ fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
 fn changes_ladder_replan_keeps_text_only_python_prints() {
     strict(NOW);
     for field in [
-        "how_to_close: {b: 1, a: 2}",
-        "how_to_close: [{2027: x}]",
-        "descriptions: {one: {true: x}}",
-        "examples: {one: {looks_like: [{2027: x}]}}",
+        "how_to_close: {2027: x, 9: y}",
+        "how_to_close: []",
         "how_to_close: 2026-01-01 10:00:00",
         "descriptions: {one: 2026-01-01 10:00:00}",
         "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
