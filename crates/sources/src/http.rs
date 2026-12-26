@@ -138,7 +138,7 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
 pub fn same_origin(a: &str, b: &str) -> bool {
     matches!(
         (parse_url(a), parse_url(b)),
-        (Ok(a), Ok(b)) if (a.scheme, a.host, a.port) == (b.scheme, b.host, b.port)
+        (Ok(a), Ok(b)) if (&a.scheme, &a.host, a.port) == (&b.scheme, &b.host, b.port)
     )
 }
 
