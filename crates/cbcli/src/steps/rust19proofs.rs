@@ -33,13 +33,25 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if show && !super::unowned::utf8_stdout() {
             return None;
         }
+        let month = args.text("month").unwrap_or("");
+        if !month.is_empty() && !month_shape(month) {
+            return super::said(
+                refused("a month is written YYYY-MM"),
+                &terms,
+                super::Said::One,
+            );
+        }
         let groups = query(args, load(&store, &path)?, &terms, show)?;
         return render(args, ctx, groups, &terms, show);
     }
     pin_clock(&ctx.root)?;
     let reason = clean(args.text("reason")?)?;
     if reason.is_empty() {
-        return None;
+        let why = match args.text("field") {
+            Some(_) => "a correction needs a reason",
+            None => "retiring a proof needs a reason",
+        };
+        return super::said(refused(why), &terms, super::Said::One);
     }
     let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = load(&store, &path)?;
@@ -51,6 +63,12 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 2,
             ));
         };
+        if let (Some(field), Some(value)) = (args.text("field"), args.text("value")) {
+            let value = clean(value)?;
+            if correction(rec, field, value).is_none() {
+                return Some(refused(&bad_correction(rec, field, value)?));
+            }
+        }
         let (action, text) = edit(rec, args, reason, &ctx.root)?;
         if let Some(action) = action {
             let data = rows.iter().map(to_canon).collect::<Vec<_>>();
@@ -156,6 +174,51 @@ fn correction(rec: &Value, field: &str, value: &str) -> Option<Value> {
         _ => return None,
     }
     Some(json!(value))
+}
+
+fn refused(why: &str) -> Outcome {
+    out(format!("error: {why} (breaks US-129)\n"), 2)
+}
+
+/// Python's month shape: four digits, then 01 to 12.
+fn month_shape(month: &str) -> bool {
+    let bytes = month.as_bytes();
+    bytes.len() == 7
+        && bytes[4] == b'-'
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[5..].iter().all(u8::is_ascii_digit)
+        && matches!(month[5..].parse(), Ok(1..=12u8))
+}
+
+/// Why Python refuses a value that `correction` turned down. `None` means
+/// Python may accept it, so only Python decides.
+fn bad_correction(rec: &Value, field: &str, value: &str) -> Option<String> {
+    let token = super::rust19intake::proof_token(value);
+    let choice = |list: &[&str]| {
+        if value.is_empty() {
+            (rec["verdict"] == "pass").then(|| format!("a proof with verdict pass needs a {field}"))
+        } else {
+            let known = list.contains(&token.as_str())
+                || matches!(
+                    token.as_str(),
+                    "proof-of-concept" | "review" | "in-progress"
+                )
+                || token.contains("--")
+                || !value.is_ascii();
+            (!known).then(|| format!("{field} is one of: {}", list.join(", ")))
+        }
+    };
+    let why = match field {
+        "claim" => "a claim holds 1 to 2000 characters",
+        "metric" => "a metric needs its scope: correct metric-scope first",
+        "metric-scope" => "a metric needs its scope: correct metric to empty first",
+        "role" => return choice(&ROLES),
+        "status" => return choice(&STATUSES),
+        "when" if value.is_empty() => "a day is written YYYY-MM-DD",
+        "when" => super::rust19intake::window_refusal(&json!(value))?,
+        _ => return None,
+    };
+    Some(why.to_owned())
 }
 
 fn edit(

@@ -392,8 +392,9 @@ pub fn read_url(url: &str) -> Result<String> {
         .map_err(|error| {
             let reason = match (error.class, error.status) {
                 ("HTTPError", Some(status)) => format!("url answered {status}"),
-                ("URLError", _) => "url could not be read (URLError)".into(),
-                ("TimeoutError", _) => "url could not be read (TimeoutError)".into(),
+                (class @ ("URLError" | "TimeoutError" | "OSError" | "FileNotFoundError"), _) => {
+                    format!("url could not be read ({class})")
+                }
                 _ => error.message,
             };
             crate::error("ReadError", reason)

@@ -87,7 +87,7 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
     if Regex::new(r"^t\d{3,}$").unwrap().is_match(raw) {
         return Ok(("task".into(), raw.into()));
     }
-    if raw.starts_with('#') && Regex::new(r"^#[\w.-]+$").unwrap().is_match(raw) {
+    if raw.starts_with('#') && Regex::new(r"^#[\p{L}\p{N}_.-]+$").unwrap().is_match(raw) {
         let id = Regex::new(r"^#[CGD][A-Z0-9]+$").unwrap().is_match(raw);
         return Ok(("chat".into(), if id { raw[1..].into() } else { raw.into() }));
     }
@@ -95,7 +95,11 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
         return Ok(("tracker".into(), raw.into()));
     }
     if raw.contains("://") {
-        let url = split_url(raw).ok_or_else(|| read_error("invalid URL"))?;
+        // `urlsplit` drops outer control characters, tabs and line breaks.
+        let link = raw
+            .trim_start_matches(|c: char| c <= ' ')
+            .replace(['\t', '\r', '\n'], "");
+        let url = split_url(&link).ok_or_else(|| read_error("invalid URL"))?;
         if url.path.starts_with("/pages/") {
             return Ok(("url".into(), raw.into()));
         }
@@ -105,10 +109,10 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
         {
             return Ok(("tracker".into(), found[1].into()));
         }
-        let host = hostname(raw);
+        let host = hostname(&link);
         if host == "github.com" || host.starts_with("github.") {
-            if let Some(item) = github_item(raw) {
-                return Ok(("url".into(), canonical_item(raw, &item)));
+            if let Some(item) = github_item(&link) {
+                return Ok(("url".into(), canonical_item(&link, &item)));
             }
             let parts = url
                 .path
@@ -120,12 +124,18 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
             }
         }
         if host == "docs.google.com" {
-            if let Some(found) = Regex::new(r"/d/([\w-]+)").unwrap().captures(url.path) {
+            if let Some(found) = Regex::new(r"/d/([\p{L}\p{N}_-]+)")
+                .unwrap()
+                .captures(url.path)
+            {
                 return Ok(("doc".into(), found[1].into()));
             }
         }
         if host.ends_with("slack.com") {
-            if let Some(found) = Regex::new(r"/archives/(\w+)").unwrap().captures(url.path) {
+            if let Some(found) = Regex::new(r"/archives/([\p{L}\p{N}_]+)")
+                .unwrap()
+                .captures(url.path)
+            {
                 return Ok(("chat".into(), found[1].into()));
             }
         }
@@ -138,7 +148,10 @@ pub fn detect(reference: &str) -> Result<(String, String)> {
             path.canonicalize()?.to_string_lossy().into_owned(),
         ));
     }
-    if Regex::new(r"^[\w.-]+/[\w.-]+$").unwrap().is_match(raw) {
+    if Regex::new(r"^[\p{L}\p{N}_.-]+/[\p{L}\p{N}_.-]+$")
+        .unwrap()
+        .is_match(raw)
+    {
         return Ok(("repo".into(), raw.into()));
     }
     Err(read_error(format!(

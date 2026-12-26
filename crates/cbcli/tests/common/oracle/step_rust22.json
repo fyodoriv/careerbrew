@@ -1,0 +1,785 @@
+{
+  "cases": {
+    "a_leetcode_sync_matches_python#0": {
+      "args": [
+        "exercises",
+        "sync",
+        "--leetcode",
+        "someone"
+      ],
+      "label": "exercises.sync leetcode",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"exercise.sync\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 110 7a52751b05862fa6"
+        ],
+        "stdout": "marked solved: 1 exercise(s) (1 new; 1 total) · not in the curriculum: 1\n"
+      },
+      "served": true,
+      "start": "fb98d357371e9784abdebeb920e449cde024bc9f773588d8428cf27a6d4a49c4"
+    },
+    "a_leetcode_sync_matches_python#1": {
+      "args": [
+        "exercises",
+        "sync",
+        "--leetcode",
+        "not a name"
+      ],
+      "label": "exercises.sync bad username",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "give your public LeetCode username\n"
+      },
+      "served": true,
+      "start": "531a59204baa672c5716c1531bece68823dfd317aee90597ed8ae3eaa55c2457"
+    },
+    "exercise_outputs_with_matching_terms#0": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercise output with matching terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "sensitive-terms.txt 45 977d7d16b5433d3e"
+        ],
+        "stdout": "  1  arrays and hashing       easy   contains-duplicate                   \n  2  arrays and hashing       easy   valid-anagram                        \n  3  arrays and hashing       easy   [REDACTED]                              \n  4  arrays and hashing       medium group-anagrams                       \n  5  arrays and hashing       medium top-k-frequent-elements              \n  6  arrays and hashing       medium encode-and-decode-strings            \n  7  arrays and hashing       medium product-of-array-except-self         \n  8  arrays and hashing       medium valid-sudoku                         \n  9  arrays and hashing       medium longest-consecutive-sequence         \n 10  two pointers             easy   valid-palindrome                     \n 11  two pointers             medium [REDACTED]-ii-input-array-is-sorted     \n 12  two pointers             medium 3sum                                 \n 13  two pointers             medium container-with-most-water            \n 14  two pointers             hard   trapping-rain-water                  \n 15  sliding window           easy   best-time-to-buy-and-sell-stock      \n 16  sliding window           medium longest-substring-without-repeating-characters \n 17  sliding window           medium longest-repeating-character-replacement \n 18  sliding window           medium permutation-in-string                \n 19  sliding window           hard   minimum-window-substring             \n 20  sliding window           hard   sliding-window-maximum               \n 21  stack                    easy   valid-parentheses                    \n 22  stack                    medium min-stack                            \n 23  stack                    medium evaluate-reverse-polish-notation     \n 24  stack                    medium generate-parentheses                 \n 25  stack                    medium daily-temperatures                   \n 26  stack                    medium car-fleet                            \n 27  stack                    hard   largest-rectangle-in-histogram       \n 28  binary search            easy   binary-search                        \n 29  binary search            medium search-a-2d-matrix                   \n 30  binary search            medium koko-eating-bananas                  \n 31  binary search            medium find-minimum-in-rotated-sorted-array \n 32  binary search            medium search-in-rotated-sorted-array       \n 33  binary search            medium time-based-key-value-store           \n 34  binary search            hard   median-of-two-sorted-arrays          \n 35  linked list              easy   reverse-linked-list                  \n 36  linked list              easy   merge-two-sorted-lists               \n 37  linked list              medium reorder-list                         \n 38  linked list              medium remove-nth-node-from-end-of-list     \n 39  linked list              medium copy-list-with-random-pointer        \n 40  linked list              medium add-two-numbers                      \n 41  linked list              easy   linked-list-cycle                    \n 42  linked list              medium find-the-duplicate-number            \n 43  linked list              medium lru-cache                            \n 44  linked list              hard   merge-k-sorted-lists                 \n 45  linked list              hard   reverse-nodes-in-k-group             \n 46  trees                    easy   invert-binary-tree                   \n 47  trees                    easy   maximum-depth-of-binary-tree         \n 48  trees                    easy   diameter-of-binary-tree              \n 49  trees                    easy   balanced-binary-tree                 \n 50  trees                    easy   same-tree                            \n 51  trees                    easy   subtree-of-another-tree              \n 52  trees                    medium lowest-common-ancestor-of-a-binary-search-tree \n 53  trees                    medium binary-tree-level-order-traversal    \n 54  trees                    medium binary-tree-right-side-view          \n 55  trees                    medium count-good-nodes-in-binary-tree      \n 56  trees                    medium validate-binary-search-tree          \n 57  trees                    medium kth-smallest-element-in-a-bst        \n 58  trees                    medium construct-binary-tree-from-preorder-and-inorder-traversal \n 59  trees                    hard   binary-tree-maximum-path-sum         \n 60  trees                    hard   serialize-and-deserialize-binary-tree \n 61  tries                    medium implement-trie-prefix-tree           \n 62  tries                    medium design-add-and-search-words-data-structure \n 63  tries                    hard   word-search-ii                       \n 64  heap                     easy   kth-largest-in-stream                \n 65  heap                     easy   last-stone-weight                    \n 66  heap                     medium k-closest-points                     \n 67  heap                     medium kth-largest-in-array                 \n 68  heap                     medium task-scheduler                       \n 69  heap                     medium design-twitter                       \n 70  heap                     hard   median-of-stream                     \n 71  backtracking             medium subsets                              \n 72  backtracking             medium combination-sum                      \n 73  backtracking             medium permutations                         \n 74  backtracking             medium subsets-with-duplicates              \n 75  backtracking             medium combination-sum-once                 \n 76  backtracking             medium word-search                          \n 77  backtracking             medium palindrome-partitioning              \n 78  backtracking             medium phone-letter-combinations            \n 79  backtracking             hard   n-queens                             \n 80  graphs                   medium number-of-islands                    \n 81  graphs                   medium clone-graph                          \n 82  graphs                   medium max-area-of-island                   \n 83  graphs                   medium pacific-atlantic                     \n 84  graphs                   medium surrounded-regions                   \n 85  graphs                   medium rotting-oranges                      \n 86  graphs                   medium walls-and-gates                      \n 87  graphs                   medium course-schedule                      \n 88  graphs                   medium course-order                         \n 89  graphs                   medium redundant-connection                 \n 90  graphs                   medium connected-components                 \n 91  graphs                   medium graph-valid-tree                     \n 92  graphs                   hard   word-ladder                          \n 93  advanced graphs          hard   reconstruct-itinerary                \n 94  advanced graphs          medium min-cost-connect-points              \n 95  advanced graphs          medium network-delay-time                   \n 96  advanced graphs          hard   swim-in-rising-water                 \n 97  advanced graphs          hard   alien-dictionary                     \n 98  advanced graphs          medium cheapest-flights-k-stops             \n 99  1-d dynamic programming  easy   climbing-stairs                      \n100  1-d dynamic programming  easy   min-cost-climbing-stairs             \n101  1-d dynamic programming  medium house-robber                         \n102  1-d dynamic programming  medium house-robber-ii                      \n103  1-d dynamic programming  medium longest-palindromic-substring        \n104  1-d dynamic programming  medium palindromic-substrings               \n105  1-d dynamic programming  medium decode-ways                          \n106  1-d dynamic programming  medium coin-change                          \n107  1-d dynamic programming  medium maximum-product-subarray             \n108  1-d dynamic programming  medium word-break                           \n109  1-d dynamic programming  medium longest-increasing-subsequence       \n110  1-d dynamic programming  medium partition-equal-subset-sum           \n111  2-d dynamic programming  medium unique-paths                         \n112  2-d dynamic programming  medium longest-common-subsequence           \n113  2-d dynamic programming  medium stock-cooldown                       \n114  2-d dynamic programming  medium coin-change-ii                       \n115  2-d dynamic programming  medium target-sum                           \n116  2-d dynamic programming  medium interleaving-string                  \n117  2-d dynamic programming  hard   longest-increasing-path-matrix       \n118  2-d dynamic programming  hard   distinct-subsequences                \n119  2-d dynamic programming  medium edit-distance                        \n120  2-d dynamic programming  hard   burst-balloons                       \n121  2-d dynamic programming  hard   regex-matching                       \n122  greedy                   medium maximum-subarray                     \n123  greedy                   medium jump-game                            \n124  greedy                   medium jump-game-ii                         \n125  greedy                   medium gas-station                          \n126  greedy                   medium hand-of-straights                    \n127  greedy                   medium merge-triplets-to-form-target-triplet \n128  greedy                   medium partition-labels                     \n129  greedy                   medium valid-parenthesis-string             \n130  intervals                medium insert-interval                      \n131  intervals                medium merge-intervals                      \n132  intervals                medium non-overlapping-intervals            \n133  intervals                easy   meeting-rooms                        \n134  intervals                medium meeting-rooms-ii                     \n135  intervals                hard   minimum-interval-to-include-each-query \n136  math and geometry        medium rotate-image                         \n137  math and geometry        medium spiral-matrix                        \n138  math and geometry        medium set-matrix-zeroes                    \n139  math and geometry        easy   happy-number                         \n140  math and geometry        easy   plus-one                             \n141  math and geometry        medium powx-n                               \n142  math and geometry        medium multiply-strings                     \n143  math and geometry        medium detect-squares                       \n144  bit manipulation         easy   single-number                        \n145  bit manipulation         easy   number-of-1-bits                     \n146  bit manipulation         easy   counting-bits                        \n147  bit manipulation         easy   reverse-bits                         \n148  bit manipulation         easy   [REDACTED]-number                       \n149  bit manipulation         medium sum-of-two-integers                  \n150  bit manipulation         medium reverse-integer                      \n151  trees                    medium sum-root-to-leaf-numbers             \n201  python for ai work       easy   parse-jsonl-log                      \n202  python for ai work       easy   batch-items                          \n203  python for ai work       easy   average-by-group                     \n204  python for ai work       medium run-with-limit                       \n205  calling a model          easy   build-messages                       \n206  calling a model          medium fit-token-budget                     \n207  calling a model          medium join-stream-events                   \n208  calling a model          medium find-json-in-reply                   \n209  calling a model          medium check-reply-shape                    \n210  calling a model          medium plan-retries                         \n211  prompts and context      easy   fill-prompt-template                 \n212  prompts and context      medium pick-few-shot-examples               \n213  prompts and context      medium pack-context                         \n214  prompts and context      medium compact-chat-history                 \n215  search and retrieval     easy   chunk-text                           \n216  search and retrieval     easy   nearest-by-cosine                    \n217  search and retrieval     medium bm25-score                           \n218  search and retrieval     medium fuse-rankings                        \n219  search and retrieval     medium recall-and-mrr                       \n220  search and retrieval     medium ndcg-at-k                            \n221  search and retrieval     medium check-citations                      \n222  evals                    medium exact-and-f1                         \n223  evals                    medium judge-agreement                      \n224  evals                    medium pass-rate-range                      \n225  evals                    medium compare-two-prompts                  \n226  evals                    easy   find-regressions                     \n227  evals                    medium ship-or-hold                         \n228  evals                    medium judge-order-bias                     \n229  agents and tools         medium run-tool-call                        \n230  agents and tools         medium agent-loop                           \n231  agents and tools         medium spot-stuck-agent                     \n232  agents and tools         medium ask-before-risky-tools               \n233  agents and tools         medium order-tool-calls                     \n234  agents and tools         medium agent-memory                         \n235  agents and tools         medium score-agent-run                      \n236  safety                   medium mask-private-data                    \n237  safety                   medium wrap-untrusted-text                  \n238  safety                   medium allow-list-links                     \n239  safety                   medium apply-output-rules                   \n240  cost speed and logs      easy   price-a-call                         \n241  cost speed and logs      easy   latency-percentiles                  \n242  cost speed and logs      medium token-bucket                         \n243  cost speed and logs      medium near-match-cache                     \n244  cost speed and logs      medium slowest-path-in-trace                \n245  cost speed and logs      medium cheap-model-first                    \n246  how models work          medium softmax-with-temperature             \n247  how models work          medium top-p-filter                         \n248  how models work          medium merge-byte-pairs                     \n249  how models work          hard   attention-by-hand                    \n250  how models work          easy   loss-and-perplexity                  \n251  how models work          hard   beam-search                          \n252  agents and tools         medium answer-mcp-call                      \n"
+      },
+      "served": true,
+      "start": "cfc4b852d69ef7ad94ce1bf160c3f636f209e6724ba092c2debd5330de2670b3"
+    },
+    "exercise_outputs_with_matching_terms#1": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/rows.yaml"
+      ],
+      "label": "exercise output with matching terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "sensitive-terms.txt 45 977d7d16b5433d3e"
+        ],
+        "stdout": "half-done: [REDACTED] difficulty\nhalf-done: [REDACTED] statement\nhalf-done: [REDACTED] function\nhalf-done: [REDACTED] signature\nhalf-done: [REDACTED] tests\nhalf-done: [REDACTED] solution\nhalf-done: [REDACTED] hints\nhalf-done: [REDACTED] lesson\nNone: [REDACTED] id\nNone: [REDACTED] pattern\nNone: [REDACTED] difficulty\nNone: [REDACTED] statement\nNone: [REDACTED] function\nNone: [REDACTED] signature\nNone: [REDACTED] tests\nNone: [REDACTED] solution\nNone: [REDACTED] hints\nNone: [REDACTED] lesson\n42: [REDACTED] order\n42: [REDACTED] pattern\n42: [REDACTED] difficulty\n42: [REDACTED] title\n42: [REDACTED] statement\n42: [REDACTED] function\n42: [REDACTED] signature\n42: [REDACTED] tests\n42: [REDACTED] solution\n42: [REDACTED] hints\n42: [REDACTED] lesson\nexercises: 3 checked, 29 problem(s)\n"
+      },
+      "served": true,
+      "start": "91ac5f54b99c08467775ee3c0f3edefbc48ffe9bf839d4c5d9301a2c44625b90"
+    },
+    "exercise_outputs_with_matching_terms#2": {
+      "args": [
+        "exercises",
+        "submit",
+        "no-such-exercise",
+        "no-such-answer.py"
+      ],
+      "label": "exercise output with matching terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "sensitive-terms.txt 45 977d7d16b5433d3e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '[REDACTED].py'\n"
+      },
+      "served": true,
+      "start": "2f0928bee72cefd891d6b836bf90e86bf6483abc3d56022a69fca264c290be57"
+    },
+    "exercise_outputs_with_matching_terms#3": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "exercise output with matching terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "sensitive-terms.txt 45 977d7d16b5433d3e",
+          "tutor/synced-solved.json 97 0ac6954d2ae36278"
+        ],
+        "stdout": "[REDACTED]: 1 exercise(s) (1 new; 1 total)\n"
+      },
+      "served": true,
+      "start": "4eff4af57f5d8c69a46e07e94b79dc5836bb776afd6c6101e08f9c5cdf66c325"
+    },
+    "exercises_check_matches_python#0": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/rows.yaml"
+      ],
+      "label": "exercises.check rows.yaml",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "half-done: missing difficulty\nhalf-done: missing statement\nhalf-done: missing function\nhalf-done: missing signature\nhalf-done: missing tests\nhalf-done: missing solution\nhalf-done: missing hints\nhalf-done: missing lesson\nNone: missing id\nNone: missing pattern\nNone: missing difficulty\nNone: missing statement\nNone: missing function\nNone: missing signature\nNone: missing tests\nNone: missing solution\nNone: missing hints\nNone: missing lesson\n42: missing order\n42: missing pattern\n42: missing difficulty\n42: missing title\n42: missing statement\n42: missing function\n42: missing signature\n42: missing tests\n42: missing solution\n42: missing hints\n42: missing lesson\nexercises: 3 checked, 29 problem(s)\n"
+      },
+      "served": true,
+      "start": "eca17fe099b0e4dda3ea66551242b1ae3aab7966fd86d79cddf487bdc1adb40d"
+    },
+    "exercises_check_matches_python#1": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/one.yaml"
+      ],
+      "label": "exercises.check one.yaml",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "lonely: missing order\nlonely: missing pattern\nlonely: missing difficulty\nlonely: missing title\nlonely: missing statement\nlonely: missing function\nlonely: missing signature\nlonely: missing tests\nlonely: missing solution\nlonely: missing hints\nexercises: 1 checked, 10 problem(s)\n"
+      },
+      "served": true,
+      "start": "95ebc254ff6c667697832bb076dd34e6aee85ab37457335685a3563fdd224ce6"
+    },
+    "exercises_check_matches_python#2": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/empty-list.yaml"
+      ],
+      "label": "exercises.check empty-list.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "exercises: 0 checked, 0 problem(s)\n"
+      },
+      "served": true,
+      "start": "718058570c427ae1d973fe46d985950f95965d38b69b1f169c12d614d5fbf23a"
+    },
+    "exercises_check_matches_python#3": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/gone.yaml"
+      ],
+      "label": "exercises.check missing absolute file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.check\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<root>/live/data/gone.yaml'\n"
+      },
+      "served": true,
+      "start": "d8b679b1032a97b895cc8f695932929e585335b2b3ca46e4ae9804621bd8fc4b"
+    },
+    "exercises_check_matches_python#4": {
+      "args": [
+        "exercises",
+        "check",
+        "no-such-exercise-file.yaml"
+      ],
+      "label": "exercises.check missing relative file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.check\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such-exercise-file.yaml'\n"
+      },
+      "served": true,
+      "start": "2c7e2449d0343f23074f389f54b741cb8cadafb3d1a9d684662dd495652fa4bd"
+    },
+    "exercises_check_matches_python#5": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/scalar.yaml"
+      ],
+      "label": "scalar",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.check\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "3b731b07e46ab6063a3f5235bef044df9189089fe66c343185a311db859e6b76"
+    },
+    "exercises_check_matches_python#6": {
+      "args": [
+        "exercises",
+        "check",
+        "./no-such-exercise-file.yaml"
+      ],
+      "label": "dot path",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.check\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "empty-list.yaml 3 dcd1cd1a2138b85d",
+          "one.yaml 21 690974a6dddfdfe9",
+          "rows.yaml 100 fb6e01b30cefb006",
+          "scalar.yaml 10 531633b6512f5ef4"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such-exercise-file.yaml'\n"
+      },
+      "served": false,
+      "start": "ebc7373227eb1775634fe6dc0c7b41314e5fa3d9244eb7bb5d38210ba604c5fa"
+    },
+    "exercises_list_matches_python#0": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercises.list fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "  1  arrays and hashing       easy   contains-duplicate                   \n  2  arrays and hashing       easy   valid-anagram                        \n  3  arrays and hashing       easy   two-sum                              \n  4  arrays and hashing       medium group-anagrams                       \n  5  arrays and hashing       medium top-k-frequent-elements              \n  6  arrays and hashing       medium encode-and-decode-strings            \n  7  arrays and hashing       medium product-of-array-except-self         \n  8  arrays and hashing       medium valid-sudoku                         \n  9  arrays and hashing       medium longest-consecutive-sequence         \n 10  two pointers             easy   valid-palindrome                     \n 11  two pointers             medium two-sum-ii-input-array-is-sorted     \n 12  two pointers             medium 3sum                                 \n 13  two pointers             medium container-with-most-water            \n 14  two pointers             hard   trapping-rain-water                  \n 15  sliding window           easy   best-time-to-buy-and-sell-stock      \n 16  sliding window           medium longest-substring-without-repeating-characters \n 17  sliding window           medium longest-repeating-character-replacement \n 18  sliding window           medium permutation-in-string                \n 19  sliding window           hard   minimum-window-substring             \n 20  sliding window           hard   sliding-window-maximum               \n 21  stack                    easy   valid-parentheses                    \n 22  stack                    medium min-stack                            \n 23  stack                    medium evaluate-reverse-polish-notation     \n 24  stack                    medium generate-parentheses                 \n 25  stack                    medium daily-temperatures                   \n 26  stack                    medium car-fleet                            \n 27  stack                    hard   largest-rectangle-in-histogram       \n 28  binary search            easy   binary-search                        \n 29  binary search            medium search-a-2d-matrix                   \n 30  binary search            medium koko-eating-bananas                  \n 31  binary search            medium find-minimum-in-rotated-sorted-array \n 32  binary search            medium search-in-rotated-sorted-array       \n 33  binary search            medium time-based-key-value-store           \n 34  binary search            hard   median-of-two-sorted-arrays          \n 35  linked list              easy   reverse-linked-list                  \n 36  linked list              easy   merge-two-sorted-lists               \n 37  linked list              medium reorder-list                         \n 38  linked list              medium remove-nth-node-from-end-of-list     \n 39  linked list              medium copy-list-with-random-pointer        \n 40  linked list              medium add-two-numbers                      \n 41  linked list              easy   linked-list-cycle                    \n 42  linked list              medium find-the-duplicate-number            \n 43  linked list              medium lru-cache                            \n 44  linked list              hard   merge-k-sorted-lists                 \n 45  linked list              hard   reverse-nodes-in-k-group             \n 46  trees                    easy   invert-binary-tree                   \n 47  trees                    easy   maximum-depth-of-binary-tree         \n 48  trees                    easy   diameter-of-binary-tree              \n 49  trees                    easy   balanced-binary-tree                 \n 50  trees                    easy   same-tree                            \n 51  trees                    easy   subtree-of-another-tree              \n 52  trees                    medium lowest-common-ancestor-of-a-binary-search-tree \n 53  trees                    medium binary-tree-level-order-traversal    \n 54  trees                    medium binary-tree-right-side-view          \n 55  trees                    medium count-good-nodes-in-binary-tree      \n 56  trees                    medium validate-binary-search-tree          \n 57  trees                    medium kth-smallest-element-in-a-bst        \n 58  trees                    medium construct-binary-tree-from-preorder-and-inorder-traversal \n 59  trees                    hard   binary-tree-maximum-path-sum         \n 60  trees                    hard   serialize-and-deserialize-binary-tree \n 61  tries                    medium implement-trie-prefix-tree           \n 62  tries                    medium design-add-and-search-words-data-structure \n 63  tries                    hard   word-search-ii                       \n 64  heap                     easy   kth-largest-in-stream                \n 65  heap                     easy   last-stone-weight                    \n 66  heap                     medium k-closest-points                     \n 67  heap                     medium kth-largest-in-array                 \n 68  heap                     medium task-scheduler                       \n 69  heap                     medium design-twitter                       \n 70  heap                     hard   median-of-stream                     \n 71  backtracking             medium subsets                              \n 72  backtracking             medium combination-sum                      \n 73  backtracking             medium permutations                         \n 74  backtracking             medium subsets-with-duplicates              \n 75  backtracking             medium combination-sum-once                 \n 76  backtracking             medium word-search                          \n 77  backtracking             medium palindrome-partitioning              \n 78  backtracking             medium phone-letter-combinations            \n 79  backtracking             hard   n-queens                             \n 80  graphs                   medium number-of-islands                    \n 81  graphs                   medium clone-graph                          \n 82  graphs                   medium max-area-of-island                   \n 83  graphs                   medium pacific-atlantic                     \n 84  graphs                   medium surrounded-regions                   \n 85  graphs                   medium rotting-oranges                      \n 86  graphs                   medium walls-and-gates                      \n 87  graphs                   medium course-schedule                      \n 88  graphs                   medium course-order                         \n 89  graphs                   medium redundant-connection                 \n 90  graphs                   medium connected-components                 \n 91  graphs                   medium graph-valid-tree                     \n 92  graphs                   hard   word-ladder                          \n 93  advanced graphs          hard   reconstruct-itinerary                \n 94  advanced graphs          medium min-cost-connect-points              \n 95  advanced graphs          medium network-delay-time                   \n 96  advanced graphs          hard   swim-in-rising-water                 \n 97  advanced graphs          hard   alien-dictionary                     \n 98  advanced graphs          medium cheapest-flights-k-stops             \n 99  1-d dynamic programming  easy   climbing-stairs                      \n100  1-d dynamic programming  easy   min-cost-climbing-stairs             \n101  1-d dynamic programming  medium house-robber                         \n102  1-d dynamic programming  medium house-robber-ii                      \n103  1-d dynamic programming  medium longest-palindromic-substring        \n104  1-d dynamic programming  medium palindromic-substrings               \n105  1-d dynamic programming  medium decode-ways                          \n106  1-d dynamic programming  medium coin-change                          \n107  1-d dynamic programming  medium maximum-product-subarray             \n108  1-d dynamic programming  medium word-break                           \n109  1-d dynamic programming  medium longest-increasing-subsequence       \n110  1-d dynamic programming  medium partition-equal-subset-sum           \n111  2-d dynamic programming  medium unique-paths                         \n112  2-d dynamic programming  medium longest-common-subsequence           \n113  2-d dynamic programming  medium stock-cooldown                       \n114  2-d dynamic programming  medium coin-change-ii                       \n115  2-d dynamic programming  medium target-sum                           \n116  2-d dynamic programming  medium interleaving-string                  \n117  2-d dynamic programming  hard   longest-increasing-path-matrix       \n118  2-d dynamic programming  hard   distinct-subsequences                \n119  2-d dynamic programming  medium edit-distance                        \n120  2-d dynamic programming  hard   burst-balloons                       \n121  2-d dynamic programming  hard   regex-matching                       \n122  greedy                   medium maximum-subarray                     \n123  greedy                   medium jump-game                            \n124  greedy                   medium jump-game-ii                         \n125  greedy                   medium gas-station                          \n126  greedy                   medium hand-of-straights                    \n127  greedy                   medium merge-triplets-to-form-target-triplet \n128  greedy                   medium partition-labels                     \n129  greedy                   medium valid-parenthesis-string             \n130  intervals                medium insert-interval                      \n131  intervals                medium merge-intervals                      \n132  intervals                medium non-overlapping-intervals            \n133  intervals                easy   meeting-rooms                        \n134  intervals                medium meeting-rooms-ii                     \n135  intervals                hard   minimum-interval-to-include-each-query \n136  math and geometry        medium rotate-image                         \n137  math and geometry        medium spiral-matrix                        \n138  math and geometry        medium set-matrix-zeroes                    \n139  math and geometry        easy   happy-number                         \n140  math and geometry        easy   plus-one                             \n141  math and geometry        medium powx-n                               \n142  math and geometry        medium multiply-strings                     \n143  math and geometry        medium detect-squares                       \n144  bit manipulation         easy   single-number                        \n145  bit manipulation         easy   number-of-1-bits                     \n146  bit manipulation         easy   counting-bits                        \n147  bit manipulation         easy   reverse-bits                         \n148  bit manipulation         easy   missing-number                       \n149  bit manipulation         medium sum-of-two-integers                  \n150  bit manipulation         medium reverse-integer                      \n151  trees                    medium sum-root-to-leaf-numbers             \n201  python for ai work       easy   parse-jsonl-log                      \n202  python for ai work       easy   batch-items                          \n203  python for ai work       easy   average-by-group                     \n204  python for ai work       medium run-with-limit                       \n205  calling a model          easy   build-messages                       \n206  calling a model          medium fit-token-budget                     \n207  calling a model          medium join-stream-events                   \n208  calling a model          medium find-json-in-reply                   \n209  calling a model          medium check-reply-shape                    \n210  calling a model          medium plan-retries                         \n211  prompts and context      easy   fill-prompt-template                 \n212  prompts and context      medium pick-few-shot-examples               \n213  prompts and context      medium pack-context                         \n214  prompts and context      medium compact-chat-history                 \n215  search and retrieval     easy   chunk-text                           \n216  search and retrieval     easy   nearest-by-cosine                    \n217  search and retrieval     medium bm25-score                           \n218  search and retrieval     medium fuse-rankings                        \n219  search and retrieval     medium recall-and-mrr                       \n220  search and retrieval     medium ndcg-at-k                            \n221  search and retrieval     medium check-citations                      \n222  evals                    medium exact-and-f1                         \n223  evals                    medium judge-agreement                      \n224  evals                    medium pass-rate-range                      \n225  evals                    medium compare-two-prompts                  \n226  evals                    easy   find-regressions                     \n227  evals                    medium ship-or-hold                         \n228  evals                    medium judge-order-bias                     \n229  agents and tools         medium run-tool-call                        \n230  agents and tools         medium agent-loop                           \n231  agents and tools         medium spot-stuck-agent                     \n232  agents and tools         medium ask-before-risky-tools               \n233  agents and tools         medium order-tool-calls                     \n234  agents and tools         medium agent-memory                         \n235  agents and tools         medium score-agent-run                      \n236  safety                   medium mask-private-data                    \n237  safety                   medium wrap-untrusted-text                  \n238  safety                   medium allow-list-links                     \n239  safety                   medium apply-output-rules                   \n240  cost speed and logs      easy   price-a-call                         \n241  cost speed and logs      easy   latency-percentiles                  \n242  cost speed and logs      medium token-bucket                         \n243  cost speed and logs      medium near-match-cache                     \n244  cost speed and logs      medium slowest-path-in-trace                \n245  cost speed and logs      medium cheap-model-first                    \n246  how models work          medium softmax-with-temperature             \n247  how models work          medium top-p-filter                         \n248  how models work          medium merge-byte-pairs                     \n249  how models work          hard   attention-by-hand                    \n250  how models work          easy   loss-and-perplexity                  \n251  how models work          hard   beam-search                          \n252  agents and tools         medium answer-mcp-call                      \n"
+      },
+      "served": true,
+      "start": "303329a6ebcc4a0f1fee5f3a73e1106d4f4e5c8af5847a07f3630d70779b9afb"
+    },
+    "exercises_list_matches_python#1": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercises.list progress",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "tutor/exercise-attempts.jsonl 203 b1bc3707843cec5d",
+          "tutor/synced-solved.json 52 f7707588c46ee5d5"
+        ],
+        "stdout": "  1  arrays and hashing       easy   contains-duplicate                   synced\n  2  arrays and hashing       easy   valid-anagram                        solved\n  3  arrays and hashing       easy   two-sum                              2 tries\n  4  arrays and hashing       medium group-anagrams                       \n  5  arrays and hashing       medium top-k-frequent-elements              \n  6  arrays and hashing       medium encode-and-decode-strings            \n  7  arrays and hashing       medium product-of-array-except-self         \n  8  arrays and hashing       medium valid-sudoku                         \n  9  arrays and hashing       medium longest-consecutive-sequence         \n 10  two pointers             easy   valid-palindrome                     \n 11  two pointers             medium two-sum-ii-input-array-is-sorted     \n 12  two pointers             medium 3sum                                 \n 13  two pointers             medium container-with-most-water            \n 14  two pointers             hard   trapping-rain-water                  \n 15  sliding window           easy   best-time-to-buy-and-sell-stock      \n 16  sliding window           medium longest-substring-without-repeating-characters \n 17  sliding window           medium longest-repeating-character-replacement \n 18  sliding window           medium permutation-in-string                \n 19  sliding window           hard   minimum-window-substring             \n 20  sliding window           hard   sliding-window-maximum               \n 21  stack                    easy   valid-parentheses                    \n 22  stack                    medium min-stack                            \n 23  stack                    medium evaluate-reverse-polish-notation     \n 24  stack                    medium generate-parentheses                 \n 25  stack                    medium daily-temperatures                   \n 26  stack                    medium car-fleet                            \n 27  stack                    hard   largest-rectangle-in-histogram       \n 28  binary search            easy   binary-search                        \n 29  binary search            medium search-a-2d-matrix                   \n 30  binary search            medium koko-eating-bananas                  \n 31  binary search            medium find-minimum-in-rotated-sorted-array \n 32  binary search            medium search-in-rotated-sorted-array       \n 33  binary search            medium time-based-key-value-store           \n 34  binary search            hard   median-of-two-sorted-arrays          \n 35  linked list              easy   reverse-linked-list                  \n 36  linked list              easy   merge-two-sorted-lists               \n 37  linked list              medium reorder-list                         \n 38  linked list              medium remove-nth-node-from-end-of-list     \n 39  linked list              medium copy-list-with-random-pointer        \n 40  linked list              medium add-two-numbers                      \n 41  linked list              easy   linked-list-cycle                    \n 42  linked list              medium find-the-duplicate-number            \n 43  linked list              medium lru-cache                            \n 44  linked list              hard   merge-k-sorted-lists                 \n 45  linked list              hard   reverse-nodes-in-k-group             \n 46  trees                    easy   invert-binary-tree                   \n 47  trees                    easy   maximum-depth-of-binary-tree         \n 48  trees                    easy   diameter-of-binary-tree              \n 49  trees                    easy   balanced-binary-tree                 \n 50  trees                    easy   same-tree                            \n 51  trees                    easy   subtree-of-another-tree              \n 52  trees                    medium lowest-common-ancestor-of-a-binary-search-tree \n 53  trees                    medium binary-tree-level-order-traversal    \n 54  trees                    medium binary-tree-right-side-view          \n 55  trees                    medium count-good-nodes-in-binary-tree      \n 56  trees                    medium validate-binary-search-tree          \n 57  trees                    medium kth-smallest-element-in-a-bst        \n 58  trees                    medium construct-binary-tree-from-preorder-and-inorder-traversal \n 59  trees                    hard   binary-tree-maximum-path-sum         \n 60  trees                    hard   serialize-and-deserialize-binary-tree \n 61  tries                    medium implement-trie-prefix-tree           \n 62  tries                    medium design-add-and-search-words-data-structure \n 63  tries                    hard   word-search-ii                       \n 64  heap                     easy   kth-largest-in-stream                \n 65  heap                     easy   last-stone-weight                    \n 66  heap                     medium k-closest-points                     \n 67  heap                     medium kth-largest-in-array                 \n 68  heap                     medium task-scheduler                       \n 69  heap                     medium design-twitter                       \n 70  heap                     hard   median-of-stream                     \n 71  backtracking             medium subsets                              \n 72  backtracking             medium combination-sum                      \n 73  backtracking             medium permutations                         \n 74  backtracking             medium subsets-with-duplicates              \n 75  backtracking             medium combination-sum-once                 \n 76  backtracking             medium word-search                          \n 77  backtracking             medium palindrome-partitioning              \n 78  backtracking             medium phone-letter-combinations            \n 79  backtracking             hard   n-queens                             \n 80  graphs                   medium number-of-islands                    \n 81  graphs                   medium clone-graph                          \n 82  graphs                   medium max-area-of-island                   \n 83  graphs                   medium pacific-atlantic                     \n 84  graphs                   medium surrounded-regions                   \n 85  graphs                   medium rotting-oranges                      \n 86  graphs                   medium walls-and-gates                      \n 87  graphs                   medium course-schedule                      \n 88  graphs                   medium course-order                         \n 89  graphs                   medium redundant-connection                 \n 90  graphs                   medium connected-components                 \n 91  graphs                   medium graph-valid-tree                     \n 92  graphs                   hard   word-ladder                          \n 93  advanced graphs          hard   reconstruct-itinerary                \n 94  advanced graphs          medium min-cost-connect-points              \n 95  advanced graphs          medium network-delay-time                   \n 96  advanced graphs          hard   swim-in-rising-water                 \n 97  advanced graphs          hard   alien-dictionary                     \n 98  advanced graphs          medium cheapest-flights-k-stops             \n 99  1-d dynamic programming  easy   climbing-stairs                      \n100  1-d dynamic programming  easy   min-cost-climbing-stairs             \n101  1-d dynamic programming  medium house-robber                         \n102  1-d dynamic programming  medium house-robber-ii                      \n103  1-d dynamic programming  medium longest-palindromic-substring        \n104  1-d dynamic programming  medium palindromic-substrings               \n105  1-d dynamic programming  medium decode-ways                          \n106  1-d dynamic programming  medium coin-change                          \n107  1-d dynamic programming  medium maximum-product-subarray             \n108  1-d dynamic programming  medium word-break                           \n109  1-d dynamic programming  medium longest-increasing-subsequence       \n110  1-d dynamic programming  medium partition-equal-subset-sum           \n111  2-d dynamic programming  medium unique-paths                         \n112  2-d dynamic programming  medium longest-common-subsequence           \n113  2-d dynamic programming  medium stock-cooldown                       \n114  2-d dynamic programming  medium coin-change-ii                       \n115  2-d dynamic programming  medium target-sum                           \n116  2-d dynamic programming  medium interleaving-string                  \n117  2-d dynamic programming  hard   longest-increasing-path-matrix       \n118  2-d dynamic programming  hard   distinct-subsequences                \n119  2-d dynamic programming  medium edit-distance                        \n120  2-d dynamic programming  hard   burst-balloons                       \n121  2-d dynamic programming  hard   regex-matching                       \n122  greedy                   medium maximum-subarray                     \n123  greedy                   medium jump-game                            \n124  greedy                   medium jump-game-ii                         \n125  greedy                   medium gas-station                          \n126  greedy                   medium hand-of-straights                    \n127  greedy                   medium merge-triplets-to-form-target-triplet \n128  greedy                   medium partition-labels                     \n129  greedy                   medium valid-parenthesis-string             \n130  intervals                medium insert-interval                      \n131  intervals                medium merge-intervals                      \n132  intervals                medium non-overlapping-intervals            \n133  intervals                easy   meeting-rooms                        \n134  intervals                medium meeting-rooms-ii                     \n135  intervals                hard   minimum-interval-to-include-each-query \n136  math and geometry        medium rotate-image                         \n137  math and geometry        medium spiral-matrix                        \n138  math and geometry        medium set-matrix-zeroes                    \n139  math and geometry        easy   happy-number                         \n140  math and geometry        easy   plus-one                             \n141  math and geometry        medium powx-n                               \n142  math and geometry        medium multiply-strings                     \n143  math and geometry        medium detect-squares                       \n144  bit manipulation         easy   single-number                        \n145  bit manipulation         easy   number-of-1-bits                     \n146  bit manipulation         easy   counting-bits                        \n147  bit manipulation         easy   reverse-bits                         \n148  bit manipulation         easy   missing-number                       \n149  bit manipulation         medium sum-of-two-integers                  \n150  bit manipulation         medium reverse-integer                      \n151  trees                    medium sum-root-to-leaf-numbers             \n201  python for ai work       easy   parse-jsonl-log                      \n202  python for ai work       easy   batch-items                          \n203  python for ai work       easy   average-by-group                     \n204  python for ai work       medium run-with-limit                       \n205  calling a model          easy   build-messages                       \n206  calling a model          medium fit-token-budget                     \n207  calling a model          medium join-stream-events                   \n208  calling a model          medium find-json-in-reply                   \n209  calling a model          medium check-reply-shape                    \n210  calling a model          medium plan-retries                         \n211  prompts and context      easy   fill-prompt-template                 \n212  prompts and context      medium pick-few-shot-examples               \n213  prompts and context      medium pack-context                         \n214  prompts and context      medium compact-chat-history                 \n215  search and retrieval     easy   chunk-text                           \n216  search and retrieval     easy   nearest-by-cosine                    \n217  search and retrieval     medium bm25-score                           \n218  search and retrieval     medium fuse-rankings                        \n219  search and retrieval     medium recall-and-mrr                       \n220  search and retrieval     medium ndcg-at-k                            \n221  search and retrieval     medium check-citations                      \n222  evals                    medium exact-and-f1                         \n223  evals                    medium judge-agreement                      \n224  evals                    medium pass-rate-range                      \n225  evals                    medium compare-two-prompts                  \n226  evals                    easy   find-regressions                     \n227  evals                    medium ship-or-hold                         \n228  evals                    medium judge-order-bias                     \n229  agents and tools         medium run-tool-call                        \n230  agents and tools         medium agent-loop                           \n231  agents and tools         medium spot-stuck-agent                     \n232  agents and tools         medium ask-before-risky-tools               \n233  agents and tools         medium order-tool-calls                     \n234  agents and tools         medium agent-memory                         \n235  agents and tools         medium score-agent-run                      \n236  safety                   medium mask-private-data                    \n237  safety                   medium wrap-untrusted-text                  \n238  safety                   medium allow-list-links                     \n239  safety                   medium apply-output-rules                   \n240  cost speed and logs      easy   price-a-call                         \n241  cost speed and logs      easy   latency-percentiles                  \n242  cost speed and logs      medium token-bucket                         \n243  cost speed and logs      medium near-match-cache                     \n244  cost speed and logs      medium slowest-path-in-trace                \n245  cost speed and logs      medium cheap-model-first                    \n246  how models work          medium softmax-with-temperature             \n247  how models work          medium top-p-filter                         \n248  how models work          medium merge-byte-pairs                     \n249  how models work          hard   attention-by-hand                    \n250  how models work          easy   loss-and-perplexity                  \n251  how models work          hard   beam-search                          \n252  agents and tools         medium answer-mcp-call                      \n"
+      },
+      "served": true,
+      "start": "2da24d680208b66369ba6cf19d6a9f8ae053d7752e6d634abd924cbbfba63a0c"
+    },
+    "exercises_list_matches_python#2": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercises.list row without score",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.list\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "tutor/exercise-attempts.jsonl 41 83b0cf9506ad1c45"
+        ],
+        "stdout": "error: 'score'\n"
+      },
+      "served": false,
+      "start": "e8640b90a3b034c25cf827e535e12e1eff41a4d1a7f341b769e9464a14606ea0"
+    },
+    "exercises_list_matches_python#3": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercises.list redaction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 11 5e7560ac77275227"
+        ],
+        "stdout": "  1  arrays and hashing       easy   contains-duplicate                   \n  2  arrays and hashing       easy   valid-anagram                        \n  3  arrays and hashing       easy   two-sum                              \n  4  arrays and hashing       medium group-anagrams                       \n  5  arrays and hashing       medium top-k-frequent-elements              \n  6  arrays and hashing       medium encode-and-decode-strings            \n  7  arrays and hashing       medium product-of-array-except-self         \n  8  arrays and hashing       medium valid-sudoku                         \n  9  arrays and hashing       medium longest-consecutive-sequence         \n 10  two pointers             easy   valid-palindrome                     \n 11  two pointers             medium two-sum-ii-input-array-is-sorted     \n 12  two pointers             medium 3sum                                 \n 13  two pointers             medium container-with-most-water            \n 14  two pointers             hard   trapping-rain-water                  \n 15  sliding window           easy   best-time-to-buy-and-sell-stock      \n 16  sliding window           medium longest-substring-without-repeating-characters \n 17  sliding window           medium longest-repeating-character-replacement \n 18  sliding window           medium permutation-in-string                \n 19  sliding window           hard   minimum-window-substring             \n 20  sliding window           hard   sliding-window-maximum               \n 21  stack                    easy   valid-parentheses                    \n 22  stack                    medium min-stack                            \n 23  stack                    medium evaluate-reverse-polish-notation     \n 24  stack                    medium generate-parentheses                 \n 25  stack                    medium daily-temperatures                   \n 26  stack                    medium car-fleet                            \n 27  stack                    hard   largest-rectangle-in-histogram       \n 28  binary search            easy   binary-search                        \n 29  binary search            medium search-a-2d-matrix                   \n 30  binary search            medium koko-eating-bananas                  \n 31  binary search            medium find-minimum-in-rotated-sorted-array \n 32  binary search            medium search-in-rotated-sorted-array       \n 33  binary search            medium time-based-key-value-store           \n 34  binary search            hard   median-of-two-sorted-arrays          \n 35  linked list              easy   reverse-linked-list                  \n 36  linked list              easy   merge-two-sorted-lists               \n 37  linked list              medium reorder-list                         \n 38  linked list              medium remove-nth-node-from-end-of-list     \n 39  linked list              medium copy-list-with-random-pointer        \n 40  linked list              medium add-two-numbers                      \n 41  linked list              easy   linked-list-cycle                    \n 42  linked list              medium find-the-duplicate-number            \n 43  linked list              medium lru-cache                            \n 44  linked list              hard   merge-k-sorted-lists                 \n 45  linked list              hard   reverse-nodes-in-k-group             \n 46  trees                    easy   invert-binary-tree                   \n 47  trees                    easy   maximum-depth-of-binary-tree         \n 48  trees                    easy   diameter-of-binary-tree              \n 49  trees                    easy   balanced-binary-tree                 \n 50  trees                    easy   same-tree                            \n 51  trees                    easy   subtree-of-another-tree              \n 52  trees                    medium lowest-common-ancestor-of-a-binary-search-tree \n 53  trees                    medium binary-tree-level-order-traversal    \n 54  trees                    medium binary-tree-right-side-view          \n 55  trees                    medium count-good-nodes-in-binary-tree      \n 56  trees                    medium validate-binary-search-tree          \n 57  trees                    medium kth-smallest-element-in-a-bst        \n 58  trees                    medium construct-binary-tree-from-preorder-and-inorder-traversal \n 59  trees                    hard   binary-tree-maximum-path-sum         \n 60  trees                    hard   serialize-and-deserialize-binary-tree \n 61  tries                    medium implement-trie-prefix-tree           \n 62  tries                    medium design-add-and-search-words-data-structure \n 63  tries                    hard   word-search-ii                       \n 64  heap                     easy   kth-largest-in-stream                \n 65  heap                     easy   last-stone-weight                    \n 66  heap                     medium k-closest-points                     \n 67  heap                     medium kth-largest-in-array                 \n 68  heap                     medium task-scheduler                       \n 69  heap                     medium design-twitter                       \n 70  heap                     hard   median-of-stream                     \n 71  backtracking             medium subsets                              \n 72  backtracking             medium combination-sum                      \n 73  backtracking             medium permutations                         \n 74  backtracking             medium subsets-with-duplicates              \n 75  backtracking             medium combination-sum-once                 \n 76  backtracking             medium word-search                          \n 77  backtracking             medium palindrome-partitioning              \n 78  backtracking             medium phone-letter-combinations            \n 79  backtracking             hard   n-queens                             \n 80  graphs                   medium number-of-islands                    \n 81  graphs                   medium clone-graph                          \n 82  graphs                   medium max-area-of-island                   \n 83  graphs                   medium pacific-atlantic                     \n 84  graphs                   medium surrounded-regions                   \n 85  graphs                   medium rotting-oranges                      \n 86  graphs                   medium walls-and-gates                      \n 87  graphs                   medium course-schedule                      \n 88  graphs                   medium course-order                         \n 89  graphs                   medium redundant-connection                 \n 90  graphs                   medium connected-components                 \n 91  graphs                   medium graph-valid-tree                     \n 92  graphs                   hard   word-ladder                          \n 93  advanced graphs          hard   reconstruct-itinerary                \n 94  advanced graphs          medium min-cost-connect-points              \n 95  advanced graphs          medium network-delay-time                   \n 96  advanced graphs          hard   swim-in-rising-water                 \n 97  advanced graphs          hard   alien-dictionary                     \n 98  advanced graphs          medium cheapest-flights-k-stops             \n 99  1-d dynamic programming  easy   climbing-stairs                      \n100  1-d dynamic programming  easy   min-cost-climbing-stairs             \n101  1-d dynamic programming  medium house-robber                         \n102  1-d dynamic programming  medium house-robber-ii                      \n103  1-d dynamic programming  medium longest-palindromic-substring        \n104  1-d dynamic programming  medium palindromic-substrings               \n105  1-d dynamic programming  medium decode-ways                          \n106  1-d dynamic programming  medium coin-change                          \n107  1-d dynamic programming  medium maximum-product-subarray             \n108  1-d dynamic programming  medium word-break                           \n109  1-d dynamic programming  medium longest-increasing-subsequence       \n110  1-d dynamic programming  medium partition-equal-subset-sum           \n111  2-d dynamic programming  medium unique-paths                         \n112  2-d dynamic programming  medium longest-common-subsequence           \n113  2-d dynamic programming  medium stock-cooldown                       \n114  2-d dynamic programming  medium coin-change-ii                       \n115  2-d dynamic programming  medium target-sum                           \n116  2-d dynamic programming  medium interleaving-string                  \n117  2-d dynamic programming  hard   longest-increasing-path-matrix       \n118  2-d dynamic programming  hard   distinct-subsequences                \n119  2-d dynamic programming  medium edit-distance                        \n120  2-d dynamic programming  hard   burst-balloons                       \n121  2-d dynamic programming  hard   regex-matching                       \n122  greedy                   medium maximum-subarray                     \n123  greedy                   medium jump-game                            \n124  greedy                   medium jump-game-ii                         \n125  greedy                   medium gas-station                          \n126  greedy                   medium hand-of-straights                    \n127  greedy                   medium merge-triplets-to-form-target-triplet \n128  greedy                   medium partition-labels                     \n129  greedy                   medium valid-parenthesis-string             \n130  intervals                medium insert-interval                      \n131  intervals                medium merge-intervals                      \n132  intervals                medium non-overlapping-intervals            \n133  intervals                easy   meeting-rooms                        \n134  intervals                medium meeting-rooms-ii                     \n135  intervals                hard   minimum-interval-to-include-each-query \n136  math and geometry        medium rotate-image                         \n137  math and geometry        medium spiral-matrix                        \n138  math and geometry        medium set-matrix-zeroes                    \n139  math and geometry        easy   happy-number                         \n140  math and geometry        easy   plus-one                             \n141  math and geometry        medium powx-n                               \n142  math and geometry        medium multiply-strings                     \n143  math and geometry        medium detect-squares                       \n144  bit manipulation         easy   single-number                        \n145  bit manipulation         easy   number-of-1-bits                     \n146  bit manipulation         easy   counting-bits                        \n147  bit manipulation         easy   reverse-bits                         \n148  bit manipulation         easy   missing-number                       \n149  bit manipulation         medium sum-of-two-integers                  \n150  bit manipulation         medium reverse-integer                      \n151  trees                    medium sum-root-to-leaf-numbers             \n201  python for ai work       easy   parse-jsonl-log                      \n202  python for ai work       easy   batch-items                          \n203  python for ai work       easy   average-by-group                     \n204  python for ai work       medium run-with-limit                       \n205  calling a model          easy   build-messages                       \n206  calling a model          medium fit-token-budget                     \n207  calling a model          medium join-stream-events                   \n208  calling a model          medium find-json-in-reply                   \n209  calling a model          medium check-reply-shape                    \n210  calling a model          medium plan-retries                         \n211  prompts and context      easy   fill-prompt-template                 \n212  prompts and context      medium pick-few-shot-examples               \n213  prompts and context      medium pack-context                         \n214  prompts and context      medium compact-chat-history                 \n215  search and retrieval     easy   chunk-text                           \n216  search and retrieval     easy   nearest-by-cosine                    \n217  search and retrieval     medium bm25-score                           \n218  search and retrieval     medium fuse-rankings                        \n219  search and retrieval     medium recall-and-mrr                       \n220  search and retrieval     medium ndcg-at-k                            \n221  search and retrieval     medium check-citations                      \n222  evals                    medium exact-and-f1                         \n223  evals                    medium judge-agreement                      \n224  evals                    medium pass-rate-range                      \n225  evals                    medium compare-two-prompts                  \n226  evals                    easy   find-regressions                     \n227  evals                    medium ship-or-hold                         \n228  evals                    medium judge-order-bias                     \n229  agents and tools         medium run-tool-call                        \n230  agents and tools         medium agent-loop                           \n231  agents and tools         medium spot-stuck-agent                     \n232  agents and tools         medium ask-before-risky-tools               \n233  agents and tools         medium order-tool-calls                     \n234  agents and tools         medium agent-memory                         \n235  agents and tools         medium score-agent-run                      \n236  safety                   medium mask-private-data                    \n237  safety                   medium wrap-untrusted-text                  \n238  safety                   medium allow-list-links                     \n239  safety                   medium apply-output-rules                   \n240  cost speed and logs      easy   price-a-call                         \n241  cost speed and logs      easy   latency-percentiles                  \n242  cost speed and logs      medium token-bucket                         \n243  cost speed and logs      medium near-match-cache                     \n244  cost speed and logs      medium slowest-path-in-trace                \n245  cost speed and logs      medium cheap-model-first                    \n246  how models work          medium softmax-with-temperature             \n247  how models work          medium top-p-filter                         \n248  how models work          medium merge-byte-pairs                     \n249  how models work          hard   attention-by-hand                    \n250  how models work          easy   loss-and-perplexity                  \n251  how models work          hard   beam-search                          \n252  agents and tools         medium answer-mcp-call                      \n"
+      },
+      "served": true,
+      "start": "b79246b0724752055b9b3588671696c911acc1c2df4f1f799188811f5fe9d30e"
+    },
+    "exercises_submit_matches_python#0": {
+      "args": [
+        "exercises",
+        "submit",
+        "two-sum",
+        "no-such-answer.py"
+      ],
+      "label": "exercises.submit missing file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "answer.py 23 be4b5c0441260317"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such-answer.py'\n"
+      },
+      "served": true,
+      "start": "c0de255b57069e52615ad8caff25d10ff6e2ba07a113eafb27f532cd1ea460a1"
+    },
+    "exercises_submit_matches_python#1": {
+      "args": [
+        "exercises",
+        "submit",
+        "no-such-exercise",
+        "<root>/live/data/answer.py"
+      ],
+      "label": "exercises.submit unknown id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "answer.py 23 be4b5c0441260317"
+        ],
+        "stdout": "error: 'unknown exercise no-such-exercise'\n"
+      },
+      "served": true,
+      "start": "bb606b9b15cebf669e9e72841dbdee4ae842c5b21819c65f60f7cf0588986ea8"
+    },
+    "exercises_submit_matches_python#2": {
+      "args": [
+        "exercises",
+        "submit",
+        "no-such-exercise",
+        "<root>/live/data/answer.py",
+        "--seconds",
+        "30"
+      ],
+      "label": "exercises.submit unknown id with seconds",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "answer.py 23 be4b5c0441260317"
+        ],
+        "stdout": "error: 'unknown exercise no-such-exercise'\n"
+      },
+      "served": true,
+      "start": "6d132af2ad8ab265a8f0f3a5572cbe354dbe3c52cee66a035f822f6ebd3e43aa"
+    },
+    "exercises_submit_matches_python#3": {
+      "args": [
+        "exercises",
+        "submit",
+        "it's",
+        "<root>/live/data/answer.py"
+      ],
+      "label": "quoted id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "answer.py 23 be4b5c0441260317"
+        ],
+        "stdout": "error: \"unknown exercise it's\"\n"
+      },
+      "served": false,
+      "start": "43467207eb70d54345e95ec4d64fce6d3d044b258b8d5eacbe8f52b5fb4f0e35"
+    },
+    "exercises_submit_matches_python#4": {
+      "args": [
+        "exercises",
+        "submit",
+        "no-such-exercise",
+        "no-such-answer.py"
+      ],
+      "label": "submit redaction",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 11 5e7560ac77275227"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such-answer.py'\n"
+      },
+      "served": true,
+      "start": "57e48cc591eb21d0a100854bb703d8e365660268b71ad576af60d6e6e2e3c77d"
+    },
+    "exercises_submit_matches_python#5": {
+      "args": [
+        "exercises",
+        "submit",
+        "no-such-exercise",
+        "no-such-answer.py"
+      ],
+      "label": "submit corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "error: `jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": false,
+      "start": "ad1903aaccba40bdca369b5bde1d98127f3b0487411bbce1f4da5248eb2e24cb"
+    },
+    "exercises_sync_matches_python#0": {
+      "args": [
+        "exercises",
+        "sync",
+        "contains-duplicate",
+        "two-sum",
+        "no-such-slug",
+        "no-such-slug"
+      ],
+      "label": "exercises.sync fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 123 d6a35821790dcc57"
+        ],
+        "stdout": "marked solved: 2 exercise(s) (2 new; 2 total) · not in the curriculum: 2\n"
+      },
+      "served": true,
+      "start": "f15d25415adc108f5a9f2a4b75d3c39d16190335dd55ae0b107ae96686eb4827"
+    },
+    "exercises_sync_matches_python#1": {
+      "args": [
+        "exercises",
+        "sync"
+      ],
+      "label": "exercises.sync nothing",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 80 d903da353fb2e02a"
+        ],
+        "stdout": "marked solved: 0 exercise(s) (0 new; 0 total)\n"
+      },
+      "served": true,
+      "start": "0868f7d1c0f86650965d901a69528c48071386eadab74d257748ac9a28a693aa"
+    },
+    "exercises_sync_matches_python#2": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum",
+        "valid-anagram"
+      ],
+      "label": "exercises.sync merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 132 4a1e58c2cce9cf40"
+        ],
+        "stdout": "marked solved: 2 exercise(s) (1 new; 3 total)\n"
+      },
+      "served": true,
+      "start": "7dc5e15cd25479a9865932c98f52c16342fecfcbc7f673be8aa31e8d29fc3603"
+    },
+    "exercises_sync_matches_python#3": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "exercises.sync empty list file",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 97 0ac6954d2ae36278"
+        ],
+        "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
+      },
+      "served": true,
+      "start": "ec6874852b6707f42f58973816f917a443d3da121c4c8f759234877ad5755e9e"
+    },
+    "exercises_sync_matches_python#4": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "sync sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "tutor/synced-solved.json 233"
+        ],
+        "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
+      },
+      "served": true,
+      "start": "743fbc6a21731d0f792f79322bdab5757d5bba1417806e55916fc14df6676520"
+    },
+    "exercises_sync_matches_python#5": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "sync corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.sync\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "error: `jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": false,
+      "start": "2457cf2fa30d30335354ca070a7ae5adb5247eb9d9976829c773a52cb14f1434"
+    },
+    "exercises_sync_matches_python#6": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "sync odd list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.sync\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/synced-solved.json 29 a8e6d470927d8afd"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "a9007d1b4706dac3cc1a524f22a2f1ca9649af670cfd8aa02186870e1db4144c"
+    },
+    "exercises_use_plugin_terms#0": {
+      "args": [
+        "exercises",
+        "list"
+      ],
+      "label": "exercises with an installed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "partial.yaml 17 685c3fe35ee5298d",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "  1  arrays and hashing       easy   contains-duplicate                   \n  2  arrays and hashing       easy   valid-anagram                        \n  3  arrays and hashing       easy   two-sum                              \n  4  arrays and hashing       medium group-anagrams                       \n  5  arrays and hashing       medium top-k-frequent-elements              \n  6  arrays and hashing       medium encode-and-decode-strings            \n  7  arrays and hashing       medium product-of-array-except-self         \n  8  arrays and hashing       medium valid-sudoku                         \n  9  arrays and hashing       medium longest-consecutive-sequence         \n 10  two pointers             easy   valid-palindrome                     \n 11  two pointers             medium two-sum-ii-input-array-is-sorted     \n 12  two pointers             medium 3sum                                 \n 13  two pointers             medium container-with-most-water            \n 14  two pointers             hard   trapping-rain-water                  \n 15  sliding window           easy   best-time-to-buy-and-sell-stock      \n 16  sliding window           medium longest-substring-without-repeating-characters \n 17  sliding window           medium longest-repeating-character-replacement \n 18  sliding window           medium permutation-in-string                \n 19  sliding window           hard   minimum-window-substring             \n 20  sliding window           hard   sliding-window-maximum               \n 21  stack                    easy   valid-parentheses                    \n 22  stack                    medium min-stack                            \n 23  stack                    medium evaluate-reverse-polish-notation     \n 24  stack                    medium generate-parentheses                 \n 25  stack                    medium daily-temperatures                   \n 26  stack                    medium car-fleet                            \n 27  stack                    hard   largest-rectangle-in-histogram       \n 28  binary search            easy   binary-search                        \n 29  binary search            medium search-a-2d-matrix                   \n 30  binary search            medium koko-eating-bananas                  \n 31  binary search            medium find-minimum-in-rotated-sorted-array \n 32  binary search            medium search-in-rotated-sorted-array       \n 33  binary search            medium time-based-key-value-store           \n 34  binary search            hard   median-of-two-sorted-arrays          \n 35  linked list              easy   reverse-linked-list                  \n 36  linked list              easy   merge-two-sorted-lists               \n 37  linked list              medium reorder-list                         \n 38  linked list              medium remove-nth-node-from-end-of-list     \n 39  linked list              medium copy-list-with-random-pointer        \n 40  linked list              medium add-two-numbers                      \n 41  linked list              easy   linked-list-cycle                    \n 42  linked list              medium find-the-duplicate-number            \n 43  linked list              medium lru-cache                            \n 44  linked list              hard   merge-k-sorted-lists                 \n 45  linked list              hard   reverse-nodes-in-k-group             \n 46  trees                    easy   invert-binary-tree                   \n 47  trees                    easy   maximum-depth-of-binary-tree         \n 48  trees                    easy   diameter-of-binary-tree              \n 49  trees                    easy   balanced-binary-tree                 \n 50  trees                    easy   same-tree                            \n 51  trees                    easy   subtree-of-another-tree              \n 52  trees                    medium lowest-common-ancestor-of-a-binary-search-tree \n 53  trees                    medium binary-tree-level-order-traversal    \n 54  trees                    medium binary-tree-right-side-view          \n 55  trees                    medium count-good-nodes-in-binary-tree      \n 56  trees                    medium validate-binary-search-tree          \n 57  trees                    medium kth-smallest-element-in-a-bst        \n 58  trees                    medium construct-binary-tree-from-preorder-and-inorder-traversal \n 59  trees                    hard   binary-tree-maximum-path-sum         \n 60  trees                    hard   serialize-and-deserialize-binary-tree \n 61  tries                    medium implement-trie-prefix-tree           \n 62  tries                    medium design-add-and-search-words-data-structure \n 63  tries                    hard   word-search-ii                       \n 64  heap                     easy   kth-largest-in-stream                \n 65  heap                     easy   last-stone-weight                    \n 66  heap                     medium k-closest-points                     \n 67  heap                     medium kth-largest-in-array                 \n 68  heap                     medium task-scheduler                       \n 69  heap                     medium design-twitter                       \n 70  heap                     hard   median-of-stream                     \n 71  backtracking             medium subsets                              \n 72  backtracking             medium combination-sum                      \n 73  backtracking             medium permutations                         \n 74  backtracking             medium subsets-with-duplicates              \n 75  backtracking             medium combination-sum-once                 \n 76  backtracking             medium word-search                          \n 77  backtracking             medium palindrome-partitioning              \n 78  backtracking             medium phone-letter-combinations            \n 79  backtracking             hard   n-queens                             \n 80  graphs                   medium number-of-islands                    \n 81  graphs                   medium clone-graph                          \n 82  graphs                   medium max-area-of-island                   \n 83  graphs                   medium pacific-atlantic                     \n 84  graphs                   medium surrounded-regions                   \n 85  graphs                   medium rotting-oranges                      \n 86  graphs                   medium walls-and-gates                      \n 87  graphs                   medium course-schedule                      \n 88  graphs                   medium course-order                         \n 89  graphs                   medium redundant-connection                 \n 90  graphs                   medium connected-components                 \n 91  graphs                   medium graph-valid-tree                     \n 92  graphs                   hard   word-ladder                          \n 93  advanced graphs          hard   reconstruct-itinerary                \n 94  advanced graphs          medium min-cost-connect-points              \n 95  advanced graphs          medium network-delay-time                   \n 96  advanced graphs          hard   swim-in-rising-water                 \n 97  advanced graphs          hard   alien-dictionary                     \n 98  advanced graphs          medium cheapest-flights-k-stops             \n 99  1-d dynamic programming  easy   climbing-stairs                      \n100  1-d dynamic programming  easy   min-cost-climbing-stairs             \n101  1-d dynamic programming  medium house-robber                         \n102  1-d dynamic programming  medium house-robber-ii                      \n103  1-d dynamic programming  medium longest-palindromic-substring        \n104  1-d dynamic programming  medium palindromic-substrings               \n105  1-d dynamic programming  medium decode-ways                          \n106  1-d dynamic programming  medium coin-change                          \n107  1-d dynamic programming  medium maximum-product-subarray             \n108  1-d dynamic programming  medium word-break                           \n109  1-d dynamic programming  medium longest-increasing-subsequence       \n110  1-d dynamic programming  medium partition-equal-subset-sum           \n111  2-d dynamic programming  medium unique-paths                         \n112  2-d dynamic programming  medium longest-common-subsequence           \n113  2-d dynamic programming  medium stock-cooldown                       \n114  2-d dynamic programming  medium coin-change-ii                       \n115  2-d dynamic programming  medium target-sum                           \n116  2-d dynamic programming  medium interleaving-string                  \n117  2-d dynamic programming  hard   longest-increasing-path-matrix       \n118  2-d dynamic programming  hard   distinct-subsequences                \n119  2-d dynamic programming  medium edit-distance                        \n120  2-d dynamic programming  hard   burst-balloons                       \n121  2-d dynamic programming  hard   regex-matching                       \n122  greedy                   medium maximum-subarray                     \n123  greedy                   medium jump-game                            \n124  greedy                   medium jump-game-ii                         \n125  greedy                   medium gas-station                          \n126  greedy                   medium hand-of-straights                    \n127  greedy                   medium merge-triplets-to-form-target-triplet \n128  greedy                   medium partition-labels                     \n129  greedy                   medium valid-parenthesis-string             \n130  intervals                medium insert-interval                      \n131  intervals                medium merge-intervals                      \n132  intervals                medium non-overlapping-intervals            \n133  intervals                easy   meeting-rooms                        \n134  intervals                medium meeting-rooms-ii                     \n135  intervals                hard   minimum-interval-to-include-each-query \n136  math and geometry        medium rotate-image                         \n137  math and geometry        medium spiral-matrix                        \n138  math and geometry        medium set-matrix-zeroes                    \n139  math and geometry        easy   happy-number                         \n140  math and geometry        easy   plus-one                             \n141  math and geometry        medium powx-n                               \n142  math and geometry        medium multiply-strings                     \n143  math and geometry        medium detect-squares                       \n144  bit manipulation         easy   single-number                        \n145  bit manipulation         easy   number-of-1-bits                     \n146  bit manipulation         easy   counting-bits                        \n147  bit manipulation         easy   reverse-bits                         \n148  bit manipulation         easy   missing-number                       \n149  bit manipulation         medium sum-of-two-integers                  \n150  bit manipulation         medium reverse-integer                      \n151  trees                    medium sum-root-to-leaf-numbers             \n201  python for ai work       easy   parse-jsonl-log                      \n202  python for ai work       easy   batch-items                          \n203  python for ai work       easy   average-by-group                     \n204  python for ai work       medium run-with-limit                       \n205  calling a model          easy   build-messages                       \n206  calling a model          medium fit-token-budget                     \n207  calling a model          medium join-stream-events                   \n208  calling a model          medium find-json-in-reply                   \n209  calling a model          medium check-reply-shape                    \n210  calling a model          medium plan-retries                         \n211  prompts and context      easy   fill-prompt-template                 \n212  prompts and context      medium pick-few-shot-examples               \n213  prompts and context      medium pack-context                         \n214  prompts and context      medium compact-chat-history                 \n215  search and retrieval     easy   chunk-text                           \n216  search and retrieval     easy   nearest-by-cosine                    \n217  search and retrieval     medium bm25-score                           \n218  search and retrieval     medium fuse-rankings                        \n219  search and retrieval     medium recall-and-mrr                       \n220  search and retrieval     medium ndcg-at-k                            \n221  search and retrieval     medium check-citations                      \n222  evals                    medium exact-and-f1                         \n223  evals                    medium judge-agreement                      \n224  evals                    medium pass-rate-range                      \n225  evals                    medium compare-two-prompts                  \n226  evals                    easy   find-regressions                     \n227  evals                    medium ship-or-hold                         \n228  evals                    medium judge-order-bias                     \n229  agents and tools         medium run-tool-call                        \n230  agents and tools         medium agent-loop                           \n231  agents and tools         medium spot-stuck-agent                     \n232  agents and tools         medium ask-before-risky-tools               \n233  agents and tools         medium order-tool-calls                     \n234  agents and tools         medium agent-memory                         \n235  agents and tools         medium score-agent-run                      \n236  safety                   medium mask-private-data                    \n237  safety                   medium wrap-untrusted-text                  \n238  safety                   medium allow-list-links                     \n239  safety                   medium apply-output-rules                   \n240  cost speed and logs      easy   price-a-call                         \n241  cost speed and logs      easy   latency-percentiles                  \n242  cost speed and logs      medium token-bucket                         \n243  cost speed and logs      medium near-match-cache                     \n244  cost speed and logs      medium slowest-path-in-trace                \n245  cost speed and logs      medium cheap-model-first                    \n246  how models work          medium softmax-with-temperature             \n247  how models work          medium top-p-filter                         \n248  how models work          medium merge-byte-pairs                     \n249  how models work          hard   attention-by-hand                    \n250  how models work          easy   loss-and-perplexity                  \n251  how models work          hard   beam-search                          \n252  agents and tools         medium answer-mcp-call                      \n"
+      },
+      "served": true,
+      "start": "5d7454ae4de339d37baa6c316815393afd6e95d5a822bc7539cbf25b2cf90105"
+    },
+    "exercises_use_plugin_terms#1": {
+      "args": [
+        "exercises",
+        "check",
+        "<root>/live/data/partial.yaml"
+      ],
+      "label": "exercises with an installed plugin",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"exercises.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "partial.yaml 17 685c3fe35ee5298d",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "[REDACTED]: missing order\n[REDACTED]: missing pattern\n[REDACTED]: missing difficulty\n[REDACTED]: missing title\n[REDACTED]: missing statement\n[REDACTED]: missing function\n[REDACTED]: missing signature\n[REDACTED]: missing tests\n[REDACTED]: missing solution\n[REDACTED]: missing hints\n[REDACTED]: missing lesson\nexercises: 1 checked, 11 problem(s)\n"
+      },
+      "served": true,
+      "start": "c533ff4ca3e4d66f565f14ba85564488aa9ed63fe1c4a092dcf5d23082ce4dd3"
+    },
+    "exercises_use_plugin_terms#2": {
+      "args": [
+        "exercises",
+        "submit",
+        "two-sum",
+        "PROJECTZEBRA.py"
+      ],
+      "label": "exercises with an installed plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"exercises.submit\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "partial.yaml 17 685c3fe35ee5298d",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '[REDACTED].py'\n"
+      },
+      "served": true,
+      "start": "13f9eec0077c1fcecfd9e0379aab0ade75ec47538da959f8c2315eedd37248e3"
+    },
+    "exercises_use_plugin_terms#3": {
+      "args": [
+        "exercises",
+        "sync",
+        "two-sum"
+      ],
+      "label": "exercises with an installed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"exercises.sync\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "partial.yaml 17 685c3fe35ee5298d",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "tutor/synced-solved.json 97 0ac6954d2ae36278"
+        ],
+        "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
+      },
+      "served": true,
+      "start": "7ccdfb212f7ed1bfecf68a426c458128699e8b5b0dc1d9ae0603f05db1f8d056"
+    },
+    "plugin/exercises-plugin-terms": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "d5f52d946d25ec21bba501f25ec34dc6b9e1121a7a83da3384b0edaf2544f12e"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -1,6 +1,9 @@
-//! Compare completed batches against live Python in isolated homes.
+//! Completed batches against recorded Python answers in isolated homes.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{compare_live, prepare_setup};
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const BATCH: (&str, &str) = (
@@ -79,9 +82,12 @@ fn busy_cycle_does_not_take_or_clear_the_batch() {
         );
         out
     };
-    let expected = observe_locked(Side::Python);
-    assert_eq!(expected.code, Some(2));
-    assert_eq!(observe_locked(Side::Native), expected);
+    let inputs = serde_json::json!([oracle::start(&h, &args), oracle::portable_args(&h, &args)]);
+    let expected = oracle::answer("busy-cycle", inputs, || {
+        oracle::result(&observe_locked(Side::Python))
+    });
+    assert_eq!(expected["code"], 2, "{expected}");
+    assert_eq!(oracle::result(&observe_locked(Side::Native)), expected);
 }
 
 #[test]

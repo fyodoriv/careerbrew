@@ -70,6 +70,17 @@ pub fn load(root: &Path) -> Result<Value> {
         .unwrap_or_else(|| json!({})))
 }
 
+/// `load` for a writer. As Python's `or {}`, a false value such as `[]`, `0`
+/// or `''` holds no project.
+pub(crate) fn load_for_write(root: &Path) -> Result<Value> {
+    let every = load(root)?;
+    Ok(if crate::truthy(Some(&every)) {
+        every
+    } else {
+        json!({})
+    })
+}
+
 /// The value every writer of `work/projects.yaml` saves: the order of the
 /// saved file, with new projects (`added`, in order) at the end.
 pub fn file_value(root: &Path, every: &Value, added: &[String]) -> Result<Canon> {
@@ -479,7 +490,10 @@ pub fn notes_path(every: &Value, name: &str) -> String {
 }
 
 fn host(reference: &str) -> String {
+    // `urlsplit` drops outer control characters, tabs and line breaks.
     reference
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\r', '\n'], "")
         .split_once("://")
         .map(|(_, rest)| {
             rest.split(['/', '?', '#'])
@@ -545,9 +559,7 @@ fn source_view(source: &Value, limit: i64, archived: bool) -> Value {
 pub fn show(root: &Path, name: &str) -> Result<Value> {
     let every = load(root)?;
     let project = get(&every, name)?;
-    let limit = field(project, "stale_after_days")
-        .and_then(Value::as_i64)
-        .unwrap_or(7);
+    let limit = stale_limit(project);
     let sources = project["sources"]
         .as_array()
         .into_iter()
@@ -646,6 +658,15 @@ pub fn tree(root: &Path) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `int(project.get("stale_after_days", 7))`.
+fn stale_limit(project: &Value) -> i64 {
+    match field(project, "stale_after_days") {
+        Some(Value::String(days)) => crate::views::int_text(days),
+        other => other.and_then(Value::as_i64),
+    }
+    .unwrap_or(7)
+}
+
 pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
@@ -654,9 +675,7 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
         if archived(project) {
             continue;
         }
-        let limit = field(project, "stale_after_days")
-            .and_then(Value::as_i64)
-            .unwrap_or(7);
+        let limit = stale_limit(project);
         for source in project["sources"].as_array().into_iter().flatten() {
             if stale(source, limit) {
                 // Python sorts on the age in tenths of a day.
@@ -1161,7 +1180,7 @@ pub fn add_promise(
                 "a promise needs one line of text: what you promised",
             ));
         }
-        let mut every = load(root)?;
+        let mut every = load_for_write(root)?;
         if every.get(name).is_some() {
             return Err(ProjectError::project(format!(
                 "project {name} already exists"

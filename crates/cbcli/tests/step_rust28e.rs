@@ -2,6 +2,9 @@
 //! for "metrics.field" (`metrics weekly` is in `step_rust28e3.rs`). These tests
 //! start Python. The recorded test of a new salt is in `step_rust28e_salt.rs`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::prepare_setup;
 
 use common::*;
 
@@ -61,8 +64,34 @@ fn refused_with_log(home: &Home, label: &str) {
     assert!(!home.data.join("out/field.json").exists(), "{label}");
 }
 
+fn field_receipt(home: &Home, mut out: Observed) -> serde_json::Value {
+    let path = "out/field.json";
+    let report = std::fs::read_to_string(home.data.join(path)).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
+    let label = parsed["machine"].as_str().unwrap();
+    let salt = std::fs::read_to_string(home.data.join(SALT.0)).unwrap();
+    assert_field_machine_label(label, &salt);
+    out.stdout = out.stdout.replace(label, "<machine>");
+    let row = out
+        .files
+        .iter_mut()
+        .find(|row| row.starts_with("out/field.json "))
+        .unwrap();
+    *row = file_line(path, report.replace(label, "<machine>").as_bytes());
+    oracle::result(&out)
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
-    assert_same(home, args, true, label);
+    let expected = oracle::answer(
+        &oracle::next_case(),
+        serde_json::json!([oracle::start(home, args), label]),
+        || {
+            let (want, _) = common::compare_live(home, args, true, label);
+            field_receipt(home, want)
+        },
+    );
+    let got = observe(home, args, &Side::Native);
+    assert_eq!(field_receipt(home, got), expected, "{label}");
 }
 
 #[test]

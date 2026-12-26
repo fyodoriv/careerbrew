@@ -221,7 +221,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             let name = normalize(path.to_str().unwrap());
             let entry = match fs::symlink_metadata(path) {
                 Ok(metadata) if metadata.is_dir() => {
-                    json!(["directory", snapshot(path, &key, &normalize, mask)])
+                    json!(["directory", snapshot(path, &key, normalize, mask)])
                 }
                 Ok(metadata) if metadata.is_symlink() => {
                     json!([
@@ -279,6 +279,17 @@ fn lookup(key: &str, start: &str) -> Value {
     check_start(case, start, key);
     mark_used(key);
     case.take()
+}
+
+/// A file that a test makes outside the data folder is an input too: this adds
+/// it to what `start` signs.
+#[allow(dead_code)]
+pub fn sign_files(home: &mut Home, files: &[&str]) {
+    for name in files {
+        let text = fs::read_to_string(home._dir.path().join(name)).unwrap();
+        let text = common::portable(text, &home.aliases);
+        home.fixture += &format!("\n{name} {}", digest(&json!(text)));
+    }
 }
 
 /// Auxiliary probes must supply their own inputs, including the command
@@ -343,7 +354,11 @@ pub fn prepare_setup(setup: &Setup) -> Home {
             common::python_setup(home, scenario);
         }
         for args in scenario.cli {
-            if let ["plugin", "add", source] = **args {
+            // A source under the synthetic home falls to the native install.
+            if let Some(source) = match **args {
+                ["plugin", "add", source] if !source.starts_with('~') => Some(source),
+                _ => None,
+            } {
                 // Python stores an absolute checkout path. Keep the installed
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");

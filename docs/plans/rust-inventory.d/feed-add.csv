@@ -1,1 +1,1 @@
-crates/cbcli/tests/step_feed_add.rs,keep-native,rust-00,live Python comparison for ingest with prior events and scoped plugin ids
+crates/cbcli/tests/step_feed_add.rs,keep-native,rust-00,recorded Python comparison for ingest with prior events and scoped plugin ids
