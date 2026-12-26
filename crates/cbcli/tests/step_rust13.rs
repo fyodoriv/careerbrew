@@ -1558,7 +1558,7 @@ fn day_inbox_asks_jira_once() {
             0,
             1,
         ),
-        ("inbox-once-issues", r#"{"issues": 5}"#, None, 1, 1),
+        ("inbox-once-issues", r#"{"issues": 5}"#, None, 2, 1),
         (
             "inbox-once-key",
             r#"{"issues": [{"fields": {}}]}"#,
@@ -1570,7 +1570,7 @@ fn day_inbox_asks_jira_once() {
             "inbox-once-summary",
             r#"{"issues": [{"key": "ABC-1", "fields": {"summary": ["x"]}}]}"#,
             None,
-            1,
+            2,
             1,
         ),
         (
