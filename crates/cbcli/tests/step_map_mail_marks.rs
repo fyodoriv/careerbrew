@@ -453,6 +453,25 @@ fn three_marks() -> Home {
     home
 }
 
+/// The feed rules `day inbox` proposes.
+fn inbox_rules(home: &Home) -> Vec<Value> {
+    home.ok(&["day", "inbox"]);
+    let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let items = inbox["items"].as_array().unwrap().iter();
+    items
+        .filter(|item| item["kind"] == "feed-rule")
+        .cloned()
+        .collect()
+}
+
+/// Accepts the one feed rule `day inbox` proposes; returns the item.
+fn accept_from_inbox(home: &Home) -> Value {
+    let found = inbox_rules(home);
+    assert_eq!(found.len(), 1, "{found:?}");
+    home.ok(&["day", "accept", found[0]["id"].as_str().unwrap()]);
+    found[0].clone()
+}
+
 /// Saves the one proposal as an open inbox item and accepts it with the
 /// program; returns the item.
 fn accept(home: &Home) -> Value {
@@ -485,9 +504,9 @@ fn three_marks_in_one_channel_propose_an_fyi_rule_and_two_do_not() {
     let home = asks_home();
     mark(&home, "slack:C1:0", "not-ask");
     mark(&home, "slack:C1:1", "not-ask");
-    assert!(proposals(&home, &[]).is_empty());
+    assert_eq!(inbox_rules(&home), [] as [Value; 0]);
     mark(&home, "slack:C1:2", "not-ask");
-    let item = accept(&home);
+    let item = accept_from_inbox(&home);
     assert_eq!(
         item["text"],
         "Treat slack messages from #release-bot as fyi, not asks"
@@ -506,7 +525,9 @@ fn three_marks_in_one_channel_propose_an_fyi_rule_and_two_do_not() {
     assert_eq!(row(&home, "slack:C1:3")["triage"], "fyi");
     assert!(!is_open(&home, "slack:C1:3"));
     assert!(
-        proposals(&home, &[]).is_empty(),
+        inbox_rules(&home)
+            .iter()
+            .all(|item| item["status"] != "open"),
         "a saved rule is not proposed again"
     );
 }
@@ -555,13 +576,8 @@ fn three_personal_marks_from_one_sender_propose_a_personal_rule() {
     for n in 1..4 {
         mark(&home, &format!("slack:D9:{n}"), "personal");
     }
-    let found = proposals(&home, &[]);
-    assert_eq!(found.len(), 1);
-    assert_eq!(
-        (found[0].kind, found[0].field, found[0].value.as_str()),
-        ("personal", "from", "pat")
-    );
-    let item = accept(&home);
+    let item = accept_from_inbox(&home);
+    assert_eq!(item["data"]["rule"]["name"], "personal-from-pat");
     assert_eq!(
         item["data"]["rule"]["when"],
         json!({"source": "slack", "from": "pat"})
