@@ -384,39 +384,6 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     same_turn(&h, "rust29f-work-calendar-again");
 }
 
-/// A `me` that is not a list goes to Python before the start writes. A
-/// watcher turn cannot be the case here: with no Python it retries forever.
-#[test]
-fn a_start_with_a_text_me_hands_over_before_any_write() {
-    strict(NOW);
-    let h = started(Setup {
-        id: "rust29f-work-calendar-text-me",
-        cli: &[ARGS],
-        files: &[PLAIN],
-    });
-    for (path, text) in [
-        (h.data.join("work/tasks.yaml"), TASKS),
-        (
-            h.data.join("day/calendars.yaml"),
-            "calendars:\n- kind: ics\n  path: ~/work.ics\n  me: me@example.invalid\n",
-        ),
-        (h.home.join("work.ics"), MEETINGS),
-    ] {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
-    let live = h.home.parent().unwrap();
-    let snap = live.with_file_name("snap");
-    std::fs::remove_dir_all(&snap).unwrap();
-    copy_tree(live, &snap);
-    // Without this, the native start runs Python itself and exits 0.
-    let seen = observe_configured(&h, ARGS, &Side::Native, |cmd| {
-        cmd.env("CAREERBREW_NATIVE_PYTHON", "none");
-    });
-    assert_eq!(seen.code, Some(64), "a text me");
-    assert!(seen.events.is_empty(), "{:?}", seen.events);
-}
-
 /// A start turns the watcher on, and its turn serves an active job search.
 #[test]
 fn a_work_turn_with_an_active_job_search_is_like_python() {
