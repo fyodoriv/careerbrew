@@ -223,37 +223,57 @@ fn a_release_needs_no_python_files() {
     assert!(!root.join("pyproject.toml").exists());
 
     git(root, &["push", "-q", "origin", "release:main"]);
-    // `tag` reads main's files, not this checkout's.
+    // `tag` reads and tags main, not this checkout, which is one commit ahead
+    // and names another version in both version homes.
     fs::write(root.join("pyproject.toml"), "version = \"9.9.9\"\n").unwrap();
+    let manifest = root.join("crates/vault/Cargo.toml");
+    fs::write(&manifest, vault.replace("0.1.0", "9.9.9")).unwrap();
+    git(root, &["add", "pyproject.toml", "crates"]);
+    git(root, &["commit", "-qm", "chore: move past main"]);
     let tagged = run(root, "tag", false);
     assert!(tagged.status.success(), "{tagged:?}");
     assert_eq!(git(origin.path(), &["tag", "--list"]), "v0.2.0\n");
+    assert_eq!(
+        git(origin.path(), &["rev-parse", "v0.2.0^{commit}"]),
+        git(root, &["rev-parse", "origin/main"])
+    );
 }
 
 #[test]
 fn the_release_workflow_starts_no_python() {
     let workflow = include_str!("../../.github/workflows/release-on-need.yml");
-    let docs = yaml_rust2::YamlLoader::load_from_str(workflow).unwrap();
-    let steps = docs[0]["jobs"]["release"]["steps"].as_vec().unwrap();
-    for step in steps {
-        let uses = step["uses"].as_str().unwrap_or_default();
-        let run = step["run"].as_str().unwrap_or_default();
-        assert!(
-            !uses.contains("setup-uv") && !uses.contains("setup-python"),
-            "{uses}"
-        );
-        assert!(
-            !run.lines().any(|line| matches!(
-                line.split_whitespace().next(),
-                Some("uv" | "python" | "python3")
-            )),
-            "{run}"
-        );
+    // The whole file, so that no job, shell or line starts Python.
+    for word in ["uv ", "setup-uv", "python"] {
+        assert!(!workflow.contains(word), "{word}");
     }
-    let scan = steps
-        .iter()
-        .find(|step| step["name"].as_str() == Some("Privacy scan of the release notes"))
-        .expect("the scan step");
+    let docs = yaml_rust2::YamlLoader::load_from_str(workflow).unwrap();
+    let job = &docs[0]["jobs"]["release"];
+    let steps = job["steps"].as_vec().unwrap();
+    // Another shell could drop the `-e` that makes a failed scan stop the job.
+    assert!(docs[0]["defaults"].is_badvalue() && job["defaults"].is_badvalue());
+    assert!(steps.iter().all(|step| step["shell"].is_badvalue()));
+    let place = |name: &str| {
+        let found = steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(name));
+        found.unwrap_or_else(|| panic!("no step {name}"))
+    };
+    let scan_at = place("Privacy scan of the release notes");
+    let publish_at = place("Publish the annotated tag and GitHub Release");
+    assert!(scan_at < publish_at, "the notes go out before the scan");
+    assert_eq!(
+        steps[publish_at]["if"].as_str(),
+        Some("steps.plan.outputs.needed == 'true'")
+    );
+    let scan = &steps[scan_at];
+    assert_eq!(
+        scan["env"]["NOTES"].as_str(),
+        Some("${{ steps.plan.outputs.notes }}")
+    );
+    assert_eq!(
+        steps[publish_at]["env"]["NOTES"].as_str(),
+        scan["env"]["NOTES"].as_str()
+    );
     assert_eq!(
         scan["if"].as_str(),
         Some("steps.plan.outputs.needed == 'true'")
