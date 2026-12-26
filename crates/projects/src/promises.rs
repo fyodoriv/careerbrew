@@ -209,7 +209,7 @@ pub fn track_in_zone(
     pairs: &[(Value, String)],
     zone: Option<&impl chrono::TimeZone>,
 ) -> Result<Vec<String>> {
-    let every = projects::load(root)?;
+    let every = projects::load_for_write(root)?;
     let mut made = Vec::new();
     for (row, original) in pairs {
         if !candidate(row) || original.is_empty() {
@@ -220,7 +220,7 @@ pub fn track_in_zone(
             continue;
         }
         // Python raises TypeError here; adding to a scalar would panic.
-        if !every.is_object() && !every.is_null() {
+        if !every.is_object() {
             return Err(ProjectError::new(
                 "TypeError",
                 "work/projects.yaml does not hold a list of projects",
