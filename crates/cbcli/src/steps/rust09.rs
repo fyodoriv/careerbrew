@@ -1331,41 +1331,67 @@ pub(super) mod populated {
                 return Ok(());
             }
             let result = feed::load(self.0).and_then(|rows| {
-                Ok(careerbrew_projects::promises::track_in_zone(
+                let add =
+                    |name: &str, title: &str, parent: &str, link: &str, kind: &str, promise| {
+                        careerbrew_projects::projects::add_promise(
+                            self.0, name, title, parent, link, kind, promise,
+                        )
+                    };
+                Ok(careerbrew_projects::promises::track_with(
                     self.0,
                     &rows,
                     fresh,
                     Some(&careerbrew_memory::memory_sync::local_zone(self.0)),
+                    add,
                 )?)
             });
             // Like promises.track_safely, a failed follow-up cannot retry ingest.
-            let mut fields = vec![("action", Canon::Str("track".into()))];
-            match result {
-                Ok(made) if made.is_empty() => return Ok(()),
-                Ok(made) => fields.extend([
-                    ("status", Canon::Str("ok".into())),
-                    ("count", Canon::Int(made.len().into())),
-                ]),
-                Err(error) => fields.extend([
+            let emit = |mut fields: Vec<(&str, Canon)>| {
+                fields.insert(0, ("action", Canon::Str("track".into())));
+                careerbrew_feed::emit(self.0, "work.promise", fields)
+            };
+            let failed = |class: &str| {
+                vec![
                     ("status", Canon::Str("error".into())),
-                    ("error", Canon::Str(error.class.into())),
+                    ("error", Canon::Str(class.into())),
                     ("story", Canon::Str("us-99".into())),
-                ]),
+                ]
+            };
+            let tracked = match result {
+                Ok(tracked) => tracked,
+                Err(error) => return emit(failed(error.class)),
+            };
+            if !tracked.made.is_empty() {
+                emit(vec![
+                    ("status", Canon::Str("ok".into())),
+                    ("count", Canon::Int(tracked.made.len().into())),
+                ])?;
             }
-            careerbrew_feed::emit(self.0, "work.promise", fields)
+            if tracked.failed > 0 {
+                let mut fields = failed("ProjectError");
+                fields.insert(1, ("count", Canon::Int(tracked.failed.into())));
+                emit(fields)?;
+            }
+            Ok(())
         }
     }
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false)
+        ready_with_plugins(ctx, false, true)
+    }
+
+    /// `ready` for `work feed add`: Python keeps the events when the project
+    /// file cannot be read, and logs a `work.promise` error.
+    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
+        ready_with_plugins(ctx, false, false)
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true)
+        ready_with_plugins(ctx, true, true)
     }
 
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool) -> Option<bool> {
+    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, needs_projects: bool) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1441,9 +1467,11 @@ pub(super) mod populated {
             "work/live-sources.yaml",
             "work/feed-rules.yaml",
             "work/team.yaml",
-            "work/projects.yaml",
         ] {
             rust14::read_yaml(root, path)?;
+        }
+        if needs_projects {
+            rust14::read_yaml(root, "work/projects.yaml")?;
         }
         feed::rules(root).ok()?;
         Provider.declaration(root).ok()?;

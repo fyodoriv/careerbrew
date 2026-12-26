@@ -4,6 +4,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+mod port_home;
 
 use common::*;
 use serde_json::{json, Value};
@@ -185,4 +186,27 @@ fn a_promise_lives_until_it_is_closed_and_bad_input_names_the_fix() {
             all,
         ],
     );
+}
+
+/// Python keeps the events of an import when the project file cannot be read,
+/// logs a `work.promise` error and leaves the file as it is (#2261).
+#[test]
+fn an_unreadable_projects_file_keeps_the_events_and_logs_the_promise_error() {
+    for broken in ["projects: [\n", "- a list\n"] {
+        let home = port_home::Home::new(&[
+            ("work/projects.yaml", broken),
+            ("in/events.jsonl", &asked_and_replied()),
+        ]);
+        let file = home.data.join("in/events.jsonl");
+        let out = home.ok(NOW, &["work", "feed", "add", file.to_str().unwrap()]);
+        assert!(out.contains("added 2 event(s)"), "{broken}: {out}");
+        assert_eq!(home.read("work/projects.yaml"), broken);
+        assert_eq!(home.read("work/feed/events.jsonl").lines().count(), 2);
+        let log = home.read("logs/events.jsonl");
+        let failed = log.lines().any(|line| {
+            let row: Value = serde_json::from_str(line).unwrap();
+            row["event"] == "work.promise" && row["status"] == "error" && row["story"] == "us-99"
+        });
+        assert!(failed, "{broken}: {log}");
+    }
 }
