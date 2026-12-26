@@ -3745,3 +3745,104 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
         "{noted:?}"
     );
 }
+
+/// A replan treats linked outputs as Python does and reads no day file that Python's
+/// planner skips (#1995). One run lists every case that differs or is handed
+/// over.
+#[cfg(unix)]
+#[test]
+fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
+    strict(NOW);
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Ship the synthetic export\n",
+    );
+    const ODD: &[(&str, &[(&str, &str)])] = &[
+        ("sessions", &[("work/sessions.json", "{}")]),
+        ("inbox", &[("day/inbox.json", "{\"items\": [1]}")]),
+        ("handoff", &[("day/handoff-2026-11-20.json", "[]")]),
+        ("pm-shown", &[("day/pm-shown-2026-11-20.json", "x")]),
+        (
+            "plan-row",
+            &[(
+                "day/plan-2026-11-20.json",
+                "{\"schedule\": [{\"title\": 1}]}",
+            )],
+        ),
+    ];
+    const LINKED: &[&str] = &[
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "changes/.events.jsonl.lock",
+        "work/.evidence.jsonl.lock",
+        "work/evidence.jsonl",
+        "out/promo-synthetic-ladder-one.md",
+        "day/plan-2026-11-20.json",
+        "logs/events.jsonl",
+    ];
+    let mut wrong = Vec::new();
+    let mut check = |name: String, files: Vec<(&'static str, &'static str)>, link: Option<&str>| {
+        let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        if let Some(rel) = link {
+            let snap = home._dir.path().join("snap");
+            let file = snap.join("data").join(rel);
+            let kept = snap.join("kept");
+            if file.exists() {
+                std::fs::rename(&file, &kept).unwrap();
+            } else {
+                std::fs::write(&kept, if rel.ends_with(".json") { "{}" } else { "" }).unwrap();
+            }
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            // Relative: each run works on its own copy of the snapshot.
+            let up = "../".repeat(rel.split('/').count());
+            std::os::unix::fs::symlink(format!("{up}kept"), &file).unwrap();
+        }
+        let run = std::panic::AssertUnwindSafe(|| {
+            assert_same(&home, &["changes"], true, &name);
+            let Some(rel) = link else { return };
+            // The file list follows links, so compare the link and its target.
+            let after = |side: common::Side| {
+                common::observe(&home, &["changes"], &side);
+                let file = home.data.join(rel);
+                let linked = std::fs::symlink_metadata(file).unwrap().is_symlink();
+                let kept = std::fs::read(home.data.parent().unwrap().join("kept")).unwrap();
+                // Each log row holds its own time.
+                (linked, (rel != "logs/events.jsonl").then_some(kept))
+            };
+            let want = after(common::Side::Python);
+            assert_eq!(
+                after(common::Side::Native),
+                want,
+                "{name}: the link and its target"
+            );
+        });
+        if std::panic::catch_unwind(run).is_err() {
+            wrong.push(name);
+        }
+    };
+    for tasks in [false, true] {
+        let mut base = vec![PLAIN, LADDER];
+        if tasks {
+            base.push(TASK);
+        }
+        check(format!("control, tasks {tasks}"), base.clone(), None);
+        for (name, odd) in ODD {
+            // With tasks, an odd saved plan row stays with Python.
+            if tasks && *name == "plan-row" {
+                continue;
+            }
+            let mut files = base.clone();
+            files.extend_from_slice(odd);
+            check(format!("{name}, tasks {tasks}"), files, None);
+        }
+        for rel in LINKED {
+            check(
+                format!("linked {rel}, tasks {tasks}"),
+                base.clone(),
+                Some(rel),
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "differ or handed over: {wrong:#?}");
+}

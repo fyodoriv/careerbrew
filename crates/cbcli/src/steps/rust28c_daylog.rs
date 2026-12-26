@@ -502,6 +502,7 @@ fn save<T>(
             || crate::steps::rust15::initial_list_ok(root, rel)
             },
             true,
+            false,
         )
     };
     let log_home = load_home(report_clock.day)?;

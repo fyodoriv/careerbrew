@@ -761,7 +761,7 @@ GET /api/week,"The days value is not a whole number, so reload the planner.",cra
 work.task,"The due date is not a real date written as YYYY-MM-DD, so pass one.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 work.task,"The hours are outside 0.05 to 200, so pass --hours in that range.",crates/cbcli/src/steps/rust13.rs::work_task,rare,refuse,
 day.plan,"A saved task has a text estimate, which Python reads as its number, or as 1 hour when it cannot use it",crates/cbcli/src/steps/rust16.rs::day_plan,state,done,#2047
-day.plan;day.next,"The estimate of a saved task holds an underscore, another alphabet or a control character, so write it as plain digits.",crates/day/src/planner.rs::text_estimate,rare,refuse,
+day.plan;day.next,"The estimate of a saved task holds an underscore, another alphabet or a control character, so write it as plain digits.",crates/day/src/planner.rs::text_estimate,rare,done,#2171
 open;notify.open,"The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"day/notifications.json or a notify setting cannot be read, so fix or restore that file and try again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
 open;notify.open,"day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.",crates/cbcli/src/steps/rust28a.rs::run,state,refuse,
@@ -771,7 +771,8 @@ changes,"A plugin is installed and the job strategy has a source page to fetch, 
 changes,"A source page to fetch needs a proxy that the Rust client cannot use, such as a SOCKS proxy",crates/cbcli/src/steps/rust25.rs::fetch_pages,state,done,#2274
 changes,"A page change rebuilds the job strategy in a home with a plugin, whose company files the Rust strategy does not read",crates/cbcli/src/steps/rust25.rs::ready_to_fetch,state,done,#2274
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
-changes,"A promotion replan with a linked output file or a saved day file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1995
+changes,"A promotion replan with a linked output file or a saved day file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1995
+changes,"A promotion replan with a linked changes or prep folder or prep/stale.json, a dangling or wrong-kind output link, or a saved goals, projects, evidence or day plan file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1995
 changes,"A promotion replan reads an evidence time without a time zone or a metrics row that is not a map, so repair that row with careerbrew data edit and run the command again.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
 changes,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
@@ -803,7 +804,8 @@ start,"A later start of a day next to a project file, with its log saved and no 
 start,A start next to a project that is a promise.,crates/cbcli/src/steps/rust28a_used.rs::stale,normal,done,#1835
 GET /api/jobs/search,Read jobs/target.yaml or goals.yaml or the preferences with a second byte-order mark.,crates/career/src/center.rs::second_mark,state,refuse,
 work.focus,A saved task has a text impact,crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,done,#2222
-work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, an integer beyond 64 bits, a number that is not finite, a timestamp, or a text with an underscore, a control character, a numeral that is not ASCII or a value of 1e15 or more; or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
+work.focus;day.pm-grade;day.send,"A saved task has an impact that is a list, a mapping, a bool, a decimal number, an integer beyond 64 bits, a number that is not finite, a timestamp, or a text with an underscore, a control character, a numeral that is not ASCII or a value of 1e15 or more; or a text urgency or estimate.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,done,#2171
+work.focus;day.pm-grade;day.send,"A saved task has an impact of 1e15 or more (also an integer beyond 64 bits) or a text urgency of 1e15 or more, a list or mapping impact that holds a time or equal keys, or an urgency or estimate_h that is a bool, a list or a mapping.",crates/cbcli/src/steps/rust28c.rs::focus_tasks,state,port,#2171
 work.task,"A task link that is not a plain web address: another scheme, upper-case HTTPS, no host or plain text",crates/cbcli/src/steps/rust13.rs::work_task,normal,done,#2171
 work.task,A task link with non-ASCII text or a control character (tab or newline) or a host in square brackets,crates/cbcli/src/steps/rust13.rs::task_link,normal,done,#1835
 day.send,"A task holds an `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls.",crates/cbcli/src/steps/rust28c.rs::holds_impact,normal,done,#1835

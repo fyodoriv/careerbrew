@@ -8300,7 +8300,8 @@ now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
 any clock, with today's plan missing or kept: it writes the same plan file
 and the same `day.plan` and `work.focus` rows. It refuses (exit 64) a task
 value Python could read another way (a non-string id or title, a duplicate
-id, a non-integer impact, a non-number urgency or estimate, a due that is not
+id, an impact of 1e15 or more, an urgency or estimate that is not a number or
+a text, a due that is not
 `YYYY-MM-DD`, a `competencies` value that is not a list of strings), a kept
 plan with a gate or goal block, and every other career file (settings,
 calendar, metrics, projects, goals, feed, evidence, results), as before.
@@ -14274,13 +14275,28 @@ More cases go to Python before the first write (#2116, #2139, #2140):
 
 `work focus` and the other planner commands read a text or null `impact` as Python does: `float(value)`, else 3, and the reason prints the raw value.
 A list, a mapping, a bool and a decimal number (`4.5`) read the same way, and the reason prints them as Python does (#2171).
+An unquoted `.nan`, `.inf` or timestamp, and a text with `_`, a control character or a numeral that is not ASCII, also read as Python does.
+A text `urgency` or `estimate_h` reads with Python's `float()`: a text that is no number counts as the default.
 These are still handed over:
 
 - an integer `impact` beyond 64 bits, or a decimal one of 1e15 or more;
-- an unquoted `.nan`, `.inf`, `-.inf`, an overflowing float or a timestamp;
-- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key;
-- a text `impact` with `_`, a control character (tab, line break) or a numeral that is not ASCII, or with a value of 1e15 or more either way;
-- a text `urgency` or `estimate_h`.
+- a text `impact` or `urgency` with a value of 1e15 or more either way (a numeric `urgency` has no such limit);
+- an `urgency` or `estimate_h` that is a bool, a list or a mapping;
+- a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
+
+### A promotion replan with linked outputs (#1995)
+
+`changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
+It reads through the link.
+A rewrite renames the new file over the link, so the target keeps its old text.
+An append goes into the target.
+This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
+The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
+These are still handed over:
+
+- a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
+- a dangling output link, or one to the wrong kind of file;
+- a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python
 

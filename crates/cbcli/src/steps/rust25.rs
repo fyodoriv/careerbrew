@@ -3254,8 +3254,17 @@ fn prepare_replan(
             record.file
         )));
     }
+    let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
+    let unread = [
+        "work/sessions.json".to_owned(),
+        "day/inbox.json".to_owned(),
+        format!("day/handoff-{today}.json"),
+        format!("day/pm-shown-{today}.json"),
+    ];
     let related = |rel: &str| {
         also(rel)
+            // `planner.build` never opens these.
+            || unread.iter().any(|name| name == rel)
             // `work promo` writes a document and a chart page for each level.
             || (rel.starts_with("out/promo-") && (rel.ends_with(".md") || rel.ends_with(".html")))
             || rel.starts_with("research/pages/")
@@ -3341,7 +3350,6 @@ fn prepare_replan(
         plan
     } else if super::rust16::has_planner_inputs(ctx) {
         // A saved day file that Python stops on is named.
-        let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
         let command = super::rust28c::DayCommand::Plan;
         // None: Python reads the home, or may; it keeps it.
         let stopped = super::rust28c::day_input_stop(ctx, &today, command)??;
@@ -3386,7 +3394,7 @@ fn full_plan(ctx: &Ctx, related: &dyn Fn(&str) -> bool) -> Option<(PathBuf, DayR
     // As `day plan`: a saved file with a shape the app does not write goes to Python.
     let today = super::rust28c::wall_day(super::rust28c::wall_now(ctx)?);
     super::rust28c::day_inputs_ok(&ctx.root, &today)?;
-    let plan = super::rust28c::task_plan_with(ctx, None, &also)?;
+    let plan = super::rust28c::replan_task_plan(ctx, &also)?;
     let record = careerbrew_projects::checks::add_to_plan(plan.record, &ctx.root, &plan.day)?;
     let data = careerbrew_setup::value::from_canon(&record);
     let meetings = data["meetings"].as_array()?.len();
@@ -4105,8 +4113,9 @@ fn ordinary_output(path: &Path, directory: bool) -> bool {
     }
 }
 
-/// An output of a replan: Python reads and writes through a link to a file
-/// or folder of the right kind (#2274).
+/// An output of a replan may be a link to a file or folder of the right kind
+/// (#2274). Python and the native writer treat it alike: a rewrite renames
+/// over a file link, and an append goes into its target.
 pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
     match path.metadata() {
         Ok(meta) if directory => meta.is_dir(),
@@ -4191,14 +4200,22 @@ fn prepare_pivots(
     for (path, directory) in [
         ("changes", true),
         ("prep", true),
-        ("changes/snapshot.json", false),
-        ("changes/.events.jsonl.lock", false),
-        ("changes/events.jsonl", false),
         ("prep/stale.json", false),
     ] {
         if !ordinary_output(&files.root.join(path), directory) {
             return None;
         }
+    }
+    // The run's own files may be links: Python reads through them (#1995).
+    if ![
+        "changes/snapshot.json",
+        "changes/.events.jsonl.lock",
+        "changes/events.jsonl",
+    ]
+    .iter()
+    .all(|path| output_ok(&files.root.join(path), false))
+    {
+        return None;
     }
     if store.encryption_enabled() {
         // An encrypted append reads the previous log before rewriting it.
