@@ -1263,6 +1263,29 @@
       ],
       "start": "d4d080259eb1ee6b4c807cae012531f307f6cf23dad002f95815aa6968f082af"
     },
+    "goal_saves_match_the_python_handler#20": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 525, \"focus_minutes\": 420, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}, {\"task\": \"t1\", \"title\": \"Legacy words\", \"start\": \"2026-11-20T11:27+00:00\", \"end\": \"2026-11-20T12:27+00:00\", \"carry_over\": false, \"reason\": \"due notadate; impact 5\"}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
+          "events": [
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-20.json 1515 e1b74680da8a3386",
+            "goals.yaml 240 8b7af238289a5863",
+            "machine.yaml 15 792977e1bf551cc3",
+            "settings.yaml 65 929bc84936975793",
+            "work/tasks.yaml 106 ecb5bb5034f5f63e"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "6d1fbc0361f415eddd682196c653f79663fee91b55bd27ea7c69632d132b25bc"
+    },
     "goal_saves_match_the_python_handler#3": {
       "answer": [
         {
@@ -1838,5 +1861,5 @@
       "start": "9c8ff1344554fa5d76aa1460578f8dc70f435a789313f0ff00df12e663a9413c"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

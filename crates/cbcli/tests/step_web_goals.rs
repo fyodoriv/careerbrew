@@ -493,4 +493,19 @@ fn goal_saves_match_the_python_handler() {
     std::env::set_var("SYNTH_ICS_LINK", &link);
     same(&linked, "UTC", false, &[UP_LEARN]);
     std::env::remove_var("SYNTH_ICS_LINK");
+    // A goal save replans with an older task whose due date is no date.
+    let old_due = home(
+        "web-goals-old-due",
+        &[],
+        &[
+            PLAIN,
+            PERSONAL,
+            SETTINGS,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t1, title: Legacy words, impact: 5, urgency: 4, estimate_h: 1, status: open, due: notadate}\n",
+            ),
+        ],
+    );
+    same(&old_due, "UTC", false, &[UP_LEARN]);
 }

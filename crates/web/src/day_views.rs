@@ -310,6 +310,12 @@ pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer
 
 const BAD_DAY: &str = "use a date like 2026-10-20";
 
+/// A saved `due` that Python cannot read as a date: it prints the text and
+/// counts no due day (`DayPlan::keeps_due`).
+pub fn due_is_no_date(due: &str) -> bool {
+    iso_day(due).is_none()
+}
+
 /// The calendar and week forms accepted by Python's `date.fromisoformat`.
 pub(crate) fn iso_day(day: &str) -> Option<NaiveDate> {
     if !day

@@ -977,3 +977,15 @@ fn learning_rules(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J
     }
     rules
 }
+
+#[cfg(test)]
+mod tests {
+    use super::cell;
+
+    /// `test_short_cell_preserves_mixed_whitespace`: a short cell is not rejoined.
+    #[test]
+    fn a_short_cell_keeps_its_tabs_and_double_spaces() {
+        let text = "one\ttwo  three four five six seven eight nine ten";
+        assert_eq!(cell(text), text);
+    }
+}

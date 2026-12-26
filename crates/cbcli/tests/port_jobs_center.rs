@@ -72,6 +72,560 @@ fn the_command_center_cases() {
     follow_ups_and_spent_marks();
     stale_strategy_and_closed_postings();
     broken_switch_views();
+    page_rows();
+    switch_rows();
+    plan_rows();
+}
+
+/// Rows of the Python file that the cases above do not assert.
+fn page_rows() {
+    let home = Home::new(&[]);
+    let got = center(&home, NOW);
+    assert_eq!(got["news"], Value::Null);
+    assert_eq!(got["target"]["milestones"], json!([]));
+    let first = got["next"][0]["command"].as_str().unwrap();
+    assert!(first.starts_with("careerbrew goals set"), "{first}");
+    // The newest trends page is read as text: its script never shows.
+    let old = "<html><title>Old week</title><h2>Changes this week</h2><ul><li>old</li></ul></html>";
+    let new = concat!(
+        "<html><head><title>Job trends: Mon Nov 30</title><script>var x='CANARYSCRIPT'</script>",
+        "</head><body><h2>Changes this week</h2><ul><li>Remote staff roles up</li><li>b</li>",
+        "<li>c</li><li>d</li></ul><h2>Companies to watch</h2><p>Northwind</p></body></html>"
+    );
+    let home = Home::new(&[
+        ("out/reports/job-trends-2026-11-23.html", old),
+        ("out/reports/job-trends-2026-11-30.html", new),
+    ]);
+    let news = center(&home, NOW)["news"].clone();
+    assert_eq!(news["date"], "2026-11-30");
+    assert_eq!(news["days_old"], 7);
+    assert_eq!(news["title"], "Job trends: Mon Nov 30");
+    let first =
+        json!({"heading": "Changes this week", "items": ["Remote staff roles up", "b", "c"]});
+    assert_eq!(news["sections"][0], first);
+    assert!(!news.to_string().contains("CANARYSCRIPT"), "{news}");
+    let home = Home::new(&[GOAL, STARTED]);
+    let target = center(&home, NOW)["target"].clone();
+    assert_eq!(target["role"], "Staff engineer, remote");
+    assert_eq!(target["start"], "2027-04-05");
+    assert_eq!(target["milestones"][0]["state"], "next");
+    report(&home, 1, "Tailspin", "4.1/5");
+    let open = center(&home, NOW)["openings"].clone();
+    assert_eq!(open["scan"]["pending"], 0);
+    assert_eq!(open["scan"]["date"], open["scanned"]);
+    assert!(open["scanned"].is_string(), "{open}");
+    assert_eq!(open["rows"][0]["where"], "");
+    assert_eq!(open["rows"][0]["advertised_comp"], Value::Null);
+    // A fresh scan writes no report. Indented or bare boxes are not pending.
+    let inbox = "- [ ] https://jobs.example.com/101\n- [ ] https://jobs.example.com/102\n";
+    let loose = "  - [ ] https://jobs.example.com/1\n- [ ]https://jobs.example.com/2\n";
+    for (text, pending, evaluate) in [(inbox, 2, 1), (loose, 0, 0), ("", 0, 0)] {
+        let home = Home::new(&[GOAL, STARTED]);
+        for (name, text) in [
+            ("career-ops/data/scan-history.tsv", "url\tfirst_seen\n"),
+            ("career-ops/data/pipeline.md", text),
+        ] {
+            home.write(name, text);
+            age(&home, name, 1_796_644_800);
+        }
+        let got = center(&home, NOW);
+        let want = json!({"date": "2026-12-07", "days_old": 0, "pending": pending});
+        assert_eq!(got["openings"]["scan"], want);
+        assert_eq!(got["openings"]["scanned"], Value::Null);
+        let ids = column(&got["next"], "id");
+        assert!(!ids.contains(&"scan"), "{ids:?}");
+        assert_eq!(ids.iter().filter(|id| **id == "evaluate").count(), evaluate);
+    }
+    // An old scan still asks, after a report evaluated from it today.
+    let home = Home::new(&[GOAL, STARTED]);
+    home.write("career-ops/data/scan-history.tsv", "url\tfirst_seen\n");
+    age(&home, "career-ops/data/scan-history.tsv", 1_795_780_800);
+    report(&home, 1, "Tailspin", "4.1/5");
+    let got = center(&home, NOW);
+    assert_eq!(got["openings"]["scan"]["days_old"], 10);
+    assert_eq!(action(&got, "scan")["command"], "careerbrew ops run scan");
+    let tiers = json!({"tiers": {"dream": [{"company": "A", "ev": 4.0}],
+        "target": [{"company": "B", "ev": 9.0}], "practice": []}, "phase": "target list"});
+    home.write("jobs/strategy.json", &tiers.to_string());
+    let got = center(&home, NOW);
+    assert_eq!(column(&got["companies"], "company"), ["B", "A"]);
+    assert_eq!(got["companies_chosen"], true);
+    assert_eq!(got["phase"], "target list");
+    // The role changes under one running server.
+    let home = Home::new(&[]);
+    let server = home.front(NOW);
+    let request = careerbrew_web::http::Request {
+        method: "GET".into(),
+        target: PATH.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+        ],
+        http09: false,
+    };
+    let status = || match server.handle(&request, b"") {
+        careerbrew_web::server::Outcome::Answer(answer) => answer.status,
+        _ => 0,
+    };
+    assert_eq!(status(), 200);
+    home.write("machine.yaml", "role: corporate\n");
+    assert_eq!(status(), 403);
+}
+
+/// `base` with the keys of `extra`.
+fn with(mut base: Value, extra: Value) -> Value {
+    for (key, value) in extra.as_object().unwrap() {
+        base[key] = value.clone();
+    }
+    base
+}
+
+fn values(rows: &Value, key: &str) -> Vec<Value> {
+    let rows = rows.as_array().unwrap();
+    rows.iter().map(|row| row[key].clone()).collect()
+}
+
+fn study_weeks(n: u64) -> Value {
+    let start: chrono::NaiveDate = "2026-12-07".parse().unwrap();
+    (0..n)
+        .map(|i| {
+            let date = (start + chrono::Days::new(7 * i)).to_string();
+            let main = format!("main {}", i + 1);
+            json!({"week": i + 1, "date": date, "stage": "Study", "main": main, "hours": 5})
+        })
+        .collect()
+}
+
+fn full_plan() -> Value {
+    let plain = |name: &str, pay, ai| row(name, fit(pay, ai, 1, 1));
+    let weeks = [(2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21")].map(|(n, date)| {
+        json!({"week": n, "date": date, "stage": "Foundations", "main": format!("main {n}"), "hours": 5})
+    });
+    let companies = [
+        with(
+            plain("Fabrikam", 2, 1),
+            json!({"pay_known": true, "canada": "region",
+                "canada_url": "https://jobs.example.com/f", "post_date": "2026-11-01"}),
+        ),
+        with(
+            plain("Northwind", 2, 2),
+            json!({"pay_known": true, "canada_url": "javascript:alert(1)"}),
+        ),
+        with(plain("Contoso", 2, 1), json!({"pay_known": true})),
+        row("Adatum", fit(0, 2, 2, 2)),
+        with(
+            plain("Litware", 2, 2),
+            json!({"canada": "ask", "ask_by": "2027-03-22"}),
+        ),
+        with(
+            plain("Proseware", 2, 2),
+            json!({"canada": "no", "evidence": "0 of 12 open posts name Canada"}),
+        ),
+        json!({"company": "Broken", "fit": {"pay": 3}, "canada": "yes"}),
+    ];
+    json!({"version": 1, "companies": companies, "weeks": weeks,
+        "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations",
+            "do": "Basics", "check": "8 stories"}],
+        "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h",
+            "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
+        "before_start": "Block 5 hours a week.",
+        "loop_coverage": {"system_design": [1, 3], "behavioral": [2], "deep_dive": [3]},
+        "learning_rules": [{"rule": "Space each topic over several weeks",
+            "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}]})
+}
+
+fn switch_rows() {
+    let home = Home::new(&[GOAL, STARTED]);
+    let plan = full_plan();
+    let old = json!({"version": 1, "companies": [row("Old", fit(2, 2, 1, 1))]});
+    home.write("out/reports/job-switch-2026-11-30.json", &old.to_string());
+    let got = switch(&home, &plan);
+    assert_eq!(got["date"], "2026-12-02");
+    assert_eq!(got["days_old"], 5);
+    let ranked = ["Northwind", "Adatum", "Contoso", "Fabrikam"];
+    assert_eq!(column(&got["ranked"], "company"), ranked);
+    assert_eq!(values(&got["ranked"], "rank"), [1, 2, 3, 4]);
+    assert_eq!(got["ranked"][0]["score"], 8);
+    assert_eq!(column(&got["ask"], "company"), ["Litware"]);
+    assert_eq!(got["ask"][0]["ask_by"], "2027-03-22");
+    assert_eq!(column(&got["excluded"], "company"), ["Proseware"]);
+    let counts = json!({"yes": 3, "region": 1, "ask": 1, "no": 1});
+    assert_eq!(got["counts"], counts);
+    let bad = [
+        "companies[1]: canada_url is missing or not an https link",
+        "companies[6]: fit is missing or wrong",
+    ];
+    assert_eq!(got["problems"], json!(bad));
+    assert_eq!(got["ranked"][3]["canada_url"], "https://jobs.example.com/f");
+    assert_eq!(got["ranked"][3]["post_date"], "2026-11-01");
+    assert_eq!(got["ranked"][0]["canada_url"], Value::Null);
+    // The study plan is in date order, with this week marked.
+    assert_eq!(got["plan_problems"], json!([]));
+    assert_eq!(values(&got["weeks"], "week"), [1, 2, 3]);
+    assert_eq!(values(&got["weeks"], "now"), [true, false, false]);
+    assert_eq!(got["this_week"], 1);
+    assert_eq!(got["starts"], "2026-12-07");
+    assert_eq!(
+        got["measures"][0]["command"],
+        "careerbrew jobs metric hours-week"
+    );
+    assert_eq!(got["phases"][0]["stage"], "Foundations");
+    let early = center(&home, "2026-12-01T10:00:00");
+    assert_eq!(early["switch"]["this_week"], Value::Null);
+    let parts = ["system_design", "behavioral", "deep_dive"];
+    assert_eq!(values(&got["loop_coverage"], "part"), parts);
+    let drilled = [json!([1, 3]), json!([2]), json!([3])];
+    assert_eq!(values(&got["loop_coverage"], "weeks"), drilled);
+    assert_eq!(got["learning_rules"], plan["learning_rules"]);
+    let mut file = plan.clone();
+    file["loop_coverage"] = json!({"system_design": [1, 9], "behavioral": []});
+    file["learning_rules"] = json!([
+        {"rule": "Retrieve, do not reread", "source": "http://rules.example.com/x"},
+        {"source": "https://rules.example.com/y"}]);
+    let got = switch(&home, &file);
+    let problems = [
+        "loop_coverage.system_design: week 9 is not in the plan",
+        "loop_coverage: no week drills behavioral (scope and influence)",
+        "loop_coverage: no week drills technical deep dive",
+        "learning_rules[0]: source is missing or not an https link",
+        "learning_rules[1]: rule is missing",
+    ];
+    assert_eq!(got["plan_problems"], json!(problems));
+    assert_eq!(got["loop_coverage"][0]["weeks"], json!([1]));
+    assert_eq!(got["learning_rules"][0]["source"], Value::Null);
+    let got = switch(
+        &home,
+        &json!({"version": 1, "companies": plan["companies"]}),
+    );
+    assert_eq!(
+        got["plan_problems"],
+        json!([]),
+        "no weeks, no coverage asked"
+    );
+    switch_extras(&home, &plan);
+}
+
+fn switch_extras(home: &Home, plan: &Value) {
+    let question = json!({"question": "Does Litware hire remote in Canada?",
+        "next": "Ask the recruiter", "by": "2027-03-22"});
+    let resources = json!([
+        {"gap": "System design", "resource": "A design primer", "cost": "free", "hours": "20",
+            "link": "https://learn.example.com/design"},
+        {"gap": "Behavioral", "resource": "Story bank", "link": "ftp://x"}]);
+    let extra = json!({"open_questions": [question], "resources": resources});
+    let got = switch(home, &with(plan.clone(), extra));
+    let shown = with(question, json!({"overdue": false}));
+    assert_eq!(got["open_questions"], json!([shown]));
+    let links = [json!("https://learn.example.com/design"), Value::Null];
+    assert_eq!(values(&got["resources"], "link"), links);
+    assert_eq!(got["plan_problems"], json!([]));
+    let bad = json!({"metric": "Mocks passed", "baseline": "0", "target": "3",
+        "pivot": "under 2", "command": "rm -rf ~"});
+    let file = with(
+        plan.clone(),
+        json!({"measures": [plan["measures"][0], bad]}),
+    );
+    let got = switch(home, &file);
+    let problem = "measures[1]: the command is not a careerbrew command";
+    assert_eq!(got["plan_problems"], json!([problem]));
+    assert_eq!(got["measures"].as_array().unwrap().len(), 2);
+    // Every must-have first, then no post, then pay under the floor.
+    let odd: Vec<Value> = [
+        ("Plain", 0, 1, json!({"canada": "region"})),
+        ("Fine", 1, 1, json!({"misses": []})),
+        ("Odd", 2, 2, json!({"misses": ["salary"]})),
+        ("Underpaid", 2, 2, json!({"misses": ["pay"]})),
+        ("Closed", 2, 1, json!({"misses": ["post"]})),
+        ("Both", 2, 2, json!({"misses": ["pay", "post"]})),
+    ]
+    .map(|(name, pay, ai, extra)| with(row(name, fit(pay, ai, 1, 1)), extra))
+    .into();
+    let got = switch(home, &json!({"version": 1, "companies": odd}));
+    let order = ["Odd", "Fine", "Plain", "Closed", "Underpaid", "Both"];
+    assert_eq!(column(&got["ranked"], "company"), order);
+    assert_eq!(got["problems"], json!(["companies[2]: misses is wrong"]));
+    home.write(SWITCH, "{not json CANARYBROKEN");
+    let got = center(home, NOW)["switch"].clone();
+    let broken = "the file is not a version 1 job-switch object";
+    assert_eq!(got["problems"], json!([broken]));
+    assert_eq!(got["ranked"], json!([]));
+    assert_eq!(got["weeks"], json!([]));
+    assert!(!got.to_string().contains("CANARYBROKEN"));
+    let got = switch(home, &json!({"version": 2, "companies": plan["companies"]}));
+    assert_eq!(got["ranked"], json!([]));
+    // Long table cells keep 15 words; the card keeps the whole text.
+    let fifteen = "one two three four five six seven eight nine ten eleven twelve thirteen \
+        fourteen fifteen";
+    for (text, cell) in [
+        (fifteen.to_owned(), fifteen.to_owned()),
+        (format!("{fifteen} sixteen"), format!("{fifteen} \u{2026}")),
+    ] {
+        let one = with(
+            row("Example", fit(1, 1, 1, 1)),
+            json!({"where_remote": text, "when": text}),
+        );
+        let got = switch(home, &json!({"version": 1, "companies": [one]}));
+        let shown = &got["ranked"][0];
+        assert_eq!(shown["where_remote_cell"], cell.as_str());
+        assert_eq!(shown["when_cell"], cell.as_str());
+        assert_eq!(shown["where_remote"], text.as_str());
+    }
+    // A file name with no real day is named, and a good file is still read.
+    let home = Home::new(&[]);
+    home.write("out/reports/job-switch-2026-13-45.json", &plan.to_string());
+    let got = center(&home, NOW)["switch"].clone();
+    let named =
+        "job-switch-2026-13-45.json: the date in its name is not a real day, so it is not read";
+    assert_eq!(got["problems"], json!([named]));
+    assert_eq!(got["ranked"], json!([]));
+    assert_eq!(got["weeks"], json!([]));
+    assert_eq!(got["date"], Value::Null);
+    let got = switch(&home, plan);
+    assert_eq!(got["date"], "2026-12-02");
+    assert_eq!(got["ranked"].as_array().unwrap().len(), 4);
+    assert_eq!(got["problems"][0], named);
+}
+
+/// The baseline numbers, which hold the target of a saved plan.
+fn baseline(home: &Home) -> Value {
+    let args = ["jobs", "metric", "hours-per-offer", "--json"];
+    home.json(NOW, &args)["baseline"].clone()
+}
+
+fn bad_rows_are_named() {
+    let ok = || fit(1, 1, 1, 1);
+    let measure = |pivot: &str| {
+        json!({"metric": "Mocks passed", "baseline": "0", "target": "3", "pivot": pivot,
+            "command": "careerbrew jobs metric mocks"})
+    };
+    let body = json!({"version": 1,
+        "companies": [
+            "not a row",
+            {"company": "", "fit": ok(), "canada": "yes"},
+            {"company": "Tailspin", "fit": ok(), "canada": "maybe"},
+            {"company": "Wingtip", "fit": ok(), "canada": "yes",
+                "canada_url": "http://jobs.example.com/w",
+                "loop_source": "https://loops.example.com/w"},
+            {"company": "wingtip", "fit": ok(), "canada": "yes"}],
+        "weeks": [{"week": true, "date": "2026-12-07"}, {"week": 1, "date": "not a day"},
+            {"week": 1, "date": "2026-12-07", "hours": 5}, {"week": 1, "date": "2026-12-14"}],
+        "phases": ["not a phase"],
+        "measures": ["not a measure", measure(""), measure("change the drill")],
+        "open_questions": [{"next": "no question"}],
+        "resources": [{"gap": "System design"}]});
+    let got = switch(&Home::new(&[]), &body);
+    let bad = [
+        "companies[0]: company is missing or wrong",
+        "companies[1]: company is missing or wrong",
+        "companies[2]: canada is missing or wrong",
+        "companies[3]: canada_url is missing or not an https link",
+        "companies[4]: canada_url is missing or not an https link",
+        "companies: wingtip is listed twice",
+    ];
+    assert_eq!(got["problems"], json!(bad));
+    let unknown = "careerbrew does not know this command or one of its arguments";
+    let bad = [
+        "weeks[0]: week or date is missing or wrong".to_owned(),
+        "weeks[1]: week or date is missing or wrong".to_owned(),
+        "weeks[3]: week 1 is listed twice".to_owned(),
+        "phases[0]: not a phase".to_owned(),
+        "measures[0]: not a measure".to_owned(),
+        "measures[1]: pivot missing".to_owned(),
+        format!("measures[1]: {unknown}"),
+        "measures[2]: the pivot has no number".to_owned(),
+        format!("measures[2]: {unknown}"),
+        "open_questions[0]: question is missing".to_owned(),
+        "resources[0]: gap or resource is missing".to_owned(),
+        "loop_coverage: missing; say which weeks drill system design, behavioral and technical \
+            deep dive"
+            .to_owned(),
+        "learning_rules: missing; cite the learning rule each practice follows".to_owned(),
+    ];
+    assert_eq!(got["plan_problems"], json!(bad));
+    assert_eq!(column(&got["ranked"], "company"), ["Wingtip"]);
+    assert_eq!(got["counts"]["yes"], 1);
+    assert_eq!(got["ranked"][0]["canada_url"], Value::Null);
+    assert_eq!(
+        got["ranked"][0]["loop_source"],
+        "https://loops.example.com/w"
+    );
+    assert_eq!(got["measures"].as_array().unwrap().len(), 2);
+}
+
+fn plan_rows() {
+    bad_rows_are_named();
+    let plan = full_plan();
+    // Hours that are not finite numbers are left out.
+    let home = Home::new(&[]);
+    home.write(
+        SWITCH,
+        r#"{"version": 1, "weeks": [{"week": 1, "date": "2026-11-30", "hours": NaN}, {"week": 2, "date": "2026-12-07", "hours": Infinity}]}"#,
+    );
+    let got = center(&home, NOW);
+    assert_eq!(
+        values(&got["switch"]["weeks"], "hours"),
+        [Value::Null, Value::Null]
+    );
+    let problems = &got["switch"]["plan_problems"];
+    for week in 0..2 {
+        let want = format!("weeks[{week}].hours: not a number of hours above 0");
+        assert_eq!(problems[week], want.as_str(), "{problems}");
+    }
+    assert!(!got["next"].to_string().contains("nan"));
+    // A zero-hour week gives no target of zero hours.
+    let home = Home::new(&[STARTED]);
+    home.write(
+        "jobs/search-hours.jsonl",
+        "{\"day\": \"2026-12-01\", \"hours\": 5}\n",
+    );
+    let week = json!({"week": 1, "date": "2026-12-07", "hours": 0});
+    let zero = switch(&home, &json!({"version": 1, "weeks": [week]}));
+    let problem = "weeks[0].hours: not a number of hours above 0";
+    assert!(zero["plan_problems"].to_string().contains(problem));
+    assert_eq!(baseline(&home)["target_source"], "factor");
+    assert_eq!(baseline(&home)["target_hours"], 78.0);
+    let hours = center(&home, NOW)["hours"].clone();
+    assert_eq!(hours["target_total"], 78.0);
+    assert_eq!(hours["used_pct"], 6.4);
+    // A bad week's hours is named, and gives no target.
+    let not_hours = "not a number of hours above 0";
+    for (value, problem) in [
+        (Some(json!("5")), not_hours),
+        (Some(json!(-40)), not_hours),
+        (Some(json!(0)), not_hours),
+        (None, "missing"),
+    ] {
+        let mut weeks = study_weeks(20);
+        match value {
+            Some(value) => weeks[3]["hours"] = value,
+            None => drop(weeks[3].as_object_mut().unwrap().remove("hours")),
+        }
+        let got = switch(&home, &with(plan.clone(), json!({"weeks": weeks})));
+        let named: Vec<Value> = got["plan_problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p.as_str().unwrap().starts_with("weeks["))
+            .cloned()
+            .collect();
+        assert_eq!(named, [json!(format!("weeks[3].hours: {problem}"))]);
+        assert!(!got["plan_problems"].to_string().contains("-40"));
+        assert_eq!(got["weeks"][3]["hours"], Value::Null);
+        assert_eq!(baseline(&home)["target_source"], "factor");
+    }
+    newer_and_older_files(&plan);
+    late_check_and_recheck(&plan);
+}
+
+fn late_check_and_recheck(plan: &Value) {
+    // The late check follows the job-switch weeks, not the generic plan.
+    let home = Home::new(&[GOAL]);
+    home.ok(NOW, &["jobs", "plan", "--start", "2026-11-30"]);
+    let got = center(&home, NOW);
+    assert_eq!(got["target"]["plan_end"], "2027-02-28");
+    assert_eq!(got["target"]["plan_late_days"], 0);
+    assert!(column(&got["next"], "id").contains(&"plan-step"), "{got}");
+    let file = with(plan.clone(), json!({"weeks": study_weeks(20)}));
+    home.write(SWITCH, &file.to_string());
+    let got = center(&home, NOW);
+    let milestones = got["target"]["milestones"].as_array().unwrap();
+    let offer = milestones.iter().find(|m| m["id"] == "offer").unwrap();
+    let offer: chrono::NaiveDate = offer["date"].as_str().unwrap().parse().unwrap();
+    let end: chrono::NaiveDate = "2027-04-25".parse().unwrap();
+    assert_eq!(got["target"]["plan_end"], "2027-04-25");
+    let late = (end - offer).num_days();
+    assert!(late > 0);
+    assert_eq!(got["target"]["plan_late_days"], late);
+    assert!(!column(&got["next"], "id").contains(&"plan-step"), "{got}");
+    // Passed dates on a 60-day-old shortlist ask for a re-check.
+    let mut old = with(
+        plan.clone(),
+        json!({"weeks": study_weeks(3), "open_questions": [
+            {"question": "Remote in Canada?", "next": "Ask", "by": "2026-12-01"},
+            {"question": "Pay?", "next": "Ask", "by": "2027-01-04"}]}),
+    );
+    old["companies"][4]["ask_by"] = json!("2026-11-20");
+    let home = Home::new(&[GOAL, STARTED]);
+    home.write("out/reports/job-switch-2026-10-08.json", &old.to_string());
+    let got = center(&home, NOW);
+    assert_eq!(got["switch"]["days_old"], 60);
+    assert_eq!(values(&got["switch"]["ask"], "overdue"), [true]);
+    let overdue = values(&got["switch"]["open_questions"], "overdue");
+    assert_eq!(overdue, [true, false]);
+    let recheck = action(&got, "recheck");
+    let why = "2 ask-by or open-question dates passed; the shortlist is 60 days old";
+    assert_eq!(recheck["why"], why);
+    assert_eq!(recheck["skill"], "careerbrew-company-shortlist");
+    let fresh = with(plan.clone(), json!({"weeks": study_weeks(3)}));
+    home.write("out/reports/job-switch-2026-12-05.json", &fresh.to_string());
+    let got = center(&home, NOW);
+    assert!(!column(&got["next"], "id").contains(&"recheck"), "{got}");
+}
+
+/// The plan target's weekly `pace`, and the week its `from` date gives the
+/// target line: the search started one week before the plan.
+fn assert_target_pace_and_start(home: &Home) {
+    let week = home.json(NOW, &["jobs", "week", "--json"]);
+    assert_eq!(week["pace"]["plan"], json!(5.0));
+    let lines = week["lines"].as_array().expect("lines");
+    let line = lines.iter().find(|line| line["id"] == "past-target");
+    assert_eq!(line.expect("past-target")["from_week"], 5);
+}
+
+fn newer_and_older_files(plan: &Value) {
+    let home = Home::new(&[STARTED]);
+    let before = switch(&home, plan);
+    assert_target_pace_and_start(&home);
+    let saved = baseline(&home);
+    assert_eq!(saved["target_hours"], 15.0);
+    assert_eq!(saved["target_weeks"], 3.0);
+    assert_eq!(saved["target_source"], "plan");
+    let one = |name: &str| json!({"version": 1, "companies": [row(name, fit(2, 2, 1, 1))]});
+    let newer = "out/reports/job-switch-2026-12-05.json";
+    home.write(newer, &one("Tailspin").to_string());
+    let got = center(&home, NOW)["switch"].clone();
+    assert_target_pace_and_start(&home);
+    assert_eq!(got["date"], "2026-12-05");
+    assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
+    for key in [
+        "weeks",
+        "phases",
+        "measures",
+        "loop_coverage",
+        "learning_rules",
+        "before_start",
+        "this_week",
+    ] {
+        assert_eq!(got[key], before[key], "{key}");
+    }
+    assert_eq!(baseline(&home), saved);
+    let lent =
+        "it has no study plan, so the plan comes from job-switch-2026-12-02.json: copy that \
+        plan into this file";
+    assert_eq!(got["plan_problems"], json!([lent]));
+    assert_eq!(got["problems"], json!([]));
+    let mut plan_only = plan.clone();
+    plan_only.as_object_mut().unwrap().remove("companies");
+    home.write(
+        "out/reports/job-switch-2026-12-06.json",
+        &plan_only.to_string(),
+    );
+    let got = center(&home, NOW)["switch"].clone();
+    assert_eq!(column(&got["ranked"], "company"), ["Tailspin"]);
+    assert_eq!(got["weeks"], before["weeks"]);
+    let lent = "it has no companies, so they come from job-switch-2026-12-05.json: copy them into \
+        this file";
+    assert_eq!(got["problems"], json!([lent]));
+    assert_eq!(got["plan_problems"], json!([]));
+    let home = Home::new(&[("out/reports/job-switch-2026-11-01.json", "{broken")]);
+    let old = "out/reports/job-switch-2026-11-02.json";
+    home.write(old, &one("Old").to_string());
+    home.write(newer, &one("Tailspin").to_string());
+    let got = center(&home, NOW)["switch"].clone();
+    for key in ["weeks", "plan_problems", "problems"] {
+        assert_eq!(got[key], json!([]), "{key}");
+    }
+    assert_eq!(baseline(&home)["target_source"], "factor");
 }
 
 fn empty_and_timeline() {
@@ -108,7 +662,7 @@ fn empty_and_timeline() {
 
 fn openings_and_follow_ups() {
     let home = Home::new(&[GOAL, STARTED]);
-    let summary = "4.2/5\n\n## Machine Summary\n\n```yaml\nposting_location: \"Halifax, NS\"\nadvertised_comp: \"80-90k CAD/year\"\n```";
+    let summary = "4.2/5\n\n## Machine Summary\n\n```yaml\nposting_location: \"Halifax, NS\"\nadvertised_comp: \"80–90k CAD/year\"\n```";
     report(&home, 1, "Northwind", summary);
     report(&home, 2, "Contoso", "4.8/5");
     report(&home, 3, "Fabrikam", "N/A");
@@ -124,7 +678,7 @@ fn openings_and_follow_ups() {
     assert_eq!(first["id"], "1");
     assert_eq!(first["want"], json!(84.0));
     assert_eq!(first["where"], "Halifax, NS");
-    assert_eq!(first["advertised_comp"], "80-90k CAD/year");
+    assert_eq!(first["advertised_comp"], "80–90k CAD/year");
     assert_eq!(open["rows"][1]["spent"], true);
     home.write(
         "jobs/applications.jsonl",
@@ -165,7 +719,7 @@ fn openings_and_follow_ups() {
 }
 
 fn scans() {
-    let inbox = "## Pending\n- [ ] https://jobs.example.com/101 | Northwind\n- [ ] https://jobs.example.com/102 | Contoso\n- [ ] ~~https://jobs.example.com/103~~\n\n## Processed\n- [x] #001 | https://jobs.example.com/100\n";
+    let inbox = "## Pending\n- [ ] https://jobs.example.com/101 | Northwind\n- [ ] https://jobs.example.com/102 | Contoso\n- [ ] ~~https://jobs.example.com/103~~\nnot a posting - [ ] https://jobs.example.com/104\n\n## Processed\n- [x] #001 | https://jobs.example.com/100\n- [!] https://jobs.example.com/105 | could not fetch\n";
     let empty = "## Pending\n\n## Processed\n";
     for (at, inbox, pending, days_old) in [
         (1_796_644_800u64, inbox, 2, 0),
@@ -379,6 +933,10 @@ fn job_switch_checks() {
             .collect();
         let got = switch(&home, &file);
         assert_eq!(got["plan_problems"], json!(want), "pace {pace:?}");
+        if pace == Some(10) {
+            let plan = home.json(NOW, &["jobs", "plan", "--json"]);
+            assert_eq!(plan["max_week_hours"].as_f64(), Some(10.0));
+        }
     }
     for (weeks, logged, total, used) in [
         (json!([]), [13, 13, 13], 78.0, 50.0),
