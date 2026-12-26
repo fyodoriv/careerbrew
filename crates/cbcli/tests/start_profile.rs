@@ -1,6 +1,7 @@
-//! A bare start in a home whose owner changed `profile.yaml`. The profile
-//! only adds redaction terms, so the start stays native unless Python would
-//! redact one of its texts.
+//! A bare start in a home whose owner changed `profile.yaml`,
+//! `sensitive-terms.txt` or a setting of daily use. The first two only add
+//! redaction terms, so the start stays native unless Python would redact one
+//! of its texts. The answers were recorded from Python on 2026-12-26.
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -14,18 +15,25 @@ const TASKS: &str = "tasks:
   status: open
 ";
 
+const START: &[&str] = &["start", "--no-watch", "--no-web", "--no-refresh"];
+
 fn start(base: &Path, profile: &str) -> Output {
+    run(
+        base,
+        &[("work/tasks.yaml", TASKS), ("profile.yaml", profile)],
+        START,
+    )
+}
+
+fn run(base: &Path, files: &[(&str, &str)], args: &[&str]) -> Output {
     let data = base.join("data");
     std::fs::create_dir_all(data.join("work")).unwrap();
-    for (name, body) in [
-        (".plaintext", ""),
-        ("work/tasks.yaml", TASKS),
-        ("profile.yaml", profile),
-    ] {
+    for (name, body) in [(".plaintext", "")].iter().chain(files) {
+        std::fs::create_dir_all(data.join(name).parent().unwrap()).unwrap();
         std::fs::write(data.join(name), body).unwrap();
     }
     Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-        .args(["start", "--no-watch", "--no-web", "--no-refresh"])
+        .args(args)
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -61,4 +69,56 @@ fn a_profile_term_on_the_page_keeps_the_start_with_python() {
     assert_eq!(out.status.code(), Some(64), "{out:?}");
     assert!(out.stdout.is_empty(), "{out:?}");
     assert!(!base.join("data/out").exists() && !base.join("data/day").exists());
+}
+
+/// A start with these files in the home runs natively and writes the page.
+fn starts(files: &[(&str, &str)]) {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = [&[("work/tasks.yaml", TASKS)], files].concat();
+    let out = run(&base, &files, START);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(base.join("data/out/reports/latest.html").exists());
+}
+
+#[test]
+fn a_changed_term_list_starts_natively() {
+    starts(&[("sensitive-terms.txt", "quillstone\n")]);
+}
+
+#[test]
+fn a_listed_term_on_the_page_keeps_the_start_with_python() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = [
+        ("work/tasks.yaml", TASKS),
+        ("sensitive-terms.txt", "billing export\n"),
+    ];
+    let out = run(&base, &files, START);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert!(!base.join("data/out").exists() && !base.join("data/day").exists());
+}
+
+#[test]
+fn a_project_order_and_a_popup_priority_start_natively() {
+    starts(&[(
+        "settings.yaml",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n\
+         project_priority:\n- sample=sample\nnotify_min_priority: 3\n",
+    )]);
+}
+
+#[test]
+fn a_changed_term_list_runs_one_watch_cycle_natively() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = [
+        ("sensitive-terms.txt", "quillstone\n"),
+        ("day/watch.json", "{\"state\": \"on\"}"),
+    ];
+    let out = run(&base, &files, &["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let line = String::from_utf8_lossy(&out.stdout);
+    assert!(line.starts_with("cycle: 0 new result(s)"), "{line}");
 }

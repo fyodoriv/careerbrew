@@ -326,8 +326,9 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 }
 
 /// Each example file the home holds is still its example's text, so
-/// settings, profile and terms read as the defaults. Returns the examples
-/// the home lacks, and whether the owner changed `profile.yaml`. None refuses.
+/// settings read as the defaults. Returns the examples the home lacks, and
+/// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
+/// add redaction terms. None refuses.
 fn unedited(
     store: &Store<'_>,
     root: &Path,
@@ -335,7 +336,7 @@ fn unedited(
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
-    let mut own_profile = false;
+    let mut own_terms = false;
     for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
@@ -346,9 +347,9 @@ fn unedited(
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
-        // The owner's profile only adds redaction terms to a start.
-        if rel == "profile.yaml" {
-            own_profile = true;
+        // The owner's profile and term list only add redaction terms.
+        if rel == "profile.yaml" || rel == "sensitive-terms.txt" {
+            own_terms = true;
             continue;
         }
         let equivalent = match rel.as_str() {
@@ -367,7 +368,7 @@ fn unedited(
             return None;
         }
     }
-    Some((missing, own_profile))
+    Some((missing, own_terms))
 }
 
 /// Every source is a git repository on this machine.
@@ -460,7 +461,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_profile) = unedited(&store, &root, &examples, |text| {
+    let (missing, own_terms) = unedited(&store, &root, &examples, |text| {
         start_settings(&store, text)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
@@ -639,9 +640,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         terms: Vec::new(),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // Python redacts each of these texts with the profile's terms. A start
+    // Python redacts each of these texts with the owner's terms. A start
     // whose texts it would change stays with Python.
-    if own_profile {
+    if own_terms {
         let terms = ctx.say_terms()?;
         let items = run.done.iter().chain(&run.blockers).chain(&run.next);
         let fields =
@@ -962,6 +963,8 @@ const START_KEYS: &[&str] = &[
     "pm_email",
     "work_steps",
     "feed_tool_sources",
+    "project_priority",
+    "notify_min_priority",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -1000,7 +1003,11 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             // Saved by daily use; a start reads none of them.
             ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
             ("pm_email", Canon::Str(_)) => true,
-            ("work_steps" | "feed_tool_sources", value) => watch_loop::text_list(value),
+            ("work_steps" | "feed_tool_sources" | "project_priority", value) => {
+                watch_loop::text_list(value)
+            }
+            // Python reads it when it sends a pop-up, which the watcher does.
+            ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {
