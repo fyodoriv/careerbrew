@@ -109,7 +109,12 @@ jobs:
         id: record
         env:
           STEP_SUITES: ${{ inputs.suites }}
-        run: scripts/step-oracle.sh hosted
+        run: |
+          scripts/web-oracle.sh record
+          git diff --stat
+          mkdir -p "$RUNNER_TEMP/step-answers"
+          cp xtask/tests/fixtures/oracle/web.json "$RUNNER_TEMP/step-answers/"
+          echo changed=true >> "$GITHUB_OUTPUT"
       - name: Upload changed answers only
         if: steps.record.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
