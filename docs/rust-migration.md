@@ -14837,6 +14837,7 @@ The ladder blocks of one minute and data version share one promotion assessment.
 
 The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
 and named and numeric character references are decoded.
+A comment that holds `--!>` or starts with `>` or `->` still goes to Python, which may end it earlier.
 
 - Hypothesis: these three web cases need no Python.
 - Measurement: the hosted `step_map_d_more` suite.
