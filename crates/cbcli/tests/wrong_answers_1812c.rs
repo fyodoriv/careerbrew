@@ -401,6 +401,18 @@ fn pm_checks_need_facts_and_each_edited_line_gets_a_rule() {
     let draft = lines(&h, &day(&[status, kept], &[], json!({})), "").join("\n");
     assert!(!draft.contains("no action needed"), "{draft}");
     assert!(draft.to_lowercase().contains("fixed recovery"), "{draft}");
+    for title in [
+        "Fixed recovery: no action is required from the owner",
+        "fix: no action is required from the owner on restart",
+        "Status page: fixed recovery; no action required from the owner",
+    ] {
+        let row = json!({"kind": "item", "title": title});
+        let draft = lines(&h, &day(&[row], &[], json!({})), "").join("\n");
+        assert!(
+            draft.to_lowercase().contains("no action"),
+            "{title}: {draft}"
+        );
+    }
 
     let edit = |shown: &str, body: &str| {
         pm_learn::edit_rules(&[

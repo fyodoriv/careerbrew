@@ -1,0 +1,4 @@
+path,disposition,task,reason
+crates/cbcli/tests/map_action_parity.rs,keep-native,rust-00,Native web run proofs for the action parity row
+crates/cbcli/tests/map_pm_checks.rs,keep-native,rust-00,Native PM check and proof pack label proofs
+crates/cbcli/tests/map_quiet_asks.rs,keep-native,rust-00,Native quiet project notification proofs
