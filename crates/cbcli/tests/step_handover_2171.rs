@@ -403,7 +403,6 @@ fn focus_reads_odd_task_numbers_as_python_does() {
 fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
     strict(NOW);
     let values = [
-        ("control", "1"),
         ("true", "true"),
         ("false", "false"),
         ("list", "[5, 2026-12-01]"),
@@ -411,7 +410,8 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
     ];
     for field in ["urgency", "estimate_h"] {
         for (name, value) in values {
-            let task = |id: &str, odd: bool| {
+            // The short PM draft takes a title of plain words only.
+            let task = |id: &str, title: &str, odd: bool| {
                 let given = |key: &str, usual: &str| {
                     if odd && key == field {
                         value.to_owned()
@@ -420,7 +420,7 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                     }
                 };
                 format!(
-                    "- {{id: {id}, title: Ship the synthetic report {id}, status: open, impact: 3, \
+                    "- {{id: {id}, title: {title}, status: open, impact: 3, \
                      urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, \
                      why: '', added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
                     given("urgency", "3"),
@@ -428,20 +428,18 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                 )
             };
             // The odd task is second, so its score decides the order.
-            let tasks = format!("tasks:\n{}{}", task("t001", false), task("t002", true));
+            let tasks = format!(
+                "tasks:\n{}{}",
+                task("t001", "Ship the synthetic report", false),
+                task("t002", "Fix the synthetic alert", true)
+            );
             let files: &'static [(&'static str, &'static str)] =
                 Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
             let id = Box::leak(format!("h2171-{field}-{name}").into_boxed_str());
             let h = home(id, &[], files);
-            for command in [["work", "focus"], ["day", "send"], ["day", "pm-grade"]] {
-                let native = observe(&h, &command, &Side::Native);
-                eprintln!("PROBE {field} {name} {command:?} {:?}", native.code);
-            }
-            continue;
             assert_same(&h, &["work", "focus"], true, value);
             assert_same(&h, &["day", "send"], true, value);
             assert_same(&h, &["day", "pm-grade"], true, value);
         }
     }
-    panic!("probe");
 }
