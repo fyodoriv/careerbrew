@@ -1534,3 +1534,97 @@ mod calibration_tests {
         assert!((planner.global_cal().value - 1.5).abs() < f64::EPSILON);
     }
 }
+
+#[cfg(test)]
+mod week_tests {
+    use super::{at, tasks_from_rows, Inputs, Planner, Ranked, Week};
+    use chrono::NaiveDate;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn day(day: u32) -> i64 {
+        let date = NaiveDate::from_ymd_opt(2026, 10, day).unwrap();
+        (date - NaiveDate::default()).num_days()
+    }
+
+    /// Tasks `t001`, `t002`, …, ranked in the order given.
+    fn planner(hours: &[f64], inputs: Inputs) -> Planner {
+        let rows: Vec<_> = hours
+            .iter()
+            .enumerate()
+            .map(|(i, h)| json!({"id": format!("t{:03}", i + 1), "title": "a", "estimate_h": h}))
+            .collect();
+        Planner {
+            tasks: tasks_from_rows(&rows).unwrap(),
+            ranked: (0..hours.len())
+                .map(|task| Ranked {
+                    task,
+                    score: 0.0,
+                    promo_bonus: 0.0,
+                    project: None,
+                })
+                .collect(),
+            gp: BTreeMap::new(),
+            inputs,
+        }
+    }
+
+    fn placed(week: &Week) -> Vec<&str> {
+        let items = week.days.iter().flat_map(|day| &day.items);
+        items.map(|item| item.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_week_places_each_task_once_and_only_on_workdays() {
+        // Friday 2026-10-23 to Monday.
+        let week = planner(&[6.0, 2.0, 1.0], Inputs::default()).plan_week(day(23), 0, 4);
+        let workdays: Vec<bool> = week.days.iter().map(|day| day.workday).collect();
+        assert_eq!(workdays, [true, false, false, true]);
+        assert!(week.days[1].items.is_empty() && week.days[2].items.is_empty());
+        let mut ids = placed(&week);
+        ids.sort_unstable();
+        assert_eq!(ids, ["t001", "t002", "t003"]);
+    }
+
+    #[test]
+    fn a_task_longer_than_a_days_focus_is_too_big_not_out_of_room() {
+        let week = planner(&[12.0], Inputs::default()).plan_week(day(19), 0, 14);
+        assert!(week.unplaced.is_empty(), "{:?}", week.unplaced);
+        assert_eq!(week.too_big, [("t001".to_owned(), 720)]);
+        assert_eq!(week.day_focus, 408);
+    }
+
+    #[test]
+    fn full_days_leave_tasks_waiting_apart_from_the_too_big_one() {
+        let week = planner(&[6.0, 6.0, 6.0, 6.0, 12.0], Inputs::default()).plan_week(day(19), 0, 2);
+        assert_eq!(week.unplaced, ["t003", "t004"]);
+        assert_eq!(week.too_big, [("t005".to_owned(), 720)]);
+    }
+
+    #[test]
+    fn the_first_day_of_a_week_is_todays_plan_with_yesterdays_tasks_first() {
+        let inputs = Inputs {
+            carry: ["t003".to_owned()].into(),
+            ..Inputs::default()
+        };
+        let planner = planner(&[2.0, 1.0, 1.5], inputs);
+        let now = at(day(19), 14, 0);
+        let week = planner.plan_week(day(19), now, 3);
+        let first = &week.days[0];
+        assert_eq!((first.free, first.items[0].id.as_str()), (210, "t003"));
+        assert!(first.items[0].carry_over);
+        assert!(first.items.iter().skip(1).all(|item| !item.carry_over));
+        let today: Vec<(String, i64)> = planner
+            .build(day(19), now)
+            .schedule
+            .iter()
+            .map(|&(ri, start, _)| (planner.tasks[ri].id.clone(), start))
+            .collect();
+        let shown: Vec<(String, i64)> = first
+            .items
+            .iter()
+            .map(|item| (item.id.clone(), item.start))
+            .collect();
+        assert_eq!(shown, today);
+    }
+}

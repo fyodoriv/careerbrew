@@ -133,7 +133,13 @@ fn the_day_log_and_the_views_that_plan_from_now_answer_from_memory() {
     }
     let first = get("/api/daylog");
     assert_eq!(first.0, "hit");
+    let start = std::time::Instant::now();
     assert_eq!(get("/api/daylog"), first);
+    let took = start.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(1),
+        "a cached repeat of /api/daylog took {took:?}"
+    );
     for view in views {
         assert_eq!(get(view).0, "hit", "{view}");
     }

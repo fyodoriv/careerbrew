@@ -1,0 +1,6 @@
+crates/cbcli/tests/exercise_growth_rows.rs,keep-native,rust-00,Exercise growth check proofs of the unit test map (#2088)
+crates/cbcli/tests/learn_rows.rs,keep-native,rust-00,Learning proofs of the unit test map (#2088)
+crates/cbcli/tests/ops_rows.rs,keep-native,rust-00,career-ops command proofs of the unit test map (#2088)
+crates/cbcli/tests/day_rows.rs,keep-native,rust-00,Day planner proofs of the unit test map (#2088)
+crates/cbcli/tests/indie_rows.rs,keep-native,rust-00,Indie mode proofs of the unit test map (#2088)
+crates/web/tests/day_week_rows.rs,keep-native,rust-00,Week view and Today proofs of the unit test map (#2088)
