@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_feed_add_terminal.rs,keep-native,rust-00,a feed import on a terminal next to an odd project file gives the answers recorded from Python

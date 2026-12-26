@@ -432,7 +432,7 @@ fn plugin_term_blocks_peer_export() {
 }
 
 #[test]
-fn day_inbox_defers_before_reading_plugin_jira() {
+fn day_inbox_lists_beside_a_plugin_jira_with_no_token() {
     common::strict(NOW);
     let h = plugin_policy_home("provides:\n  evidence_sources: evidence.yaml");
     let plugin = h._dir.path().join("snap/data/plugins/demo");
@@ -441,7 +441,14 @@ fn day_inbox_defers_before_reading_plugin_jira() {
         "sources: [{kind: jira, base_url: 'https://example.com', token: 'env:SYNTHETIC_JIRA'}]\n",
     )
     .unwrap();
-    refuses(&h, &["day", "inbox"]);
+    // The token has no value, so no program asks Jira. The list still comes (#2540).
+    let args = ["day", "inbox"];
+    let got = common::observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("proposal goal-"), "{got:?}");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, common::observe(&h, &args, &Side::Python));
+    }
 }
 
 #[test]
