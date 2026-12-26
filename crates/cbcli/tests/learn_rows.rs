@@ -376,6 +376,7 @@ fn a_removed_concept_does_not_break_the_next_step_or_the_status() {
 #[test]
 fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
     let toy = Toy::staged("learn-leech");
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
     let mut leech = false;
     for round in 0..12 {
         // One correct answer, a month, then a miss at the review.

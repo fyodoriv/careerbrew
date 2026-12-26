@@ -179,14 +179,6 @@ fn saved_records_and_reports_carry_the_pinned_time() {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
     }
-    let goals: Value = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
-    let replacement = goals["queue"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|goal| goal["title"] == "Promotion case")
-        .unwrap();
-    assert_eq!(replacement["set_at"], "2026-01-05T13:00:00+00:00");
     assert!(wrong.is_empty(), "{wrong:#?}");
     let tasks = home.read("work/tasks.yaml");
     for field in ["added_at", "done_at"] {
@@ -371,6 +363,14 @@ fn every_later_record_has_the_pinned_time() {
             wrong.push(format!("{args:?}: {code} {out} {saved}"));
         }
     }
+    let goals: Value = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
+    let replacement = goals["queue"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|goal| goal["title"] == "Promotion case")
+        .unwrap_or_else(|| panic!("{goals}"));
+    assert_eq!(replacement["set_at"], "2026-01-05T13:00:00+00:00");
     // The card grade above wrote under `tutor` too, so read the attempt's row.
     let attempts = home.read("tutor/attempts.jsonl");
     let attempted = attempts.lines().any(|line| {
