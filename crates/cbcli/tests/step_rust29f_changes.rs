@@ -184,8 +184,7 @@ fn a_refresh_that_cannot_write_the_strategy_finishes_the_cycle() {
             "career-ops/reports/007-synthetic-co.md",
             "# Evaluation: Synthetic Co \u{2014} Staff Engineer\n**Score:** 4/5\n",
         ),
-        // A folder in the place of the file the strategy is written to.
-        ("out/strategy.md/kept", "x"),
+        ("out/strategy.md", "old"),
     ] {
         let path = h.data.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -193,23 +192,31 @@ fn a_refresh_that_cannot_write_the_strategy_finishes_the_cycle() {
     }
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    let seen = run(&h, ARGS, &Side::Native, false);
-    assert_eq!(seen.code, Some(0), "{seen:?}");
-    assert!(seen.stdout.contains("start: ok"), "{}", seen.stdout);
+    restore(&h);
+    // The owner cannot write the file, and it is not read-only, so no check
+    // before the first write refuses it. A copy of the home would not keep
+    // this mode.
+    use std::os::unix::fs::PermissionsExt;
+    let page = h.data.join("out/strategy.md");
+    std::fs::set_permissions(&page, std::fs::Permissions::from_mode(0o466)).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(ARGS);
+    base(&mut cmd, &h);
+    let output = cmd.output().unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("start: ok"), "{stdout}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
     assert!(
-        seen.events
-            .iter()
-            .any(|e| e.contains("day.source.error") && e.contains("IsADirectoryError")),
-        "{:?}",
-        seen.events
+        events
+            .lines()
+            .any(|e| e.contains("day.source.error") && e.contains("PermissionError")),
+        "{events}"
     );
     let cursors: serde_json::Value =
         serde_json::from_str(&kept_text(&h, "day/cursors.json")).unwrap();
     assert_eq!(cursors["changes"]["ok"], false, "{cursors}");
-    assert_eq!(
-        cursors["changes"]["error"], "IsADirectoryError",
-        "{cursors}"
-    );
+    assert_eq!(cursors["changes"]["error"], "PermissionError", "{cursors}");
 }
 
 /// A mark another run saves while this one works stays in the file.
