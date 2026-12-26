@@ -72,7 +72,8 @@ fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {
 fn same_as_python(h: &Home, label: &str, want: &Value) {
     let file = h.data.join(EVENTS.0);
     let args = ["work", "feed", "add", file.to_str().unwrap()];
-    let got = result(&common::observe_tty(h, &args, &Side::Native));
+    // Replay has no Python, which the Python terminal helper needs.
+    let got = result(&common::native_terminal(h, &args));
     for key in ["code", "files", "events"] {
         assert_eq!(got[key], want[key], "{label}: {key}");
     }
