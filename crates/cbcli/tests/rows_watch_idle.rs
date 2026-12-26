@@ -258,11 +258,43 @@ fn was_read(path: &Path) -> bool {
     fs::metadata(path).unwrap().atime() != 1000
 }
 
+#[cfg(target_os = "linux")]
+// The Day Log route launches the native CLI beside the web executable.
+fn ran_beside_native_cli(case: &str) -> bool {
+    const CHILD: &str = "CAREERBREW_TEST_WATCH_IDLE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    let bin = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let front = bin.path().join("front");
+    std::fs::hard_link(std::env::current_exe().unwrap(), &front).unwrap();
+    std::fs::hard_link(
+        env!("CARGO_BIN_EXE_careerbrew-native"),
+        bin.path().join("careerbrew-native"),
+    )
+    .unwrap();
+    let out = std::process::Command::new(front)
+        .args(["--exact", case, "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{err}"
+    );
+    true
+}
+
 /// A file that the versions skip must be no input of a cached or live view:
 /// the view would show stale data.
 #[cfg(target_os = "linux")]
 #[test]
 fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
+    if ran_beside_native_cli("no_cached_or_live_view_reads_a_file_the_versions_skip") {
+        return;
+    }
     let home = Home::new(&[]);
     native(&home, &["start", "--no-watch", "--no-web"]);
     home.write("work/tasks.yaml", TASKS);
