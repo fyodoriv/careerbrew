@@ -276,7 +276,7 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         assert!(read.stdout.contains(line), "{line}: {read:?}");
     }
 
-    // A served link before a handed-over one: every source is checked before
+    // A served link before a missing local doc: every source is checked before
     // the first request. The recorded answer is a pipe, so a read of it shows.
     let pipes = tempfile::tempdir().unwrap();
     std::fs::create_dir(pipes.path().join("slack.com")).unwrap();
@@ -287,11 +287,11 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         .unwrap();
     assert!(made.success());
     const CHAT: &str = "      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}\n";
-    const MALFORMED: &str = "      - {kind: doc, ref: 'https://[invalid]/a', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    const LOCAL_DOC: &str = "      - {kind: doc, ref: 'notes/weekly plan.md', checked_at: '2026-11-18T12:00:00+00:00'}\n";
     // The first run is the control: the served link alone does read the pipe.
     for (sources, sent) in [
         (CHAT.to_owned(), true),
-        (format!("{CHAT}{MALFORMED}"), false),
+        (format!("{CHAT}{LOCAL_DOC}"), false),
     ] {
         std::fs::write(
             answered.data.join("work/projects.yaml"),

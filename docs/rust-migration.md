@@ -179,7 +179,7 @@ and replacement. `step_rust28a_checkup` checks the raw Latin-1 bytes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_project_link_rows` on hosted Linux against pinned Python answers.
 - **Success**: All 3 rows match output, exit codes and saved files with 0 late handovers.
 - **Pivot**: Revisit the parser or output boundary after 1 mismatch or 1 late handover.
-- **Anchor**: [Issue #1835](https://github.com/fyodoriv/careerbrew/issues/1835), 2026.
+- **Anchor**: issue #1835 (2026)
 
 ### Adding a recorded suite
 
