@@ -27,7 +27,6 @@ tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.s
 tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium
 tests/unit/test_privacy_index.py,partly,,refuse rows: privacy.scan; Python-only _staged_entries helper;  Python privacy module,medium
 tests/unit/test_profession.py,partly,,refuse rows: GET /api/jobs/profession POST /api/jobs/profession; proof gap; native web runs Python public reader (server.rs:1223); web actions in-process,high
-tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
 tests/unit/test_rust25_component.py,partly,339 705 784 561 863 861,refuse rows: serve; proof gap; live Python HTTP oracle for serve,medium
 tests/unit/test_server.py,partly,858 861 863 663 339 705 784,refuse rows: serve; proof gap; Python serve auth and view matrix,medium
 tests/unit/test_telemetry.py,partly,908 172,refuse rows: telemetry.send telemetry.users telemetry.on telemetry.off; proof gap; Python serve and web actions; Python-only source checks; Python linkedin_mcp fallback,medium
@@ -38,7 +37,6 @@ tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
 tests/unit/test_issue_385.py,covered,,refuse rows: day.run; day start --update-only and Python start/labels,low
 tests/unit/test_issue_394.py,partly,172,refuse rows: day.question.recheck connect; proof gap; Python HTTP handler used by all Python connectors,medium
-tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
 tests/unit/test_pm_send.py,partly,801 844,refuse rows: day.send; proof gap; Python sender on hand-over path; py web pm routes,medium
 tests/unit/test_pm_sent_reconciliation.py,partly,172 178 801 844,refuse rows: day.pm-sent day.send; proof gap; Python learner in watch turns,medium
 tests/unit/test_work_mode.py,partly,895,refuse rows: day.run day.start goals.set; proof gap (needs product code),medium
@@ -49,7 +47,6 @@ tests/unit/test_career_ops.py,partly,829 172,refuse rows: ops.run ops.mode ops.i
 tests/unit/test_day.py,partly,691 172 858 801 844,"refuse rows: day.next day.plan work.focus day.watch; proof gap (stored feed asks, Outlook calendar); py web",medium
 tests/unit/test_exercise_complexity.py,partly,,refuse rows: exercises.check exercises.submit; learner code runs need Python (ledger refuse 615),medium
 tests/unit/test_interview_prep.py,partly,,refuse rows: prep.check prep.story interview; proof gap; py web interview detail,medium
-tests/unit/test_issue_110.py,partly,858,refuse rows: work.standup config.set; proof gap; py web standup view,medium
 tests/unit/test_issue_147.py,partly,700 875 907,refuse rows: day.inbox day.accept-all day.dismiss-all checklist; proof gap; py web inbox-group route,medium
 tests/unit/test_issue_214_why.py,partly,801 844 701,refuse rows: day.log day.send; proof gap,medium
 tests/unit/test_issue_239.py,partly,856 871 172,refuse rows: day.log day.watch; proof gap,medium

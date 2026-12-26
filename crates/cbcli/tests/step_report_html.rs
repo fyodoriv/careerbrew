@@ -288,7 +288,7 @@ fn a_carriage_return_ends_a_line_and_an_empty_verdict_has_words() {
     assert!(empty.contains("<strong>Verdict:</strong> Blocked: fix the blockers first"));
 }
 
-/// The open-work cases of `test_run_pages.py`: a failed check, a landed and a
+/// The open-work cases for run pages: a failed check, a landed and a
 /// retired branch, and a landed branch whose worktree has files.
 #[test]
 fn open_work_is_told_as_python_tells_it() {
