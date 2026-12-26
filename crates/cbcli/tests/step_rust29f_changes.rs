@@ -1631,3 +1631,29 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
         assert!(events.contains(row), "{id}: {events}");
     }
 }
+
+/// A home with no work that has today's log but no saved plan: the turn
+/// builds the plan, or leaves it where the watcher already said it.
+#[test]
+fn a_turn_beside_a_log_with_no_plan_matches_python() {
+    strict(NOW);
+    for (id, said) in [("rust29f-no-plan", false), ("rust29f-no-plan-said", true)] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if said {
+                state.insert("last_plan_day".into(), "2026-11-30".into());
+            }
+        });
+        let plan = h.data.join("day/plan-2026-11-30.json");
+        std::fs::remove_file(&plan).unwrap();
+        assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
+        age_cursors(&h);
+        same_turn(&h, id);
+        assert_eq!(plan.is_file(), !said, "{id}");
+    }
+}
