@@ -15,7 +15,7 @@ Each fact has one owner, and neither app keeps a copy of the other's facts.
 | The person's offers | Break-even pay |
 
 careerbrew never computes tax, rent, living costs or savings.
-`tests/unit/test_job_market.py` fails when such a field enters the public data.
+`crates/cbcli/tests/port_job_market.rs` fails when such a field enters the public data.
 
 ## The contract
 
