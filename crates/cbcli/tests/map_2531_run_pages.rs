@@ -48,8 +48,10 @@ fn item<'a>(summary: &'a Value, kind: &str, id: &str) -> &'a Value {
 #[test]
 fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let home = initialised();
-    home.ok(
+    // On a terminal the task is the owner's, so it needs no reason.
+    let (code, said) = home.tty(
         NOW,
+        &[],
         &[
             "work",
             "task",
@@ -62,6 +64,7 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
             "1",
         ],
     );
+    assert_eq!(code, 0, "{said}");
     home.ok(NOW, &["work", "done", "t001", "4"]);
     let (_, out, err) = home.run(NOW, &["review"]);
     assert!(out.contains("\nreview: blocked: "), "{out}{err}");
