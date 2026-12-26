@@ -13966,10 +13966,17 @@ A second web token in `day/web.json` still stops the native start; Python starts
 - Pivot: 1 difference that the rebuild cannot reproduce; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
-Settings that daily use saves and that neither a start nor a turn reads keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+Settings that daily use saves and that change nothing a start or a turn writes keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+Python still reads `pm_email` for its "getting started" count.
 A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
 A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
-The census home `used` still hands over: its git source, its `.ics` calendar, its projects and its `project_priority` need Python.
+Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
+The census home `used` still hands over: its git source, its projects and its `project_priority` need Python.
+A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
+Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
+A `start` in a home with no work takes the same path.
+An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work still uses Python.
+So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 
 ## Four saved inputs (#1835, #1995)
