@@ -1647,6 +1647,22 @@ fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
     }
 }
 
+/// The redacted words of a reserved pop-up. When redaction fails, the pop-up
+/// goes back to the queue before the error leaves.
+fn clean_or_release(
+    root: &Path,
+    popup_id: &str,
+    claim: &str,
+    clean: Result<String>,
+) -> Result<String> {
+    if clean.is_err() {
+        careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+            rollback_launch(root, popup_id, claim)
+        })??;
+    }
+    clean
+}
+
 pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
     deliver_with_browser(root, popup, wait, &|_| true)
 }
@@ -1677,7 +1693,14 @@ fn deliver_with_browser(
     let Some(current) = current else {
         return Ok(false);
     };
-    let args = notifier_args(&current, &exe);
+    let mut args = notifier_args(&current, &exe);
+    if kind == "osascript" {
+        // The terms may have changed since the pop-up was saved. On an error
+        // show nothing, and give the reservation back.
+        if let Some(said) = args.last_mut() {
+            *said = clean_or_release(root, &popup_id, &claim, plain_text(root, said))?;
+        }
+    }
     let child = match Command::new(&exe)
         .args(&args)
         .stdout(Stdio::piped())
@@ -1799,6 +1822,11 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// The text of an `osascript` pop-up: redacted, at most 180 characters.
+fn plain_text(root: &Path, said: &str) -> Result<String> {
+    Ok(crate::redact(root, said)?.chars().take(180).collect())
 }
 
 fn notifier_args(popup: &Value, exe: &str) -> Vec<String> {
@@ -1935,10 +1963,7 @@ pub fn remind(
         } else if cfg!(target_os = "macos")
             && std::env::var("CAREERBREW_NOTIFY").map_or(true, |value| value != "off")
         {
-            let text: String = crate::redact(root, &format!("{subtitle}. {message}"))?
-                .chars()
-                .take(180)
-                .collect();
+            let text = plain_text(root, &format!("{subtitle}. {message}"))?;
             let popup = json!({ "subtitle": "", "message": "" });
             let mut script = notifier_args(&popup, "osascript");
             script.pop();
@@ -3144,6 +3169,25 @@ mod snooze_tests {
         let saved = std::fs::read_to_string(root.join("day/notifications.json")).unwrap();
         let saved: Value = serde_json::from_str(&saved).unwrap();
         assert_eq!(saved["items"][0]["snoozes"].as_array().unwrap().len(), 1);
+        // A pop-up whose words cannot be redacted goes back to the queue.
+        let row = json!({"id": "n-2", "status": "new", "popup_id": "p-1", "popup": "p-1",
+                         "refs": {"slack:D1:1": "t"}});
+        let popup = json!({"id": "p-1", "launch_state": "launching", "launch_claim": "c-1",
+                           "refs": {"n-2": {"slack:D1:1": "t"}}});
+        let state = json!({"items": [row], "popups": [popup]});
+        std::fs::write(root.join("day/notifications.json"), state.to_string()).unwrap();
+        let kept = clean_or_release(&root, "p-1", "c-1", Ok("words".into()));
+        assert_eq!(kept.unwrap(), "words");
+        assert_eq!(load(&root).unwrap(), state);
+        let bad = Err(crate::error("ValueError", "synthetic"));
+        assert!(clean_or_release(&root, "p-1", "c-1", bad).is_err());
+        let saved = load(&root).unwrap();
+        assert_eq!(saved["popups"], json!([]));
+        assert_eq!(saved["items"][0]["popup_id"], "");
+        assert_eq!(
+            saved["items"][0]["pending_refs"],
+            json!({"slack:D1:1": "t"})
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

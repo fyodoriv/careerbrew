@@ -59,7 +59,9 @@ fn ready_for(name: &str, ctx: &Ctx) -> bool {
         // Replay reads no plugin resources. Only say() uses the terms. Do
         // not let the manifest reader create a missing installation folder.
         "learn.replay.measure" => {
-            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
+            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir())
+                && context_ok(ctx)
+                && super::rust16::zone_settings(&ctx.root).is_some()
         }
         _ => inputs_ok(ctx),
     }
@@ -88,6 +90,11 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         return super::rust28b2_collect::work_collect(ctx);
+    }
+    if name == "day.run" {
+        if let Some(stop) = ctx.refused_plugin(name) {
+            return Some(stop);
+        }
     }
     let ready = ready_for(name, ctx);
     if !ready || !event_version_ok() {

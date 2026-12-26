@@ -3856,6 +3856,9 @@ fn planner_home(
             || rel == "sensitive-terms.txt"
             // No plan reads the saved standup.
             || rel == "work/standup.json"
+            // `machine set` writes it at install. The planner takes only the role from
+            // it, so a damaged file still refuses, as Python fails on it (#2251).
+            || (rel == "machine.yaml" && readable_mapping(root, &rel))
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -3868,6 +3871,12 @@ fn planner_home(
         }
     }
     Some(())
+}
+
+/// An empty file, or one mapping.
+fn readable_mapping(root: &Path, rel: &str) -> bool {
+    careerbrew_projects::read_yaml(root, rel, Value::Null)
+        .is_ok_and(|data| data.is_null() || data.is_object())
 }
 
 /// What both commands read before the day: the store, the local now and

@@ -351,7 +351,9 @@ fn repair(args: &Parsed) -> Option<Outcome> {
                 "install the GitHub CLI and sign in before approving a connector repair",
             ));
         };
-        let Some(binary) = std::env::current_exe().ok().and_then(|path| quote(&path)) else {
+        // The real file: a launcher link may be gone when the client asks.
+        let binary = std::env::current_exe().and_then(|path| path.canonicalize());
+        let Some(binary) = binary.ok().and_then(|path| quote(&path)) else {
             return Some(fail(MALFORMED));
         };
         let Some(gh) = quote(&gh) else {

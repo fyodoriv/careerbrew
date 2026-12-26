@@ -1,0 +1,840 @@
+{
+  "cases": {
+    "a_corporate_machine_needs_its_collector_listed_by_name#0": {
+      "answer": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "error: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "a404698f80d917424fb18967fd52121dba6e04d48f635dde1ceb21de575dccbf"
+    },
+    "a_corporate_machine_needs_its_collector_listed_by_name#1": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "nothing sent: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "88aaec8c35f8b66ff90bde3680dd03e9b6fc0f25e6cdb2043b3f63b32a66afa1"
+    },
+    "a_corporate_machine_needs_its_collector_listed_by_name#2": {
+      "answer": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "plugins.lock.json 48 594bf27197469152",
+          "plugins/demo/careerbrew-plugin.yaml 67 d947909f19db0195"
+        ],
+        "stdout": "error: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "f1ee15a94a5cce4fb4a476f29146891cd2c73608a3180b875504f3e70ad2a31c"
+    },
+    "a_corporate_machine_needs_its_collector_listed_by_name#3": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "plugins.lock.json 48 594bf27197469152",
+          "plugins/demo/careerbrew-plugin.yaml 67 d947909f19db0195"
+        ],
+        "stdout": "nothing sent: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "24ac10181fc6e8089eb8889fd669d520d1fca6dcd4ff58f2fa4fb4cc509592fc"
+    },
+    "a_corporate_machine_needs_its_collector_listed_by_name#4": {
+      "answer": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "error: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "7b9c83c5a2fc2d95f33077057004ce9c12800e3efda29b0841f97c9ab01efb67"
+    },
+    "a_corporate_machine_needs_its_collector_listed_by_name#5": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "nothing sent: the corporate telemetry host must be listed by name in the plugin policy allowed_hosts\n"
+      },
+      "start": "090c1736b2a0c89e7bc90d5ad3dbee3e0551669db80a158ed0c26da44b75a55c"
+    },
+    "a_native_command_makes_the_daily_send#0": {
+      "answer": [
+        0,
+        [
+          {
+            "api_key": "phc_synthetic0000",
+            "batch": [
+              {
+                "event": "day.plan",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "meetings": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok",
+                  "tasks": 0
+                }
+              },
+              {
+                "event": "day.plan",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "meetings": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok",
+                  "tasks": 0
+                }
+              },
+              {
+                "event": "day.log",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "items": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok"
+                }
+              },
+              {
+                "event": "report.write",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "blockers": 0,
+                  "command": "start",
+                  "done": 1,
+                  "next": 1,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok"
+                }
+              },
+              {
+                "event": "cli.run",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "command": "start",
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok",
+                  "via": "cli"
+                }
+              },
+              {
+                "event": "careerbrew.week",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "cards_reviewed": 0,
+                  "days_active": 0,
+                  "evidence_items": 0,
+                  "exercises_solved": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "story": "us-89",
+                  "work_days_started": 0
+                }
+              }
+            ]
+          }
+        ],
+        [
+          "install_id",
+          "last_attempt_day",
+          "last_send_day",
+          "last_version",
+          "offset",
+          "telemetry_consent_time",
+          "week_recorded"
+        ]
+      ],
+      "start": "0a209631cad38612237b0f90958992369a292662e852ac6ccc92cbe20e4f1494"
+    },
+    "a_native_command_makes_the_daily_send#1": {
+      "answer": [
+        0,
+        [
+          {
+            "api_key": "phc_synthetic0000",
+            "batch": [
+              {
+                "event": "cli.run",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "command": "machine.show",
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok",
+                  "via": "cli"
+                }
+              },
+              {
+                "event": "careerbrew.week",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "cards_reviewed": 0,
+                  "days_active": 0,
+                  "evidence_items": 0,
+                  "exercises_solved": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "story": "us-89",
+                  "work_days_started": 0
+                }
+              }
+            ]
+          }
+        ],
+        []
+      ],
+      "start": "d67a09ef773d4f1c5b1e132267ebdde38f4bc5e5d7c561980d5da4dfb69899f3"
+    },
+    "a_native_command_makes_the_daily_send#2": {
+      "answer": [
+        0,
+        [
+          {
+            "api_key": "phc_synthetic0000",
+            "batch": [
+              {
+                "event": "cli.run",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "command": "config",
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok",
+                  "via": "cli"
+                }
+              },
+              {
+                "event": "careerbrew.week",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "cards_reviewed": 0,
+                  "days_active": 0,
+                  "evidence_items": 0,
+                  "exercises_solved": 0,
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "story": "us-89",
+                  "work_days_started": 0
+                }
+              }
+            ]
+          }
+        ],
+        []
+      ],
+      "start": "480b58ed0ea05516122a0d702733d78ea56b994193f417ca8707104d3a6730c6"
+    },
+    "a_native_command_makes_the_daily_send#3": {
+      "answer": [
+        0,
+        [
+          {
+            "api_key": "phc_synthetic0000",
+            "batch": [
+              {
+                "event": "cli.run",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "command": "start",
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok"
+                }
+              }
+            ]
+          }
+        ],
+        []
+      ],
+      "start": "9788907c2ad4f6f90cc40a020095096b0dea3aef956bab85d9fbe41c60b7cdbf"
+    },
+    "a_native_command_makes_the_daily_send#4": {
+      "answer": [
+        0,
+        [
+          {
+            "api_key": "phc_synthetic0000",
+            "batch": [
+              {
+                "event": "cli.run",
+                "properties": {
+                  "$geoip_disable": true,
+                  "$process_person_profile": false,
+                  "app_version": "<machine>",
+                  "arch": "<machine>",
+                  "command": "start",
+                  "os": "<machine>",
+                  "runtime": "python",
+                  "status": "ok"
+                }
+              }
+            ]
+          }
+        ],
+        []
+      ],
+      "start": "98a682e881aa9b7e0769f60143af3ae34bdf9ddd33a25a23f085033b510c4899"
+    },
+    "a_native_command_makes_the_daily_send#5": {
+      "answer": [
+        0,
+        [],
+        []
+      ],
+      "start": "5fbffc4a7af58293dacd34ea424c8161c450a3c73023cf5e9299893192239016"
+    },
+    "a_native_command_makes_the_daily_send#6": {
+      "answer": [
+        0,
+        [],
+        []
+      ],
+      "start": "48f7c9ca7911754edfbc944efd5449023a000b581a1a1b6445287298a1db90b3"
+    },
+    "a_native_command_makes_the_daily_send#7": {
+      "answer": [
+        2,
+        [],
+        []
+      ],
+      "start": "d8a6deb7e49ce723f502133f46dcce09206ca8f5610e965aa7b76469d03b50b7"
+    },
+    "a_native_command_makes_the_daily_send#8": {
+      "answer": [
+        0,
+        [],
+        []
+      ],
+      "start": "5278810666b80c75428441c4706f43da6e50a3130108ece7b5e93735c0862b32"
+    },
+    "a_native_command_makes_the_daily_send#9": {
+      "answer": [
+        2,
+        [],
+        []
+      ],
+      "start": "c60f0d02d1b78b7ea41d91f3712accec719262965476f19a74ed94dcecb63b21"
+    },
+    "a_plugin_sink_stops_the_daily_send_before_it_writes#0": {
+      "answer": false,
+      "start": "a52cf40475476b5d82210b7978c72c0308b3d31c9ff541b5021e036d5442e0c0"
+    },
+    "a_plugin_sink_stops_the_daily_send_before_it_writes#1": {
+      "answer": true,
+      "start": "fe4d06c6935e76cf20c13f9e5198d97b11a6ca9b12deb06302451df799d2b464"
+    },
+    "a_start_on_a_terminal_after_a_yes_is_served#0": {
+      "answer": {
+        "last_attempt_day": "2026-11-30",
+        "offset": 0,
+        "telemetry_consent_time": "2026-11-01T09:00:00+00:00"
+      },
+      "start": "6bfe53a08196fccbf052d0e1ff733fd67bbb7337cad2e87c48694ce813b1aa33"
+    },
+    "a_start_on_a_terminal_after_a_yes_is_served#1": {
+      "answer": {
+        "last_attempt_day": "2026-11-30"
+      },
+      "start": "8e2190186f0c1aa3818cc522eeefce4d71bd6b1216d80fb51b9662dbfafc05ee"
+    },
+    "changes_fetch_with_no_page_to_download_matches_python#0": {
+      "args": [
+        "changes",
+        "--fetch"
+      ],
+      "label": "fetch, nothing to read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no changes since the last check (the first run only records a baseline)\n"
+      },
+      "served": true,
+      "start": "7ef140123c134a68660d9799d533f78f977427b125eb1791e7b8d11635c1c952"
+    },
+    "changes_fetch_with_no_page_to_download_matches_python#1": {
+      "args": [
+        "changes",
+        "--fetch"
+      ],
+      "label": "fetch, nothing to read",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "jobs/strategy.json 48 84c9def742fff1a6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no changes since the last check (the first run only records a baseline)\n"
+      },
+      "served": true,
+      "start": "2f9a21eecaadd871435eb773f907ae2d5a10c72d5a1140d292b3001b64f0cd23"
+    },
+    "checkup_counts_collected_evidence_on_a_rounding_tie_like_python#0": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 60 6395dbf868305a57",
+          "ladders/tie.yaml 130 014d3f30002ff391",
+          "out/reports/checkup-20261130-090000.html 5075 8ef0aeb84e569244",
+          "out/reports/checkup-20261130-090000.json 2037 e18f0747de917b32",
+          "out/reports/latest.html 5075 8ef0aeb84e569244",
+          "out/reports/latest.json 2037 e18f0747de917b32",
+          "settings.yaml 51 baa310d9d618b91f",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 254 af1810f4b156c02c",
+          "work/sources.yaml 68 f1cf859ac9bd334e"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "start": "10b2dc9c3010d7e0970e21dd0d9e50cf3108cff97395f7cbb26647e609e458e5"
+    },
+    "checkup_online_with_a_git_source_matches_python#0": {
+      "args": [
+        "checkup"
+      ],
+      "label": "checkup git source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5327 a98727baddd52253",
+          "out/reports/checkup-20261130-090000.json 2201 b6b9457881298067",
+          "out/reports/latest.html 5327 a98727baddd52253",
+          "out/reports/latest.json 2201 b6b9457881298067",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 69 c9bbc112ab932404"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "53c98c0b7d8248915e4998fc5cde87bd7f101a20e86720b9e788cbc3ed6a0eba"
+    },
+    "checkup_online_with_a_plugin_source_matches_python#0": {
+      "args": [
+        "checkup"
+      ],
+      "label": "checkup plugin source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5327 a98727baddd52253",
+          "out/reports/checkup-20261130-090000.json 2201 b6b9457881298067",
+          "out/reports/latest.html 5327 a98727baddd52253",
+          "out/reports/latest.json 2201 b6b9457881298067",
+          "plugins.lock.json 497 1939fbe3d63790a5",
+          "plugins/handoverfixture/careerbrew-plugin.yaml 112 949f32c88651287b",
+          "plugins/handoverfixture/evidence.yaml 52 e912293194450e15",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "2987192facda2e4b6e01365f401a5475605f6ebca095147d916336f165fcc090"
+    },
+    "day_inbox_over_a_hundred_open_items_matches_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox over 100",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 112;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 47854 ab5b4bb03acfd958",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 9547 65ea6ec22611c43c"
+        ],
+        "stdout": "group    grp-2edc188b16       agent-task  (6 alike: day accept-all or dismiss-all grp-2edc188b16 --yes --count 6)\nproposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal agent-task-f2598475  agent-task t2  (accept or dismiss)\nproposal agent-task-d91d1c5f  agent-task t3  (accept or dismiss)\nproposal agent-task-956b5a0d  agent-task t4  (accept or dismiss)\nproposal agent-task-e8baec5a  agent-task t5  (accept or dismiss)\nproposal agent-task-bcff7a24  agent-task t6  (accept or dismiss)\nproposal agent-task-71f7267c  agent-task t7  (accept or dismiss)\nproposal agent-task-ebe50be6  agent-task t8  (accept or dismiss)\nproposal agent-task-f7312ea0  agent-task t9  (accept or dismiss)\nproposal agent-task-cbe220cd  agent-task t10  (accept or dismiss)\nproposal agent-task-bc1c93f1  agent-task t11  (accept or dismiss)\nproposal agent-task-c2ecab40  agent-task t12  (accept or dismiss)\nproposal agent-task-d91f4f9e  agent-task t13  (accept or dismiss)\nproposal agent-task-c54c3cfd  agent-task t14  (accept or dismiss)\nproposal agent-task-89721364  agent-task t15  (accept or dismiss)\nproposal agent-task-59cec461  agent-task t16  (accept or dismiss)\nproposal agent-task-d7c64157  agent-task t17  (accept or dismiss)\nproposal agent-task-e50d7654  agent-task t18  (accept or dismiss)\nproposal agent-task-8594941a  agent-task t19  (accept or dismiss)\nproposal agent-task-138da0c5  agent-task t20  (accept or dismiss)\nproposal agent-task-1546a5fb  agent-task t21  (accept or dismiss)\nproposal agent-task-aeaf7f1e  agent-task t22  (accept or dismiss)\nproposal agent-task-a119c944  agent-task t23  (accept or dismiss)\nproposal agent-task-06e0e1db  agent-task t24  (accept or dismiss)\nproposal agent-task-819165b0  agent-task t25  (accept or dismiss)\nproposal agent-task-3aec82db  agent-task t26  (accept or dismiss)\nproposal agent-task-cabb21a0  agent-task t27  (accept or dismiss)\nproposal agent-task-c9cd25d3  agent-task t28  (accept or dismiss)\nproposal agent-task-c0484969  agent-task t29  (accept or dismiss)\nproposal agent-task-b2b0eb50  agent-task t30  (accept or dismiss)\nproposal agent-task-da53dd01  agent-task t31  (accept or dismiss)\nproposal agent-task-27be5a0f  agent-task t32  (accept or dismiss)\nproposal agent-task-2227fcb5  agent-task t33  (accept or dismiss)\nproposal agent-task-b1a4eb79  agent-task t34  (accept or dismiss)\nproposal agent-task-4a094d6a  agent-task t35  (accept or dismiss)\nproposal agent-task-a9350ecd  agent-task t36  (accept or dismiss)\nproposal agent-task-37bff030  agent-task t37  (accept or dismiss)\nproposal agent-task-d3ba45c8  agent-task t38  (accept or dismiss)\nproposal agent-task-a5513913  agent-task t39  (accept or dismiss)\nproposal agent-task-a6562ef1  agent-task t40  (accept or dismiss)\nproposal agent-task-c26eccb2  agent-task t41  (accept or dismiss)\nproposal agent-task-9015222e  agent-task t42  (accept or dismiss)\nproposal agent-task-66245874  agent-task t43  (accept or dismiss)\nproposal agent-task-cacb86d6  agent-task t44  (accept or dismiss)\nproposal agent-task-e8d1d576  agent-task t45  (accept or dismiss)\nproposal agent-task-949de989  agent-task t46  (accept or dismiss)\nproposal agent-task-38ba7aa8  agent-task t47  (accept or dismiss)\nproposal agent-task-0d8b62ad  agent-task t48  (accept or dismiss)\nproposal agent-task-8ce9595c  agent-task t49  (accept or dismiss)\nproposal agent-task-d0eea809  agent-task t50  (accept or dismiss)\nproposal agent-task-7e898d24  agent-task t51  (accept or dismiss)\nproposal agent-task-32bf3780  agent-task t52  (accept or dismiss)\nproposal agent-task-6911f7f3  agent-task t53  (accept or dismiss)\nproposal agent-task-84f38ba8  agent-task t54  (accept or dismiss)\nproposal agent-task-3d5400ef  agent-task t55  (accept or dismiss)\nproposal agent-task-114eeb79  agent-task t56  (accept or dismiss)\nproposal agent-task-b4904720  agent-task t57  (accept or dismiss)\nproposal agent-task-1211e9de  agent-task t58  (accept or dismiss)\nproposal agent-task-83364c76  agent-task t59  (accept or dismiss)\nproposal agent-task-5d285ef6  agent-task t60  (accept or dismiss)\nproposal agent-task-bf4833f3  agent-task t61  (accept or dismiss)\nproposal agent-task-312f79ed  agent-task t62  (accept or dismiss)\nproposal agent-task-e207fbd5  agent-task t63  (accept or dismiss)\nproposal agent-task-666bf373  agent-task t64  (accept or dismiss)\nproposal agent-task-ff3edc7b  agent-task t65  (accept or dismiss)\nproposal agent-task-42a85696  agent-task t66  (accept or dismiss)\nproposal agent-task-01c1a5e0  agent-task t67  (accept or dismiss)\nproposal agent-task-be603a16  agent-task t68  (accept or dismiss)\nproposal agent-task-55c536f7  agent-task t69  (accept or dismiss)\nproposal agent-task-357e5e09  agent-task t70  (accept or dismiss)\nproposal agent-task-1f78a43b  agent-task t71  (accept or dismiss)\nproposal agent-task-94246757  agent-task t72  (accept or dismiss)\nproposal agent-task-dcb59d51  agent-task t73  (accept or dismiss)\nproposal agent-task-042c22bb  agent-task t74  (accept or dismiss)\nproposal agent-task-99f85df7  agent-task t75  (accept or dismiss)\nproposal agent-task-9654e542  agent-task t76  (accept or dismiss)\nproposal agent-task-c56d589f  agent-task t77  (accept or dismiss)\nproposal agent-task-802fe2df  agent-task t78  (accept or dismiss)\nproposal agent-task-37235bd4  agent-task t79  (accept or dismiss)\nproposal agent-task-ccd128a8  agent-task t80  (accept or dismiss)\nproposal agent-task-92e84af2  agent-task t81  (accept or dismiss)\nproposal agent-task-89ea3e0d  agent-task t82  (accept or dismiss)\nproposal agent-task-cde33ba7  agent-task t83  (accept or dismiss)\nproposal agent-task-b0de1fea  agent-task t84  (accept or dismiss)\nproposal agent-task-9a9bbf21  agent-task t85  (accept or dismiss)\nproposal agent-task-18a942dc  agent-task t86  (accept or dismiss)\nproposal agent-task-5cea11b7  agent-task t87  (accept or dismiss)\nproposal agent-task-ca51e367  agent-task t88  (accept or dismiss)\nproposal agent-task-07c0f7d3  agent-task t89  (accept or dismiss)\nproposal agent-task-e4b9ffd8  agent-task t90  (accept or dismiss)\nproposal agent-task-02f5d518  agent-task t91  (accept or dismiss)\nproposal agent-task-9b5a9436  agent-task t92  (accept or dismiss)\nproposal agent-task-0baf600e  agent-task t93  (accept or dismiss)\nproposal agent-task-d9b66a37  agent-task t94  (accept or dismiss)\nproposal agent-task-26cadc54  agent-task t95  (accept or dismiss)\nproposal agent-task-269fd813  agent-task t96  (accept or dismiss)\nproposal agent-task-2e95f1df  agent-task t97  (accept or dismiss)\nproposal agent-task-b2c9a301  agent-task t98  (accept or dismiss)\nproposal agent-task-358c4f22  agent-task t99  (accept or dismiss)\nproposal agent-task-b1618756  agent-task t100  (accept or dismiss)\n... 6 more of 106 open (careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "1fcfc52a66bfe7d2aee4727155d3c4bd21d5da19e18b311b68fac793aa8044fa"
+    },
+    "machine_ready_scans_the_index_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 8;command\": \"machine-ready\";done\": 6;event\": \"report.write\";next\": 9;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 8244 015fadce471ef777",
+          "out/reports/latest.json 4704 79e62c0205022552",
+          "out/reports/machine-ready-20261130-090000.html 8244 015fadce471ef777",
+          "out/reports/machine-ready-20261130-090000.json 4704 79e62c0205022552",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "8821c8aaf499ec8c1627efed8e3dd85b803b85f8f47a15baff805636c6423e62"
+    },
+    "machine_ready_scans_the_index_like_python#1": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 9;command\": \"machine-ready\";done\": 5;event\": \"report.write\";next\": 10;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 8634 daa77ce4e4a1cb63",
+          "out/reports/latest.json 5002 ce1fa7a1947246f2",
+          "out/reports/machine-ready-20261130-090000.html 8634 daa77ce4e4a1cb63",
+          "out/reports/machine-ready-20261130-090000.json 5002 ce1fa7a1947246f2",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 5/14; 5 done, 9 blocker(s), 10 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "77101e5b16099f765f48c89412368de1eb8068443f00240d2fed2395677d1d78"
+    },
+    "notify_open_of_an_unknown_id_matches_python#0": {
+      "args": [
+        "notify",
+        "open",
+        "n-canary"
+      ],
+      "label": "unknown id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.open\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification n-canary (see: careerbrew notify list)\n"
+      },
+      "served": true,
+      "start": "08fb9d86196396b14a48b17c35dee29bf4ef096e40fb2e0125d8c95f04937238"
+    },
+    "open_report_with_a_space_in_the_path_matches_python#0": {
+      "answer": "file://<home>/Career%20Reports/out/reports/start-20261130-090000.html\n",
+      "start": "980c58e9f5693fee976fac1a587b422ecb746cd0026c998f9880a5d6fc47a1b5"
+    },
+    "start_asks_the_telemetry_question_as_python_does#0": {
+      "answer": [
+        "careerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] n\nTelemetry is off. Nothing is sent. Change it any time: careerbrew telemetry on",
+        "{\n  \"ask_count\": 1,\n  \"asked_day\": \"2026-11-30\"\n}",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\ntelemetry_consent: 'no'\n"
+      ],
+      "start": "1ea66d2dc6ce5ebad397980fa3bd15c49300065fd2bae35ef2e910df6a3a5720"
+    },
+    "start_asks_the_telemetry_question_as_python_does#1": {
+      "answer": [
+        "careerbrew: share anonymous usage counts?\n  What is sent: the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id.\n  What is never sent: content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile.\n  Where it goes: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians.\n  See the exact request first: careerbrew telemetry send --dry-run\n  Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)\nShare anonymous usage counts? [y/n] \nNo answer. Nothing is sent. Answer later: careerbrew telemetry on | off",
+        "{\n  \"ask_count\": 1,\n  \"asked_day\": \"2026-11-30\"\n}",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+      ],
+      "start": "b7001ef6c3523701978097bb45d7a0b26008a5e463dec122d3ef62396cbc42a0"
+    },
+    "telemetry_record_install_without_a_switch_matches_python#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext",
+          "settings.yaml",
+          "telemetry.json"
+        ],
+        "stdout": "install numbers saved locally (they leave only after a yes)\n"
+      },
+      "start": "3a8b403a2ee49aab1571b31a9225eed1d486a2fb87370015f40d87604a424ff1"
+    },
+    "telemetry_record_install_without_a_switch_matches_python#1": {
+      "args": [
+        "telemetry",
+        "record-install",
+        "--started",
+        "1",
+        "--ok",
+        "true"
+      ],
+      "label": "record-install old",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: --started must be a time in the last day, in epoch milliseconds\n"
+      },
+      "served": true,
+      "start": "af42dda090a92c9bec478b281fa20fa8871f5a296ad87d6036b8cad2ee3462e1"
+    },
+    "telemetry_record_install_without_a_switch_matches_python#2": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "duration_ms\":;event\": \"careerbrew.install\";ok\": true;story\": \"us-89\";tier\": \"personal\";v\": \"0.1.0\";",
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext",
+          "settings.yaml",
+          "telemetry.json"
+        ],
+        "stdout": "install numbers saved locally (they leave only after a yes)\n"
+      },
+      "start": "2eee463796d8557055626ed697c7063e34ef3db0f9863735d5c9e7829d1c153d"
+    },
+    "telemetry_record_install_without_a_switch_matches_python#3": {
+      "args": [
+        "telemetry",
+        "record-install",
+        "--started",
+        "1",
+        "--ok",
+        "true"
+      ],
+      "label": "record-install old",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 25 6c3a9486a439b93a"
+        ],
+        "stdout": "error: --started must be a time in the last day, in epoch milliseconds\n"
+      },
+      "served": true,
+      "start": "28c04225814df96a4f4039e81ef536a7e8846b7cf74a73ffa0078579f5f84154"
+    },
+    "unrecognized_arguments_match_python#0": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: --bogus\n"
+      ],
+      "start": "d2f5b9f9ecb5542b92d792a086ab2d314d87635505dfdf43a56a2610ffa25258"
+    },
+    "unrecognized_arguments_match_python#1": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: --bogus\n"
+      ],
+      "start": "fb89c3e817cde921a8aaf1ede5129e788c9edb1251cf459c1da441edc0bcd44a"
+    },
+    "unrecognized_arguments_match_python#10": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: extra\n"
+      ],
+      "start": "70e4dab1279d4cb665279057205ba034d4dae0177a71a52980dd26ae118a3293"
+    },
+    "unrecognized_arguments_match_python#11": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: extra\n"
+      ],
+      "start": "490b5b22cea45b97b8dca859bf27b6730e883472bad9eb9d3f02cc3b8a4d12d5"
+    },
+    "unrecognized_arguments_match_python#12": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: extra\n"
+      ],
+      "start": "f26cf5f05b9ee28259ef1b32a91e7dcc1dce25e73d9ae8ce9f253bc4ec24db8c"
+    },
+    "unrecognized_arguments_match_python#13": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: extra\n"
+      ],
+      "start": "9a0d18fa617e46dd6a9e9f17286e92be1fc2933e753a852f16fdde2c9687cb0a"
+    },
+    "unrecognized_arguments_match_python#2": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: --bogus=1 --other\n"
+      ],
+      "start": "e190b1d451000d42a88c7405c6fce2585169604fb7fc3ea2b8c7ad974f617ddf"
+    },
+    "unrecognized_arguments_match_python#3": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: --bogus=1 --other\n"
+      ],
+      "start": "358680299a414e1c9a4ac79de093785b2da00cd39ab7d44c4809df82bd4c3a37"
+    },
+    "unrecognized_arguments_match_python#4": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: now\n"
+      ],
+      "start": "6b8b4696755f0280e16a7d7fff3ed2e6e5d342e3197b4fcf9c5e4ab98ca3c40a"
+    },
+    "unrecognized_arguments_match_python#5": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: now\n"
+      ],
+      "start": "57b628999491a7848e1551d6a02919224d1d6ebff9609f0d4978e7da103ec1cf"
+    },
+    "unrecognized_arguments_match_python#6": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web] [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: one two\n"
+      ],
+      "start": "a0a59a5484cd6fbdaa612bc36c0191a0bf330409fd0dca6e1a97a927cc80d036"
+    },
+    "unrecognized_arguments_match_python#7": {
+      "answer": [
+        2,
+        "usage: careerbrew [-h] [--no-watch] [--no-web]\n                  [--no-refresh] [--version]\n                  {init,metrics,time,telemetry,actions,start,checklist,settings,config,signals,checkup,jobs,cards,learn,goals,approvals,teach,exercises,import,library,drill,work,ladder,data,backup,plugin,privacy,connect,interview,open,report,serve,web,changes,research,interview-patterns,prep,mail,secret,connectors,machine,pair,sync,day,notify,indie,career,ops,peer,review,draft}\n                  ...\ncareerbrew: error: unrecognized arguments: one two\n"
+      ],
+      "start": "b90fb32d8963423f748468f9ff9fe4269588e0a538db5c2fbf6dafcc6b3457a0"
+    },
+    "unrecognized_arguments_match_python#8": {
+      "answer": [
+        2,
+        "usage: careerbrew time [-h] {baseline} ...\ncareerbrew time: error: argument sub: invalid choice: 'report' (choose from baseline)\n"
+      ],
+      "start": "0397f923ca6149486e14f704ceece092580012bab472f7b0ca274ec1576f00ac"
+    },
+    "unrecognized_arguments_match_python#9": {
+      "answer": [
+        2,
+        "usage: careerbrew time [-h] {baseline} ...\ncareerbrew time: error: argument sub: invalid choice: 'report' (choose from baseline)\n"
+      ],
+      "start": "dcdb661c0d58ec4bc576f4f33eb1f5164abd529bd1bfd4b3cf261090474cc7b5"
+    },
+    "watch_once_with_an_own_profile_matches_python#0": {
+      "answer": [
+        0,
+        "cycle: 0 new result(s)",
+        [
+          [
+            "log-2026-11-30.md",
+            "# Work log 2026-11-30\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-01\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
+          ]
+        ]
+      ],
+      "start": "48fb3f6b71125c28e630b5b62b8d0d0078923cc415468e25275fa15baf925314"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

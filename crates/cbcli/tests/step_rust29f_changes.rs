@@ -512,6 +512,58 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     same_turn(&h, "daily settings");
 }
 
+/// A plugin command's evidence row may have no `title`, no `at`, or
+/// neither; a turn keeps such a home native.
+#[test]
+fn a_work_turn_with_bare_evidence_rows_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-bare-rows",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", BARE_ROWS),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "bare evidence rows");
+}
+
+const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "kind": "external", "origin": "plugin:p", "tags": ["ownership"]}
+{"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
+{"id": "p:id-only"}
+"#;
+
+/// A `/work` step as a mapping, the two `jobs_*` lists and an unanswered
+/// telemetry question leave a turn writing what Python writes.
+#[test]
+fn a_work_turn_with_list_settings_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-lists",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + LISTS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "list settings");
+}
+
+const LISTS: &str = "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\nwork_steps:\n- sample-step\n- name: other-step\n  run: 'true'\ntelemetry_consent: unset\n";
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
@@ -1766,4 +1818,79 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     assert!(turn.wait().unwrap().success());
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
+}
+
+/// A home with no tasks, goals, projects or results still keeps the marked
+/// events of its feed: the turn saves them as Python does.
+#[test]
+fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
+    strict(NOW);
+    let event = |at: &str, marked: bool| {
+        format!("{{\"at\": \"{at}\", \"evidence\": {marked}, \"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"tags\": [\"ownership\"], \"title\": \"Resolved a sample incident\", \"url\": \"https://example.invalid/e1\"}}\n")
+    };
+    for (id, events, saved, today) in [
+        (
+            "rust29f-nowork-marked",
+            event("2026-11-30T08:20:00Z", true),
+            true,
+            true,
+        ),
+        (
+            "rust29f-nowork-older",
+            event("2026-11-20T08:20:00Z", true),
+            true,
+            false,
+        ),
+        (
+            "rust29f-nowork-unmarked",
+            event("2026-11-30T08:20:00Z", false),
+            false,
+            false,
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        assert!(!h.data.join("work/tasks.yaml").exists(), "{id}");
+        plant(&h, &[("work/feed/events.jsonl", events.as_str())]);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let title = "Resolved a sample incident";
+        assert_eq!(read("work/evidence.jsonl").contains(title), saved, "{id}");
+        assert_eq!(read("day/2026-11-30.jsonl").contains(title), today, "{id}");
+    }
+}
+
+/// A home with no work that has today's log but no saved plan: the turn
+/// builds the plan, also where the watcher already announced today's.
+#[test]
+fn a_turn_beside_a_log_with_no_plan_matches_python() {
+    strict(NOW);
+    for (id, said) in [("rust29f-no-plan", false), ("rust29f-no-plan-said", true)] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+            if said {
+                state.insert("last_plan_day".into(), "2026-11-30".into());
+            }
+        });
+        let plan = h.data.join("day/plan-2026-11-30.json");
+        std::fs::remove_file(&plan).unwrap();
+        assert!(h.data.join("day/log-2026-11-30.md").is_file(), "{id}");
+        age_cursors(&h);
+        same_turn(&h, id);
+        // The next step keeps a plan too, so both homes end with one.
+        assert!(plan.is_file(), "{id}");
+    }
 }

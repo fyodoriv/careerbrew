@@ -188,18 +188,22 @@ fn hostname(reference: &str) -> Option<String> {
     let mut letters = scheme.bytes();
     if !letters.next()?.is_ascii_alphabetic()
         || !letters.all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b))
-        || !reference.bytes().all(|b| (0x21..0x7f).contains(&b))
+        || reference.chars().any(char::is_control)
     {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
+    // `urlsplit(..).hostname` leaves a user name out.
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
     (port.bytes().all(|b| b.is_ascii_digit())
         && host
-            .bytes()
+            .chars()
             // `|` stands for a character outside host names (`checkable`).
-            .all(|b| b.is_ascii_alphanumeric() || b"._-|".contains(&b)))
-    .then(|| host.to_ascii_lowercase())
+            .all(|c| c.is_alphanumeric() || "._-|".contains(c)))
+    .then(|| host.to_lowercase())
 }
 
 impl Reading {

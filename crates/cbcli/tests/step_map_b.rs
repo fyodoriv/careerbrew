@@ -2482,3 +2482,87 @@ fn weekly_numbers_never_land_in_protected_data() {
         }
     }
 }
+
+fn map_session(home: &Home, args: &[&str]) {
+    let (code, out) = native(home, ASK, args);
+    assert_eq!(code, Some(0), "{args:?}: {out}");
+}
+
+fn page_counts(home: &Home) -> [i64; 4] {
+    let report: Value = serde_json::from_str(&latest(home, "json")).unwrap();
+    ["now", "soon", "working", "done"].map(|key| report["counts"][key].as_i64().unwrap())
+}
+
+#[test]
+fn host_and_careerbrew_sessions_merge_by_id_and_sort_by_attention() {
+    let home = made_up_home();
+    for (project, id) in [("alpha", "h-run"), ("gamma", "cb-only"), ("beta", "h-idle")] {
+        map_session(&home, &["work", "project", "add", project]);
+        map_session(&home, &["work", "session", "open", project, "--id", id]);
+    }
+    map_session(
+        &home,
+        &["work", "session", "handoff", "h-idle", "All pushed"],
+    );
+    let day = json!({"day": "2026-10-28", "handled": {}, "rows": [], "questions": [{"id": "q1", "step": "session:h-run", "text": "approve the plan?", "options": [], "pick": "", "createdAt": ASK, "recheck": "", "source": "agent"}]});
+    fs::create_dir_all(home.data.join("day")).unwrap();
+    fs::write(home.data.join("day/work-2026-10-28.json"), day.to_string()).unwrap();
+    let input = host(json!([
+        {"id": "h-run", "title": "zulu-run", "running": true},
+        {"id": "h-idle", "title": "yank-idle"},
+    ]));
+    let (code, out) = day_page(&home, &[], &input);
+    assert_eq!(code, Some(0), "{out}");
+    // Three sessions, not five: the host and careerbrew rows merge by id.
+    // The open ask keeps h-run at `now` although the host says it runs.
+    assert_eq!(page_counts(&home), [1, 1, 0, 1]);
+    let page = latest(&home, "html");
+    // The "Needed from you" table stands above, so read the Sessions table only.
+    let table = page
+        .split_once("<h2 id=\"t-sessions\">")
+        .and_then(|(_, rest)| rest.split_once("</section>"))
+        .unwrap_or_else(|| panic!("no Sessions table: {page}"))
+        .0;
+    let rows: Vec<&str> = table
+        .split("<tr>")
+        .filter(|row| row.contains("<td"))
+        .take(3)
+        .collect();
+    assert_eq!(rows.len(), 3, "{table}");
+    // now, soon, done
+    for (row, title) in rows.iter().zip(["zulu-run", "gamma", "yank-idle"]) {
+        assert!(row.contains(title), "{title}: {table}");
+    }
+    assert!(rows[0].contains("approve the plan?"), "{table}");
+}
+
+#[test]
+fn a_running_host_session_lifts_a_careerbrew_session_to_working() {
+    let home = made_up_home();
+    map_session(&home, &["work", "project", "add", "alpha"]);
+    map_session(
+        &home,
+        &["work", "session", "open", "alpha", "--id", "h-run"],
+    );
+    let (code, out) = day_page(&home, &[], &usual_host());
+    assert_eq!(code, Some(0), "{out}");
+    // careerbrew alone says `soon` for h-run; h-idle is host-only.
+    assert_eq!(page_counts(&home), [0, 1, 1, 0]);
+}
+
+#[test]
+fn a_saved_link_that_is_not_http_is_never_a_link_on_the_page() {
+    let home = made_up_home();
+    map_session(&home, &["work", "project", "add", "alpha"]);
+    map_session(&home, &["work", "session", "open", "alpha", "--id", "cb"]);
+    map_session(&home, &["work", "session", "handoff", "cb", "All pushed"]);
+    let path = home.data.join("work/sessions.json");
+    let mut saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    saved["sessions"][0]["handoff_link"] = json!("javascript:alert(1)");
+    fs::write(&path, saved.to_string()).unwrap();
+    let (code, out) = day_page(&home, &[], &usual_host());
+    assert_eq!(code, Some(0), "{out}");
+    let page = latest(&home, "html");
+    assert!(page.contains("javascript:alert(1)</td>"), "{page}");
+    assert!(!page.contains("href=\"javascript:"), "{page}");
+}

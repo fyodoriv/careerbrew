@@ -956,6 +956,18 @@
           [
             0,
             "billing                  sources 0  stale 0  oldest check never  parent payments  links ledger  active  2026-10-01\nledger                   sources 0  stale 0  oldest check never  active  2026-10-01\npayments                 sources 0  stale 0  oldest check never  active  2026-10-01\n"
+          ],
+          [
+            2,
+            "error: billing: parents loop: billing -> payments -> billing (fix: clear one of these parents)\n"
+          ],
+          [
+            2,
+            "error: payments: a project cannot be its own parent\n"
+          ],
+          [
+            0,
+            "billing                  sources 0  stale 0  oldest check never  parent payments  links ledger  active  2026-10-01\nledger                   sources 0  stale 0  oldest check never  active  2026-10-01\npayments                 sources 0  stale 0  oldest check never  active  2026-10-01\n"
           ]
         ],
         [
@@ -979,6 +991,9 @@
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
           "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         {
@@ -1012,7 +1027,7 @@
           }
         }
       ],
-      "start": "696c4aa42be3a6dc0bfa9ecf566a2318c2a0041a64e9474f975cac85633fdbaf"
+      "start": "9d5826ea5473585a606e75b3c2f050ee4da7512562a57ae4ea874b54549fd67d"
     },
     "chain/imported_titles_are_sealed_and_kept_from_a_pipe#0": {
       "answer": [

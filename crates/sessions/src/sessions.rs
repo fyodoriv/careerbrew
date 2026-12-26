@@ -60,7 +60,9 @@ pub fn load(root: &Path) -> Result<Value> {
             || text(field(session, "id")).is_empty()
             || text(field(session, "project")).is_empty()
             || claim_time(&text(field(session, "started")), *now().offset()).is_none()
-            || chrono::NaiveDate::parse_from_str(&text(field(session, "day")), "%Y-%m-%d").is_err()
+            || !canonical_day(&text(field(session, "day")))
+            || (!text(field(session, "ended")).is_empty()
+                && claim_time(&text(field(session, "ended")), *now().offset()).is_none())
         {
             return Err(error(
                 "SessionError",
@@ -266,6 +268,15 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
         ));
     }
     Ok(session)
+}
+
+/// `YYYY-MM-DD` with both zeros: chrono also reads `2026-10-7`.
+fn canonical_day(day: &str) -> bool {
+    // Python has no year 0000 and no signed year.
+    day.len() == 10
+        && !day.starts_with("0000")
+        && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == day)
 }
 
 fn load_loops(root: &Path) -> Result<Value> {
@@ -568,6 +579,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                 let brief = if quiet_first {
                     latest
                         .as_ref()
+                        .filter(|row| text(field(row, "id")) != current_id)
                         .map(|row| text(field(row, "handoff")))
                         .unwrap_or_default()
                 } else {
@@ -592,6 +604,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             } else if quiet_first {
                 current["opening_brief"] = json!(latest
                     .as_ref()
+                    .filter(|row| text(field(row, "id")) != current_id)
                     .map(|row| text(field(row, "handoff")))
                     .unwrap_or_default());
             }
