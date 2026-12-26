@@ -317,7 +317,7 @@ fn story_cache_and_cli_home_are_in_scratch() {
         &mut library(
             dir,
             r#"
-export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NATIVE=off
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'

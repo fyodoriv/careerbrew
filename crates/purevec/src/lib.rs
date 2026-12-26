@@ -45,8 +45,7 @@ pub fn run(set: &str, fixture: &Value) -> Result<Value, String> {
     Ok(json!({"set": set, "results": results}))
 }
 
-/// The `--all` answer: the registered set names, for `migration baseline`
-/// and `migration measure`, which time one whole process.
+/// The `--all` answer: the registered set names.
 pub fn all() -> Value {
     json!({"sets": SETS.iter().map(|(name, _)| *name).collect::<Vec<_>>()})
 }

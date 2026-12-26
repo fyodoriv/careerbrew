@@ -213,27 +213,51 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
     restore(&plain);
     let served = observe(&plain, ARGS, &Side::Native);
     assert_eq!(served.code, Some(0), "a later plain start");
-    for (id, files) in [
+    let files = &[
+        PLAIN,
+        LOG,
         (
-            "rust29f-later-connector",
-            &[
-                PLAIN,
-                LOG,
-                (
-                    "work/connectors.yaml",
-                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
-                ),
-            ][..],
+            "work/connectors.yaml",
+            "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
         ),
-        (
-            "rust29f-later-project",
-            &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
-        ),
-    ] {
-        let h = used(id, &[&["init"]], files);
-        assert_refused_unwritten(&h, ARGS, id);
-        assert_refused_unwritten(&h, &["day", "watch", "once"], id);
-    }
+    ];
+    let id = "rust29f-later-connector";
+    let h = used(id, &[&["init"]], files);
+    assert_refused_unwritten(&h, ARGS, id);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+}
+
+/// Stale sources in two projects: the page lists three and counts all.
+/// The order is never checked first, then oldest, then the file's order.
+const STALE_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-2, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-3, checked_at: '2026-11-01T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-4, checked_at: null, status: ''}\n    tasks: [t1]\n  alpha:\n    sources:\n    - {kind: tracker, ref: ALP-1, checked_at: null, status: ''}\n    tasks: []\n",
+);
+
+/// A project file next to tasks, on the first start of a day.
+#[test]
+fn a_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-projects",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, STALE_PROJECTS],
+    );
+    same(&h, ARGS, false, "used projects");
+    let summary = report(&h, "latest.json");
+    assert!(summary.contains("stale-parser"), "{summary}");
+}
+
+/// A later start of a day beside a project file. `day watch once` with a
+/// stale source still goes to Python, before any write.
+#[test]
+fn a_later_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    let id = "rust29f-later-projects";
+    let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
+    same(&h, ARGS, false, id);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
 }
 
 /// Without the refresh the page lists the same items, with no Python.
@@ -473,4 +497,65 @@ fn a_start_with_an_active_job_search_is_like_python() {
         &[PLAIN, USED_TASKS],
     );
     same(&h, ARGS, false, "used job search");
+}
+
+const SWITCH_GOAL: (&str, &str) = (
+    "goals.yaml",
+    "queue:\n- {id: j1, kind: job-search, title: Synthetic role, topics: [graphs], minutes_per_day: 60}\n",
+);
+const SWITCH_PLAN: (&str, &str) = (
+    "out/reports/job-switch-2026-11-29.json",
+    "{\"version\": 1, \"weeks\": [{\"week\": 1, \"date\": \"2027-01-04\", \"stage\": \"applications\", \"hours\": 40}]}",
+);
+
+/// Python reads `jobs/search.json` for this goal and plan, for a pace warning
+/// that a start does not show.
+#[test]
+fn a_start_with_a_job_search_goal_and_a_switch_plan_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-switch",
+        &[&["init"], &["jobs", "search-start", "--date", "2026-11-02"]],
+        &[PLAIN, USED_TASKS, SWITCH_GOAL, SWITCH_PLAN],
+    );
+    same(&h, ARGS, false, "used switch plan");
+}
+
+const LOCAL_CALENDARS: (&str, &str) = (
+    "day/calendars.yaml",
+    "calendars:\n- kind: ics\n  path: ~/work.ics\n- kind: ics\n  path: ~/work.ics\n  me: ['  Me@Example.INVALID ', '']\n- kind: ics\n  path: ~/gone.ics\n",
+);
+/// Ended, private, recurring and organized by the owner, and one still ahead.
+const MEETINGS: &str = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:u1\nSUMMARY:Sample sync\nDTSTART:20261130T070000\nDTEND:20261130T073000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Dentist\nCLASS:PRIVATE\nDTSTART:20261130T073000\nDTEND:20261130T080000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u3\nSUMMARY:Weekly review\nRRULE:FREQ=WEEKLY\nORGANIZER:mailto:me@example.invalid\nDTSTART:20261123T080000\nDTEND:20261123T083000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u4\nSUMMARY:Later\nDTSTART:20261130T150000\nDTEND:20261130T160000\nEND:VEVENT\nBEGIN:VEVENT\nUID:u5\nSUMMARY:Ends now\nDTSTART:20261130T083000\nDTEND:20261130T090000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Daily sample\nRRULE:FREQ=DAILY\nDTSTART:20261130T060000\nDTEND:20261130T061500\nEND:VEVENT\nEND:VCALENDAR\n";
+
+#[test]
+fn a_start_with_a_local_calendar_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-used-calendar",
+            &[PLAIN, USED_TASKS, LOCAL_CALENDARS][..],
+        ),
+        // An encrypted home, and a home with no work.
+        (
+            "rust29f-used-calendar-sealed",
+            &[USED_TASKS, LOCAL_CALENDARS][..],
+        ),
+        (
+            "rust29f-used-calendar-no-work",
+            &[PLAIN, LOCAL_CALENDARS][..],
+        ),
+    ] {
+        calendar_start(used(id, &[&["init"]], files), id);
+    }
+}
+
+fn calendar_start(h: Home, label: &str) {
+    std::fs::write(h.home.join("work.ics"), MEETINGS).unwrap();
+    // Each run restores the home, so the snapshot takes the calendar.
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+    same(&h, ARGS, false, label);
 }
