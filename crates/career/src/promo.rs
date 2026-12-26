@@ -223,6 +223,8 @@ pub fn named_by_goal(comp: &Value, goal_words: &BTreeSet<String>) -> bool {
 #[derive(Clone)]
 pub struct Row {
     pub id: String,
+    /// The id, when the ladder writes a whole number.
+    pub number: Option<i64>,
     pub name: String,
     pub weight: Value,
     pub weight_f: f64,
@@ -336,6 +338,7 @@ pub fn assess_inputs(
         sorted.truncate(8);
         rows.push(Row {
             id: key_text(comp.get("id")),
+            number: comp.get("id").and_then(Value::as_i64),
             name: key_text(comp.get("name")),
             weight: comp["weight"].clone(),
             weight_f,
@@ -376,6 +379,11 @@ pub fn assess_inputs(
     }
 }
 
+/// `Row::tag_key` of a number id.
+pub fn number_key(number: i64) -> String {
+    format!("\0{number}")
+}
+
 /// `gaps(assessment)`: below the bar, highest priority first.
 pub fn gaps(a: &Assessment) -> Vec<Row> {
     let mut out = a
@@ -388,12 +396,28 @@ pub fn gaps(a: &Assessment) -> Vec<Row> {
         y.priority
             .partial_cmp(&x.priority)
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| x.id.cmp(&y.id))
+            // Python compares numbers as numbers, and stops on a number
+            // beside a text. Numbers come first here: the order stays total.
+            .then_with(|| match (x.number, y.number) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => x.id.cmp(&y.id),
+            })
     });
     out
 }
 
 impl Row {
+    /// The id as a key that a task's text tag is compared with. Python keys
+    /// a number id by the number, so no text names it: a mark sets it apart.
+    pub fn tag_key(&self) -> String {
+        match self.number {
+            None => self.id.clone(),
+            Some(number) => number_key(number),
+        }
+    }
+
     /// The row as the oracle prints it (evidence by id).
     pub fn view(&self) -> Value {
         let mut map = Map::new();

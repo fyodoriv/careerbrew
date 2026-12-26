@@ -312,11 +312,12 @@ fn story_cache_and_cli_home_are_in_scratch() {
     stub(&dir.join(".venv/bin/careerbrew"), r#"echo "$HOME""#);
     stub(&dir.join("fake/cargo"), "exit 0");
     stub(&dir.join("built/debug/live-health-fixture"), "exit 0");
+    stub(&dir.join("built/debug/story-data"), "echo 8123");
     let (out, _) = run(
         &mut library(
             dir,
             r#"
-export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NATIVE=off
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'

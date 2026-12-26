@@ -34,9 +34,85 @@ export CAREERBREW_TEST_OWNER=1  # e2e scripts act as the owner (adds tasks, sets
 CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 
-cb() {
+# cb runs the native program (#2246). Python starts only when the program hands a command over
+# (exit 64), when a story chooses another route (CAREERBREW_NATIVE, another CAREERBREW_NATIVE_BIN,
+# CAREERBREW_ROUTE_*), or, off CI, when there is no release build. Each start is noted in
+# $E2E_PYTHON_STARTS (scripts/e2e.sh).
+NATIVE="$ROOT/target/release/careerbrew-native"
+python_start() { # python_start <by> <command words>
+  [ -z "${E2E_PYTHON_STARTS:-}" ] || printf '%s\t%s\n' "$(basename "$0" .sh)" "$*" >> "$E2E_PYTHON_STARTS"
+}
+python_cb() {
+  python_start "${1:-start}" "${2:-}"
   if [ -x "$ROOT/.venv/bin/careerbrew" ]; then HOME="$CAREERBREW_CLIENT_HOME" "$ROOT/.venv/bin/careerbrew" "$@"; else HOME="$CAREERBREW_CLIENT_HOME" uv run --quiet --project "$ROOT" careerbrew "$@"; fi
 }
+# `start` and `checkup` start Python themselves when they hand over. They get this stand-in for
+# the checkout's Python, so that those starts are counted too.
+story_python() {
+  local stand_in="$SCRATCH/bin/story-python"
+  if [ ! -x "$stand_in" ]; then
+    {
+      printf '#!/bin/sh\n'
+      printf '[ -z "${E2E_PYTHON_STARTS:-}" ] || printf '\''%s\\t%%s by-itself\\n'\'' "$E2E_STARTED_BY" >> "$E2E_PYTHON_STARTS"\n' "$(basename "$0" .sh)"
+      printf 'exec "%s" "$@"\n' "$ROOT/.venv/bin/python"
+    } > "$stand_in"
+    chmod +x "$stand_in"
+  fi
+  printf '%s\n' "$stand_in"
+}
+# True for a command that reads standard input, so a hand-over must give Python the same text.
+reads_stdin() {
+  case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
+  local word
+  for word in "$@"; do [ "$word" != - ] || return 0; done
+  return 1
+}
+cb() {
+  if [ -n "${CAREERBREW_NATIVE:-}" ] || [ "${CAREERBREW_NATIVE_BIN:-$NATIVE}" != "$NATIVE" ] || [ -n "$(compgen -e CAREERBREW_ROUTE_ || true)" ]; then
+    python_cb "$@"; return
+  fi
+  if [ ! -x "$NATIVE" ]; then
+    [ "${CI:-}" != true ] || fail "no release program at $NATIVE: on CI a story does not run on Python instead (scripts/build-native.sh)"
+    python_cb "$@"; return
+  fi
+  local status=0
+  # These stream, so a refusal shows its lines, as it does through the console script.
+  case "${1:-start} ${2:-}" in
+    start\ *|checkup\ *)
+      if [ -z "${CAREERBREW_NATIVE_PYTHON:-}" ] && [ -x "$ROOT/.venv/bin/python" ]; then
+        HOME="$CAREERBREW_CLIENT_HOME" E2E_STARTED_BY="${1:-start}" CAREERBREW_NATIVE_PYTHON="$(story_python)" "$NATIVE" "$@" || status=$?
+      else
+        HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
+      fi
+      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      return "$status" ;;
+    serve\ *|"ops run"|"ops install")
+      HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
+      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      return "$status" ;;
+  esac
+  local errors piped=""
+  errors="$(mktemp "$SCRATCH/cb-errors.XXXXXX")"
+  if [ ! -t 0 ] && reads_stdin "$@"; then
+    piped="$(mktemp "$SCRATCH/cb-stdin.XXXXXX")"
+    cat > "$piped"
+    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" < "$piped" 2>"$errors" || status=$?
+  else
+    HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" 2>"$errors" || status=$?
+  fi
+  if [ "$status" = 64 ]; then
+    rm -f "$errors"
+    status=0
+    if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi
+  else
+    cat "$errors" >&2
+  fi
+  rm -f "$errors" ${piped:+"$piped"}
+  return "$status"
+}
+# Build the release program. scripts/build-native.sh does nothing when it is current, and otherwise
+# puts the new one in place with one rename, so a story beside this one never finds it half written.
+native_build() { bash "$ROOT/scripts/build-native.sh" >&2; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # A here-string, not `printf | grep -q`: with pipefail, grep -q exiting on an early
 # match sent SIGPIPE to printf and failed the pipe (test: xtask/tests/story_controls.rs).
@@ -46,13 +122,21 @@ expect() { # expect <haystack> <needle> <message>
 refute() {
   if grep -qF -- "$2" <<<"$1"; then printf '%s\n' "$1" >&2; fail "$3 (found: $2)"; fi
 }
-# Data files are encrypted at rest: read them decrypted, the way careerbrew does.
-data_cat() { "$ROOT/.venv/bin/python" -c 'import sys; from pathlib import Path; from careerbrew import store; sys.stdout.write(store.read_text(Path(sys.argv[1])) or "")' "$CAREERBREW_HOME/$1"; }
-data_write() { "$ROOT/.venv/bin/python" -c 'import sys; from pathlib import Path; from careerbrew import store; store.write_text(Path(sys.argv[1]), sys.stdin.read())' "$CAREERBREW_HOME/$1"; }
-data_has() { # data_has <term>: true when any data file holds the term once decrypted (a leak check must not pass because of ciphertext)
-  "$ROOT/.venv/bin/python" -c 'import sys
-from careerbrew import store, vault
-sys.exit(0 if any(sys.argv[1] in (store.read_text(p) or "") for p in vault.files()) else 1)' "$1"
+# Data files are encrypted at rest: read them decrypted, the way careerbrew does (xtask/src/bin/story-data.rs).
+story_data() {
+  local bin
+  bin="$(xtask_tool story-data)" || return 2
+  "$bin" "$@"
+}
+data_cat() { story_data cat "$1"; }
+data_write() { story_data write "$1"; }
+# True when a data file holds the term once decrypted (a leak check must not pass because of
+# ciphertext). A read that fails stops the story: it is not "not found".
+data_has() {
+  local status=0
+  story_data has "$1" || status=$?
+  [ "$status" -le 1 ] || fail "data_has could not read the data folder (status $status)"
+  return "$status"
 }
 event_seen() { grep -q "\"event\": \"$1\"" "$CAREERBREW_HOME/logs/events.jsonl" || fail "event $1 not logged"; }
 # xtask_tool <bin>: build one careerbrew-xtask repository check (check-sources, check-stories) and print its path.
@@ -73,7 +157,7 @@ xtask_tool() {
 # (task us75-list-count-cold-start). Fixed upstream in 1.62 (microsoft/playwright#41739); drop this line after an upgrade.
 browser_story() {
   export CAREERBREW_E2E_OUT="$ROOT/web/test-results/$(basename "$0" .sh)"
-  CAREERBREW_E2E_PORT="$("$ROOT/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  CAREERBREW_E2E_PORT="$(story_data port)"
   export CAREERBREW_E2E_PORT PWTEST_CACHE_DIR="$SCRATCH/playwright-cache"
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
   CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
@@ -115,11 +199,11 @@ fake_browser() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s"\nexit 0\n' "$FAKE_BROWSER_LOG" > "$SCRATCH/fake-browser"
   chmod +x "$SCRATCH/fake-browser"
   export BROWSER="$SCRATCH/fake-browser"
-  cb config set serve_port "$("$ROOT/.venv/bin/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" >/dev/null
+  cb config set serve_port "$(story_data port)" >/dev/null
 }
 web_stop() {
   local pid
-  pid="$(data_cat day/web.json 2>/dev/null | "$ROOT/.venv/bin/python" -c 'import json, sys; print(json.load(sys.stdin).get("pid", ""))' 2>/dev/null || true)"
+  pid="$(data_cat day/web.json 2>/dev/null | story_data field pid 2>/dev/null || true)"
   [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   [ -n "$pid" ] && printf '{}' | data_write day/web.json  # a second call (the trap) must not kill a reused pid
   return 0
@@ -153,7 +237,7 @@ growth_home() { # a corporate home with a made-up company plugin, on a pinned da
   export CAREERBREW_NOW=2026-11-02T09:00
   cb machine set corporate >/dev/null
   cb init >/dev/null
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+  native_build || fail "careerbrew-native did not build"
   export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
   mkdir -p "$SCRATCH/plugin-acme"
   printf 'name: acme\nversion: 0.1.0\n' > "$SCRATCH/plugin-acme/careerbrew-plugin.yaml"

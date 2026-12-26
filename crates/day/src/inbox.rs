@@ -410,11 +410,12 @@ pub fn feed_rule_item(found: &careerbrew_feed::feed::RuleProposal) -> R<(String,
 }
 
 /// A Jira issue assigned to the owner that has no task in the plan.
-pub fn assigned_ticket_item(key: &str, summary: &str, titled: &str) -> R<(String, Pairs)> {
+/// `said` is the summary in the text, `titled` the one in the title.
+pub fn assigned_ticket_item(key: &str, said: &str, titled: &str) -> R<(String, Pairs)> {
     let id = item_id("new-task", key)?;
     let text = format!(
         "Add a task for {key}, assigned to you: {}",
-        head(&join_words(summary), TEXT_MAX)
+        head(&join_words(said), TEXT_MAX)
     );
     let title = head(&join_words(&format!("{key}: {titled}")), TEXT_MAX);
     let why =

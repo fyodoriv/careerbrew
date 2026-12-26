@@ -1,0 +1,388 @@
+//! `tests/unit/test_issue_72.py` in native form (#2088 Part A): one local
+//! event store for work tools. The expected values are the ones the Python
+//! tests assert. Synthetic fixtures only.
+mod common;
+#[allow(dead_code)]
+use common::*;
+use serde_json::Value;
+use std::fs;
+
+const NOW: &str = "2026-10-21T16:00:00";
+const PERSONAL: &str = "slack:D0PAT:1792596000.000500";
+const CANARY: &str = "Zebraquartz-canary-body";
+const CONNECTORS: &str = r#"{"connectors":[{"kind":"slack","token":"env:CB_TEST_TOKEN"},{"kind":"pagerduty","token":"env:CB_TEST_TOKEN"},{"kind":"outlook","token":"env:CB_TEST_TOKEN"}]}"#;
+const RULES: &str = "rules:\n  - {name: family, when: {text: [dentist]}, personal: true}\n  - {name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}\n  - {name: helped, when: {source: slack, actor: me}, evidence: true}\n";
+
+fn home(sealed: bool, files: &[(&str, &str)]) -> Home {
+    strict(NOW);
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let mut h = prepare_setup(&Setup {
+        id: "map-72",
+        cli: &[],
+        files: &[],
+    });
+    let root = h.data.clone();
+    fs::create_dir_all(root.join("work")).unwrap();
+    if !sealed {
+        fs::write(root.join(".plaintext"), "").unwrap();
+    }
+    fs::write(root.join("settings.yaml"), "timezone: America/Toronto\n").unwrap();
+    fs::write(root.join("work/connectors.yaml"), CONNECTORS).unwrap();
+    for (path, text) in files {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let fixtures = repo().join("tests/fixtures/http/feed");
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "CB_TEST_TOKEN", "test-token-not-real");
+    with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+    h
+}
+
+fn run(h: &Home, args: &[&str]) -> Observed {
+    observe_current(h, args, &Side::Native)
+}
+
+fn ok(h: &Home, args: &[&str]) -> Observed {
+    let out = run(h, args);
+    assert_eq!(out.code, Some(0), "{args:?}: {out:?}");
+    out
+}
+
+fn text(h: &Home, rel: &str) -> String {
+    fs::read_to_string(h.data.join(rel)).unwrap_or_default()
+}
+
+fn rows(h: &Home, rel: &str) -> Vec<Value> {
+    text(h, rel)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn event(h: &Home, id: &str) -> Value {
+    rows(h, "work/feed/events.jsonl")
+        .into_iter()
+        .find(|row| row["id"] == id)
+        .unwrap_or_else(|| panic!("no event {id}"))
+}
+
+fn evidence_ids(h: &Home) -> Vec<String> {
+    rows(h, "work/evidence.jsonl")
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_pull_triages_each_event_and_adds_nothing_twice() {
+    let h = home(false, &[]);
+    let out = ok(&h, &["work", "feed", "pull"]);
+    assert!(
+        out.stdout
+            .contains("pulled 3 source(s): 16 new, 0 updated, 0 error(s)"),
+        "{out:?}"
+    );
+    let expected = [
+        ("slack:D0ALEX:1792591200.000100", "act"),
+        ("slack:D0ALEX:1792593000.000200", "mine"),
+        ("slack:C0BILL:1792594800.000300", "act"),
+        ("slack:C0ALRT:1792595400.000400", "noise"),
+        (PERSONAL, "mine"),
+        ("pagerduty:Q1INC", "act"),
+        ("pagerduty:Q2INC", "act"),
+        ("pagerduty:R1ACK", "mine"),
+        ("pagerduty:R2RES", "mine"),
+        ("outlook:EVC", "fyi"),
+        ("outlook:EVA", "mine"),
+        ("outlook:EVB", "mine"),
+        ("outlook:mail:M4", "act"),
+        ("outlook:mail:M1", "act"),
+        ("outlook:mail:M3", "mine"),
+        ("outlook:mail:M2", "noise"),
+    ];
+    assert_eq!(rows(&h, "work/feed/events.jsonl").len(), expected.len());
+    for (id, triage) in expected {
+        assert_eq!(event(&h, id)["triage"], triage, "{id}");
+    }
+    let private = event(&h, "outlook:EVB");
+    assert_eq!(private["personal"], true);
+    assert_eq!(private["personal_by"], "source");
+    let handled = event(&h, "pagerduty:R1ACK");
+    assert_eq!(handled["evidence"], true);
+    assert_eq!(handled["evidence_rule"], "page-handled");
+    assert_eq!(event(&h, "slack:C0ALRT:1792595400.000400")["rule"], "bot");
+    for row in rows(&h, "work/feed/events.jsonl") {
+        assert!(row.get("text").is_none() && row.get("original").is_none());
+    }
+    let out = ok(&h, &["work", "feed", "show", "--show"]);
+    assert!(
+        out.stdout
+            .contains("act=6, fyi=1, noise=2, mine=6; open asks=3"),
+        "{out:?}"
+    );
+    assert!(out.stdout.contains("evidence=2; personal=1"), "{out:?}");
+    assert!(out.stdout.contains("hidden: stdout is not a terminal"));
+    assert!(!out.stdout.contains("Checkout latency"), "{out:?}");
+    let shown = terminal_current(&h, &["work", "feed", "show", "--show", "--open"]);
+    assert!(
+        shown
+            .stdout
+            .contains("[act] pagerduty Page: Billing queue backlog"),
+        "{shown:?}"
+    );
+    assert!(shown.stdout.contains("Mention from sam in #eng-billing"));
+    assert!(shown
+        .stdout
+        .contains("Q4 plan: need your numbers by Friday"));
+    let one = ok(
+        &h,
+        &["work", "feed", "open", "slack:C0BILL:1792594800.000300"],
+    );
+    assert!(
+        one.stdout.contains("hidden: stdout is not a terminal"),
+        "{one:?}"
+    );
+    assert!(!one.stdout.contains("Checkout latency"), "{one:?}");
+    assert!(!shown.stdout.contains("rollout plan") && !shown.stdout.contains("DM from alex"));
+    let again = ok(&h, &["work", "feed", "pull"]);
+    assert!(again.stdout.contains(": 0 new,"), "{again:?}");
+}
+
+#[test]
+fn originals_stay_encrypted_and_the_analysis_keeps_no_message_text() {
+    // The canary sits in a message body of the fixtures' copy.
+    let mut h = home(true, &[]);
+    let fixtures = h._dir.path().join("http-fixtures");
+    copy_tree(&repo().join("tests/fixtures/http/feed"), &fixtures);
+    let chat = fixtures.join("slack.com/api_search.messages.json");
+    let body = fs::read_to_string(&chat).unwrap();
+    let marked = body.replace("rollout plan", &format!("rollout plan {CANARY}"));
+    assert_ne!(body, marked, "the fixture names a rollout plan");
+    fs::write(&chat, marked).unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let key =
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), true)
+            .unwrap();
+    ok(&h, &["work", "feed", "pull"]);
+    let open = |rel: &str| {
+        let raw = fs::read(h.data.join(rel)).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC), "{rel} is sealed");
+        assert!(!String::from_utf8_lossy(&raw).contains(CANARY), "{rel}");
+        String::from_utf8(careerbrew_vault::open(Some(key.trim()), &raw).unwrap()).unwrap()
+    };
+    assert!(open("work/feed/originals.jsonl").contains(CANARY));
+    let analysis = open("work/feed/events.jsonl");
+    assert!(!analysis.contains(CANARY) && !analysis.contains("rollout plan"));
+    let log = text(&h, "logs/events.jsonl");
+    assert!(log.contains(r#""event": "work.feed.pull""#), "{log}");
+    assert!(!log.contains(CANARY) && !log.contains("Checkout"), "{log}");
+}
+
+#[test]
+fn your_rules_run_first_on_the_kept_originals_and_a_bad_rule_is_refused() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "feed", "pull"]);
+    fs::write(h.data.join("work/feed-rules.yaml"), RULES).unwrap();
+    let out = ok(&h, &["work", "feed", "retriage"]);
+    assert!(out.stdout.contains("16"), "{out:?}");
+    assert!(out.stdout.ends_with("3 changed\n"), "{out:?}");
+    let personal = event(&h, PERSONAL);
+    assert_eq!(personal["personal"], true);
+    assert_eq!(personal["personal_by"], "rule:family");
+    assert_eq!(
+        personal["evidence"], false,
+        "a personal event is never evidence"
+    );
+    assert_eq!(
+        event(&h, "slack:D0ALEX:1792593000.000200")["evidence"],
+        true
+    );
+
+    for (rules, rule, fix) in [
+        (
+            "rules:\n  - {when: {chanel: x}, triage: noise}\n",
+            serde_json::json!({"when": {"chanel": "x"}, "triage": "noise"}),
+            "unknown key chanel in when",
+        ),
+        (
+            "rules:\n  - {when: {source: slack}, triage: urgent}\n",
+            serde_json::json!({"when": {"source": "slack"}, "triage": "urgent"}),
+            "triage is one of act, fyi, noise, mine",
+        ),
+    ] {
+        let h = home(false, &[("work/feed-rules.yaml", rules)]);
+        let said = careerbrew_feed::feed::rules_from(&[rule])
+            .unwrap_err()
+            .message;
+        assert!(said.contains(fix), "{said}");
+        let pulled = run(&h, &["work", "feed", "pull"]);
+        assert_ne!(pulled.code, Some(0), "{pulled:?}");
+        assert!(!h.data.join("work/feed/events.jsonl").exists());
+    }
+}
+
+#[test]
+fn a_collect_reads_your_pages_and_meetings_and_skips_what_is_personal() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "collect"]);
+    let evidence = rows(&h, "work/evidence.jsonl");
+    let titles = |kind: &str| -> Vec<&str> {
+        evidence
+            .iter()
+            .filter(|row| row["kind"] == kind)
+            .map(|row| row["title"].as_str().unwrap())
+            .collect()
+    };
+    let mut pages = titles("pagerduty");
+    pages.sort_unstable();
+    assert_eq!(
+        pages,
+        [
+            "Acknowledged page: Checkout latency over SLO",
+            "Resolved incident: Search index stale"
+        ]
+    );
+    assert!(evidence
+        .iter()
+        .filter(|row| row["kind"] == "pagerduty")
+        .all(|row| row["tags"]
+            .as_array()
+            .unwrap()
+            .contains(&"ownership".into())));
+    assert_eq!(titles("outlook"), ["Organized: Design review"]);
+    assert!(
+        !h.data.join("work/feed/events.jsonl").exists(),
+        "the evidence path reads, it does not fill the store"
+    );
+}
+
+#[test]
+fn a_personal_mark_drops_the_evidence_and_the_owner_mark_sticks() {
+    let h = home(false, &[]);
+    ok(&h, &["work", "feed", "pull"]);
+    ok(&h, &["work", "collect"]);
+    let has = |h: &Home, id: &str| evidence_ids(h).iter().any(|found| found == id);
+    assert!(has(&h, "pagerduty:R1ACK"), "{:?}", evidence_ids(&h));
+    ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "personal"]);
+    assert!(!has(&h, "pagerduty:R1ACK"));
+    ok(&h, &["work", "feed", "mark", PERSONAL, "personal"]);
+    assert!(
+        !has(&h, "slack:1792596000.000500"),
+        "the same event as recognition"
+    );
+    ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "work"]);
+}
+
+#[test]
+fn plugin_events_leave_with_the_plugin_and_an_unknown_plugin_is_refused() {
+    let lines = concat!(
+        r#"{"id":"doc-7","at":"2026-10-21T15:00:00Z","title":"Review asked on the roadmap doc","source":"docs","kind":"comment","to_me":true,"text":"Synthetic roadmap"}"#,
+        "\n",
+        r#"{"id":"cal-9","at":"2026-10-21T16:00:00Z","title":"School pickup","source":"docs","actor":"me","personal":true}"#,
+        "\n",
+    );
+    let h = home(false, &[("in/events.jsonl", lines)]);
+    let file = h.data.join("in/events.jsonl");
+    let add = [
+        "work",
+        "feed",
+        "add",
+        file.to_str().unwrap(),
+        "--plugin",
+        "acme",
+    ];
+    let out = run(&h, &add);
+    assert_ne!(out.code, Some(0), "{out:?}");
+    assert!(format!("{out:?}").contains("not installed"), "{out:?}");
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+
+    let h = home(
+        false,
+        &[
+            ("in/events.jsonl", lines),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"acme":{"commands":[],"exec_allowed":false,"extends":null,"first_installed_at":"2026-10-01T09:00:00+00:00","installed_at":"2026-10-01T09:00:00+00:00","local_path":"/synthetic/p","name":"acme","origin":"plugin:acme","source":"local-folder","tree_sha256":"11ac8f1c619944e0103f18ddf3b0dbd4aa7050f4505205f77cc2d1ccd64de659","version":"1"}}}"#,
+            ),
+            (
+                "plugins/acme/careerbrew-plugin.yaml",
+                "name: acme\nversion: '1'\npolicy:\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let file = h.data.join("in/events.jsonl");
+    ok(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+    );
+    assert_eq!(event(&h, "acme:doc-7")["triage"], "fyi");
+    assert_eq!(event(&h, "acme:doc-7")["origin"], "plugin:acme");
+    assert_eq!(event(&h, "acme:cal-9")["personal"], true);
+    ok(&h, &["plugin", "remove", "acme", "--purge-data"]);
+    for rel in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
+        assert!(!text(&h, rel).contains("acme:"), "{rel}");
+    }
+}
+
+#[test]
+fn originals_are_dropped_after_the_kept_days_and_the_analysis_stays() {
+    let lines = concat!(
+        r#"{"id":"old-1","at":"2026-10-10T10:00:00Z","title":"Old ask","text":"old text"}"#,
+        "\n",
+        r#"{"id":"new-1","at":"2026-10-21T10:00:00Z","title":"New ask","text":"new text"}"#,
+        "\n",
+    );
+    let h = home(false, &[("in/events.jsonl", lines)]);
+    fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: America/Toronto\nfeed_keep_days: 1\n",
+    )
+    .unwrap();
+    let file = h.data.join("in/events.jsonl");
+    ok(&h, &["work", "feed", "add", file.to_str().unwrap()]);
+    let originals = text(&h, "work/feed/originals.jsonl");
+    assert!(originals.contains("new text") && !originals.contains("old text"));
+    assert_eq!(rows(&h, "work/feed/events.jsonl").len(), 2);
+}
+
+#[test]
+fn a_plugin_policy_blocks_a_feed_connector() {
+    let h = home(
+        false,
+        &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"acme":{"commands":[],"exec_allowed":false,"extends":null,"first_installed_at":"2026-10-01T09:00:00+00:00","installed_at":"2026-10-01T09:00:00+00:00","local_path":"/synthetic/p","name":"acme","origin":"plugin:acme","source":"local-folder","tree_sha256":"11ac8f1c619944e0103f18ddf3b0dbd4aa7050f4505205f77cc2d1ccd64de659","version":"1"}}}"#,
+            ),
+            (
+                "plugins/acme/careerbrew-plugin.yaml",
+                "name: acme\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_connectors: [slack]\n",
+            ),
+        ],
+    );
+    let out = run(&h, &["work", "feed", "pull"]);
+    assert_eq!(out.code, Some(1), "{out:?}");
+    assert!(out.stdout.contains("2 error(s)"), "{out:?}");
+    assert_eq!(
+        out.stdout.matches("not allowed by plugin policy").count(),
+        2,
+        "{out:?}"
+    );
+}

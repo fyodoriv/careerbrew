@@ -134,6 +134,7 @@ fn openings_and_follow_ups() {
     let live = &got["pipeline"]["live"][0];
     assert_eq!(live["company"], "Northwind");
     assert_eq!(live["quiet_days"], 9);
+    assert_eq!(live["follow_up"], true);
     let ids = column(&got["next"], "id");
     assert!(
         ids.contains(&"follow-up-northwind") && ids.len() <= 3,
@@ -217,20 +218,22 @@ fn ranking_and_weeks() {
         ["Echo", "Bravo"],
         "no ask date goes last"
     );
-    let rows =
-        [("Row A", 2, false), ("Row B", 1, true), ("Row C", 2, false)].map(|(name, pay, known)| {
-            let mut one = row(name, fit(pay, 1, 1, 1));
-            one["pay_known"] = json!(known);
-            one
-        });
+    let mut row_a = row("Row A", fit(2, 1, 1, 1));
+    row_a["pay_known"] = json!(false);
+    let mut row_b = row("Row B", fit(1, 1, 1, 1));
+    row_b["pay_known"] = json!(true);
+    let rows = [row_a, row_b, row("Row C", fit(2, 1, 1, 1))];
     let got = switch(&home, &json!({"version": 1, "companies": rows}));
     assert_eq!(
         column(&got["ranked"], "company"),
         ["Row B", "Row A", "Row C"],
         "unposted pay"
     );
-    assert_eq!(got["ranked"][0]["score"], 6);
-    assert_eq!(got["ranked"][1]["fit"]["pay"], 0);
+    let ranked = got["ranked"].as_array().unwrap();
+    for (company, (pay, score)) in ranked.iter().zip([(1, 6), (0, 5), (0, 5)]) {
+        assert_eq!(company["fit"]["pay"], pay);
+        assert_eq!(company["score"], score);
+    }
     let rows = [
         ("Underpaid", json!(["pay"])),
         ("Closed", json!(["post"])),
@@ -264,6 +267,14 @@ fn ranking_and_weeks() {
     ] {
         let got = center(&home, &format!("{day}T10:00:00"));
         assert_eq!(got["switch"]["this_week"], week, "{day}");
+        if week.is_null() {
+            assert_eq!(got["switch"]["ended"], "2026-12-28");
+            assert_eq!(got["switch"]["weeks"].as_array().unwrap().len(), 3);
+            let actions = column(&got["next"], "id");
+            assert!(!actions.contains(&"study-week") && !actions.contains(&"study-start"));
+        } else {
+            assert_eq!(got["switch"]["ended"], Value::Null, "{day}");
+        }
     }
     let got = center(&home, NOW);
     let week = action(&got, "study-week");
@@ -476,6 +487,14 @@ fn follow_ups_and_spent_marks() {
         home.write("jobs/applications.jsonl", &rows);
         let open = center(&home, NOW)["openings"]["rows"][0].clone();
         assert_eq!(open["spent"], spent, "{at}");
+    }
+    // `test_d3_…`: an imported loop with no date never blocks its company.
+    for at in ["screen", "offer"] {
+        let row = json!({"company": "Example Shop", "tier": "history", "stage": at,
+            "at": "", "origin": "notion"});
+        home.write("jobs/applications.jsonl", &format!("{row}\n"));
+        let open = center(&home, NOW)["openings"]["rows"][0].clone();
+        assert_eq!(open["spent"], false, "{at}");
     }
 }
 

@@ -306,7 +306,33 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     let attempts = home.rows("tutor/attempts.jsonl");
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0]["item"], step["drill"]["id"]);
+    assert_eq!(attempts[0]["at"], "2027-01-04T09:20:00+00:00");
     assert_ne!(home.next(later)["kind"], "drill", "one AI drill a week");
+}
+
+#[test]
+fn a_planned_drill_waits_until_there_is_room_and_scores_once() {
+    for (spent_day, new_day) in [("2027-01-04", "2027-01-05"), ("2027-01-10", "2027-01-11")] {
+        let home = Home::ai(30);
+        home.plan("ai-sd-evals-1");
+        home.confirm(&patterns()[..1]);
+        home.write(
+            LOG,
+            &format!(
+                "{{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"{spent_day}T09:00:00+00:00\",\"seconds\":1500}}\n"
+            ),
+        );
+        let now = format!("{new_day}T09:00+00:00");
+        let step = home.next(&now);
+        assert_eq!(step["kind"], "drill", "{step}");
+        assert_eq!(step["drill"]["id"], "ai-sd-evals-1", "{step}");
+        home.finish(&now, &step, 60);
+        let attempts = home.rows("tutor/attempts.jsonl");
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0]["item"], "ai-sd-evals-1");
+        assert_eq!(attempts[0]["score"].as_f64(), Some(1.0));
+        assert_ne!(home.next(&now)["kind"], "drill");
+    }
 }
 
 #[test]
@@ -354,7 +380,13 @@ fn the_first_design_drill_opens_the_design_cards() {
         step = home.next(MONDAY);
     }
     assert_eq!(step["kind"], "drill", "{step}");
+    assert_eq!(step["drill"]["id"], "ai-sd-evals-1", "{step}");
     let mut following = home.finish(MONDAY, &step, 60)["next"].clone();
+    let attempts = home.rows("tutor/attempts.jsonl");
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0]["item"], "ai-sd-evals-1");
+    assert_eq!(attempts[0]["score"].as_f64(), Some(1.0));
+    assert_ne!(following["kind"], "drill");
     for _ in 0..3 {
         if tags_of(&following).contains(&design) {
             return;
@@ -528,12 +560,31 @@ fn a_refusal_reads_no_file_and_writes_no_record() {
         assert_eq!(code, Some(2), "{said}");
         assert!(said.contains(want), "{said}");
     }
-    // Unlike Python, the native command leaves an empty `teach` folder.
-    let written = fs::read_dir(home.path("teach"))
-        .into_iter()
-        .flatten()
-        .count();
-    assert_eq!(written, 0);
+    assert!(!home.path("teach").exists());
+}
+
+#[test]
+fn a_finished_step_cannot_be_resubmitted() {
+    let home = Home::ai(600);
+    let first = home.next(MONDAY);
+    home.finish(MONDAY, &first, 60);
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    let (code, said) = home.said(
+        MONDAY,
+        &[
+            "teach",
+            "complete",
+            first["id"].as_str().unwrap(),
+            "--confirm",
+            "yes",
+            "--seconds",
+            "60",
+        ],
+    );
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("is not the current step"), "{said}");
+    assert_eq!(home.rows(LOG), rows);
 }
 
 #[test]

@@ -1,0 +1,3848 @@
+{
+  "cases": {
+    "corporate_transition_removes_only_sample_files_and_derived_reports#0": {
+      "args": [
+        "machine",
+        "set",
+        "corporate"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "machine.yaml 33 fc6b73858cace75b",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/keep.md 15 f2a055d3ab81f8a8",
+          "profile.yaml 502 714c1dd34eea77f8",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/note.md 15 b02d5a70cc7238ee",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "role set: corporate\n"
+      },
+      "served": true,
+      "start": "e60ff9f87bfa9cbd742cd2c49057001631304bb2b6e3913fb445b34e22385e0d"
+    },
+    "crash/split-null": {
+      "answer": [
+        ".plaintext 0 cbf29ce484222325",
+        "work/sources.yaml 9 07361a9790755981"
+      ],
+      "start": "0b8319c88ec4b0f189c38f46475db0e6043f6deace96b875770db1543ed2bad2"
+    },
+    "crash/split-top-list": {
+      "answer": [
+        ".plaintext 0 cbf29ce484222325",
+        "work/sources.yaml 13 6bf5f07d58f26c22"
+      ],
+      "start": "8bf8935c1a52f1b0829dfefdeae5e86fc04ed1da61173bcb4b3cebe48aa77c58"
+    },
+    "crash/split-words": {
+      "answer": [
+        ".plaintext 0 cbf29ce484222325",
+        "work/sources.yaml 16 3ba3196f043aebf6"
+      ],
+      "start": "50dbe905ef1b3524df2e946e77d1207c572923d2b55c9d4e9d528e7265dc0177"
+    },
+    "init_after_init_matches_python#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 0 file(s): none (all present)\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "50deaef1be60c8a033dd7478a87df21a46b2d481b2897d3e6653340d8537fb64"
+    },
+    "init_and_machine_set_match_python_in_a_plugin_home#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 17 cefad1f8680cab9b",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "data root: <root>/live/data\n[REDACTED] 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "1b19ca21e57ad65b0eed797c074af9292cfedeffff6d7ef67287e2dae80748bd"
+    },
+    "init_and_machine_set_match_python_in_a_plugin_home#1": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 31 bc22c4a579a732d1",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 61 2348919e5da41ae6",
+          "plugins/example-plugin/terms.txt 17 cefad1f8680cab9b"
+        ],
+        "stdout": "role set: [REDACTED]\n"
+      },
+      "served": true,
+      "start": "16e6bddd7f5e4e130cc6422d3849ec919e9631d93711cfd6df1b75f4feb48131"
+    },
+    "init_keeps_existing_links_and_directories_at_example_paths#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init keeps paths",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 16 fc9051866e1c02dc",
+          "my-mail.yaml 16 fc9051866e1c02dc",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml/local.txt 15 b02d5a70cc7238ee"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 4 file(s): day/calendars.yaml, profile.yaml, sensitive-terms.txt, settings.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "8ea42ec99a75ddf571152af951a9838306cb41def7e98b4fe7ce811d8fd0f27c"
+    },
+    "init_matches_python_in_an_empty_home#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "48046feb58cba67e581490152dce44ab0581c1e5f167b5047ea7ff6beac543fe"
+    },
+    "init_matches_python_on_a_corporate_machine#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "machine.yaml 145",
+          "mail.yaml 721",
+          "profile.yaml 765",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`, then follow docs/corporate-machine.md\n"
+      },
+      "served": true,
+      "start": "9018e2a728f92c7b0524fb3247243179cd76de0575ff212ff041a94e7b76b954"
+    },
+    "init_negative_controls#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"init\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 5dac69aef1d65747"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "79182aa3044762d8557ceaff4f86c59298884b9908f593675ae5ba44fa9720a0"
+    },
+    "init_negative_controls#1": {
+      "answer": {
+        "args": [
+          "init"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "machine.yaml 145",
+            "mail.yaml 721",
+            "profile.yaml 765",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`, then follow docs/corporate-machine.md\n"
+        }
+      },
+      "start": "312ac35feb22daec9e4b4f0663f03cc430cc0c962e1e12740577c0e7273c1856"
+    },
+    "init_redacts_as_python#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 19 b4c9a501d082b53a",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "data root: <root>/live/data\n[REDACTED] 5 file(s): day/calendars.yaml, mail.yaml, profile.yaml, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with [REDACTED]\n"
+      },
+      "served": true,
+      "start": "e4b7659d087d7f543de6cab486ac77c758118cc2a53db7419ab212ea5b9d34e3"
+    },
+    "init_redacts_as_python#1": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 16 1569442339576442",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "[REDACTED]: <root>/live/data\ncreated 5 file(s): day/calendars.yaml, mail.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "982f5bd4b4b2201f1db4554a931b2d151bb1875a911b73b37a90284f16a9b688"
+    },
+    "init_seals_new_files_in_an_encrypted_home#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "machine.yaml 125",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "43a88c1d3662d69a77ee362a49d3c43cfe66cb45beb0a681da14f815f8044cf7"
+    },
+    "init_skips_files_that_are_already_there#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 16 fc9051866e1c02dc",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 16 fc9051866e1c02dc"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 4 file(s): day/calendars.yaml, profile.yaml, sensitive-terms.txt, settings.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "260933d949cc8bf3ad5e41ee56dec6b592a4e505159080b249967b98497c8cde"
+    },
+    "init_writes_plaintext_when_encryption_is_off#0": {
+      "args": [
+        "init"
+      ],
+      "label": "init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "data root: <root>/live/data\ncreated 6 file(s): day/calendars.yaml, mail.yaml, profile.yaml, sensitive-terms.txt, settings.yaml, work/sources.yaml\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n"
+      },
+      "served": true,
+      "start": "4c1a3d67d502cf0c26bb8060ff8a024e040d75b150f1ded1c5cdcdb02e7fb6d5"
+    },
+    "machine_set_corporate_preserves_a_used_work_home#0": {
+      "args": [
+        "machine",
+        "set",
+        "corporate"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 28 925b54b00ea8ce4d",
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "work/note.md 20 ffb31587e54249cf"
+        ],
+        "stdout": "role set: corporate\n"
+      },
+      "served": true,
+      "start": "285043c10e58ec405899f5a6df0bce209add59b1e1c4119b3b5153137a26652e"
+    },
+    "machine_set_negative_controls#0": {
+      "answer": {
+        "args": [
+          "machine",
+          "set",
+          "personal",
+          "--label",
+          "desk-2"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "machine.yaml 29 d012de0dedf4069b"
+          ],
+          "stdout": "role set: personal\n"
+        }
+      },
+      "start": "bd4ab35df4c9f591d7341b4cfe4458f79d3c7b89c281221ed585150a00c676e9"
+    },
+    "machine_set_negative_controls#1": {
+      "args": [
+        "machine",
+        "set",
+        "corporate"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"machine.set\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/note.md 4 585d7cd75cf6f848"
+        ],
+        "stdout": "error: job-hunt data found in jobs/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)\n"
+      },
+      "served": true,
+      "start": "9e42bbd403e95570266e5cfcbd5bfbd6a608949b3635ed4964a8128d0e66679e"
+    },
+    "machine_set_personal_after_corporate_and_sealed#0": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "dd14d308bce373a6349dddf2e586adccc6fd2b9b2b9373b1d1f76cf5dafc1904"
+    },
+    "machine_set_personal_after_corporate_and_sealed#1": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "ac899189778b7b93a7748b83af99499fd1e7d316980bc364b0a6b7b355ea4195"
+    },
+    "machine_set_personal_keeps_the_label_and_key_order#0": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 32 3e9a7a85d8245eea"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "3ce893f7a2f28965d8f7fdb1719cfe8edfc6d56ee78905c0d2874118202d7624"
+    },
+    "machine_set_personal_keeps_the_label_and_key_order#1": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "Desk-9"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 29 20d8d3e56568c986"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "1a60276bf9b271c6bfec39e4aeb546bbe87363ce91d5c20a2f0c62447c8c5f52"
+    },
+    "machine_set_personal_keeps_the_label_and_key_order#2": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 31 bc22c4a579a732d1"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "72999f7a3aaabe8f70300eef46edced11f7a178c32e83135e629e0a73f01520a"
+    },
+    "machine_set_personal_keeps_the_label_and_key_order#3": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "m1"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 25 d05663990c308407"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "f28ad11cf6a54e68cd416706ac2b46768529faf9a9df5a1d6c61c77dfbe6af77"
+    },
+    "machine_set_personal_matches_python_in_an_empty_home#0": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "desk-1"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "588fb201c23c61c6d0bbccfeee1f2f4d2bae8fe5efa7930e9283368eed9418c2"
+    },
+    "machine_set_personal_matches_python_in_an_empty_home#1": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "9edfab89c7cee6c91c7a74620563fe46d235bf32d7302938c3efab41a9f65895"
+    },
+    "machine_set_personal_matches_python_in_an_empty_home#2": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        ""
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "b2d05491ada4ba9d5b411b9655c873f910352ecce0577bf079c0e896f71164c0"
+    },
+    "machine_set_redacts_as_python#0": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125",
+          "profile.yaml 15 5cdcd8ec56932ca2"
+        ],
+        "stdout": "role set: [REDACTED]\n"
+      },
+      "served": true,
+      "start": "70a477700b352b9566b8351d122d8229682d5fcd93a56da3b0bc2c13502d241a"
+    },
+    "machine_set_refuses_what_python_must_run#0": {
+      "args": [
+        "machine",
+        "set",
+        "corporate"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "role set: corporate\n"
+      },
+      "served": true,
+      "start": "7f5cecbbb46b61a7de5a019a2a131b5502305159968e4b2173ef4e247b3afc4b"
+    },
+    "machine_set_refuses_what_python_must_run#1": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "yes"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "63b99c5b0b6e40c3d2b022f8af4931fc282e70bbac555b6766930baab92b7601"
+    },
+    "machine_set_refuses_what_python_must_run#2": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "two words"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "afeefbe67d752512d10e2bbee0abf72acc563b7745e0b46f433bd0f23b199b56"
+    },
+    "machine_set_refuses_what_python_must_run#3": {
+      "args": [
+        "machine",
+        "set",
+        "personal",
+        "--label",
+        "9lives"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "5fdfca4a6f4af4eccb8a8558b2a6cd1402912f99359b0db99df12d4a907360db"
+    },
+    "machine_set_refuses_what_python_must_run#4": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 47 f75162e092bfcfe8"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "5511aea4930aeaab6e55cce54626a037581a11bbf07a33f4b4f1d95f84913754"
+    },
+    "machine_set_refuses_what_python_must_run#5": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"machine.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 27 282b817fe271fa88"
+        ],
+        "stdout": "role set: personal\n"
+      },
+      "served": true,
+      "start": "40992a23f1865782f1e56c76e7085c670fe80f309e0b1b560eb196fcf8fae754"
+    },
+    "machine_set_refuses_what_python_must_run#6": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.set\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 5dac69aef1d65747"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "d40dcae2d4e448e7c93d2e5de842d25e14c64a785e6f129fc9cb6dc0c62c9da9"
+    },
+    "machine_set_refuses_what_python_must_run#7": {
+      "args": [
+        "machine",
+        "set",
+        "personal"
+      ],
+      "label": "machine.set",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.set\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 11 f089ec427a8962d6"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "c4417861f71d3d9fe80dce76d80ef22433b87f8ccd7e026ebe126870979e1590"
+    },
+    "plugin_add_again_keeps_the_first_install_time#0": {
+      "args": [
+        "plugin",
+        "add",
+        "<home>/src"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 1158f7a1acada1bb",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 34 c6bafdb3971cefe2",
+          "plugins/synth-plugin/notes/readme.md 20 bd51b39d20736f4f"
+        ],
+        "stdout": "added plugin synth-plugin 0.2.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "61523ed6fb5d12e98d9b0d7b8f4f0ef16578fc30edb22dc551040094931c08d7"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#0": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 785",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 34 567009aacacaee29"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "3dc28002c7f2866c5f730079083fef1f265fd37d7936570178e2367f19905e1a"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#1": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "plugin-add-provides",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 14f660038b04e7bc",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 59 5a40d2e1ea032b5f",
+          "plugins/synth-plugin/rules/a.md 15 8a773707ab42d594"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "2ff6918ddf3e4e6da729f1c045d4af09bf28dcfc8f394719c19b21c99f678053"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#2": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "plugin-add-bad-name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: plugin name must match ^[a-z][a-z0-9-]{1,39}$ (fix: set `name:` in the manifest)\n"
+      },
+      "served": true,
+      "start": "7db43b52a53b8fef4c4365e08f61cc23f1149e4ef09e672463b2434646ce13db"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#3": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "plugin-add-float-version",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 479 2d10a875c28eca2c",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 32 643d90f965ade92b",
+          "plugins/synth-plugin/rules/a.md 15 8a773707ab42d594"
+        ],
+        "stdout": "added plugin synth-plugin 1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "08f5d1dc53c2d1bab1aa84b4d84db9d9edfaadbb3b056b655351022d6c9ddf68"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#4": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "no manifest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no careerbrew-plugin.yaml at the plugin root\n"
+      },
+      "served": true,
+      "start": "3c32838af5f95f2c327496521cee91dde4a96bce122f98785c1b1ec0eafb4ceb"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#5": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 decaaad3de77a6b9",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 34 567009aacacaee29",
+          "sensitive-terms.txt 19 c81d2107e86cd495"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "9e2fff55ee8253a16c2768758e0f45532d924566aed7c2234b9d4a53ba5b74b9"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#6": {
+      "args": [
+        "plugin",
+        "remove",
+        "synth-plugin"
+      ],
+      "label": "two plugins",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.remove\";purged\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 f66a0e96826325e1",
+          "plugins/synth-other/careerbrew-plugin.yaml 33 14248b167c6a8795"
+        ],
+        "stdout": "removed plugin synth-plugin; purged 0 record(s)\n"
+      },
+      "served": true,
+      "start": "f3f7954f74e2622a61d3aa9d1a5a4f59a0189be55c5dc8684828ab4c9f183c0e"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#7": {
+      "args": [
+        "plugin",
+        "remove",
+        "synth-missing"
+      ],
+      "label": "not installed",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.remove\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 940 2af2822faad6c045",
+          "plugins/synth-other/careerbrew-plugin.yaml 33 14248b167c6a8795",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 34 567009aacacaee29"
+        ],
+        "stdout": "error: plugin synth-missing is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true,
+      "start": "1cebe3039ea5e1247fef1ff2fb5153b2b876245faf8d8b51811047c2a1e8c0b8"
+    },
+    "plugin_add_and_remove_refuse_what_python_must_run#8": {
+      "args": [
+        "plugin",
+        "remove",
+        "synth-plugin",
+        "--purge-data"
+      ],
+      "label": "purge",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.remove\";purged\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 19 38fc13f80f057263"
+        ],
+        "stdout": "removed plugin synth-plugin; purged 0 record(s)\n"
+      },
+      "served": true,
+      "start": "9c520062943508c8d28cc7592634ae510b39b3754110e2e676a35414848da56c"
+    },
+    "plugin_add_matches_python_on_a_first_install#0": {
+      "args": [
+        "plugin",
+        "add",
+        "<home>/src"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 06154e925b31ba49",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "ec69678ef80297bfb96e6a22144f0362ddd52a56fa8b154040f9bc9074ea0ab4"
+    },
+    "plugin_add_matches_python_on_a_first_install#1": {
+      "args": [
+        "plugin",
+        "add",
+        "<home>/src",
+        "--allow-exec"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 2b5c4d24453f7e74",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=True\n"
+      },
+      "served": true,
+      "start": "7c97442d0781ede00407e84924f65ac1968e3955992db2103857fa1836300169"
+    },
+    "plugin_add_matches_python_on_a_first_install#2": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 06154e925b31ba49",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "91edbfbd7ea91c35bf41014eaf81a480216bdb5b1a81c9a29593ecd6372bddad"
+    },
+    "plugin_add_negative_controls#0": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "missing base",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: plugin synth-plugin extends other, which is not installed (fix: `careerbrew plugin add <other repo>` first)\n"
+      },
+      "served": true,
+      "start": "8048d62de7b48907514f1ec9d53152f0b4bae5f8022e3adf4832261f7919aead"
+    },
+    "plugin_add_negative_controls#1": {
+      "answer": {
+        "args": [
+          "plugin",
+          "add",
+          "~/src",
+          "--allow-exec"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 480 2b5c4d24453f7e74",
+            "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+            "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+            "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+            "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+            "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+          ],
+          "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=True\n"
+        }
+      },
+      "start": "916b00c929d17f85c091ab86e9436c76f65287410da7923d1c86ee126283ab89"
+    },
+    "plugin_add_then_remove_then_add_matches_python#0": {
+      "args": [
+        "plugin",
+        "add",
+        "~/src"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 481 06154e925b31ba49",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "added plugin synth-plugin 0.1.0 (plugin:synth-plugin), exec_allowed=False\n"
+      },
+      "served": true,
+      "start": "32c3d85c265342415a9783a8320dbdd03a66129f76ab448c39208e602dc7a9fc"
+    },
+    "plugin_add_then_remove_then_add_matches_python#1": {
+      "args": [
+        "plugin",
+        "remove",
+        "synth-plugin"
+      ],
+      "label": "plugin.remove",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.remove\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 19 38fc13f80f057263"
+        ],
+        "stdout": "error: plugin synth-plugin is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true,
+      "start": "9f40a18ec5504c5abed2373e4221ad9207fb2a76e4c6a788926d55da88040ee8"
+    },
+    "plugin_refresh_and_split_redact_as_python#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 26 86c4aaba05b3b660"
+        ],
+        "stdout": "[REDACTED] to move: no plugin folder here holds per-person [REDACTED] or connectors\nyour work/[REDACTED].yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence [REDACTED] work collect reads: 0 -> 0\ndry run: [REDACTED] written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "1e5d9b58d8cfa78e79e4883babd4d80cc2a4710c579c7e4577df27e5789b6e62"
+    },
+    "plugin_refresh_and_split_redact_as_python#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 26 86c4aaba05b3b660"
+        ],
+        "stdout": "[REDACTED] to move: no plugin folder here holds per-person [REDACTED] or connectors\nyour work/[REDACTED].yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence [REDACTED] work collect reads: 0 -> 0\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "0a7a26a8cd986c65ee6de6899bae916a2926bd0d499e61fd6ab12ade8b59c886"
+    },
+    "plugin_refresh_and_split_redact_as_python#2": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 26 86c4aaba05b3b660"
+        ],
+        "stdout": "refreshed 0 plugin(s): none [REDACTED]\n"
+      },
+      "served": true,
+      "start": "64e3df6cf13bd33d0ce2f8d8d1bdde539394942ec7d1716a80e2cf3e2fcc1689"
+    },
+    "plugin_refresh_and_split_refuse_what_python_must_run#0": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 15 3543c48a8ad72717"
+        ],
+        "stdout": "refreshed 0 plugin(s): none installed\n"
+      },
+      "served": false,
+      "start": "c0ec0e0095fb6518605650a4da05da1aa580dd44bd4b24535e59b574cfca65c6"
+    },
+    "plugin_refresh_and_split_refuse_what_python_must_run#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 15 3543c48a8ad72717"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": false,
+      "start": "9fdc02e3be4dff20c97488d63a182924c1d0f349b4e6a9d86197386fd47dd8f4"
+    },
+    "plugin_refresh_and_split_refuse_what_python_must_run#2": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "agentbrew/Agentfile.yaml 13 dbfc57c4ec01fcc9"
+        ],
+        "stdout": "error: command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh\n"
+      },
+      "served": false,
+      "start": "7c497918360415081b8bfb27efba4b98c5dfe9eb550a17b61dc1f5ae3a4050b7"
+    },
+    "plugin_refresh_keeps_a_sealed_lock_and_default_permissions#0": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 785",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 34 567009aacacaee29"
+        ],
+        "stdout": "refreshed 1 plugin(s): synth-plugin\n"
+      },
+      "served": true,
+      "start": "7bf243bfb19a41a15e88c6601d9818e68963ad59ddc1892a8e9e709a96d344f3"
+    },
+    "plugin_refresh_matches_python_with_no_plugin_installed#0": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "refreshed 0 plugin(s): none installed\n"
+      },
+      "served": true,
+      "start": "917b40f5a24f9eeb9e467d0d8f12f2b7eff0969a2f9a860c7130510d9005c543"
+    },
+    "plugin_refresh_matches_python_with_no_plugin_installed#1": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b"
+        ],
+        "stdout": "refreshed 0 plugin(s): none installed\n"
+      },
+      "served": true,
+      "start": "97e6f8c8bff1bcd114302c2935c21ebfb4ed5874cc7fae1e11f7f4cf83ea609e"
+    },
+    "plugin_refresh_refuses_before_writes#0": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 2b5c4d24453f7e74",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "error: plugin synth-plugin: its source folder was moved or deleted (fix: `careerbrew plugin add <its new folder>`); the installed copy is unchanged\n"
+      },
+      "served": true,
+      "start": "5e07b18fa4fc8b46429e63acd7c1cf2f19ab9a87987c5c90c9d22837ac836435"
+    },
+    "plugin_refresh_refuses_before_writes#1": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "renamed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 914 65d53775848087f6",
+          "plugins/other/.hidden 9 7fb095440667ac94",
+          "plugins/other/careerbrew-plugin.yaml 23 e13314f86dc453f1",
+          "plugins/other/notes-b 23 2b1ba34cc18140f9",
+          "plugins/other/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/other/notes/readme.md 16 fad00dd1d4f77c8d",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "refreshed 1 plugin(s): synth-plugin\n"
+      },
+      "served": true,
+      "start": "1762a3e8447dc93afd1c9141cbd3885d39e867279d1a30ff3a289ca002ec0fd4"
+    },
+    "plugin_refresh_refuses_before_writes#2": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "commands",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 2b5c4d24453f7e74",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "error: provides.commands points to a missing path: commands/*.md\n"
+      },
+      "served": true,
+      "start": "5a510213b95cdff36f4e9067bb771b14c61cf369545354953a24a06ed90bf7db"
+    },
+    "plugin_refresh_refuses_before_writes#3": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.refresh\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 2b5c4d24453f7e74",
+          "plugins/synth-plugin/.hidden 9 7fb095440667ac94",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 53 595960c149764b6a",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d"
+        ],
+        "stdout": "error: plugin contains a symlink (link); plugins must be plain files\n"
+      },
+      "served": true,
+      "start": "f90d3d8396e331250b8380d2d407d5aa24812ebe34ab2361d16b370bb9591ec3"
+    },
+    "plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission#0": {
+      "args": [
+        "plugin",
+        "refresh"
+      ],
+      "label": "plugin.refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 98af7f67a81b1f73",
+          "plugins/synth-plugin/careerbrew-plugin.yaml 102 35f69df8472469d3",
+          "plugins/synth-plugin/notes-b 23 2b1ba34cc18140f9",
+          "plugins/synth-plugin/notes/deep/more.txt 20 89298ce9028b0528",
+          "plugins/synth-plugin/notes/readme.md 16 fad00dd1d4f77c8d",
+          "plugins/synth-plugin/terms.txt 13 09a32271e4383c5f"
+        ],
+        "stdout": "refreshed 1 plugin(s): [REDACTED]\n"
+      },
+      "served": true,
+      "start": "dede3b3b987a22338d90f36cf79867d4b88db0654a4861519c606dde6f7b4b26"
+    },
+    "plugin_remove_matches_python_for_the_only_plugin#0": {
+      "args": [
+        "plugin",
+        "remove",
+        "synth-plugin"
+      ],
+      "label": "plugin.remove",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.remove\";purged\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/kept.yaml 11 eb291e2c64315937",
+          "plugins.lock.json 19 38fc13f80f057263"
+        ],
+        "stdout": "removed plugin synth-plugin; purged 0 record(s)\n"
+      },
+      "served": true,
+      "start": "887e1fca3788be88aef1eec0805d63943664d9a12f0ddca72573f0476b4c17da"
+    },
+    "replay_and_evidence_counts_redact_existing_plugin_terms#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "replay coverage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 7a21c87bf6948478",
+          "plugins/samplekit/careerbrew-plugin.yaml 97 6e8749039d488d62",
+          "plugins/samplekit/terms.txt 59 707b7d8b723ee58f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 21 3b82e92d8a61d522"
+        ],
+        "stdout": "[REDACTED]: 0/0 small PRs make a [REDACTED] task (None)\n"
+      },
+      "served": true,
+      "start": "9fba51534291f0e3140f509f48585bf8885c6448e97f7e66d0d7fc4315f235fe"
+    },
+    "replay_and_evidence_counts_redact_existing_plugin_terms#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>",
+        "--json"
+      ],
+      "label": "runnable",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 7a21c87bf6948478",
+          "plugins/samplekit/careerbrew-plugin.yaml 97 6e8749039d488d62",
+          "plugins/samplekit/terms.txt 59 707b7d8b723ee58f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 21 3b82e92d8a61d522"
+        ],
+        "stdout": "{\n  \"prs\": 0,\n  \"[REDACTED]\": 0,\n  \"share\": null,\n  \"rows\": []\n}\n"
+      },
+      "served": true,
+      "start": "23c29eed63397a2b502265d0f68f5c768e292c663cdffaa35811c76d3a53d500"
+    },
+    "replay_and_evidence_counts_redact_existing_plugin_terms#2": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "nothing to move",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 7a21c87bf6948478",
+          "plugins/samplekit/careerbrew-plugin.yaml 97 6e8749039d488d62",
+          "plugins/samplekit/terms.txt 59 707b7d8b723ee58f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 21 3b82e92d8a61d522"
+        ],
+        "stdout": "[REDACTED]: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 1 -> 1 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 1 -> 1\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "31cfcd712d451d638468d46d0a847d1007730f1b081088894db0dee8ceb049b9"
+    },
+    "replay_and_evidence_counts_redact_existing_plugin_terms#3": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "nothing to move",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 7a21c87bf6948478",
+          "plugins/samplekit/careerbrew-plugin.yaml 97 6e8749039d488d62",
+          "plugins/samplekit/terms.txt 59 707b7d8b723ee58f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 21 3b82e92d8a61d522"
+        ],
+        "stdout": "[REDACTED]: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 1 -> 1 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 1 -> 1\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "34839186dcf4aadecee9a3506dccd1f2a4063e6d6b11e51f931145b289f1300b"
+    },
+    "replay_and_evidence_counts_redact_existing_plugin_terms#4": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "redacted Git failure",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 7a21c87bf6948478",
+          "plugins/samplekit/careerbrew-plugin.yaml 97 6e8749039d488d62",
+          "plugins/samplekit/terms.txt 59 707b7d8b723ee58f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 21 3b82e92d8a61d522"
+        ],
+        "stdout": "error: git log --first-parent failed in home: [REDACTED]\n"
+      },
+      "served": true,
+      "start": "159bb6e211cdebefc9f79caceac10a9c255b0a95376f3f8466a99c776ae75fac"
+    },
+    "route302_team_selection_and_unsigned_update#0": {
+      "args": [
+        "settings",
+        "team",
+        "team-a"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"settings\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 40 8a8b1268998985ba"
+        ],
+        "stdout": "Team settings selected.\n"
+      },
+      "served": true,
+      "start": "a92df54151d6f46bcd5521521a3eb8f0ea4f13c9d918aa754179b49dcc89a109"
+    },
+    "route302_team_selection_and_unsigned_update#1": {
+      "args": [
+        "settings",
+        "team",
+        "team-b"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"settings\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 40 8a95346899921405"
+        ],
+        "stdout": "Team settings selected.\n"
+      },
+      "served": true,
+      "start": "bb5c6cc3eff7ffc3a7f656d7c20172b5ec8373cfc47043c81dd59d51057d217c"
+    },
+    "route302_team_selection_and_unsigned_update#10": {
+      "args": [
+        "plugin",
+        "update",
+        "example-plugin",
+        "v2"
+      ],
+      "label": "plugin.update",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.update\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: plugin has no signed release (fix: install it with --signer first)\n"
+      },
+      "served": true,
+      "start": "4762cee3a7c89c3863b67428a58bfe4b05013141495133a83ffc80fd7faec97d"
+    },
+    "route302_team_selection_and_unsigned_update#11": {
+      "args": [
+        "settings",
+        "team",
+        "team-a"
+      ],
+      "label": "ambiguous",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"settings\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 81 bac72cb4d50521e7",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "plugins/other/careerbrew-plugin.yaml 51 25b60447dc16469b",
+          "plugins/other/teams.yaml 11 73d8d295606d29b6"
+        ],
+        "stdout": "error: team name must match exactly one installed plugin (fix: choose a unique team from the plugin's team settings file)\n"
+      },
+      "served": true,
+      "start": "908d6e7dbac5bd1500f33c4281480631f2b899ec15759fdc319a2583b2387171"
+    },
+    "route302_team_selection_and_unsigned_update#2": {
+      "args": [
+        "settings",
+        "team",
+        "missing"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"settings\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 42 4ff9afb701189398"
+        ],
+        "stdout": "error: team name must match exactly one installed plugin (fix: choose a unique team from the plugin's team settings file)\n"
+      },
+      "served": true,
+      "start": "fe6fbbe980ea2461acea97827eb5f3019701ebea056333524f497a0329b5ef04"
+    },
+    "route302_team_selection_and_unsigned_update#3": {
+      "args": [
+        "settings",
+        "team",
+        "bad"
+      ],
+      "label": "invalid",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"settings\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 42 4ff9afb701189398"
+        ],
+        "stdout": "error: invalid team default for work_start (fix: edit the plugin settings and refresh it)\n"
+      },
+      "served": false,
+      "start": "2cafeaf1dd6bedf3e80158d68aae63f09120a7d041ce8162fccd4e9e24c269b4"
+    },
+    "route302_team_selection_and_unsigned_update#4": {
+      "args": [
+        "settings",
+        "team",
+        "team-a"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"settings\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 125"
+        ],
+        "stdout": "Team settings selected.\n"
+      },
+      "served": true,
+      "start": "3b4a5b6b52a9512ef3cbaead24de3c41a9a73ff79c47e4b3f97cd470bdcc8a68"
+    },
+    "route302_team_selection_and_unsigned_update#5": {
+      "args": [
+        "settings",
+        "team",
+        "team-b"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"settings\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 125"
+        ],
+        "stdout": "Team settings selected.\n"
+      },
+      "served": true,
+      "start": "fe56fed7e28d165aeb9de693f12fabc4fe4701b82b2fe967f5ead18d6f916481"
+    },
+    "route302_team_selection_and_unsigned_update#6": {
+      "args": [
+        "settings",
+        "team",
+        "missing"
+      ],
+      "label": "settings.team",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"settings\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2"
+        ],
+        "stdout": "error: team name must match exactly one installed plugin (fix: choose a unique team from the plugin's team settings file)\n"
+      },
+      "served": true,
+      "start": "1ee2f647b9ad21766f836b48233a48634d6f4437d66ab995a14abcd5a87dc72d"
+    },
+    "route302_team_selection_and_unsigned_update#7": {
+      "args": [
+        "settings",
+        "team",
+        "bad"
+      ],
+      "label": "invalid",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"settings\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2"
+        ],
+        "stdout": "error: invalid team default for work_start (fix: edit the plugin settings and refresh it)\n"
+      },
+      "served": false,
+      "start": "784b1ffad1f787170096224cad19796715dd77e972454ac8aef808194b83242f"
+    },
+    "route302_team_selection_and_unsigned_update#8": {
+      "args": [
+        "plugin",
+        "update",
+        "example-plugin",
+        "v2"
+      ],
+      "label": "plugin.update",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.update\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2",
+          "settings.yaml 42 4ff9afb701189398"
+        ],
+        "stdout": "error: plugin has no signed release (fix: install it with --signer first)\n"
+      },
+      "served": true,
+      "start": "899467f6166a5a8b08213439ea8ec1bb14683c454460db69479085560e33f5af"
+    },
+    "route302_team_selection_and_unsigned_update#9": {
+      "args": [
+        "plugin",
+        "update",
+        "example-plugin",
+        "v2"
+      ],
+      "label": "plugin.update",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.update\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 70 ccd6ce52e2839039",
+          "plugins/example-plugin/careerbrew-plugin.yaml 101 cc7238ce660dcc75",
+          "plugins/example-plugin/teams.yaml 85 6c3b72df7e5e81a2"
+        ],
+        "stdout": "error: plugin has no signed release (fix: install it with --signer first)\n"
+      },
+      "served": true,
+      "start": "85b1ec05fb218b2bbc70f3b5121bee501c9a6768062d5e82af02edc06f79732d"
+    },
+    "selecting_a_team_preserves_structured_settings_and_decimals#0": {
+      "args": [
+        "settings",
+        "team",
+        "default-team"
+      ],
+      "label": "structured team settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"settings\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "plugins.lock.json 482 8988cdd3d0b237a3",
+          "plugins/team-plugin/careerbrew-plugin.yaml 57 e4c04dad65b46a96",
+          "plugins/team-plugin/teams.yaml 34 5f62abe67294c545",
+          "settings.yaml 81 26cb7f4cd9c6cb90"
+        ],
+        "stdout": "Team settings selected.\n"
+      },
+      "served": true,
+      "start": "e84db7179e958beb3aa175ffe5d73a133c871543c5a8ad7e136ca0aca1566190"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#0/add": {
+      "answer": [
+        0,
+        "added plugin demo 1 (plugin:demo), exec_allowed=False\n",
+        [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          ".plaintext": [
+            "file",
+            false,
+            "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+          ],
+          "plugins.lock.json": [
+            "file",
+            false,
+            "0386cc827b2034a72e41563a8d4f46754c6ef55db89d000c5b816fe73c91615b"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ]
+        }
+      ],
+      "start": "43df464f224f0c3c04c7fd2c86e2453fe69183b8e116a905430543c9d91372f8"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#1/install": {
+      "answer": [
+        0,
+        "refreshed 1 plugin(s): demo\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "b9dc385f2cf66df4af18d59d3f2bfc30ebeca40d17c68a87dd6b475527535c8a"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "eed074c41e2c40d029461defc6c5685b0d6086cc3e677f4c73e9f4c327891411"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#2/install": {
+      "answer": [
+        0,
+        "updated plugin demo to v1\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "b9dc385f2cf66df4af18d59d3f2bfc30ebeca40d17c68a87dd6b475527535c8a"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "cc23976556c2eb5a33e756a07be10ee004a99a71bcdacb95f1d435c6b97c873f"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#3/install": {
+      "answer": [
+        2,
+        "error: release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"plugin.update\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "d658f2d581e6729fd63785a02ba9ab6320687851060ea784b160d9ebee7870e0"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "feed5a1a5f26afde4778f0a4c8711015d99a44e56c765d10be171c193789bafc"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#4/edited copy": {
+      "answer": [
+        0,
+        "refreshed 1 plugin(s): demo\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.refresh\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "b9dc385f2cf66df4af18d59d3f2bfc30ebeca40d17c68a87dd6b475527535c8a"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "58ac1a04bed70ac5163a81278dc19bc09e27d9df24125caa1cc0071100084ca8"
+    },
+    "signed_plugin_release_add_refresh_and_update_match_python#5/edited copy": {
+      "answer": [
+        0,
+        "updated plugin demo to v1\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "b9dc385f2cf66df4af18d59d3f2bfc30ebeca40d17c68a87dd6b475527535c8a"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "04f8158fe2c71d64a4c3f84e5e44fcf8e0130e2161dbc8afd3d45342c648b7e8"
+    },
+    "signed_terms_only_plugin_allows_replay_and_evidence_counts#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<root>/live/home"
+      ],
+      "label": "signed plugin replay",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
+      },
+      "served": true,
+      "start": "dbfe4460facd5a766110d215e4c6efb80056bb96eb07706ae05e81065c1abb1a"
+    },
+    "signed_terms_only_plugin_allows_replay_and_evidence_counts#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "6dd9d2545338b9a568a07fb2a4ec1fda22fe92287a89002875bb13709981ae77"
+    },
+    "signed_terms_only_plugin_allows_replay_and_evidence_counts#2": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "7ea314be3bcf24ab2208768082f421f5c78097835c4ac92416805650cd4c801f"
+    },
+    "split_after_a_source_edit_matches_python#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 65f610af864f80a9",
+          "plugins/shared/careerbrew-plugin.yaml 70 f7e34adb360a4f3c",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "a1b0d0798d4233aadd90a62b5bbae2d095eecd9688312f47d429967bdfd6b6d8"
+    },
+    "split_after_a_source_edit_matches_python#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 65f610af864f80a9",
+          "plugins/shared/careerbrew-plugin.yaml 70 f7e34adb360a4f3c",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "2dda9ec7606bd3435432cea17e9c9f8c916348efeba7890a68d8ed51daedabf9"
+    },
+    "split_counts_a_new_evidence_file_in_the_source_like_python#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 d5d7e1fa1357e6d4",
+          "plugins/shared/careerbrew-plugin.yaml 73 127ab8b31e3e2eb8",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "fc58a2da2002c53d8340d9247a2dfaf8d0e52215491112d7cd60cf33dc18430a"
+    },
+    "split_counts_a_new_evidence_file_in_the_source_like_python#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 d5d7e1fa1357e6d4",
+          "plugins/shared/careerbrew-plugin.yaml 73 127ab8b31e3e2eb8",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "967708011f067b66554c74278d2d015e51c3432905e43ded900d6e384995441e"
+    },
+    "split_moves_evidence_from_two_local_plugins#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 2;moved\": 2;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 943 b20d02df44d87960",
+          "plugins/first-demo/careerbrew-plugin.yaml 72 3c967e7d8bd8eb03",
+          "plugins/first-demo/source.yaml 42 230fe19135dcdb89",
+          "plugins/second-demo/careerbrew-plugin.yaml 73 28a2e845960ffc01",
+          "plugins/second-demo/source.yaml 44 7dc22dc864766965"
+        ],
+        "stdout": "plugin first-demo source.yaml: 1 evidence entries -> 0 shared (would move 1 source(s), 0 connector(s))\nplugin second-demo source.yaml: 1 evidence entries -> 0 shared (would move 0 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 2 -> 2\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "474365455a585591919ead960d1e735bb9f49517ee53a43c858936db13f08bbc"
+    },
+    "split_moves_evidence_from_two_local_plugins#1": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"machine.split_evidence\";left\": 0;moved\": 2;skipped\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 943 a69add0e780b94fc",
+            "plugins/first-demo/careerbrew-plugin.yaml 72 3c967e7d8bd8eb03",
+            "plugins/first-demo/source.yaml 199 4df8cb8dbb397a16",
+            "plugins/second-demo/careerbrew-plugin.yaml 73 28a2e845960ffc01",
+            "plugins/second-demo/source.yaml 202 b6cb9fbb70aa74fc",
+            "work/connectors.yaml 43 ce1c0ba70eeb0bd4",
+            "work/sources.yaml 39 fa496c9557fb2134"
+          ],
+          "stdout": "plugin first-demo source.yaml: 1 evidence entries -> 0 shared (moved 1 source(s), 0 connector(s))\nplugin second-demo source.yaml: 1 evidence entries -> 0 shared (moved 0 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nnext: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n"
+        },
+        [
+          [
+            35,
+            32,
+            83,
+            104,
+            97,
+            114,
+            101,
+            100,
+            32,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            111,
+            110,
+            108,
+            121,
+            46,
+            32,
+            80,
+            101,
+            114,
+            45,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            97,
+            110,
+            100,
+            32,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            32,
+            108,
+            105,
+            118,
+            101,
+            32,
+            105,
+            110,
+            32,
+            101,
+            97,
+            99,
+            104,
+            32,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            39,
+            115,
+            32,
+            112,
+            114,
+            105,
+            118,
+            97,
+            116,
+            101,
+            10,
+            35,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            97,
+            110,
+            100,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            40,
+            96,
+            99,
+            97,
+            114,
+            101,
+            101,
+            114,
+            98,
+            114,
+            101,
+            119,
+            32,
+            109,
+            97,
+            99,
+            104,
+            105,
+            110,
+            101,
+            32,
+            115,
+            112,
+            108,
+            105,
+            116,
+            45,
+            112,
+            108,
+            117,
+            103,
+            105,
+            110,
+            45,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            96,
+            41,
+            46,
+            10,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            58,
+            32,
+            91,
+            93,
+            10
+          ],
+          [
+            35,
+            32,
+            83,
+            104,
+            97,
+            114,
+            101,
+            100,
+            32,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            111,
+            110,
+            108,
+            121,
+            46,
+            32,
+            80,
+            101,
+            114,
+            45,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            97,
+            110,
+            100,
+            32,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            32,
+            108,
+            105,
+            118,
+            101,
+            32,
+            105,
+            110,
+            32,
+            101,
+            97,
+            99,
+            104,
+            32,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            39,
+            115,
+            32,
+            112,
+            114,
+            105,
+            118,
+            97,
+            116,
+            101,
+            10,
+            35,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            97,
+            110,
+            100,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            40,
+            96,
+            99,
+            97,
+            114,
+            101,
+            101,
+            114,
+            98,
+            114,
+            101,
+            119,
+            32,
+            109,
+            97,
+            99,
+            104,
+            105,
+            110,
+            101,
+            32,
+            115,
+            112,
+            108,
+            105,
+            116,
+            45,
+            112,
+            108,
+            117,
+            103,
+            105,
+            110,
+            45,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            96,
+            41,
+            46,
+            10,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            58,
+            32,
+            91,
+            93,
+            10
+          ]
+        ]
+      ],
+      "start": "8d7fc547ff05b26cd2b0f311bcb7863c611ad7be518e6f3f61354644cfe90b94"
+    },
+    "split_moves_local_plugin_evidence_into_the_private_store#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 1;moved\": 1;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 2c76602fb4b4b330",
+          "plugins/samplekit/careerbrew-plugin.yaml 72 b291722e7271c2de",
+          "plugins/samplekit/sources.yaml 39 fa496c9557fb2134"
+        ],
+        "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (would move 1 source(s), 0 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 1 -> 1\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "a120f12535fb82b32de44be87f9b31161d45b051f5968a86dbe1b6aa5ec5ca81"
+    },
+    "split_moves_local_plugin_evidence_into_the_private_store#1": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"machine.split_evidence\";left\": 0;moved\": 1;skipped\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 468 8f72aaba69957347",
+            "plugins/samplekit/careerbrew-plugin.yaml 72 b291722e7271c2de",
+            "plugins/samplekit/sources.yaml 199 4df8cb8dbb397a16",
+            "work/sources.yaml 39 fa496c9557fb2134"
+          ],
+          "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (moved 1 source(s), 0 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 1 -> 1\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nnext: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n"
+        },
+        "# Shared evidence sources only. Per-person sources and connectors live in each person's private\n# work/sources.yaml and work/connectors.yaml (`careerbrew machine split-plugin-evidence`).\nsources: []\n"
+      ],
+      "start": "1b974e162a817df6782fdf051bc2a3d32a14057a77c7491df8691df7f3e80801"
+    },
+    "split_moves_several_local_evidence_files_in_one_install#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 2;moved\": 3;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 5c67da5f55207583",
+          "plugins/samplekit/careerbrew-plugin.yaml 86 3f550fe08bf79b00",
+          "plugins/samplekit/sources.yaml 42 230fe19135dcdb89",
+          "plugins/samplekit/tools.yaml 86 83baecc14746ebc1"
+        ],
+        "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (would move 1 source(s), 0 connector(s))\nplugin samplekit tools.yaml: 2 evidence entries -> 0 shared (would move 1 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 3 -> 2\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "dcee520dae5185e1f45bcc6f28fb3da24dcfb06eff4bec965cf6fa46333ab591"
+    },
+    "split_moves_several_local_evidence_files_in_one_install#1": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"machine.split_evidence\";left\": 0;moved\": 3;skipped\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 468 2be9f90563d605e7",
+            "plugins/samplekit/careerbrew-plugin.yaml 86 3f550fe08bf79b00",
+            "plugins/samplekit/sources.yaml 199 4df8cb8dbb397a16",
+            "plugins/samplekit/tools.yaml 214 c33690d51c6e2f4e",
+            "work/connectors.yaml 43 ce1c0ba70eeb0bd4",
+            "work/sources.yaml 39 fa496c9557fb2134"
+          ],
+          "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (moved 1 source(s), 0 connector(s))\nplugin samplekit tools.yaml: 2 evidence entries -> 0 shared (moved 1 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 3 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nnext: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n"
+        },
+        [
+          [
+            35,
+            32,
+            83,
+            104,
+            97,
+            114,
+            101,
+            100,
+            32,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            111,
+            110,
+            108,
+            121,
+            46,
+            32,
+            80,
+            101,
+            114,
+            45,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            97,
+            110,
+            100,
+            32,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            32,
+            108,
+            105,
+            118,
+            101,
+            32,
+            105,
+            110,
+            32,
+            101,
+            97,
+            99,
+            104,
+            32,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            39,
+            115,
+            32,
+            112,
+            114,
+            105,
+            118,
+            97,
+            116,
+            101,
+            10,
+            35,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            97,
+            110,
+            100,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            40,
+            96,
+            99,
+            97,
+            114,
+            101,
+            101,
+            114,
+            98,
+            114,
+            101,
+            119,
+            32,
+            109,
+            97,
+            99,
+            104,
+            105,
+            110,
+            101,
+            32,
+            115,
+            112,
+            108,
+            105,
+            116,
+            45,
+            112,
+            108,
+            117,
+            103,
+            105,
+            110,
+            45,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            96,
+            41,
+            46,
+            10,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            58,
+            32,
+            91,
+            93,
+            10
+          ],
+          [
+            35,
+            32,
+            83,
+            104,
+            97,
+            114,
+            101,
+            100,
+            32,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            111,
+            110,
+            108,
+            121,
+            46,
+            32,
+            80,
+            101,
+            114,
+            45,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            32,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            32,
+            97,
+            110,
+            100,
+            32,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            32,
+            108,
+            105,
+            118,
+            101,
+            32,
+            105,
+            110,
+            32,
+            101,
+            97,
+            99,
+            104,
+            32,
+            112,
+            101,
+            114,
+            115,
+            111,
+            110,
+            39,
+            115,
+            32,
+            112,
+            114,
+            105,
+            118,
+            97,
+            116,
+            101,
+            10,
+            35,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            97,
+            110,
+            100,
+            32,
+            119,
+            111,
+            114,
+            107,
+            47,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            46,
+            121,
+            97,
+            109,
+            108,
+            32,
+            40,
+            96,
+            99,
+            97,
+            114,
+            101,
+            101,
+            114,
+            98,
+            114,
+            101,
+            119,
+            32,
+            109,
+            97,
+            99,
+            104,
+            105,
+            110,
+            101,
+            32,
+            115,
+            112,
+            108,
+            105,
+            116,
+            45,
+            112,
+            108,
+            117,
+            103,
+            105,
+            110,
+            45,
+            101,
+            118,
+            105,
+            100,
+            101,
+            110,
+            99,
+            101,
+            96,
+            41,
+            46,
+            10,
+            115,
+            111,
+            117,
+            114,
+            99,
+            101,
+            115,
+            58,
+            32,
+            91,
+            93,
+            10,
+            99,
+            111,
+            110,
+            110,
+            101,
+            99,
+            116,
+            111,
+            114,
+            115,
+            58,
+            32,
+            91,
+            93,
+            10
+          ]
+        ]
+      ],
+      "start": "d707cafbdb50cbee8ac03211f8c64199663b374c378de2caebcc0f9468858d66"
+    },
+    "split_moves_several_local_evidence_files_in_one_install#2": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 2;moved\": 3;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 5c67da5f55207583",
+          "plugins/samplekit/careerbrew-plugin.yaml 86 3f550fe08bf79b00",
+          "plugins/samplekit/sources.yaml 42 230fe19135dcdb89",
+          "plugins/samplekit/tools.yaml 57 d1880f76cd8b2555"
+        ],
+        "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (would move 1 source(s), 0 connector(s))\nplugin samplekit tools.yaml: 2 evidence entries -> 0 shared (would move 1 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 2 -> 1\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "5e81ee10d43f7cc8d9ec9c5932569fffed1298299777973ed6a657247ae92515"
+    },
+    "split_moves_several_local_evidence_files_in_one_install#3": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 3;skipped\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 468 2be9f90563d605e7",
+          "plugins/samplekit/careerbrew-plugin.yaml 86 3f550fe08bf79b00",
+          "plugins/samplekit/sources.yaml 199 4df8cb8dbb397a16",
+          "plugins/samplekit/tools.yaml 214 c33690d51c6e2f4e",
+          "work/connectors.yaml 43 ce1c0ba70eeb0bd4",
+          "work/sources.yaml 39 fa496c9557fb2134"
+        ],
+        "stdout": "plugin samplekit sources.yaml: 1 evidence entries -> 0 shared (moved 1 source(s), 0 connector(s))\nplugin samplekit tools.yaml: 2 evidence entries -> 0 shared (moved 1 source(s), 1 connector(s))\nyour work/sources.yaml: 0 -> 1 source(s); work/connectors.yaml: 0 -> 1 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nnext: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n"
+      },
+      "served": true,
+      "start": "c0f137ff2aebc79791fe74cfea71ee96e249aeeccb4b530248a1a10560649992"
+    },
+    "split_over_a_finder_file_matches_python#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 65f610af864f80a9",
+          "plugins/shared/.DS_Store 22 66967b798dbe1c34",
+          "plugins/shared/careerbrew-plugin.yaml 70 f7e34adb360a4f3c",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "ede1f0baa6eb051b50da9fcdf57d72359e0ab61950f27127d44ccd00a15bfc96"
+    },
+    "split_over_a_finder_file_matches_python#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 462 65f610af864f80a9",
+          "plugins/shared/.DS_Store 22 66967b798dbe1c34",
+          "plugins/shared/careerbrew-plugin.yaml 70 f7e34adb360a4f3c",
+          "plugins/shared/evidence.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "396ba64fdd967e04eb93dfb2d99f97b89f65cfa4cbd96352f09344410660a50c"
+    },
+    "split_plugin_evidence_counts_private_sources_and_connectors#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 56 6df9809cdcd76fe9",
+          "work/sources.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 2 -> 2 source(s); work/connectors.yaml: 1 -> 1 connector(s)\nevidence sources work collect reads: 3 -> 3\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "ed5bfba7e56cf56392dbc815c649951ef8484f305c0ad68c4119c9d5b260f65c"
+    },
+    "split_plugin_evidence_counts_private_sources_and_connectors#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 56 6df9809cdcd76fe9",
+          "work/sources.yaml 82 b7d820c5dd610fc1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 2 -> 2 source(s); work/connectors.yaml: 1 -> 1 connector(s)\nevidence sources work collect reads: 3 -> 3\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "5e933cb5b91957247d5395167f289682185c042e054afee35cc371253a6d3bb4"
+    },
+    "split_plugin_evidence_counts_private_sources_and_connectors#2": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/connectors.yaml 0 cbf29ce484222325",
+          "work/sources.yaml 23 42c191eef53745d1"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "864c26edbe11fe17bb99ba8889df6760120766af05ac81f5c9499d5ade9ccacd"
+    },
+    "split_plugin_evidence_matches_python_in_an_empty_home#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "5b6e149367df5e760297a6741958582cb59ec6cdaf02414cef9fe37c4223efa5"
+    },
+    "split_plugin_evidence_matches_python_in_an_empty_home#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+      },
+      "served": true,
+      "start": "fa6eff5704d0f739eccb7e73735ef4521123ad10b8839572e054367ea354e261"
+    },
+    "split_plugin_evidence_negative_controls#0": {
+      "answer": {
+        "args": [
+          "machine",
+          "split-plugin-evidence"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
+            "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "work/sources.yaml 82 b7d820c5dd610fc1"
+          ],
+          "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 2 -> 2 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 2 -> 2\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
+        }
+      },
+      "start": "636254f8555cb0bfb961d0e4a819bf261181483eba5cc1992a729baf80f6ae98"
+    },
+    "split_reports_remote_evidence_without_a_local_checkout#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 1;moved\": 0;skipped\": 1;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 154 f75c3383d722831f",
+          "plugins/remote-demo/careerbrew-plugin.yaml 84 741bef1c3be20e75",
+          "plugins/remote-demo/team.yaml 48 720f5687b7f1db5a",
+          "plugins/remote-demo/work.yaml 69 f07b4ed37c3f5017"
+        ],
+        "stdout": "skip  plugin remote-demo work.yaml: no plugin folder on this machine to edit (installed from a git URL, or the folder moved): run `careerbrew plugin add <its folder>` once, then rerun\nnothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 3 -> 3\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "46807a18ad6aadae096ba8ec1fe238707d76d39469da90d85e428c67fcf4eb77"
+    },
+    "split_reports_remote_evidence_without_a_local_checkout#1": {
+      "args": [
+        "machine",
+        "split-plugin-evidence"
+      ],
+      "label": "machine.split-plugin-evidence",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 1;moved\": 0;skipped\": 1;status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 154 f75c3383d722831f",
+          "plugins/remote-demo/careerbrew-plugin.yaml 84 741bef1c3be20e75",
+          "plugins/remote-demo/team.yaml 48 720f5687b7f1db5a",
+          "plugins/remote-demo/work.yaml 69 f07b4ed37c3f5017"
+        ],
+        "stdout": "skip  plugin remote-demo work.yaml: no plugin folder on this machine to edit (installed from a git URL, or the folder moved): run `careerbrew plugin add <its folder>` once, then rerun\nnothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 3 -> 3\nFAIL  the company plugin evidence file holds no per-person values (emails, logins, home paths)  -> still in plugin:remote-demo:work.yaml\n"
+      },
+      "served": true,
+      "start": "9b09fa41e3244f6b037753d0192bbba78195bf44f4b0c8dc475792ff0be1a486"
+    },
+    "update/other-plugin": {
+      "answer": [
+        0,
+        "updated plugin demo to v1\n",
+        [
+          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        {
+          "day/calendars.yaml": [
+            "file",
+            true,
+            "14b90c55c24ec712acd244f33d3891ff2d0f308adf21e349a9e8fee27b1af449"
+          ],
+          "mail.yaml": [
+            "file",
+            true,
+            "aa41322a5509237fa678a6690a8e32089ec850ed98327a0efae67ba2090fb2d7"
+          ],
+          "plugins.lock.json": [
+            "file",
+            true,
+            "e222b6549a862d140bbe666a7ebf894a4e0d7cf3afba4f42582a5f0976cd657e"
+          ],
+          "plugins/demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "a61f8bf39c2a3b6758c0192ce994fb7ee26d66bc391cb64d30a74a4e1a8412af"
+          ],
+          "plugins/demo/terms.txt": [
+            "file",
+            false,
+            "103f8ddea1cf24e02e200a9cfeedb76fc69e33eec3652dba189de6b8194398cf"
+          ],
+          "plugins/other-demo/careerbrew-plugin.yaml": [
+            "file",
+            false,
+            "ee3e13499ca274a584d13c28823bb0bb22d1a941e7b6021f4d77203d1ac0a9a0"
+          ],
+          "profile.yaml": [
+            "file",
+            true,
+            "18c1d8caf534d76757165c430b4770c7115bfae10bfe3f0730839564b7daf8b5"
+          ],
+          "sensitive-terms.txt": [
+            "file",
+            true,
+            "580fd675a78b3172adfd85ec0af370e21c3dcf14f1a4be724997643afcada68d"
+          ],
+          "settings.yaml": [
+            "file",
+            true,
+            "46ded02d95587683d2b59ea208a0c8b93f95d4215670356c0887073ecdb3b670"
+          ],
+          "work/sources.yaml": [
+            "file",
+            true,
+            "4c659545b12101a556cf3a503c10b63c0a517cb13421f11369a02795346434c2"
+          ]
+        }
+      ],
+      "start": "1ab49bdb9a50d42f73c3262c965ab0dc06632cf9422d9161b7c4460ca8704618"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

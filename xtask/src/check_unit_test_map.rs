@@ -64,7 +64,7 @@ fn check(root: &Path) -> Result<usize, Box<dyn Error>> {
 }
 
 /// A `covered` row lets the Python file go, so each of its test functions
-/// needs a line that names a Rust test.
+/// needs a line that names a Rust test or explains a Python-only assertion.
 fn check_proofs(
     root: &Path,
     files: &BTreeSet<String>,
@@ -90,7 +90,12 @@ fn check_proofs(
         {
             findings.push(format!("{PROOFS}: {file} has no test function {function}"));
         }
-        if !rust_test_exists(root, rust_test) {
+        if rust_test
+            .strip_prefix("Python internal:")
+            .is_some_and(|reason| !reason.trim().is_empty())
+        {
+            // This assertion checks an implementation detail that leaves with Python.
+        } else if !rust_test_exists(root, rust_test) {
             findings.push(format!("{PROOFS}: no Rust test {rust_test}"));
         } else if needs_live_python(root, rust_test) {
             findings.push(format!(
@@ -358,6 +363,14 @@ mod tests {
             check(root).map_err(|error| error.to_string())
         };
         assert_eq!(proofs(&format!("{one}{two}")), Ok(1));
+        let internal =
+            "tests/unit/test_a.py,TestB.test_two,Python internal: Python import routing\n";
+        assert_eq!(proofs(&format!("{one}{internal}")), Ok(1));
+        assert!(proofs(&format!(
+            "{one}{}",
+            internal.replace(" Python import routing", "")
+        ))
+        .is_err());
 
         let error = proofs(one).unwrap_err();
         assert!(error.contains("TestB.test_two has no line"), "{error}");

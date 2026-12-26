@@ -1207,7 +1207,7 @@ impl Api {
     fn new(address: &str, auth: String) -> Option<Self> {
         let transport = careerbrew_sources::transport::Transport::from_env();
         let parsed = careerbrew_sources::http::parse_url(address).ok()?;
-        if parsed.scheme != "https" || transport.proxied(&parsed.host) {
+        if !sendable(&transport, &parsed.scheme, address) {
             return None;
         }
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
@@ -1221,12 +1221,79 @@ impl Api {
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
         self.transport
             .within(std::time::Duration::from_secs(30))
-            .get_json(
+            .get_json_as_urllib(
                 url,
                 &[("Authorization", self.auth.clone())],
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error(kind, &error))
+    }
+}
+
+/// False for an address only Python can send to: a proxy this client cannot
+/// use, a user name in the address, or a text `urllib` sends another way.
+fn sendable(
+    transport: &careerbrew_sources::transport::Transport,
+    scheme: &str,
+    address: &str,
+) -> bool {
+    let authority = address.split('/').nth(2).unwrap_or("");
+    let query = address.split_once('?').map_or("", |(_, query)| query);
+    address.is_ascii()
+        && !authority.contains(['@', '?', '#'])
+        && query
+            .bytes()
+            // What both clients send as it is.
+            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?+,:;!$()*@".contains(&b))
+        && !transport.urllib_refuses(scheme, &authority.to_ascii_lowercase())
+}
+
+/// `connectors.http_get` of a saved web page, ready to send.
+pub(super) struct PageTarget {
+    transport: careerbrew_sources::transport::Transport,
+    allowed: Option<Vec<String>>,
+    url: String,
+}
+
+/// Everything a page read decides before its request. None when only Python
+/// can read it.
+pub(super) fn page_target(reference: &str) -> Option<Result<PageTarget, String>> {
+    let transport = careerbrew_sources::transport::Transport::from_env();
+    let parsed = careerbrew_sources::http::parse_url(reference).ok()?;
+    if !sendable(&transport, &parsed.scheme, reference) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    if let Err(error) = careerbrew_sources::http::check_host(reference, allowed.as_deref()) {
+        return Some(Err(read_error("url", &error)));
+    }
+    Some(Ok(PageTarget {
+        transport,
+        allowed,
+        url: reference.to_owned(),
+    }))
+}
+
+impl PageTarget {
+    /// The page as text: its tags cut out, as `research._read` cuts them.
+    pub(super) fn send(&self) -> Result<String, String> {
+        let bytes = self
+            .transport
+            .within(std::time::Duration::from_secs(30))
+            .get_as_urllib(
+                &self.url,
+                &[(
+                    "User-Agent",
+                    "careerbrew/0.2 (personal job search)".to_owned(),
+                )],
+                self.allowed.as_deref(),
+            )
+            .map_err(|error| read_error("url", &error))?;
+        static TAG: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        let tag = TAG.get_or_init(|| regex::Regex::new("<[^>]+>").expect("fixed tag pattern"));
+        Ok(tag
+            .replace_all(&String::from_utf8_lossy(&bytes), "\n")
+            .into_owned())
     }
 }
 
@@ -1277,7 +1344,7 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains(['?', '#']) {
+    if api.contains('#') {
         return None;
     }
     let api = api.trim_end_matches('/');
@@ -1341,7 +1408,7 @@ pub(super) fn github_item_target(
     let api = config
         .get("api")
         .map_or(Some("https://api.github.com"), serde_json::Value::as_str)?;
-    if api.contains(['?', '#']) {
+    if api.contains('#') {
         return None;
     }
     let api = api.trim_end_matches('/');
@@ -1529,7 +1596,7 @@ pub(super) fn network_target(
     };
     let base = if kind == "tracker" {
         let base = config.get("base_url")?.as_str()?.trim_end_matches('/');
-        if base.contains(['?', '#']) {
+        if base.contains('#') {
             return None;
         }
         base.to_owned()
@@ -2520,6 +2587,9 @@ fn project_next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
+        if get_mut(record, "tasks").is_some_and(|tasks| !matches!(tasks, Canon::List(_))) {
+            return blame("has a non-list tasks field");
+        }
         let Some(Canon::List(tasks)) = get_mut(record, "tasks") else {
             return None;
         };
@@ -2679,6 +2749,26 @@ fn seal_is_certain(root: &Path, log: &Path) -> bool {
         && log.starts_with(root) == log.starts_with(&real)
 }
 
+/// True when notes that do not exist yet get the seal that Python gives
+/// them. Outside the data root both write plain text. Inside it the store
+/// must recognise the path by its text, or it would write them unsealed.
+fn new_notes_are_certain(root: &Path, notes: &Path) -> bool {
+    !notes.components().any(|part| part == Component::ParentDir)
+        && (!careerbrew_setup::inside(notes, root) || seal_is_certain(root, notes))
+}
+
+/// The error of `projects.memory_path` for a `MEMORY.md` index; `expanded`
+/// is `typed` with the home folder filled in.
+fn index_refusal(name: &str, typed: &str, expanded: &str) -> Option<String> {
+    let path = Path::new(expanded);
+    if path.file_name()?.to_str()? != "MEMORY.md" {
+        return None;
+    }
+    let log = path.with_file_name(format!("{name}-research-log.md"));
+    let log = super::pathlib_str(log.to_str()?);
+    Some(format!("{typed} is an agent memory index; notes would bloat it (fix: use {log}, and add this one line to the index: - [{name} research log]({name}-research-log.md) — dated notes from careerbrew)"))
+}
+
 /// Keep the typed path for display. Resolve an existing folder when a
 /// symlink or parent component could change whether the store seals its log.
 fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
@@ -2772,14 +2862,7 @@ fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         path.to_owned()
     };
-    if Path::new(&expanded)
-        .file_name()
-        .and_then(|file| file.to_str())
-        == Some("MEMORY.md")
-    {
-        let log = Path::new(&expanded).with_file_name(format!("{name}-research-log.md"));
-        let leaf = log.file_name()?.to_str()?;
-        let message = format!("{path} is an agent memory index; notes would bloat it (fix: use {}, and add this one line to the index: - [{name} research log]({leaf}) — dated notes from careerbrew)", log.display());
+    if let Some(message) = index_refusal(name, path, &expanded) {
         return writer_error(ctx, |every| {
             Some(unknown_text(every, name)?.unwrap_or_else(|| message.clone()))
         });
@@ -3459,6 +3542,9 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         format!("baseline {action}: {minutes} min (measured)\n")
     };
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let before = editable_settings(&ctx.root, &store)?;
     edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
     emit(ctx, "config.set", &[("status", "ok")]);
@@ -4413,7 +4499,16 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    let memory = memory_target(&ctx.root, name, text("memory"));
+    let typed = text("memory");
+    let expanded = match typed.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => std::env::var("HOME")
+            .ok()
+            .map(|home| format!("{}{rest}", home.trim_end_matches('/'))),
+        Some(_) => None,
+        None => Some(typed.to_owned()),
+    };
+    let index = expanded.and_then(|path| index_refusal(name, typed, &path));
+    let memory = memory_target(&ctx.root, name, typed);
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -4452,6 +4547,10 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Ok(fields) => fields,
             };
             let days = parse_days(stale)?.ok()?;
+            // Python looks at the path after every other check of the record.
+            if let Some(message) = &index {
+                return Some(Change::Error(message.clone()));
+            }
             let memory = memory.as_ref()?;
             // `projects.add`: notes of its own are the project's first source.
             let sources: Vec<Canon> = (!memory.value.is_empty())
@@ -5067,20 +5166,29 @@ fn proven_item(row: &Canon) -> bool {
         }
 }
 
-/// Python also splits lines at these, and reads `\r\n` as `\n` outside the
-/// data root, so its line digests and rewrites would differ.
+fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Python also splits lines at these, so its line digests and rewrites would
+/// differ. Inside the data root `\r` is one too: the file is read as it is.
 fn plain_line_breaks(text: &str) -> bool {
     !text.contains([
         '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
     ])
 }
 
-/// Preflight the stored inputs and locks before handing sync to the memory engine.
-fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.business_visibility()?;
-    if show && !super::unowned::utf8_stdout() {
-        return None;
-    }
+/// What [`sync_ready`] found.
+pub(super) struct SyncReady {
+    enabled: bool,
+    has_work: bool,
+    /// Saved source refs have an old form, so the caller repairs them first.
+    pub(super) repair: bool,
+}
+
+/// Every stored input the memory engine reads, proven before it runs. None
+/// for one only Python reads.
+pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -5130,6 +5238,14 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             };
             let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
             let file = ctx.root.join(expanded);
+            // Not written yet: the synchronizer starts it when a note fits.
+            if absent(&file) {
+                if !new_notes_are_certain(&ctx.root, &file) {
+                    return None;
+                }
+                has_memory = true;
+                continue;
+            }
             if !file.is_file() {
                 return None;
             }
@@ -5143,7 +5259,8 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 }
                 store.read_text_nofollow(&file, false).ok()?
             } else {
-                std::fs::read_to_string(&file).ok()?
+                // Python reads it in text mode, as the engine does.
+                universal_newlines(&std::fs::read_to_string(&file).ok()?)
             };
             if !plain_line_breaks(&text) {
                 return blame("unusual line breaks");
@@ -5168,8 +5285,18 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if has_sources || has_memory || has_personal {
-        super::rust28absorb::normalized_already(&every)?;
+    let has_work = has_sources || has_memory || has_personal;
+    let mut repair = false;
+    if has_work {
+        // Old refs are repaired with Python's ref reader before the memory
+        // engine reads them. A ref that reader cannot judge hands over here.
+        repair = super::rust28absorb::normalized_already(&every).is_none();
+        if repair {
+            // The repaired file must also be one this writer can save.
+            let mut repaired = every.clone();
+            super::rust28absorb::normalize_for_add(&mut repaired, false)?;
+            save_yaml(&repaired)?;
+        }
         for name in [
             ".projects.yaml.lock",
             ".memory-sync.lock",
@@ -5179,7 +5306,37 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
         }
+    }
+    Some(SyncReady {
+        enabled,
+        has_work,
+        repair,
+    })
+}
+
+/// Preflight the stored inputs and locks before handing sync to the memory engine.
+fn project_sync(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
+    let SyncReady {
+        enabled,
+        has_work,
+        repair,
+    } = sync_ready(ctx, show)?;
+    let work = ctx.root.join("work");
+    if has_work {
+        let vault = vault_context()?;
         super::rust16::pin_clock(&ctx.root)?;
+        if repair && save_repaired_sources(ctx, &vault.store()).is_none() {
+            return cli_error(
+                ctx,
+                "work.project",
+                "runtimeerror",
+                "could not complete project memory sync",
+            );
+        }
         let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
         return match result {
             Ok(result) => sync_result(ctx, &result),
@@ -5213,6 +5370,44 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
+/// The `work.memory.in` event of one import, when it read a file.
+pub(super) fn emit_memory_in(ctx: &Ctx, input: &serde_json::Value) {
+    let count = |key: &str| input[key].as_u64().unwrap_or(0);
+    let (files, unreadable) = (count("files"), count("errors"));
+    if files == 0 && unreadable == 0 {
+        return;
+    }
+    emit_json(
+        ctx,
+        "work.memory.in",
+        &[
+            (
+                "status",
+                quoted(if unreadable == 0 { "ok" } else { "error" }),
+            ),
+            ("files", files.to_string()),
+            ("sources", count("sources").to_string()),
+            ("proposed", count("proposed").to_string()),
+            ("links", count("links").to_string()),
+            ("count", count("status").to_string()),
+            ("errors", unreadable.to_string()),
+        ],
+    );
+}
+
+/// Saves the projects with their old source refs repaired, under the lock.
+fn save_repaired_sources(ctx: &Ctx, store: &Store) -> Option<()> {
+    under_lock(ctx, || {
+        let mut every = load_projects(store, &ctx.root)?;
+        super::rust28absorb::normalize_for_add(&mut every, false)?;
+        let yaml = save_yaml(&every)?;
+        store.prepare_write_key().ok()?;
+        store
+            .write_text(&ctx.root.join("work").join("projects.yaml"), &yaml)
+            .ok()
+    })?
+}
+
 fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
     let input = &result["in"];
     let output = &result["out"];
@@ -5231,24 +5426,7 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
         counts(output, "removed"),
         counts(output, "errors"),
     );
-    if files != 0 || unreadable != 0 {
-        emit_json(
-            ctx,
-            "work.memory.in",
-            &[
-                (
-                    "status",
-                    quoted(if unreadable == 0 { "ok" } else { "error" }),
-                ),
-                ("files", files.to_string()),
-                ("sources", sources.to_string()),
-                ("proposed", proposed.to_string()),
-                ("links", links.to_string()),
-                ("count", status.to_string()),
-                ("errors", unreadable.to_string()),
-            ],
-        );
-    }
+    emit_memory_in(ctx, input);
     if removed != 0 {
         emit_json(
             ctx,
@@ -6381,8 +6559,7 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
     Some(if restricted { "no" } else { "unset" })
 }
 
-/// `telemetry.blocked()` for the default endpoint. An override still
-/// goes to Python for URL validation.
+/// Check consent and policy before any request to the configured endpoint.
 fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
@@ -6406,17 +6583,53 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
         "yes" => {}
         _ => return Some("not answered yet; turn on: careerbrew telemetry on".to_owned()),
     }
-    let Ok(url) = careerbrew_sources::http::parse_url(&telemetry_endpoint()?) else {
+    let Some(host) = telemetry_host(&telemetry_endpoint()?) else {
         return Some("the telemetry endpoint is not a valid address".to_owned());
     };
     let hosts = careerbrew_sources::allowed_hosts().ok()?;
     Some(
-        if careerbrew_sources::http::host_allowed(&url.host, hosts.as_deref()) {
+        if careerbrew_sources::http::host_allowed(&host, hosts.as_deref()) {
             String::new()
         } else {
-            format!("the plugin policy allowed_hosts does not list {}", url.host)
+            format!("the plugin policy allowed_hosts does not list {host}")
         },
     )
+}
+
+fn telemetry_host(endpoint: &str) -> Option<String> {
+    let host = careerbrew_sources::http::parse_url(endpoint).ok()?.host;
+    if let Some(bracketed) = host.strip_prefix('[') {
+        let (literal, suffix) = bracketed.split_once(']')?;
+        if !suffix.is_empty()
+            && !suffix.strip_prefix(':').is_some_and(|port| {
+                port.is_empty()
+                    || port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()
+            })
+        {
+            return None;
+        }
+        let (address, scope) = literal
+            .split_once('%')
+            .map_or((literal, None), |(address, scope)| (address, Some(scope)));
+        return (address.parse::<std::net::Ipv6Addr>().is_ok()
+            && scope.is_none_or(|scope| !scope.is_empty() && !scope.contains('%')))
+        .then(|| literal.to_owned());
+    }
+    if host.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return host.parse::<std::net::Ipv4Addr>().ok().map(|_| host);
+    }
+    let dns = host.strip_suffix('.').unwrap_or(&host);
+    (dns.len() <= 253
+        && dns.split('.').all(|label| {
+            let bytes = label.as_bytes();
+            bytes.len() <= 63
+                && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes.last().is_some_and(u8::is_ascii_alphanumeric)
+                && bytes
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        }))
+    .then_some(host)
 }
 
 /// A state value printed with `or <fallback>`: a text, or a falsy value.
@@ -6569,7 +6782,14 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
             break;
         }
         end += line.len();
-        if let Ok(row) = serde_json::from_slice::<serde_json::Value>(line) {
+        let row = serde_json::from_slice::<serde_json::Value>(line)
+            .ok()
+            .or_else(|| {
+                let parsed =
+                    careerbrew_vault::json_yaml::json_read(std::str::from_utf8(line).ok()?).ok()?;
+                Some(careerbrew_setup::value::from_canon(&parsed))
+            });
+        if let Some(row) = row {
             let event = careerbrew_reports::telemetry::to_event(&row, install, since);
             if !event.is_null() {
                 out.push((event, end));
@@ -7235,17 +7455,17 @@ pub(super) enum StartQuestion {
 /// The question's conditions, read before any write. None hands the start
 /// to Python: settings or a role this cannot read for certain. After a saved
 /// yes the binary sends by itself (`daily_send`).
-pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
+pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>> {
     let skip = StartQuestion::Skip { missing: false };
     if !telemetry_env_off()?.is_empty() {
-        return Some(skip);
+        return Some(Ok(skip));
     }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let saved = plain_map(&settings)?;
     if careerbrew_web::consent::says_no(saved) {
-        return Some(skip);
+        return Some(Ok(skip));
     }
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
@@ -7253,16 +7473,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
             if destination_refusal(ctx)?.is_some()
                 || get(&state, "telemetry_consent_time").is_some_and(truthy)
             {
-                return Some(skip);
+                return Some(Ok(skip));
             }
             consent_offset(&ctx.root.join("logs/events.jsonl"))?;
-            return Some(StartQuestion::Stamp);
+            return Some(Ok(StartQuestion::Stamp));
         }
         _ => {}
     }
     match posthog_refusal(ctx)? {
         None => {}
-        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(skip),
+        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(Ok(skip)),
         Some(_) => return None,
     }
     let (has_key, missing) = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
@@ -7271,13 +7491,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
         telemetry_keychain_key()?
     };
     if !has_key {
-        return Some(StartQuestion::Skip { missing });
+        return Some(Ok(StartQuestion::Skip { missing }));
     }
     // A yes writes these: each must be readable before the start begins.
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(Err(message));
+    }
     editable_settings(&ctx.root, &store)?;
     json_map(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
-    Some(StartQuestion::Ask)
+    Some(Ok(StartQuestion::Ask))
 }
 
 const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
@@ -7575,6 +7798,9 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     }
     let vault = vault_context()?;
     let store = vault.store();
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
@@ -8511,6 +8737,25 @@ mod competing_writer {
         assert!(serve(command, &parsed, &ctx).is_none());
         assert!(REPLACE.take().is_none(), "did not reach the lock");
         assert_eq!(fs::read_to_string(path).unwrap(), changed);
+    }
+
+    #[test]
+    fn new_notes_reached_through_a_link_are_not_certain() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let root = home.join("records");
+        fs::create_dir_all(root.join("work")).unwrap();
+        std::os::unix::fs::symlink(&root, home.join("alias")).unwrap();
+        for (notes, certain) in [
+            ("records/work/new.md", true),
+            ("elsewhere/new.md", true),
+            ("alias/work/new.md", false),
+            ("records/work/../new.md", false),
+            ("gone/../records/new.md", false),
+        ] {
+            let got = super::new_notes_are_certain(&root, &home.join(notes));
+            assert_eq!(got, certain, "{notes}");
+        }
     }
 
     #[test]

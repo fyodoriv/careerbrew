@@ -366,7 +366,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     });
     // Asked before either draft is built, so a hand-over writes nothing.
-    let impact = sender && holds_impact(&store, &ctx.root)?;
+    let impact = sender && holds_impact(&store, &ctx.root);
     let Some(home) = home else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
@@ -398,7 +398,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let warnings = daylog::stale_warnings(
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
-            !ctx.plugins_present(),
+            daylog::open_hosts(ctx),
+            &terms,
         )?;
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
@@ -698,6 +699,8 @@ fn render_send(
     )
 }
 
+const BAD_IMPACT: &str = "A task has an expected_impact or measured_impact that the day report cannot read, so correct it with careerbrew data edit work/tasks.yaml; nothing was sent.";
+
 fn send_saved_day(
     args: &Parsed,
     ctx: &Ctx,
@@ -715,6 +718,7 @@ fn send_saved_day(
     let email = cfg.email.clone();
     let slack = cfg.slack.clone();
     let level = cfg.level.clone();
+    let mut bad_impact = false;
     let saved = daylog::save_for_sending(
         ctx,
         wall,
@@ -743,8 +747,9 @@ fn send_saved_day(
                 ladder: ("generic-swe", &level),
             };
             let workday = |date| daylog::is_workday(&log.work_days, date);
-            let draft =
-                pm_report::draft(&ctx.root, &log.day, &settings, &log.ranked, &workday).ok()?;
+            let draft = pm_report::draft(&ctx.root, &log.day, &settings, &log.ranked, &workday)
+                .map_err(|error| bad_impact = pm_report::is_impact_crash(&error))
+                .ok()?;
             let subject = draft.answer["subject"].as_str()?.to_owned();
             let body = draft.answer["body"].as_str()?;
             let tagged = grade_lines(body)?;
@@ -759,8 +764,16 @@ fn send_saved_day(
             let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
             Some((draft, subject, text, checks, ranked, send, tagged))
         },
-    )?;
-    let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved else {
+    );
+    if bad_impact {
+        args.accept(&["again"]); // Nothing is sent.
+        return super::said(
+            super::rust16::fail(BAD_IMPACT, "US-59"),
+            terms,
+            super::Said::One,
+        );
+    }
+    let Some((_, (draft, subject, text, checks, ranked, send, tagged))) = saved? else {
         args.accept(&["again"]); // Nothing is sent.
         return super::said(
             super::rust16::fail("could not save the day log for sending", "US-59"),
@@ -2107,7 +2120,8 @@ pub(super) fn next_step(
     let warnings = daylog::stale_warnings(
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
-        !ctx.plugins_present(),
+        daylog::open_hosts(ctx),
+        &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
     let noted = || {
@@ -2906,12 +2920,10 @@ const PLAIN_KEYS: &[&str] = &[
 ];
 
 /// Whether a task holds an expected or measured impact (`work impact`).
-/// None hands over an impact the JSON rows lose or print another way: each
-/// must be null, or a map of text, lists of text and nulls.
-fn holds_impact(store: &Store, root: &Path) -> Option<bool> {
+fn holds_impact(store: &Store, root: &Path) -> bool {
     let Ok(saved) = store.read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true) else {
         // The draft's own reader answers for a file nobody can read.
-        return Some(false);
+        return false;
     };
     let get = |map: &Canon, key: &str| match map {
         Canon::Map(fields) => fields
@@ -2921,27 +2933,13 @@ fn holds_impact(store: &Store, root: &Path) -> Option<bool> {
         _ => None,
     };
     let Some(Canon::List(tasks)) = get(&saved, "tasks") else {
-        return Some(false);
+        return false;
     };
-    let text = |value: &Canon| matches!(value, Canon::Str(_) | Canon::Null);
-    let plain = |value: &Canon| match value {
-        Canon::List(items) => items.iter().all(text),
-        value => text(value),
-    };
-    let mut held = false;
-    for task in &tasks {
-        for key in ["expected_impact", "measured_impact"] {
-            match get(task, key) {
-                None => {}
-                Some(Canon::Null) => held = true,
-                Some(Canon::Map(fields)) if fields.iter().all(|(_, value)| plain(value)) => {
-                    held = true;
-                }
-                Some(_) => return None,
-            }
-        }
-    }
-    Some(held)
+    tasks.iter().any(|task| {
+        ["expected_impact", "measured_impact"]
+            .iter()
+            .any(|key| get(task, key).is_some())
+    })
 }
 
 /// Refuses (None) a task list this port could draft differently: a task
