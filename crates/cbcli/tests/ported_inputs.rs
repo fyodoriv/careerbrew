@@ -234,7 +234,7 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
 }
 
 /// The repo scan reads a staged picture, and an index it cannot read is a
-/// failed row. Each case uses its own throwaway index.
+/// failed row that names the repair. Each case uses its own throwaway index.
 #[test]
 fn machine_ready_scans_the_index_like_python() {
     strict(NOW);
@@ -270,7 +270,18 @@ fn machine_ready_scans_the_index_like_python() {
             with_env(&mut h, "GIT_INDEX_FILE", junk.to_str().unwrap());
             oracle::sign_files(&mut h, &["junk-index"]);
         }
-        oracle::assert_same(&h, &["machine", "ready"], true, "machine.ready");
+        if staged {
+            oracle::assert_same(&h, &["machine", "ready"], true, "machine.ready");
+            continue;
+        }
+        // Python named no repair for a scan that did not finish (#2732).
+        let seen = observe(&h, &["machine", "ready"], &Side::Native);
+        assert_eq!(seen.code, Some(1), "{seen:?}");
+        assert!(seen.stdout.contains("5/14; 5 done, 9 blocker(s)"));
+        let page = std::fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
+        assert!(page.contains(
+            "the company terms scan did not finish. Check the Git index and working tree"
+        ));
     }
 }
 
