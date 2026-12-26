@@ -148,8 +148,11 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     assert_eq!(version(), before);
 
     // Errors and uncached views say nothing about a cache.
-    let (status, header, _) = get("/api/daylog/not-a-date");
-    assert_eq!((status, header), (400, None));
+    set("web_cache_seconds: 300");
+    for _ in 0..2 {
+        let (status, header, _) = get("/api/daylog/not-a-date");
+        assert_eq!((status, header), (400, None));
+    }
     assert_eq!(get("/api/overview").1, None);
     assert_eq!(get("/api/changes").1, None);
 

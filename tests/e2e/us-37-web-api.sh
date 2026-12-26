@@ -6,6 +6,10 @@ source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
 out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_server.py 2>&1)" || { echo "$out"; fail "API tests"; }
 expect "$out" " passed" "API guard tests"  # pytest exit code above already fails on any failure
+# The native card fixture covers both reporting an explanation and a missing card.
+card_case=the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_map_b -- --exact "$card_case" 2>&1)" || { echo "$out"; fail "report a card explanation"; }
+expect_tests "$out" "$card_case"
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
   out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-cli --test step_map_c6_serve &&

@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 const PLAIN: (&str, &str) = (".plaintext", "");
 const TOKEN: &str = "synthetic-levels-token";
 
-/// One request the server saw: its head and its JSON body.
-type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+/// One request the server saw: its head, JSON body and arrival time.
+type Seen = Arc<Mutex<Vec<(String, Value, std::time::Instant)>>>;
 
 /// Reads one whole request, head and body: a close with unread bytes can
 /// reset the connection before the client has the reply.
@@ -48,9 +48,11 @@ fn server(status: u16, body: String) -> (String, Seen) {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let (head, sent) = read_request(&stream);
-            log.lock()
-                .unwrap()
-                .push((head, serde_json::from_slice(&sent).unwrap()));
+            log.lock().unwrap().push((
+                head,
+                serde_json::from_slice(&sent).unwrap(),
+                std::time::Instant::now(),
+            ));
             write!(
                 stream,
                 "HTTP/1.1 {status} X\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{body}\r\n",
@@ -127,11 +129,7 @@ fn bands_are_fetched_saved_cached_and_shown() {
     assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
     {
         let seen = seen.lock().unwrap();
-        let (head, body) = &seen[0];
-        assert!(
-            head.contains(&format!("Authorization: Bearer {TOKEN}")),
-            "{head}"
-        );
+        let body = &seen[0].1;
         assert_eq!(body["params"]["name"], "get-salaries-by-company-level");
         assert_eq!(
             body["params"]["arguments"],
@@ -154,7 +152,11 @@ fn bands_are_fetched_saved_cached_and_shown() {
     ];
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
-    assert!(!seen.lock().unwrap()[0].1.to_string().contains(TOKEN));
+    for (head, body, _) in seen.lock().unwrap().iter() {
+        let bearer = format!("Authorization: Bearer {TOKEN}");
+        assert!(head.lines().any(|line| line == bearer));
+        assert!(!body.to_string().contains(TOKEN));
+    }
     // With no company the saved bands show and levels.fyi is not called.
     assert_eq!(levels(&home, &[]), (0, SHOWN.to_owned()));
     assert_eq!(seen.lock().unwrap().len(), 2);
@@ -169,12 +171,13 @@ fn six_companies_take_two_calls() {
     let (url, seen) = server(200, bands());
     let home = home("levels-batches", &url, &[PLAIN]);
     let args = ["a", "b", "c", "d", "e", "f", WITH_TOKEN[0], WITH_TOKEN[1]];
-    let started = std::time::Instant::now();
     assert_eq!(levels(&home, &args).0, 0);
     // The second call waits its turn: at most 18 calls a minute.
-    let waited = started.elapsed();
+    let requests = seen.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let waited = requests[1].2.duration_since(requests[0].2);
     assert!(waited.as_millis() >= 3333, "{waited:?}");
-    let (head, body) = seen.lock().unwrap()[0].clone();
+    let (head, body, _) = &requests[0];
     assert!(head.starts_with("POST / HTTP/1.1"), "{head}");
     assert!(
         head.to_ascii_lowercase()
@@ -185,11 +188,9 @@ fn six_companies_take_two_calls() {
         (&body["jsonrpc"], &body["id"], &body["method"]),
         (&json!("2.0"), &json!(1), &json!("tools/call"))
     );
-    let sizes: Vec<usize> = seen
-        .lock()
-        .unwrap()
+    let sizes: Vec<usize> = requests
         .iter()
-        .map(|(_, body)| {
+        .map(|(_, body, _)| {
             body["params"]["arguments"]["companySlugs"]
                 .as_array()
                 .unwrap()
@@ -290,6 +291,9 @@ fn a_failed_call_says_why_and_saves_nothing() {
         let (code, out) = levels(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
         assert_eq!(code, 1, "{id}: {out}");
         assert!(out.contains(why), "{id}: {out}");
+        if status == 401 {
+            assert!(out.contains("sign in again"), "{out}");
+        }
         assert!(!out.contains(TOKEN), "{id}");
         assert_eq!(out.lines().count(), 1, "{id}: {out}");
         assert_eq!(saved(&home), None, "{id}");

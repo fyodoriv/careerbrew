@@ -2105,12 +2105,12 @@ mod tests {
         );
     }
 
-    /// One day log read over a real socket. Returns the raw answer.
-    fn read_daylog(state: &State, query: &str) -> String {
+    /// One API read over a real socket. Returns the raw answer.
+    fn read_api(state: &State, path: &str) -> String {
         let listener = bind(0).unwrap();
         let address = listener.local_addr().unwrap();
         let request = format!(
-            "GET /api/daylog{query} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\n\r\n",
+            "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\n\r\n",
             state.port
         );
         let client = std::thread::spawn(move || {
@@ -2160,7 +2160,11 @@ mod tests {
             ("?x=1", "hit"),
             ("?x=1&x=2", "miss"),
         ] {
-            let answer = read_daylog(&state, query);
+            let answer = read_api(&state, &format!("/api/daylog{query}"));
+            if query.is_empty() {
+                let builds = std::fs::read(root.with_file_name("builds")).unwrap();
+                assert_eq!(builds, b"x", "the cache hit must not rebuild");
+            }
             assert!(answer.starts_with("HTTP/1.0 200"), "{query}: {answer}");
             assert!(answer.ends_with("{\"log\": 1}"), "{query}: {answer}");
             let header = format!("X-Careerbrew-Cache: {cache}\r\n");
@@ -2168,8 +2172,30 @@ mod tests {
             assert!(answer.contains("Cache-Control: no-store\r\n"), "{answer}");
         }
         assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+        let hit = read_api(&state, "/api/daylog?x=1&x=2");
+        assert!(hit.contains("X-Careerbrew-Cache: hit"));
+        let company = read_api(&state, "/api/interviews/SyntheticCo");
+        assert!(company.starts_with("HTTP/1.0 200"));
+        assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+        let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+        let events: Vec<serde_json::Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .filter(|row: &serde_json::Value| row["event"] == "web.api")
+            .collect();
+        assert_eq!(events.len(), 7);
+        for (event, (route, cached)) in events[4..].iter().zip([
+            ("daylog", false),
+            ("daylog", true),
+            ("interviews.company", false),
+        ]) {
+            assert_eq!(event["route"], route);
+            assert_eq!(event["cached"], cached);
+            assert!(event["ms"].is_u64());
+            assert!(!event.to_string().contains("SyntheticCo"));
+        }
         std::fs::write(root.join("started"), "").unwrap();
-        let answer = read_daylog(&state, "?x=failed");
+        let answer = read_api(&state, "/api/daylog?x=failed");
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
         assert!(
             answer.contains("check the day log before you retry"),
@@ -2179,7 +2205,7 @@ mod tests {
         std::fs::remove_file(root.join("started")).unwrap();
 
         std::fs::write(root.join("refuse"), "").unwrap();
-        let answer = read_daylog(&state, "?x=3");
+        let answer = read_api(&state, "/api/daylog?x=3");
         assert!(answer.ends_with("python"), "{answer}");
         assert_eq!(forwarded.load(Ordering::SeqCst), 1);
     }
@@ -2197,7 +2223,7 @@ mod tests {
         let native = tmp.path().join("careerbrew-native");
         std::fs::write(
             &native,
-            "#!/bin/sh\n[ -f \"$CAREERBREW_HOME/refuse\" ] && exit 64\n[ -f \"$CAREERBREW_HOME/started\" ] && exit 1\nprintf '{\"log\": 1}'\n",
+            "#!/bin/sh\n[ -f \"$CAREERBREW_HOME/refuse\" ] && exit 64\n[ -f \"$CAREERBREW_HOME/started\" ] && exit 1\nprintf x >> \"$HOME/builds\"\nprintf '{\"log\": 1}'\n",
         )
         .unwrap();
         std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -2206,7 +2232,8 @@ mod tests {
             .env("HOME", tmp.path())
             .env("CAREERBREW_HOME", tmp.path().join("data"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
-            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_EVENTS", "on")
+            .env("DO_NOT_TRACK", "1")
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
             .output()
             .unwrap();
