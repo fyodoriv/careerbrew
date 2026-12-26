@@ -553,7 +553,7 @@ notify.open,"A notification id that the queue does not hold",crates/cbcli/src/st
 open;notify.open,"A running web server saved as native or with no kind, while web_server or a team plugin asks for Python's, the default",crates/cbcli/src/steps/rust28a.rs::cannot_start,normal,done,#1980
 start,"The one-time telemetry question on a terminal, and a start after a saved no",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust24.rs::start_question,normal,done,#1939
 web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,done,#2365
-web.rotate-token,"A web_token_max_days value written with characters outside ASCII, or set to infinity.",crates/cbcli/src/steps/rust25.rs::run,state,port,#2400
+web.rotate-token,"A web_token_max_days value written with characters outside ASCII, or set to infinity.",crates/cbcli/src/steps/rust25.rs::run,state,done,#2400
 checklist,"A goal date in goals.yaml is not quoted text, so put the date in quotes and run the command again.",crates/cbcli/src/steps/rust24.rs::checklist,rare,refuse,
 metrics.time-saved,"The event log holds a timestamp that careerbrew did not write, so remove that hand-edited row and run the command again.",crates/cbcli/src/steps/rust24.rs::time_saved,rare,refuse,
 checkup,"The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
@@ -845,7 +845,7 @@ day.watch,"Collect GitHub draft and merge state into the same result as a pull r
 review,"No machine time zone can be read, so the command uses UTC and needs to name the timezone setting once.",crates/feed/src/lib.rs::local_zone,state,port,#1995
 GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,port,#1995
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
-serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995
+serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,done,#1995
 checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
 checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
 checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
@@ -886,4 +886,5 @@ day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,port,#2375
 GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,port,#2379
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
-ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
+ladder.import,"that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
+web.rotate-token,"The web_token_max_days setting is infinity, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,

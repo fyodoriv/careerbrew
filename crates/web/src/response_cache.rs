@@ -158,6 +158,14 @@ pub(crate) const WARM_READERS: &[&str] = &[
     "/api/focus/stale",
 ];
 
+/// True for a view the warmer keeps built.
+pub(crate) fn warmed(path: &str) -> bool {
+    WARM_WRITERS
+        .iter()
+        .chain(WARM_READERS)
+        .any(|target| target.split('?').next() == Some(path))
+}
+
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
@@ -280,8 +288,8 @@ impl ResponseCache {
                 if let Some(view) = View::from_path(path) {
                     match self.respond(ctx, view, dist, target) {
                         Some(Ok((_, hit))) => rebuilt += i64::from(!hit),
-                        Some(Err(_)) => failed += 1,
-                        None => {}
+                        // A hand-over builds nothing: the view failed.
+                        Some(Err(_)) | None => failed += 1,
                     }
                 }
             };

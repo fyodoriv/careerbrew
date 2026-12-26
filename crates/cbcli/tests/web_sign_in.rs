@@ -442,12 +442,46 @@ fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
         .collect();
     assert_eq!(
         failures,
-        [("web.api".into(), "session".into(), "oserror".into())]
+        [(
+            "web.api".into(),
+            "session".into(),
+            "isadirectoryerror".into()
+        )]
     );
     let printed = std::fs::read_to_string(&errors).unwrap();
     assert!(
-        printed.contains("session open failed: OSError"),
+        printed.contains("session open failed: IsADirectoryError"),
         "{printed}"
     );
     assert!(!printed.contains(TOKEN), "{printed}");
+}
+
+#[test]
+fn every_route_that_needs_the_token_answers_500_when_it_cannot_be_read() {
+    let home = home("");
+    let server = serve(&home, NOW);
+    std::fs::remove_file(token_file(&home)).unwrap();
+    std::fs::create_dir(token_file(&home)).unwrap();
+    let asked = [
+        ("GET", "/api/overview", token(TOKEN), "overview"),
+        ("POST", "/api/config", token(TOKEN), "config"),
+        ("POST", "/api/session", token(TOKEN), "set"),
+        ("GET", "/api/session", cookie(&server, TOKEN), "restore"),
+    ];
+    for (method, path, header, _) in &asked {
+        let headers = [header.clone(), site("same-origin")];
+        let reply = ask(&server, method, path, &headers, "{}");
+        assert_eq!(reply.status, 500, "{method} {path}: {}", reply.body);
+        assert!(reply.body.contains("server error: "), "{}", reply.body);
+    }
+    let logged: Vec<String> = events(&home)
+        .iter()
+        .filter(|row| row["event"] == "web.api" && row["status"] == "error")
+        .map(|row| {
+            assert_eq!(row["error"], "isadirectoryerror", "{row}");
+            row["route"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    let routes: Vec<&str> = asked.iter().map(|row| row.3).collect();
+    assert_eq!(logged, routes);
 }
