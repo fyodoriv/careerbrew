@@ -471,7 +471,14 @@ fn a_notion_manifest_with_other_counts_imports_nothing() {
     let mut manifest: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     manifest["counts"]["jobs"] = json!(99);
     fs::write(&path, manifest.to_string()).unwrap();
-    refused_unwritten(&h, &["import", "notion"], "profile.yaml");
+    let profile = fs::read(h.data.join("profile.yaml")).unwrap();
+    let mut command = std::process::Command::new(BIN);
+    base(command.args(["import", "notion"]), &h);
+    let got = command.output().unwrap();
+    let said = String::from_utf8_lossy(&got.stderr);
+    assert_eq!(got.status.code(), Some(2), "{said}");
+    assert!(said.contains("jobs: manifest says 99, file has "), "{said}");
+    assert_eq!(fs::read(h.data.join("profile.yaml")).unwrap(), profile);
     assert!(!h.data.join("library").exists() && !h.data.join("jobs").exists());
 }
 
