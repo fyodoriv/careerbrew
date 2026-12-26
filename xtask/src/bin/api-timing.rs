@@ -211,6 +211,8 @@ impl Seed {
             "CAREERBREW_WEB_BIN",
             "CAREERBREW_WEB_SEED_BIN",
             "CI",
+            // web-seed notes a Python retry here, so that the story runner sees it.
+            "E2E_HANDOVERS",
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);
@@ -611,6 +613,19 @@ mod tests {
         ] {
             assert!(source.lines().any(|s| s == line));
         }
+    }
+
+    #[test]
+    fn the_seed_gets_the_hand_over_log_of_its_story() {
+        std::env::set_var("E2E_HANDOVERS", "us-00.handovers");
+        let seed = Seed::new(0).unwrap();
+        let command = seed.command("web-seed");
+        let passed = command.get_envs().find(|(key, _)| *key == "E2E_HANDOVERS");
+        std::env::remove_var("E2E_HANDOVERS");
+        assert_eq!(
+            passed.and_then(|(_, value)| value).unwrap(),
+            "us-00.handovers"
+        );
     }
 
     #[test]
