@@ -16,13 +16,14 @@ pub const DIRECT_COMMANDS: &[&str] = &[
 
 pub fn declared(root: &Path) -> Result<(Vec<Value>, Vec<String>, String)> {
     let sources = live::sources(root)?;
-    let tools = crate::setting(root, "feed_tool_sources", json!([]))?
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .iter()
-        .map(crate::json_string)
-        .collect::<Vec<_>>();
+    let saved = crate::setting(root, "feed_tool_sources", json!([]))?;
+    // Python iterates a mapping by its keys, and binds the mapping itself.
+    let tools = match &saved {
+        Value::Object(map) => map.keys().cloned().collect::<Vec<_>>(),
+        other => other.as_array().map_or_else(Vec::new, |items| {
+            items.iter().map(crate::json_string).collect()
+        }),
+    };
     let required = tools
         .iter()
         .filter_map(|item| item.split_once('=').map(|(_, source)| source.to_owned()))
@@ -38,7 +39,7 @@ pub fn declared(root: &Path) -> Result<(Vec<Value>, Vec<String>, String)> {
     let mut bound = sources.clone();
     let pulls = live::mark_odd_pulls(root, &mut bound)?;
     let binding = json!({
-        "tools": tools,
+        "tools": if saved.is_object() { saved } else { json!(tools) },
         "sources": bound,
         "required": required,
         "max_age_minutes": setting_i64(root, "live_source_max_age_minutes", 15)?,

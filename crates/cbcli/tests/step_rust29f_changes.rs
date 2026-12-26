@@ -504,6 +504,67 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     same_turn(&h, "rust29f-work-calendar-again");
 }
 
+/// Calendar files and `me` values Python reads or names in a note: a folder,
+/// an empty, blank, marked, non-text or broken file, a path relative to the
+/// command's folder, and a `me` that is a text, a map or odd list items.
+const ODD_CALENDARS: &str = "calendars:\n- kind: ics\n  path: '~'\n- kind: ics\n  path: ~/folder.ics\n- kind: ics\n  path: ~/empty.ics\n- kind: ics\n  path: ~/blank.ics\n- kind: ics\n  path: ~/mark.ics\n- kind: ics\n  path: ~/latin.ics\n- kind: ics\n  path: ~/page.ics\n- kind: ics\n  path: ~/open.ics\n- kind: ics\n  path: ~/two.ics\n- kind: ics\n  path: tests/fixtures/calendar/work.ics\n- kind: ics\n  path: tests/fixtures/calendar/gone.ics\n- kind: ics\n  path: ~/me1.ics\n  me: me@example.invalid\n- kind: ics\n  path: ~/me2.ics\n  me: {Me@Example.invalid: 1}\n- kind: ics\n  path: ~/me3.ics\n  me: [5, true, null, me@example.invalid]\n- kind: ics\n  path: ~/me4.ics\n  me: 0\n";
+
+#[test]
+fn a_work_turn_with_odd_calendar_files_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-calendar-odd",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("work/tasks.yaml"), TASKS).unwrap();
+    std::fs::write(h.data.join("day/calendars.yaml"), ODD_CALENDARS).unwrap();
+    std::fs::create_dir_all(h.home.join("folder.ics")).unwrap();
+    let open = MEETINGS.replace("END:VCALENDAR\n", "");
+    let marked = format!("\u{feff}{MEETINGS}");
+    let twice = format!("{MEETINGS}{MEETINGS}");
+    for (name, bytes) in [
+        ("work.ics", MEETINGS.as_bytes()),
+        ("empty.ics", b"".as_slice()),
+        ("blank.ics", b"\n\n".as_slice()),
+        ("mark.ics", marked.as_bytes()),
+        (
+            "latin.ics",
+            b"BEGIN:VCALENDAR\nX:caf\xe9\nEND:VCALENDAR\n".as_slice(),
+        ),
+        ("page.ics", b"<html></html>\n".as_slice()),
+        ("open.ics", open.as_bytes()),
+        ("two.ics", twice.as_bytes()),
+    ] {
+        std::fs::write(h.home.join(name), bytes).unwrap();
+    }
+    // Each `me` shape reads its own meetings, so one cannot hide another.
+    for n in 1..=4 {
+        let own = MEETINGS.replace("UID:u", &format!("UID:me{n}-u"));
+        std::fs::write(h.home.join(format!("me{n}.ics")), own).unwrap();
+    }
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-calendar-odd");
+    let turn = one_turn(&h, &Side::Native);
+    for error in [
+        "isadirectoryerror",
+        "valueerror",
+        "unicodedecodeerror",
+        "filenotfounderror",
+    ] {
+        assert!(
+            turn.events.iter().any(|e| e.contains(error)),
+            "{error}: {:?}",
+            turn.events
+        );
+    }
+}
+
 /// A start turns the watcher on, and its turn serves an active job search.
 #[test]
 fn a_work_turn_with_an_active_job_search_is_like_python() {
@@ -900,6 +961,207 @@ fn plant(h: &Home, files: &[(&str, &str)]) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
+}
+
+/// A company plugin that sets team work hours and nothing else.
+fn team_hours(start: &str, end: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#.into(),
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            format!("name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_start: '{start}'\n  work_end: '{end}'\n"),
+        ),
+        ("plugins/demo/teams.yaml", "example: {}\n".into()),
+    ]
+}
+
+fn plant_team_hours(h: &Home, start: &str, end: &str) {
+    for (rel, text) in team_hours(start, end) {
+        plant(h, &[(rel, &text)]);
+    }
+}
+
+/// A plugin's team work hours shape the plan a work turn rebuilds.
+#[test]
+fn a_turn_beside_team_work_hours_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-team-hours",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    plant_team_hours(&h, "09:00", "15:00");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    let _ = std::fs::remove_file(h.data.join("day/plan-2026-11-30.json"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-team-hours");
+}
+
+/// A company plugin that lets an agent read business data, and one project
+/// source last checked at `checked`.
+fn plant_read_grant(h: &Home, checked: &str) {
+    let lock = r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#;
+    let manifest = "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: true\n";
+    let projects = format!(
+        "projects:\n  parser:\n    sources:\n    - {{kind: tracker, ref: PAR-1, checked_at: {checked}, status: ''}}\n    tasks: []\n"
+    );
+    plant(
+        h,
+        &[
+            ("plugins.lock.json", lock),
+            ("plugins/demo/careerbrew-plugin.yaml", manifest),
+            ("work/projects.yaml", &projects),
+        ],
+    );
+}
+
+/// The grant changes nothing while no source is due: the rebuild matches.
+#[test]
+fn a_rebuild_beside_the_read_grant_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-grant",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_read_grant(&h, "'2026-11-29T09:00:00+00:00'");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-grant");
+}
+
+/// With the grant Python reads a due source when it rebuilds, so that turn is
+/// handed over before anything is written. So is a team file that sets more
+/// than work hours.
+#[test]
+fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
+    strict(NOW);
+    let args = &["day", "watch", "once"];
+    let home = || {
+        let h = started(Setup {
+            id: "rust29f-grant-due",
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        h
+    };
+    let due = home();
+    plant_read_grant(&due, "null");
+    // `keep`, or the refusal check restores the home without the planted files.
+    keep(&due);
+    assert_refused_unwritten(&due, args, "a due source with the grant");
+    let team = home();
+    plant_team_hours(&team, "09:00", "15:00");
+    plant(
+        &team,
+        &[
+            (
+                "plugins/demo/teams.yaml",
+                "example:\n  target_level: staff\n",
+            ),
+            ("settings.yaml", "selected_team: example\n"),
+        ],
+    );
+    keep(&team);
+    assert_refused_unwritten(&team, args, "a team value besides work hours");
+}
+
+/// Without an interval the loop turns only in work hours. 07:00 is inside the
+/// team's hours and outside the default ones, so only the team's hours let
+/// this loop turn.
+#[test]
+fn a_loop_turns_in_team_work_hours_without_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-team-window",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "06:00", "15:00");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["__day-watch", "--turns=1"]);
+    base(&mut cmd, &h);
+    cmd.env("CAREERBREW_NOW", "2026-11-30T07:00:00")
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let mut child = cmd.spawn().unwrap();
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > ends {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert_eq!(
+        status.and_then(|s| s.code()),
+        Some(0),
+        "the loop made no turn"
+    );
+}
+
+/// Weekly numbers over an evidence log with no time: the review share is left
+/// out with its `metrics.weekly.skip` row, and the file is still written.
+#[test]
+fn weekly_numbers_over_untimed_evidence_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-weekly-untimed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "metrics-share.json",
+                "{\"machine_id\": \"0123456789abcdef\"}",
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Resolved a sample incident\"}\n",
+            ),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly-untimed");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events
+            .iter()
+            .any(|e| e.contains("metrics.weekly.skip")),
+        "{:?}",
+        turn.events
+    );
 }
 
 /// A marked event whose evidence row is kept in the form Python writes, and
@@ -2144,6 +2406,108 @@ fn a_start_with_run_pages_off_prints_like_python() {
     same(&used, ARGS, false, "text start in daily use");
     let said = run(&used, ARGS, &Side::Native, false).stdout;
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+}
+
+/// The start that reads no source: only its lists can stop it.
+const UNREFRESHED: &[&str] = &["start", "--no-watch", "--no-web", "--no-refresh"];
+
+/// A home with run pages off that holds `text` at `rel`.
+fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    let path = h.data.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    keep(&h);
+    h
+}
+
+/// Python stops on the list, and the native start gives the same lines, exit
+/// code, files and events. Returns what it printed.
+fn same_stop(h: &Home, label: &str) -> String {
+    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
+    let mut want = oracle::answer(
+        &format!("refresh/{label}"),
+        serde_json::json!([start, false]),
+        || {
+            let python = run(h, UNREFRESHED, &Side::Python, false);
+            let console = run(h, UNREFRESHED, &Side::Console, false);
+            assert_eq!(console, python, "{label}: via the console script");
+            serde_json::json!({"python": oracle::result(&python)})
+        },
+    );
+    let direct = run(h, UNREFRESHED, &Side::Native, false);
+    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
+    assert_eq!(
+        oracle::result(&direct),
+        want["python"].take(),
+        "{label}: natively"
+    );
+    direct.stdout
+}
+
+/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
+/// stops on the first one that is missing.
+#[test]
+fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+    strict(NOW);
+    let item =
+        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
+    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
+    let good = item(r#""id":"q1","#);
+    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
+
+    let h = with_list(
+        "rust29f-text-no-kind",
+        "day/inbox.json",
+        &inbox(&[good, no_kind.clone()]),
+    );
+    let said = same_stop(&h, "text start with an item with no kind");
+    assert!(said.contains("getting started: "), "{said}");
+    assert!(said.contains("question q1"), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+
+    // Past the five listed rows, Python prints every line and then stops.
+    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
+    rows.push(no_kind);
+    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&h);
+    let said = same_stop(&h, "text start with a sixth item with no kind");
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+    assert!(said.contains("change a default: "), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+}
+
+/// The getting started line reads the watcher state. Python prints the lines
+/// before it and stops with its own parse error; the native start names the
+/// file instead. Native only, so the two last lines may differ.
+#[test]
+fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
+    strict(NOW);
+    for (id, text) in [
+        ("rust29f-text-watch-json", "{"),
+        ("rust29f-text-watch-list", "[1]"),
+    ] {
+        let h = with_list(id, "day/watch.json", text);
+        let got = observe(&h, UNREFRESHED, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        let lines: Vec<&str> = got.stdout.lines().collect();
+        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
+        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
+        assert_eq!(
+            &lines[2..],
+            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
+            "{id}: {got:?}"
+        );
+        assert!(
+            got.events.iter().any(|row| row.contains("cli.error")),
+            "{id}: {got:?}"
+        );
+    }
 }
 
 /// A promise that is still open and past its day, as `work promise add` saves
