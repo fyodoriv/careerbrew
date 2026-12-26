@@ -127,11 +127,7 @@ fn bands_are_fetched_saved_cached_and_shown() {
     assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
     {
         let seen = seen.lock().unwrap();
-        let (head, body) = &seen[0];
-        assert!(
-            head.contains(&format!("Authorization: Bearer {TOKEN}")),
-            "{head}"
-        );
+        let body = &seen[0].1;
         assert_eq!(body["params"]["name"], "get-salaries-by-company-level");
         assert_eq!(
             body["params"]["arguments"],
@@ -154,7 +150,11 @@ fn bands_are_fetched_saved_cached_and_shown() {
     ];
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
-    assert!(!seen.lock().unwrap()[0].1.to_string().contains(TOKEN));
+    let bearer = format!("Authorization: Bearer {TOKEN}");
+    for (head, body) in seen.lock().unwrap().iter() {
+        assert!(head.lines().any(|line| line == bearer));
+        assert!(!body.to_string().contains(TOKEN));
+    }
     // With no company the saved bands show and levels.fyi is not called.
     assert_eq!(levels(&home, &[]), (0, SHOWN.to_owned()));
     assert_eq!(seen.lock().unwrap().len(), 2);

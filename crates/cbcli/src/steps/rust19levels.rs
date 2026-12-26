@@ -48,14 +48,11 @@ pub(super) fn slug_of(company: &str) -> String {
 
 /// The server to call. A test names its own with `CAREERBREW_LEVELS_URL`, and
 /// only an address on this machine is taken: the token goes there.
-fn server() -> String {
-    server_from(std::env::var("CAREERBREW_LEVELS_URL").ok())
-}
-
-fn server_from(named: Option<String>) -> String {
-    named
+fn server_from(named: Option<String>) -> (String, Duration) {
+    let url = named
         .filter(|url| http::parse_url(url).is_ok_and(|parsed| parsed.host == "127.0.0.1"))
-        .unwrap_or_else(|| ENDPOINT.to_owned())
+        .unwrap_or_else(|| ENDPOINT.to_owned());
+    (url, TIMEOUT)
 }
 
 /// The sentences of the refusals, as `config/handover-ledger.csv` has them.
@@ -447,10 +444,10 @@ fn call(
             ("Authorization", format!("Bearer {token}")),
         ];
         // The host rule was checked above; a test server is on this machine.
-        let server = server();
+        let (server, timeout) = server_from(std::env::var("CAREERBREW_LEVELS_URL").ok());
         let local = (server != ENDPOINT).then(|| vec!["127.0.0.1".to_owned()]);
         let bytes = transport
-            .within(TIMEOUT)
+            .within(timeout)
             .post_stream_as_urllib(
                 &server,
                 &headers,
@@ -668,7 +665,7 @@ mod tests {
 
     #[test]
     fn only_this_machine_may_stand_in_for_the_server() {
-        let named = |url: &str| server_from(Some(url.to_owned()));
+        let named = |url: &str| server_from(Some(url.to_owned())).0;
         assert_eq!(named("http://127.0.0.1:9/"), "http://127.0.0.1:9/");
         for url in [
             "http://localhost:9/",
@@ -678,6 +675,6 @@ mod tests {
         ] {
             assert_eq!(named(url), ENDPOINT, "{url}");
         }
-        assert_eq!(server_from(None), ENDPOINT);
+        assert_eq!(server_from(None), ("https://mcp.levels.fyi/".to_owned(), Duration::from_secs(30)));
     }
 }
