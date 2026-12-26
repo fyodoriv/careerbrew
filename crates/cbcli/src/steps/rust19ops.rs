@@ -1202,8 +1202,26 @@ mod tests {
 
     #[test]
     fn a_corporate_machine_owes_no_daily_scan() {
-        let root = tempfile::tempdir().unwrap();
-        std::fs::write(root.path().join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        // `scan_due` reads the machine role from this process's home, so the
+        // test runs again in a child with a home of its own.
+        let Ok(dir) = std::env::var("SCAN_TEST_HOME") else {
+            let home = tempfile::tempdir().unwrap();
+            std::fs::create_dir_all(home.path().join("records")).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("SCAN_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(home.path().join("records/machine.yaml").exists());
+            return;
+        };
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
         let env = crate::Env {
             columns: None,
             stdout_is_terminal: false,
@@ -1212,16 +1230,16 @@ mod tests {
         let reg = crate::registry::Registry::load().unwrap();
         let ctx = Ctx {
             reason: Default::default(),
-            root: root.path().into(),
+            root: root.clone(),
             env: &env,
             reg: &reg,
         };
         let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
             unreachable!("plain files need no key")
         };
-        let store = careerbrew_vault::store::Store::new(root.path(), false, &keys);
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
         assert!(scan_due(&ctx, &store).unwrap().is_some());
-        std::fs::write(root.path().join("machine.yaml"), "role: corporate\n").unwrap();
+        std::fs::write(root.join("machine.yaml"), "role: corporate\n").unwrap();
         assert!(scan_due(&ctx, &store).unwrap().is_none());
     }
 }
