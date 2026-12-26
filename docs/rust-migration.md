@@ -377,7 +377,7 @@ The connector list: it is now read as the source list is, and an Outlook entry i
 `CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
 `day inbox` still needs Python there until it reads a day with saved results (PR #2156).
 `day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
-In a home with no data folder yet, every native command makes it first with mode 0700, as Python does, so `day plan` and `day next` answer there (#2512).
+In a home with no data folder yet, a native command that reads or writes data makes it first with mode 0700, as Python does, so `day plan` and `day next` answer there (#2512).
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
@@ -14372,7 +14372,11 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
+A saved pay-band file with a lone surrogate is read and shown as Python does it (#2127).
+With a company to fetch, such a file goes to Python, before the token is read and before any request.
+A number such as `1e400` or a very big integer was already read natively.
+A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
+So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14381,7 +14385,7 @@ With no company, it says that careerbrew cannot make the `jobs` folder and exits
 
 - Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
-- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the input this client cannot hold.
 - Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
