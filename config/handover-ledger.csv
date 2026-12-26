@@ -862,9 +862,11 @@ GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
 serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995
 checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
-checkup,"The refresh or the collect reads an http address through an https:// proxy, which needs TLS to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name with a colon that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,"The refresh or the collect reads an address with a user name through a proxy, which Python sends to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect reads an http address through an https:// proxy, which needs TLS to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
+checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name with a colon that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
+checkup,"The refresh or the collect reads an address with a user name through a proxy, which Python sends to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
+checkup,"The refresh or the collect meets a proxy port written in digits of another script, or macOS proxy settings that cannot be read.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect meets an address that the native client would change on the way, such as one with a brace, a caret, a backtick or a dot segment.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
 checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
 checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
@@ -900,7 +902,7 @@ backup.restore,"Python restored into a folder with files and kept its own machin
 day.start;day.run,"goals.yaml holds a goal that is not a mapping, so fix that goal with careerbrew data edit goals.yaml.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,port,#2411
 day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::recent_day_files_ok;crates/cbcli/src/steps/rust15.rs::day_write_ready,state,port,#2413
-checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
+checkup,"A checkup or a reading refresh with a project name, or kind outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2261
