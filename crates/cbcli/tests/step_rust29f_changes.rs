@@ -341,6 +341,40 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// Older code could store one evidence id twice. The turn keeps the last copy.
+#[test]
+fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-twice",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let row = |title: &str| {
+        format!("{{\"id\": \"e1\", \"at\": \"2026-11-30T08:00:00+00:00\", \"kind\": \"feed\", \"title\": \"{title}\"}}\n")
+    };
+    for (rel, text) in [
+        ("work/tasks.yaml", TASKS.to_owned()),
+        ("work/evidence.jsonl", row("First copy") + &row("Last copy")),
+    ] {
+        let path = h.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    // On, without starting a watcher.
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-twice");
+    one_turn(&h, &Side::Native);
+    let kept = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(
+        kept.contains("Last copy") && !kept.contains("First copy"),
+        "{kept}"
+    );
+}
+
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
@@ -1173,6 +1207,28 @@ fn a_work_turn_reads_kept_records_like_python() {
         age_cursors(&h);
         same_turn(&h, id);
     }
+}
+
+/// A work hour with one hour digit is a time, as `planner._at` reads it.
+#[test]
+fn a_work_turn_with_a_short_work_hour_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-work-short-hour";
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + "work_start: '9:00'\nwork_end: '17:5'\n").unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, id);
 }
 
 /// The turn's evidence source: a marked event of today joins the evidence,
@@ -2381,6 +2437,108 @@ fn a_start_with_run_pages_off_prints_like_python() {
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
 }
 
+/// The start that reads no source: only its lists can stop it.
+const UNREFRESHED: &[&str] = &["start", "--no-watch", "--no-web", "--no-refresh"];
+
+/// A home with run pages off that holds `text` at `rel`.
+fn with_list(id: &'static str, rel: &str, text: &str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    let path = h.data.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    keep(&h);
+    h
+}
+
+/// Python stops on the list, and the native start gives the same lines, exit
+/// code, files and events. Returns what it printed.
+fn same_stop(h: &Home, label: &str) -> String {
+    let start = oracle::start_with(h, UNREFRESHED, |_, text| text);
+    let mut want = oracle::answer(
+        &format!("refresh/{label}"),
+        serde_json::json!([start, false]),
+        || {
+            let python = run(h, UNREFRESHED, &Side::Python, false);
+            let console = run(h, UNREFRESHED, &Side::Console, false);
+            assert_eq!(console, python, "{label}: via the console script");
+            serde_json::json!({"python": oracle::result(&python)})
+        },
+    );
+    let direct = run(h, UNREFRESHED, &Side::Native, false);
+    assert_eq!(direct.code, Some(2), "{label}: {}", direct.stdout);
+    assert_eq!(
+        oracle::result(&direct),
+        want["python"].take(),
+        "{label}: natively"
+    );
+    direct.stdout
+}
+
+/// `_say_inbox` and `runs.start` read the kind of an inbox item, and Python
+/// stops on the first one that is missing.
+#[test]
+fn a_text_start_stops_at_an_inbox_item_with_no_kind_like_python() {
+    strict(NOW);
+    let item =
+        |id: &str| format!(r#"{{"status":"open","type":"question",{id}"kind":"k","text":"t"}}"#);
+    let inbox = |rows: &[String]| format!(r#"{{"items":[{}]}}"#, rows.join(","));
+    let good = item(r#""id":"q1","#);
+    let no_kind = r#"{"status":"open","type":"question","id":"q9","text":"t"}"#.to_owned();
+
+    let h = with_list(
+        "rust29f-text-no-kind",
+        "day/inbox.json",
+        &inbox(&[good, no_kind.clone()]),
+    );
+    let said = same_stop(&h, "text start with an item with no kind");
+    assert!(said.contains("getting started: "), "{said}");
+    assert!(said.contains("question q1"), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+
+    // Past the five listed rows, Python prints every line and then stops.
+    let mut rows: Vec<String> = (0..5).map(|n| item(&format!(r#""id":"q{n}","#))).collect();
+    rows.push(no_kind);
+    let h = with_list("rust29f-text-sixth", "day/inbox.json", &inbox(&rows));
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
+    keep(&h);
+    let said = same_stop(&h, "text start with a sixth item with no kind");
+    assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
+    assert!(said.contains("change a default: "), "{said}");
+    assert!(said.ends_with("error: 'kind'\n"), "{said}");
+}
+
+/// The getting started line reads the watcher state. Python prints the lines
+/// before it and stops with its own parse error; the native start names the
+/// file instead. Native only, so the two last lines may differ.
+#[test]
+fn a_text_start_stops_before_the_checklist_on_a_broken_watcher_state() {
+    strict(NOW);
+    for (id, text) in [
+        ("rust29f-text-watch-json", "{"),
+        ("rust29f-text-watch-list", "[1]"),
+    ] {
+        let h = with_list(id, "day/watch.json", text);
+        let got = observe(&h, UNREFRESHED, &Side::Native);
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        let lines: Vec<&str> = got.stdout.lines().collect();
+        assert!(lines[0].starts_with("today: "), "{id}: {got:?}");
+        assert!(lines[1].starts_with("for you: "), "{id}: {got:?}");
+        assert_eq!(
+            &lines[2..],
+            ["error: day/watch.json cannot be read, so delete day/watch.json and try again."],
+            "{id}: {got:?}"
+        );
+        assert!(
+            got.events.iter().any(|row| row.contains("cli.error")),
+            "{id}: {got:?}"
+        );
+    }
+}
+
 /// A promise that is still open and past its day, as `work promise add` saves
 /// it.
 const PROMISED: &str = "projects:\n  promise-0a1b2c3d:\n    incarnation_id: eb0545af2e5943528118c819014d6c69\n    created_at: '2026-11-28T15:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the sample notes\n    promise:\n      event: ''\n      to: Sam\n      due: '2026-11-28'\n      made_at: '2026-11-28T10:00:00-05:00'\n      steps: {}\n";
@@ -2834,4 +2992,78 @@ fn a_work_turn_runs_two_connectors_like_python() {
     replies(&mut h, FOUND);
     age_cursors(&h);
     connector_turn(&h, id, "connector.run", true);
+}
+
+/// A running watcher with no work, ready for one turn. `keep` the home after
+/// each later edit: a turn starts from the kept copy.
+fn idle(id: &'static str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+#[test]
+fn a_turn_beside_an_empty_feed_or_evidence_file_matches_python() {
+    strict(NOW);
+    for (id, rel) in [
+        ("rust29f-empty-evidence", "work/evidence.jsonl"),
+        ("rust29f-empty-feed", "work/feed/events.jsonl"),
+    ] {
+        let h = idle(id);
+        plant(&h, &[(rel, "")]);
+        keep(&h);
+        same_turn(&h, rel);
+    }
+}
+
+/// `inbox.candidates` reads an absent title as empty text.
+#[test]
+fn a_turn_that_rebuilds_beside_a_note_with_no_title_matches_python() {
+    strict(NOW);
+    let h = idle("rust29f-untitled-note");
+    plant(
+        &h,
+        &[
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n",
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"n1\", \"impact\": \"half the time\", \
+                 \"kind\": \"note\"}\n",
+            ),
+            // A shipped result: the empty title must not answer its impact question.
+            ("day/2026-11-30.jsonl", SHIPPED),
+        ],
+    );
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    keep(&h);
+    same_turn(&h, "a note with no title");
+}
+
+/// `int(version)` takes a bool and a float, and no turn reads the saved pid.
+#[test]
+fn a_turn_on_an_odd_watcher_state_matches_python() {
+    strict(NOW);
+    for (id, name, value) in [
+        ("rust29f-version-bool", "version", serde_json::json!(true)),
+        ("rust29f-version-float", "version", serde_json::json!(2.0)),
+        ("rust29f-pid-text", "pid", serde_json::json!("x")),
+        ("rust29f-pid-zero", "pid", serde_json::json!(0)),
+    ] {
+        let h = idle(id);
+        edit_state(&h, |state| {
+            state.insert(name.into(), value.clone());
+        });
+        keep(&h);
+        same_turn(&h, id);
+    }
 }

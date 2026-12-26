@@ -3,6 +3,8 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/update_checkout.rs"]
+mod update_checkout;
 use common::*;
 use oracle::{assert_same, prepare_setup};
 
@@ -72,6 +74,7 @@ fn home(id: &'static str, mode: &str, launcher: &str) -> Home {
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(&mut h, "FAKE_MODE", mode);
     with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    update_checkout::linked_checkout(&mut h, &repo(), true);
     h
 }
 
@@ -116,6 +119,9 @@ esac"#,
     with_env(&mut h, "NATIVE", BIN);
     let out = observe(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{out:?}");
+    // Without this, a run that starts no child passes too.
+    let child = std::fs::read_to_string(h.home.join("child")).unwrap_or_default();
+    assert!(child.contains("not installed"), "{child:?}");
 }
 
 #[test]
@@ -177,7 +183,7 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
 #[test]
 fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     strict(NOW);
-    let h = home("map-update-plan", "current", MARK);
+    let h = home("map-update-plan", "behind", MARK);
     let snap = h.home.parent().unwrap().with_file_name("snap").join("data");
     let source = h._dir.path().join("source");
     let installed = snap.join("plugins/sample");
@@ -201,6 +207,16 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     restore(&h);
     let out = observe_current(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(update["updated"], true);
+    // The git stand-in puts the plugin source in this checkout, so the list
+    // names the plugin and not the folder. The recorded update without a
+    // plugin (`map-update-agent`) proves the file name.
+    assert_eq!(
+        update["changed_files"],
+        serde_json::json!(["plugin:sample"])
+    );
     let plan = observe_current(&h, &["day", "run", "--json"], &Side::Native);
     assert_eq!(plan.code, Some(0), "{}", plan.stdout);
     assert!(

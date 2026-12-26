@@ -3,7 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW=2026-10-19T09:00
 browser_story  # own port and output folder: browser stories run in parallel
-"$ROOT/.venv/bin/careerbrew" init >/dev/null
+cb init >/dev/null
 expect "$(CAREERBREW_TEST_OWNER= cb goals set "Learn hashing" --kind learn </dev/null || true)" "only you set goals" "an agent (no terminal) cannot set goals"
 expect "$(cb goals show)" "no upcoming goal" "nothing was set"
 out="$(CAREERBREW_TEST_OWNER=1 cb goals set "Learn hashing" --kind learn --topics "arrays and hashing" --minutes 60)"

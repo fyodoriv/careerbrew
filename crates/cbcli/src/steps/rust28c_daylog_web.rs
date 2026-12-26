@@ -5,7 +5,7 @@
 //! write: a refusal leaves the folder and the event log as they were.
 use super::{daylog, emit, Ctx, DayPlan, F};
 use crate::{events, registry::Registry, Env};
-use careerbrew_day::pm_report;
+use careerbrew_day::{pm_learn, pm_report};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json::{self, J};
@@ -213,6 +213,9 @@ fn run(dry: bool, remote_calendars: bool, preview: daylog::Preview) -> Option<St
         reg: &reg,
     };
     let vault = Context::from_env().ok()?;
+    // The plan makes the work folder, so PM edits that cannot be read stop here.
+    let edits = careerbrew_feed::read_jsonl(&ctx.root, pm_learn::HISTORY).ok()?;
+    pm_learn::rules(&ctx.root, Some(&edits)).ok()?;
     let slack_source = has_slack_source(&ctx, &vault)?;
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.

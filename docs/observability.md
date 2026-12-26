@@ -164,6 +164,8 @@ Careerbrew rejects malformed collector addresses before connecting. It drops non
 
 Read the total back: `careerbrew telemetry users --days 28` (issue #365, the careerbrew bet's measure) asks the read-only PostHog query API (`POST /api/projects/<id>/query/` on `eu.posthog.com`, a HogQL `count(DISTINCT distinct_id)` of `cli.run` events in the window) and prints that one number on its last line. One stderr line says it counts public installs only: a corporate machine never sends to PostHog, so corporate use is never in it. It needs a PostHog personal API key with scope `query:read`, which you type once with `careerbrew secret set posthog_personal_key` (`CAREERBREW_POSTHOG_PERSONAL_KEY` overrides it; empty means no key). It prints no id, event, or key; with no key it exits 2 and names the fix, and on any other failure it exits 1 with no number. `--project <id>` picks the project (default: the key's current project, `@current`). Tests read a recorded answer (`tests/fixtures/http/eu.posthog.com/`).
 
+The checkup page shows one short line, as `telemetry.brief()` does: it writes nothing, so it makes no install id and it never shows one. `scripts/checkup.sh` asks a current built program (`__telemetry-brief`) first. With none, a `.venv` answers with `telemetry.brief()`, and the script takes the host name and an odd day off its line; when that fails, the built program is asked, and no error text reaches the page. The line holds no host name, and it says off when a plugin names another sink or the plugin policy cannot be read.
+
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
 Across installs: the PostHog dashboard "careerbrew: product and performance" has one tile per tile section of [`telemetry-tiles.md`](telemetry-tiles.md) (its last section is the four command timing tiles). This machine's own totals: `careerbrew metrics field`. Agents (`/careerbrew`) send the owner here for these answers.
@@ -291,7 +293,7 @@ their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
 
-- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. Python still handles run history, telemetry status and run pages. The checkup records its result in the same machine state file.
+- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. The native checkup-runs command records history. The native renderer reads the page setting and writes the page. The checkup calls `__telemetry-brief` to avoid creating an install ID. The checkup records its result in the same machine state file.
 - `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO` polls GitHub with `gh`. It reports changes after the first snapshot. Set `--interval` and `--timeout` in seconds. They default to 60 and 1800. A rate limit keeps the last complete snapshot and delays the next read by at least five minutes.
 
 - **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
@@ -386,3 +388,28 @@ a web request with no reachable handler do not count. Logging off leaves
 no observations. A failed hand-over log write also leaves a gap and
 does not stop dispatch. Starting the Rust CLI directly skips the console
 counter. A zero only describes the recorded window.
+
+## Native checkup pages (#2463)
+
+The list of the Python callers in train BZ (`ad8f142cf`, 26 December 2026) is in commit `2f7e9b221`.
+It lists direct calls, shared test helpers, migration recorders and related fixtures.
+Recorded suites replay saved answers without an interpreter. A live comparison still runs the reference.
+Rows for hooks and simulated commands describe text fixtures only.
+The last column marks files also changed by one of the seven migration PRs reviewed for this pass.
+
+The repository checkup and deployment tests use a fresh temporary home per case.
+Each test process caches the renderer path returned by Cargo.
+The deployment test reads the saved blocker command even when the Python package is absent.
+
+For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.
+For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
+The indexed HTML, latest page and checkup copy use the same bytes.
+A standalone log remains personal.
+If the native renderer exits 64 before writing because HOME is missing, the Rust checkup retries once with the account home for that child alone.
+Both attempts use the same native path filter. Other failures do not trigger a second write.
+
+- **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
+- **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
+- **Success**: 0 live interpreter calls for reports and 0 failing checkup cases.
+- **Pivot**: At 1 page, privacy or exit-code mismatch, separate the affected case before rollout.
+- **Anchor**: issue #2463 of this repository.

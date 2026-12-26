@@ -38,9 +38,10 @@ cb work feed add - >/dev/null <<'JSON'
 {"id": "jira:t1", "source": "jira", "kind": "transition", "actor": "me", "at": "2026-10-16T19:00:00Z", "title": "Moved a ticket to review", "project": null}
 JSON
 cb work note "Paired with Sam on PROJ-31 retries" >/dev/null
-"$ROOT/.venv/bin/python" -c 'from careerbrew import store
-from careerbrew.work import evidence
-store.append_jsonl(evidence.evidence_path(), [{"id": "acme:7", "kind": "external", "title": "Moved the ledger job to the new queue PROJ-40", "at": "2026-10-16T10:30:00", "tags": [], "origin": "plugin:acme"}])'
+{ data_cat work/evidence.jsonl
+  echo '{"at": "2026-10-16T10:30:00", "id": "acme:7", "kind": "external", "origin": "plugin:acme", "tags": [], "title": "Moved the ledger job to the new queue PROJ-40"}'
+} > "$SCRATCH/evidence.jsonl"
+data_write work/evidence.jsonl < "$SCRATCH/evidence.jsonl"
 # 3. A plugin passes the rows; a tooling group never matches rows.
 cat > "$SCRATCH/rows.json" <<'JSON'
 {"ticket_projects": ["PROJ"],
@@ -68,17 +69,17 @@ expect "$html" "Moved the ledger job to the new queue" "a plugin row with no off
 refute "$html" 'class="key">UTF-8' "UTF-8 is never a ticket key"
 expect "$html" '<ul class="talk"><li>Decode UTF-8 file names (1 commit).</li><li>Moved a ticket to review (1 event).</li></ul>' "UTF-8 stays in its own speaking bullet; a null feed project is Other work"
 refute "$html" "Search ranking" "a row nobody's work matched stays out"
-"$ROOT/.venv/bin/python" - "$page" <<'PY'
-import sys
-s = open(sys.argv[1], encoding="utf-8").read()
-row = s.split('class="row mine"><h2>Order export', 1)[1].split("</section>", 1)[0]
-assert row.index('class="talk"') < row.index('class="status"') < row.index('class="evidence"'), "talking point, status, evidence"
-assert "export skill" not in row, "tooling work never matches a row, even by word"
-tooling = s.split("<h2>Tooling</h2>", 1)[1].split("</section>", 1)[0]
-assert "feat: export skill for agents" in tooling
-PY
+marker='class="row mine"><h2>Order export'
+row="${html#*"$marker"}"; [ "$row" != "$html" ] || fail "no row for Order export"
+row="${row%%</section>*}"
+talk="${row%%'class="talk"'*}"; status="${row%%'class="status"'*}"; evidence="${row%%'class="evidence"'*}"
+[ "${#talk}" -lt "${#status}" ] && [ "${#status}" -lt "${#evidence}" ] && [ "${#evidence}" -lt "${#row}" ] ||
+  fail "talking point, status, evidence"
+refute "$row" "export skill" "tooling work never matches a row, even by word"
+tooling="${html#*'<h2>Tooling</h2>'}"; [ "$tooling" != "$html" ] || fail "no Tooling section"
+expect "${tooling%%</section>*}" "feat: export skill for agents" "the tooling work is in its own section"
 # 5. Issue #229: an agent's talking point (--talk) and an action careerbrew does not collect (--extra), kept for this window.
-python3 -c 'import json; print(json.dumps({"Order export": "x" * 201}))' > "$SCRATCH/long.json"
+jq -n '{"Order export": ("x" * 201)}' > "$SCRATCH/long.json"
 expect "$(cb work standup --talk "$SCRATCH/long.json" 2>&1 || true)" "at most 200 characters" "error case: a talking point that is too long"
 printf '[{"title": "Ranking sync", "at": "2026-10-16T14:00:00", "kind": "meeting", "row": "Nope"}]' > "$SCRATCH/bad-extra.json"
 expect "$(cb work standup --extra "$SCRATCH/bad-extra.json" 2>&1 || true)" "is not a row you report on" "error case: an action names a row that is not there"

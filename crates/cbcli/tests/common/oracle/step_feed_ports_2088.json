@@ -871,6 +871,63 @@
       },
       "served": true,
       "start": "844ef33002794b10784b2425ee5babfbc578ce1c42ad4a8b570208af8b5ba9e3"
+    },
+    "a_rules_file_with_a_merge_key_is_served#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "pull",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.feed.ingest\";new\": 4;pruned\": 0;source_kind\": \"pagerduty\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.pull\";new\": 4;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 141 17b9d2a96645becb",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 2308 818e291768740251",
+          "work/feed/feed-cycle.json 316 21e56c13940881dc",
+          "work/feed/originals.jsonl 1702 44d27b02346649f2"
+        ],
+        "stdout": "pulled 1 source(s): 4 new, 0 updated, 0 error(s)\n"
+      },
+      "served": true,
+      "start": "1905f5cc14fbec20418a3a9b5e9cfd0c50a91a16916a7774cacf18b8ab8379dd"
+    },
+    "a_rules_file_with_a_merge_key_is_served#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 1;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/evidence.jsonl 314 76382df2f5b0a6ab",
+          "work/feed-rules.yaml 141 17b9d2a96645becb"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "38cc3917256704090893263c4b91b5ca741324c669f78fcd0e35f4168ed2fff7"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

@@ -1,1 +1,1 @@
-crates/cbcli/tests/step_sealed_records.rs,keep-native,rust-00,Compare draft and profile edits plus concept and review storage with Python
+crates/cbcli/tests/step_sealed_records.rs,keep-native,rust-00,Replay draft and profile edits plus sealed record errors against recorded Python results

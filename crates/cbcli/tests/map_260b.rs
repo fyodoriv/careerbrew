@@ -227,6 +227,8 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     );
     assert_eq!(checkout(&managed)["for"], json!(["step:/notes"]));
     assert_eq!(checkout(&managed)["duplicate_of"], folder.to_str().unwrap());
+    assert_eq!(checkout(&folder)["commit"], head);
+    assert_eq!(checkout(&managed)["commit"], head);
     let watched = start["watch"].as_array().unwrap();
     assert!(watched.contains(&json!(folder.to_str().unwrap())));
     assert!(!watched.contains(&json!(managed.to_str().unwrap())));

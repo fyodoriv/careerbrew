@@ -184,19 +184,27 @@ fn unreadable_destination_prevents_the_first_write() {
                 };
                 assert!(got.stdout.contains(message), "{args:?}");
                 assert!(got.events.iter().any(|event| event.contains("vaulterror")));
-                if common::repo().join(".venv/bin/python").is_file() {
-                    let want = common::observe(&h, &args, &Side::Python);
-                    assert_eq!(want.code, got.code, "{args:?}");
-                    assert_eq!(want.stdout, got.stdout, "{args:?}");
-                    assert_eq!(want.events, got.events, "{args:?}");
-                    let lock = common::file_line(".approvals.json.lock", b"");
-                    let mut python_files = want.files;
-                    python_files.retain(|file| file != &lock);
-                    assert_eq!(python_files, got.files, "{args:?}");
-                    assert_eq!(fs::read(&path).unwrap(), old);
-                    assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
-                    assert!(want.events.iter().any(|event| event.contains("vaulterror")));
-                }
+                let start = oracle::start_with(&h, &args, |name, text| {
+                    if name == "approvals.json" {
+                        // The wrong key and nonce change on each run.
+                        format!("unreadable approval record ({})", text.len())
+                    } else {
+                        text
+                    }
+                });
+                let want = oracle::answer(
+                    &format!("unreadable-approval-{missing}"),
+                    serde_json::json!([start, missing]),
+                    || {
+                        let mut want = common::observe(&h, &args, &Side::Python);
+                        let lock = common::file_line(".approvals.json.lock", b"");
+                        want.files.retain(|file| file != &lock);
+                        assert_eq!(fs::read(&path).unwrap(), old);
+                        assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+                        oracle::result(&want)
+                    },
+                );
+                assert_eq!(oracle::result(&got), want, "{args:?}");
             } else {
                 assert_eq!(got.code, Some(64), "{args:?}");
                 assert!(got.stdout.is_empty(), "{args:?}");

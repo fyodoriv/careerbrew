@@ -210,15 +210,27 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     let port = fake_web();
     let mut h = home("rust28j-web", port, tracked(port));
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
-    let pid = std::process::id();
-    let state = format!("{{\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
-    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let file = h.data.join("day/web-token.json");
     std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
     // A renewal needs a server that could start.
     server::named_front_here(&mut h);
     let child = children_only(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    // The tracked server is the one of this build: the named front.
+    let (_, front) = h
+        .env
+        .iter()
+        .rfind(|(k, _)| k == "CAREERBREW_WEB_BIN")
+        .unwrap();
+    let meta = std::fs::metadata(front).unwrap();
+    let changed = meta.modified().unwrap();
+    let nanos = changed.duration_since(std::time::UNIX_EPOCH).unwrap();
+    let build = format!("{}-{}", meta.len(), nanos.as_nanos());
+    let pid = std::process::id();
+    let state = format!(
+        "{{\"build\": \"{build}\", \"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}"
+    );
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
     let saved = std::fs::read_to_string(&file).unwrap();
@@ -501,8 +513,12 @@ fn start_files(h: &Home) -> Vec<String> {
         if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
             out.push(format!("{rel}: sealed"));
         } else {
-            // The recorded Python side predates the saved server kind (#1499).
+            // The recorded Python side predates the saved server kind (#1499),
+            // and the build is this program's own (#2011).
             let text = text
+                .split_inclusive('\n')
+                .filter(|line| !line.trim_start().starts_with("\"build\":"))
+                .collect::<String>()
                 .replace("\"kind\": \"python\",\n  ", "")
                 .replace("\"kind\": \"native\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));

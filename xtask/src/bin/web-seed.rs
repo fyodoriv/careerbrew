@@ -1,41 +1,157 @@
-//! Seed the synthetic data root for the browser suites (#2246).
+//! Seed the synthetic data roots of the browser suites (#2246).
 //!
 //! `web-seed <fixtures folder>`; `tests/e2e/web-seed-and-serve.sh` sets the
 //! environment, runs this, then serves. Each step is one `careerbrew` command,
-//! run by the release program. Python runs a step only when the program hands
-//! it over (exit 64), when there is no release build (not on CI: the seed
-//! stops there), or with `CAREERBREW_NATIVE=off`.
+//! run by the release program. A missing build or failed step stops the seed.
+//! A hand-over (exit 64) is a failed step too, so this program notes no
+//! hand-over for the story runner.
+//! The command census supplies its own Cargo-built binary with
+//! `CAREERBREW_WEB_SEED_TEST_BIN` and requires every step to finish natively.
 
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
+use careerbrew_xtask::native_program::{check, RELEASE};
 use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, TimeDelta, Weekday};
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The day `tests/fixtures/feed/web-asks.jsonl` is dated around.
 const FIXTURE_DAY: (i32, u32, u32) = (2026, 10, 19);
 const TIME: &str = "%Y-%m-%dT%H:%M:%S";
 
+// Process lifetime only: the signal handler stores one flag.
+static STOP: AtomicBool = AtomicBool::new(false);
+extern "C" fn stop(_: libc::c_int) {
+    STOP.store(true, Ordering::Relaxed);
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [fix] = args.as_slice() else {
-        eprintln!("usage: web-seed <fixtures folder>");
-        return ExitCode::from(2);
+    let (next, fix) = match args.as_slice() {
+        [fix] => (false, Path::new(fix)),
+        [flag, fix] if flag == "--next-step" => (true, Path::new(fix)),
+        _ => {
+            eprintln!("usage: web-seed [--next-step] <fixtures folder>");
+            return ExitCode::from(2);
+        }
     };
-    let Some(home) = test_home() else {
+    // The Next step case makes its own home. A home it is given must be a test home all the same.
+    let named = std::env::var_os("CAREERBREW_HOME").is_some_and(|v| !v.is_empty());
+    let home = test_home();
+    if home.is_none() && (!next || named) {
         eprintln!("web seed requires a test home");
         return ExitCode::from(2);
+    }
+    let done = match home {
+        Some(home) if !next => seed(&home, fix),
+        _ => next_step(fix),
     };
-    match seed(&home, Path::new(fix)) {
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(fault) => {
             eprintln!("web seed: {fault}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// The made-up home of the Next step case (`web/e2e/feed.spec.ts`): the end of
+/// work at 17:30, one open ask and no task. The native front beside this program
+/// serves it with no Python until a signal.
+fn next_step(fix: &Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| e.to_string();
+    let day = std::env::var("CAREERBREW_NEXT_STEP_DAY")
+        .map_err(|_| "CAREERBREW_NEXT_STEP_DAY is not set")?;
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        // SAFETY: a process-lifetime handler that only stores a flag, set before any child starts.
+        if unsafe { libc::signal(signal, stop as *const () as libc::sighandler_t) } == libc::SIG_ERR
+        {
+            return Err(fail(std::io::Error::last_os_error()));
+        }
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-next-step-")
+        .tempdir()
+        .map_err(fail)?;
+    let root = scratch.path();
+    let home = root.join("home");
+    std::fs::create_dir(&home).map_err(fail)?;
+    for (name, path) in [
+        ("HOME", home.clone()),
+        ("XDG_CONFIG_HOME", home.join("config")),
+        ("XDG_CACHE_HOME", home.join("cache")),
+        ("XDG_STATE_HOME", home.join("state")),
+        ("CAREERBREW_HOME", root.join("data")),
+        ("CAREERBREW_KEY_FILE", root.join("key")),
+        ("CAREERBREW_PAIR_KEY_FILE", root.join("pair")),
+        ("CAREERBREW_BACKUP_DIRS", root.join("backups")),
+        ("CAREERBREW_COMMANDS_DIR", root.join("commands")),
+        ("CAREERBREW_PUBLIC_CARDS", root.join("cards")),
+        ("CAREERBREW_CLAUDE_CONFIG", home.join("claude.json")),
+        ("CAREERBREW_CODEX_CONFIG", home.join("codex.toml")),
+        ("CAREERBREW_NATIVE_REPO", repo.clone()),
+    ] {
+        std::env::set_var(name, path);
+    }
+    for (name, value) in [
+        ("CAREERBREW_NOW", format!("{day}T17:16:00")),
+        ("CAREERBREW_EVENTS", "off".into()),
+        ("CAREERBREW_LLM", "off".into()),
+        ("CAREERBREW_NOTIFY", "off".into()),
+        ("CAREERBREW_POSTHOG_KEY", String::new()),
+        ("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9".into()),
+    ] {
+        std::env::set_var(name, value);
+    }
+    let program = |name: &str| std::env::current_exe().map(|seed| seed.with_file_name(name));
+    let native = program("careerbrew-native").map_err(fail)?;
+    let row = std::fs::read_to_string(fix.join("feed/next-step-ask.jsonl")).map_err(fail)?;
+    let mut row: Value = serde_json::from_str(row.trim()).map_err(|e| e.to_string())?;
+    row["at"] = json!(format!("{day}T16:00:00"));
+    for (argv, stdin) in [
+        (&["config", "set", "work_end", "17:30"][..], String::new()),
+        (&["work", "feed", "add", "-"][..], format!("{row}\n")),
+    ] {
+        let (code, errors) = call(&native, argv, &stdin, &[])?;
+        if code != Some(0) {
+            return Err(format!("`careerbrew {}` failed\n{errors}", argv.join(" ")));
+        }
+    }
+    let mut front = Command::new(program("web-component").map_err(fail)?)
+        .args(["serve", "--port", "0", "--dist"])
+        .arg(repo.join("web/dist"))
+        .env("CAREERBREW_SERVE_TOKEN", "e2e-token-not-secret")
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(fail)?;
+    let served = announce(&mut front);
+    let _ = front.kill();
+    let _ = front.wait();
+    served
+}
+
+/// Print the address of `front` in the words Playwright waits for, and stay until a signal.
+fn announce(front: &mut std::process::Child) -> Result<(), String> {
+    let mut lines = BufReader::new(front.stdout.take().ok_or("no front output")?);
+    let mut line = String::new();
+    lines.read_line(&mut line).map_err(|e| e.to_string())?;
+    let address = line
+        .strip_prefix("careerbrew web app (native): ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .ok_or("the native front did not announce its port")?;
+    println!("careerbrew next-step fixture: {address}");
+    while !STOP.load(Ordering::Relaxed) {
+        if front.try_wait().map_err(|e| e.to_string())?.is_some() {
+            return Err("the native front stopped".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// Python's `cli._test_owner` check of the marker: only a fixture can opt a
@@ -54,38 +170,16 @@ fn test_home() -> Option<PathBuf> {
 }
 
 struct Seed {
-    repo: PathBuf,
-    /// `CAREERBREW_NATIVE=off`: every step runs on Python.
-    python_only: bool,
-    /// `CI=true`: a missing release build stops the seed.
-    on_ci: bool,
+    program: PathBuf,
 }
 
 impl Seed {
-    /// The two switches, read through `env`. A release program that is not the build of the sources in `repo`
-    /// stops the seed: without this, a machine seeds with whatever it built last.
     fn new(repo: PathBuf, env: impl Fn(&str) -> Option<OsString>) -> Result<Seed, String> {
-        let is = |name: &str, value: &str| env(name).is_some_and(|set| set == value);
-        let python_only = is("CAREERBREW_NATIVE", "off");
-        let native = repo.join("target/release/careerbrew-native");
-        if !python_only && native.is_file() {
-            let check = Command::new("bash")
-                .args(["scripts/build-native.sh", "--check"])
-                .current_dir(&repo)
-                .env_remove("CAREERBREW_NATIVE_BIN")
-                .status()
-                .map_err(|e| format!("scripts/build-native.sh --check did not run: {e}"))?;
-            if !check.success() {
-                return Err(format!(
-                    "{} is not the build of the current sources: run scripts/build-native.sh, then start the seed again",
-                    native.display()
-                ));
-            }
-        }
+        let program = env("CAREERBREW_WEB_SEED_TEST_BIN")
+            .map_or_else(|| PathBuf::from(RELEASE), PathBuf::from);
+        check(&repo, &program)?;
         Ok(Seed {
-            on_ci: is("CI", "true"),
-            repo,
-            python_only,
+            program: repo.join(program),
         })
     }
 
@@ -95,27 +189,7 @@ impl Seed {
 
     /// One command: its output is dropped, and a failure stops the seed.
     fn run(&self, argv: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(), String> {
-        let native = self.repo.join("target/release/careerbrew-native");
-        if !self.python_only && self.on_ci && !native.is_file() {
-            return Err(format!(
-                "no release program at {}: on CI the seed does not run on Python instead (scripts/build-native.sh)",
-                native.display()
-            ));
-        }
-        let mut done = None;
-        if !self.python_only && native.is_file() {
-            let out = call(&native, argv, stdin, env)?;
-            if out.0 != Some(64) {
-                done = Some(out);
-            }
-        }
-        let (code, errors) = match done {
-            Some(out) => out,
-            None => {
-                note_python(argv);
-                call(&self.repo.join(".venv/bin/careerbrew"), argv, stdin, env)?
-            }
-        };
+        let (code, errors) = call(&self.program, argv, stdin, env)?;
         if code != Some(0) {
             return Err(format!(
                 "`careerbrew {}` exited {}\n{errors}",
@@ -154,21 +228,6 @@ fn call(
         out.status.code(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     ))
-}
-
-/// Counted with the other Python starts of the stories (`scripts/e2e.sh`).
-fn note_python(argv: &[&str]) {
-    let Some(path) = std::env::var_os("E2E_PYTHON_STARTS") else {
-        return;
-    };
-    let words = argv.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(path)
-    {
-        let _ = writeln!(file, "web-seed\t{words}");
-    }
 }
 
 /// Each event of the work feed fixture moves from its Monday to the pinned day
@@ -522,17 +581,24 @@ mod tests {
     }
 
     #[test]
-    fn the_seed_reads_its_two_switches_by_their_names() {
-        // Answers for one exact name only: another name reads as unset.
-        let seed = |name: &'static str, value: &'static str| {
-            let env = move |asked: &str| (asked == name).then(|| OsString::from(value));
-            let seed = Seed::new(PathBuf::from("no-such-repo"), env).unwrap();
-            (seed.python_only, seed.on_ci)
-        };
-        assert_eq!(seed("CAREERBREW_NATIVE", "off"), (true, false));
-        assert_eq!(seed("CI", "true"), (false, true));
-        assert_eq!(seed("CAREERBREW_NATIVE", "on"), (false, false));
-        assert_eq!(seed("CI", "false"), (false, false));
+    fn explicit_program_receives_the_command_and_input() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("fixture");
+        std::fs::write(
+            &program,
+            r#"#!/bin/sh
+read -r input
+[ "$*:$input:$CAREERBREW_TEST_OWNER" = "work note:sample:1" ]
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let seed = Seed::new(folder.path().to_owned(), |key| {
+            (key == "CAREERBREW_WEB_SEED_TEST_BIN").then(|| program.clone().into_os_string())
+        })
+        .unwrap();
+        seed.run(&["work", "note"], "sample\n", &[]).unwrap();
     }
 
     #[test]
@@ -552,21 +618,15 @@ mod tests {
         check(1);
         let fault = Seed::new(repo.to_path_buf(), |_| None).err().unwrap();
         assert!(fault.contains("run scripts/build-native.sh"), "{fault}");
-        // A seed that runs every step on Python does not use the program.
         let off = |name: &str| (name == "CAREERBREW_NATIVE").then(|| OsString::from("off"));
-        assert!(Seed::new(repo.to_path_buf(), off).is_ok());
+        assert!(Seed::new(repo.to_path_buf(), off).is_err());
     }
 
     #[test]
-    fn on_ci_the_seed_stops_without_a_release_build() {
+    fn missing_release_stops_the_seed() {
         let folder = tempfile::tempdir().unwrap();
-        let seed = Seed {
-            repo: folder.path().to_path_buf(),
-            python_only: false,
-            on_ci: true,
-        };
-        let fault = seed.cb(&["init"]).unwrap_err();
-        assert!(fault.starts_with("no release program at "), "{fault}");
+        let fault = Seed::new(folder.path().to_owned(), |_| None).err().unwrap();
+        assert!(fault.starts_with("no program at "), "{fault}");
     }
 
     #[test]

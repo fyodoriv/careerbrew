@@ -19,8 +19,8 @@
 //! - stdout may not be UTF-8 for non-ASCII output.
 use super::machine_facts;
 use super::unowned::{
-    canon_int, emit_fields, html_esc, json_int, ok, printable, reports_folder, review_clock_ok,
-    shown_root, summaries, PAGE_CSS,
+    canon_int, emit_fields, html_esc, json_int, ok, reports_folder, review_clock_ok, shown_root,
+    summaries, PAGE_CSS,
 };
 use super::Ctx;
 use crate::args::Parsed;
@@ -350,6 +350,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         pass: "ok  ",
         headline: format!("corporate readiness: {}/{total}", total - bad),
         terms: &terms,
+        utf8: super::unowned::utf8_stdout(),
     };
     finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
         .ok()
@@ -373,6 +374,15 @@ pub(super) struct Checks<'a> {
     pub pass: &'a str,
     pub headline: String,
     pub terms: &'a [String],
+    /// Python's stdout takes text outside ASCII.
+    pub utf8: bool,
+}
+
+impl Checks<'_> {
+    /// The printed text, or None when Python could print it differently.
+    fn printed(&self, text: String) -> Option<String> {
+        (self.utf8 || text.is_ascii()).then_some(text)
+    }
 }
 
 /// The step lines (`run_say`) and `report.finish` of a checks run, given
@@ -447,7 +457,9 @@ pub(super) fn finish_checks(
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     );
     if !pages {
-        return Ok(printable(say_all(&lines, checks.terms)).and_then(|text| ok(text, code)));
+        return Ok(checks
+            .printed(say_all(&lines, checks.terms))
+            .and_then(|text| ok(text, code)));
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
@@ -471,7 +483,7 @@ pub(super) fn finish_checks(
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
-    let Some(stdout) = printable(say_all(
+    let Some(stdout) = checks.printed(say_all(
         &[
             format!("page: {page_path}"),
             format!(

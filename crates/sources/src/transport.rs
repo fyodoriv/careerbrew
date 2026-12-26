@@ -327,9 +327,20 @@ impl Transport {
         if !matches!(self, Self::Network { .. }) {
             return false;
         }
-        let sent = url.trim().split('#').next().unwrap_or_default();
-        (http::rewritten(sent) && decodes_host(sent))
+        let sent = before_fragment(url.trim());
+        (changed_by_ureq(sent) && decodes_host(sent))
             || matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
+    }
+
+    /// True when `get_as_urllib` ends this address with no request: a plain
+    /// proxy gets the whole address, which must be ASCII.
+    pub fn refuses_unsent(&self, url: &str) -> bool {
+        let sent = urllib_url(url);
+        matches!(self, Self::Network { .. })
+            && sent.failure.is_none()
+            && url.trim().starts_with("http://")
+            && !sent.clean.is_ascii()
+            && proxied(&sent.clean)
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -340,7 +351,7 @@ impl Transport {
         allowed: Option<&[String]>,
     ) -> Result<Value> {
         if let Self::Recorded(root) = self {
-            return http::get_json(root, url, allowed);
+            return http::get_json(root, before_fragment(url), allowed);
         }
         let mut all = vec![("Accept", "application/json".to_owned())];
         all.extend(headers.iter().cloned());
@@ -648,13 +659,24 @@ pub struct UrllibUrl {
     pub failure: Option<&'static str>,
 }
 
+/// The address without its fragment, which `urllib` cuts at the last `#`.
+pub(crate) fn before_fragment(url: &str) -> &str {
+    url.rsplit_once('#').map_or(url, |(before, _)| before)
+}
+
+/// True when `ureq` would send another path than `urllib` does: it also
+/// cuts at a `#` that `urllib` keeps.
+fn changed_by_ureq(sent: &str) -> bool {
+    http::rewritten(sent) || sent.contains('#')
+}
+
 /// `urllib.request.Request` and `http.client` over one address: the fragment
 /// is dropped, a space or control character is `InvalidURL`, a path or query
 /// outside ASCII is `UnicodeEncodeError`, and a user name stays part of the
 /// host name, which then resolves to nothing (`URLError`).
 pub fn urllib_url(url: &str) -> UrllibUrl {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    let url = before_fragment(url);
     let Some((scheme, rest)) = url.split_once("://") else {
         return UrllibUrl {
             clean: url.to_owned(),
@@ -1095,12 +1117,14 @@ const PROXY_UNREAD: &str =
 /// matched against, as in `urllib`.
 fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(sent, _)| sent);
+    // A plain proxy gets the fragment too.
+    let fragment = url.contains('#');
+    let url = before_fragment(url);
     let (scheme, rest) = url.split_once("://")?;
     let netloc = rest.split(['/', '?', '#']).next()?;
     let authority = netloc.to_ascii_lowercase();
     let named = authority.contains('@');
-    let changed = http::rewritten(url) && !decodes_host(url);
+    let changed = changed_by_ureq(url) && !decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1115,7 +1139,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         }
     } else {
         match plain_route(&authority) {
-            Ok(Some((address, login))) if named || changed => (address, login, false),
+            Ok(Some((address, login))) if named || changed || fragment => (address, login, false),
             Ok(None) if changed => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
                 if behind_a_proxy(&value) {
@@ -1196,7 +1220,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
-        ProxyProblem::Unknown => SourceError::connector(PROXY_UNREAD),
+        ProxyProblem::Unknown | ProxyProblem::SystemRead => SourceError::connector(PROXY_UNREAD),
         ProxyProblem::Unreachable => SourceError::new(
             "URLError",
             "<urlopen error the proxy setting names no server>",
@@ -1345,6 +1369,8 @@ pub enum ProxyProblem {
     Unreachable,
     /// A form this client does not read as `urllib` does.
     Unknown,
+    /// Both attempts to read the machine settings failed.
+    SystemRead,
 }
 
 /// The proxies the variables name, by scheme, each with its variable.
@@ -1385,9 +1411,9 @@ fn tunnel_rule(
 ) -> std::result::Result<Option<String>, ProxyProblem> {
     let set = environment_proxies(env);
     if set.is_empty() {
-        // `urllib` asks macOS itself, not `scutil`: with no answer from the
-        // tool there is no proxy to take.
-        return system_tunnel(&system().unwrap_or_default(), authority);
+        // A failed read leaves the route unknown. Only a successful read
+        // can establish that a direct request is allowed.
+        return system_tunnel(&system().map_err(|()| ProxyProblem::SystemRead)?, authority);
     }
     let no_proxy = |name: &str| {
         (name == "no_proxy")
@@ -1589,8 +1615,14 @@ fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, h
             && system())
 }
 
+fn read_proxy_with_retry(
+    mut read: impl FnMut() -> std::result::Result<String, ()>,
+) -> std::result::Result<String, ()> {
+    read().or_else(|()| read())
+}
+
 /// What `scutil --proxy` prints: empty off macOS, an error when it gives no
-/// answer. Read once in a process.
+/// answer. Cache the outcome for the process.
 fn system_settings() -> std::result::Result<String, ()> {
     static SETTINGS: OnceLock<std::result::Result<String, ()>> = OnceLock::new();
     SETTINGS
@@ -1598,12 +1630,14 @@ fn system_settings() -> std::result::Result<String, ()> {
             if !cfg!(target_os = "macos") {
                 return Ok(String::new());
             }
-            let mut command = Command::new("/usr/sbin/scutil");
-            command.arg("--proxy");
-            match run(command, None, SCUTIL_LIMIT) {
-                Ok((true, text)) => Ok(text),
-                _ => Err(()),
-            }
+            read_proxy_with_retry(|| {
+                let mut command = Command::new("/usr/sbin/scutil");
+                command.arg("--proxy");
+                match run(command, None, SCUTIL_LIMIT) {
+                    Ok((true, text)) => Ok(text),
+                    _ => Err(()),
+                }
+            })
         })
         .clone()
 }
@@ -1841,6 +1875,12 @@ fn request(
             Err(ureq::Error::Transport(error)) => {
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
+                }
+                if public.is_some() && error.kind() == ureq::ErrorKind::BadStatus {
+                    return Err(SourceError::new(
+                        "BadStatusLine",
+                        "malformed HTTP status line",
+                    ));
                 }
                 // A stream caller prints the cause by the name `urllib` gives it.
                 let why = if keep_partial {
@@ -2122,7 +2162,7 @@ pub fn outlook_device_poll(
     allowed: Option<&[String]>,
 ) -> Result<OutlookTokens> {
     let url = outlook_form_url(tenant, "token");
-    poll_token(transport, &url, client, flow, allowed)
+    poll_token(transport, &url, client, flow, allowed, std::thread::sleep)
 }
 
 /// Python's `OSError`: what `urllib` raises for the network and for a status.
@@ -2150,6 +2190,7 @@ fn poll_token(
     client: &str,
     flow: OutlookDevice,
     allowed: Option<&[String]>,
+    mut sleep: impl FnMut(Duration),
 ) -> Result<OutlookTokens> {
     let deadline = Instant::now() + flow.expires;
     let mut interval = flow.interval;
@@ -2191,11 +2232,19 @@ fn poll_token(
         if Instant::now() + interval > deadline {
             return Err(SourceError::connector("outlook: sign-in did not finish: the code expired (fix: run `careerbrew connect outlook` again)"));
         }
-        std::thread::sleep(interval);
+        sleep(interval);
     }
 }
 
+#[cfg(test)]
+static TEST_LOGIN: OnceLock<SocketAddr> = OnceLock::new();
+
 fn outlook_form_url(tenant: &str, leaf: &str) -> String {
+    #[cfg(test)]
+    if let Some(addr) = TEST_LOGIN.get() {
+        assert!(addr.ip().is_loopback());
+        return format!("http://{addr}/{leaf}");
+    }
     format!(
         "{LOGIN}/{}/oauth2/v2.0/{leaf}",
         form_encode(tenant).replace('+', "%20")
@@ -2284,13 +2333,29 @@ fn refreshed(
     }
     let url = outlook_form_url(&tenant, "token");
     let refresh = secret(reference)?;
+    refresh_grant(transport, &url, &client, &refresh, allowed, |new| {
+        if let Some(service) = reference.strip_prefix("keychain:") {
+            // A locked Keychain can keep the old token; this read goes on.
+            let _ = store_keychain(service, new);
+        }
+    })
+}
+
+fn refresh_grant(
+    transport: &Transport,
+    url: &str,
+    client: &str,
+    refresh: &str,
+    allowed: Option<&[String]>,
+    store_rotated: impl FnOnce(&str),
+) -> Result<(String, f64)> {
     let answer = transport
         .post_form(
-            &url,
+            url,
             &[
                 ("grant_type", "refresh_token"),
-                ("client_id", &client),
-                ("refresh_token", &refresh),
+                ("client_id", client),
+                ("refresh_token", refresh),
                 ("scope", SCOPES),
             ],
             allowed,
@@ -2306,12 +2371,8 @@ fn refreshed(
     }
     let token = crate::text(crate::field(&answer, "access_token"));
     let new = crate::text(crate::field(&answer, "refresh_token"));
-    if let Some(service) = reference.strip_prefix("keychain:") {
-        if !new.is_empty() {
-            // Microsoft rotates it. With a locked Keychain the old one still
-            // works, so this read goes on.
-            let _ = store_keychain(service, &new);
-        }
+    if !new.is_empty() {
+        store_rotated(&new);
     }
     let seconds = crate::field(&answer, "expires_in")
         .and_then(Value::as_f64)
@@ -2381,6 +2442,10 @@ mod tests {
     /// that closes with unread bytes can reset the connection, and then the
     /// client does not see the answer.
     fn request(stream: &mut TcpStream) -> String {
+        request_parts(stream).0
+    }
+
+    fn request_parts(stream: &mut TcpStream) -> (String, Vec<u8>) {
         let mut head = Vec::new();
         let mut byte = [0u8; 1];
         while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
@@ -2391,8 +2456,9 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("content-length:"))
             .map_or(0, |value| value.trim().parse().unwrap());
-        stream.read_exact(&mut vec![0; length]).unwrap();
-        head
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).unwrap();
+        (head, body)
     }
 
     /// A loopback server that gives one answer per connection and returns
@@ -2485,6 +2551,17 @@ mod tests {
     }
 
     #[test]
+    fn a_public_page_with_a_malformed_status_names_the_protocol_error() {
+        let (base, server) = serve(vec!["invalid status\r\n\r\n".to_owned()]);
+        let url = base.replace("127.0.0.1", "live-link.example.invalid");
+        let error = NET
+            .public_page(&url, None, 100, link_fixture_addresses)
+            .unwrap_err();
+        assert_eq!(error.class, "BadStatusLine");
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
     fn the_token_is_sent_and_a_same_origin_redirect_is_followed() {
         let (base, server) = serve(vec![
             answer("302 Found", "Location: /next\r\n", ""),
@@ -2522,6 +2599,181 @@ mod tests {
             .get_json("https://example.org/", &[], Some(&allowed))
             .unwrap_err();
         assert!(error.message.contains("allowed_hosts"));
+    }
+
+    #[test]
+    fn the_sign_in_keeps_waiting_through_an_http_error() {
+        for (initial, next, waits) in [
+            (String::new(), "authorization_pending", [5, 5]),
+            (
+                answer("503 Service Unavailable", "", ""),
+                "authorization_pending",
+                [5, 5],
+            ),
+            (
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                "slow_down",
+                [5, 10],
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let (sent, seen) = std::sync::mpsc::channel();
+            let requests = sent.clone();
+            let server = thread::spawn(move || {
+                for reply in [
+                    initial,
+                    answer(
+                        "400 Bad Request",
+                        "",
+                        &serde_json::json!({"error":next}).to_string(),
+                    ),
+                    answer(
+                        "200 OK",
+                        "",
+                        r#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}"#,
+                    ),
+                ] {
+                    let mut stream = accept(&listener);
+                    assert!(request(&mut stream).starts_with("post "));
+                    requests.send(None).unwrap();
+                    // An empty reply closes the socket without a status line.
+                    stream.write_all(reply.as_bytes()).unwrap();
+                }
+            });
+            let flow = OutlookDevice {
+                device_code: "synthetic-code".into(),
+                user_code: "SYNTH".into(),
+                verification_uri: String::new(),
+                expires: Duration::from_secs(60),
+                interval: Duration::from_secs(5),
+            };
+            let tokens = poll_token(&NET, &url, "synthetic-client", flow, None, |wait| {
+                sent.send(Some(wait)).unwrap();
+            })
+            .unwrap();
+            assert_eq!(tokens.refresh, "synthetic-refresh");
+            server.join().unwrap();
+            let [first, second] = waits.map(Duration::from_secs);
+            assert_eq!(
+                seen.try_iter().collect::<Vec<_>>(),
+                [None, Some(first), None, Some(second), None]
+            );
+        }
+    }
+
+    #[test]
+    fn calendar_then_connector_rotate_the_keychain_once() {
+        use serde_json::json;
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        // Only the isolated test process can see the fake security program.
+        if std::env::var_os("CB_ROTATION_CHILD").is_none() {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let tool = root.join("security");
+            fs::write(
+                &tool,
+                r#"#!/bin/sh
+case "$1" in
+    find-generic-password)
+        [ "$3" = synthetic-calendar ] || exit 1
+        echo synthetic-old ;;
+    -i)
+        read -r line
+        echo "$line" >> "$HOME/writes" ;;
+    *) exit 1 ;;
+esac
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+            let done = Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .env("HOME", root)
+                .env("LOGNAME", "synthetic")
+                .env("PATH", root)
+                .env("CAREERBREW_HOME", root.join("data"))
+                .env("CB_ROTATION_CHILD", "1")
+                .args([
+                    "--exact",
+                    "transport::tests::calendar_then_connector_rotate_the_keychain_once",
+                ])
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+            assert_eq!(
+                fs::read_to_string(root.join("writes")).unwrap(),
+                "add-generic-password -U -s synthetic-calendar -a synthetic -w synthetic-rotated\n"
+            );
+            return;
+        }
+
+        let sandbox = PathBuf::from(std::env::var_os("HOME").unwrap());
+        assert_eq!(std::env::var_os("PATH").unwrap(), sandbox.as_os_str());
+        assert!(sandbox.join("security").is_file());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        TEST_LOGIN.set(addr).unwrap();
+        let api = format!("http://{addr}");
+        let server = thread::spawn(move || {
+            let meeting = |title| {
+                json!({"subject": title, "isOrganizer":true,
+                "start":{"dateTime":"2026-10-19T09:00:00Z"}, "end":{"dateTime":"2026-10-19T10:00:00Z"}})
+            };
+            for (index, reply) in [
+                json!({"access_token":"synthetic-access", "refresh_token":"synthetic-rotated"}),
+                json!({"value":[meeting("Focus time"), meeting("Design review")]}),
+                json!({"value":[meeting("Design review")]}),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let mut stream = accept(&listener);
+                let (head, body) = request_parts(&mut stream);
+                if index == 0 {
+                    assert!(head.starts_with("post /token "));
+                    let fields = String::from_utf8(body).unwrap();
+                    let fields: Vec<_> = fields.split('&').collect();
+                    assert!(fields.contains(&"grant_type=refresh_token"));
+                    assert!(fields.contains(&"refresh_token=synthetic-old"));
+                } else {
+                    assert!(head.starts_with("get /me/calendarview?"));
+                    assert!(head.contains("authorization: bearer synthetic-access"));
+                    assert!(head.contains(if index == 1 { "$top=100" } else { "$top=500" }));
+                }
+                stream
+                    .write_all(answer("200 OK", "", &reply.to_string()).as_bytes())
+                    .unwrap();
+            }
+        });
+        let cfg = json!({"kind":"outlook","auth":"device","token":"keychain:synthetic-calendar","client_id":"synthetic","api":api});
+        let mut fetch = |url: &str| {
+            let bearer = outlook_bearer(&NET, &cfg, None)?;
+            NET.get_json(url, &[("Authorization", format!("Bearer {bearer}"))], None)
+        };
+        let events = crate::calendar::graph_calendar(
+            chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap(),
+            crate::calendar::zone("UTC").unwrap(),
+            &api,
+            &mut fetch,
+        )
+        .unwrap();
+        assert_eq!(
+            events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(),
+            ["Focus time", "Design review"]
+        );
+        // The component accepts env references only. Both fetches use the same device config.
+        std::env::set_var("CB_COMPONENT_TOKEN", "synthetic");
+        let mut component = cfg.clone();
+        component["token"] = json!("env:CB_COMPONENT_TOKEN");
+        let items = crate::connectors::run(&component, "user", &mut fetch, false).unwrap();
+        assert_eq!(items[0]["title"], "Organized: Design review");
+        server.join().unwrap();
     }
 
     #[test]
@@ -2675,7 +2927,22 @@ mod tests {
             assert_eq!(rule(Ok(&format!("{on}{lines}"))), to(address), "{lines}");
         }
         assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
-        assert_eq!(rule(Err(())), Ok(None));
+        assert_eq!(rule(Ok("")), Ok(None));
+        assert_eq!(rule(Err(())), Err(ProxyProblem::SystemRead));
+    }
+
+    #[test]
+    fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
+            let mut answers = [Err(()), second.clone()].into_iter();
+            assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);
+            assert!(answers.next().is_none());
+        }
+        let mut once = [Ok(String::new())].into_iter();
+        assert_eq!(
+            read_proxy_with_retry(|| once.next().unwrap()),
+            Ok(String::new())
+        );
     }
 
     #[test]
@@ -2900,26 +3167,52 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_in_keeps_waiting_through_an_http_error() {
-        let (base, server) = serve(vec![
-            answer("503 Service Unavailable", "", ""),
-            answer("429 Too Many Requests", "", ""),
-            answer(
-                "200 OK",
-                "",
-                r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+    fn sign_in_records_each_delay_before_the_next_poll() {
+        for (first, second, expected) in [
+            (
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                answer("400 Bad Request", "", r#"{"error":"slow_down"}"#),
+                [5, 10],
             ),
-        ]);
-        let flow = OutlookDevice {
-            device_code: "synthetic-device-code".to_owned(),
-            user_code: "SYNTH000".to_owned(),
-            verification_uri: String::new(),
-            expires: Duration::from_secs(30),
-            interval: Duration::from_millis(10),
-        };
-        let tokens = poll_token(&NET, &base, "synthetic-client", flow, None).unwrap();
-        assert_eq!(tokens.access, "synthetic-access");
-        assert_eq!(server.join().unwrap().len(), 3);
+            (
+                answer("503 Service Unavailable", "", ""),
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                [5, 5],
+            ),
+        ] {
+            let (base, server) = serve(vec![
+                first,
+                second,
+                answer(
+                    "200 OK",
+                    "",
+                    r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+                ),
+            ]);
+            let flow = OutlookDevice {
+                device_code: "synthetic-device-code".to_owned(),
+                user_code: "SYNTH000".to_owned(),
+                verification_uri: String::new(),
+                expires: Duration::from_secs(30),
+                interval: Duration::from_secs(5),
+            };
+            let mut delays = Vec::new();
+            let tokens = poll_token(&NET, &base, "synthetic-client", flow, None, |delay| {
+                delays.push(delay);
+            })
+            .unwrap();
+            assert_eq!(tokens.refresh, "synthetic-refresh");
+            assert_eq!(delays, expected.map(Duration::from_secs));
+            assert_eq!(server.join().unwrap().len(), 3);
+        }
     }
 
     #[test]
@@ -2936,6 +3229,74 @@ mod tests {
         }
         let kept = sign_in_unreachable(SourceError::connector("synthetic refusal"));
         assert_eq!(kept.message, "synthetic refusal");
+    }
+
+    #[test]
+    fn two_graph_reads_share_one_refresh_and_keep_the_rotated_token() {
+        let meeting = |title: &str| {
+            serde_json::json!({"value": [{
+                "subject": title,
+                "start": {"dateTime": "2026-10-19T09:00:00Z"},
+                "end": {"dateTime": "2026-10-19T10:00:00Z"}
+            }]})
+            .to_string()
+        };
+        let (base, server) = serve(vec![
+            answer(
+                "200 OK",
+                "",
+                r#"{"access_token":"synthetic-access","refresh_token":"synthetic-rotated"}"#,
+            ),
+            answer("200 OK", "", &meeting("Focus time")),
+            answer("200 OK", "", &meeting("Design review")),
+        ]);
+        let mut rotated = Vec::new();
+        let mut fetch = |url: &str| {
+            let bearer = kept_for_process(
+                &NET,
+                "keychain:synthetic-two-graph-reads",
+                || {
+                    refresh_grant(
+                        &NET,
+                        &format!("{base}/token"),
+                        "synthetic-client",
+                        "synthetic-old",
+                        None,
+                        |new| rotated.push(new.to_owned()),
+                    )
+                },
+                || Ok(()),
+            )?;
+            NET.get_json(url, &[("Authorization", format!("Bearer {bearer}"))], None)
+        };
+        for title in ["Focus time", "Design review"] {
+            let events = crate::calendar::graph_calendar(
+                chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap(),
+                crate::calendar::zone("UTC").unwrap(),
+                &base,
+                &mut fetch,
+            )
+            .unwrap();
+            let titles: Vec<_> = events.iter().map(|event| event.title.as_str()).collect();
+            assert_eq!(titles, [title]);
+        }
+        assert_eq!(rotated, ["synthetic-rotated"]);
+        let requests = server.join().unwrap();
+        assert!(requests[0].starts_with("post /token "), "{requests:?}");
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|head| head.starts_with("post "))
+                .count(),
+            1
+        );
+        for request in &requests[1..] {
+            assert!(request.starts_with("get /me/calendarview?"), "{request}");
+            assert!(
+                request.contains("authorization: bearer synthetic-access"),
+                "{request}"
+            );
+        }
     }
 
     #[test]
@@ -3069,6 +3430,7 @@ mod tests {
         for (address, clean, failure) in [
             ("http://h.example/a?q=1#f", "http://h.example/a?q=1", None),
             ("http://h.example?q#f", "http://h.example/?q", None),
+            ("http://h.example/a#b#f", "http://h.example/a#b", None),
             (
                 "http://h.example/a b",
                 "http://h.example/",

@@ -5,7 +5,7 @@
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDateTime, TimeZone, Utc};
-use num_like::to_i64;
+pub(crate) use num_like::to_i64;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
