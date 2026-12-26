@@ -338,7 +338,7 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
     assert_eq!(piped(native(true), noted).status.code(), Some(64));
     assert_eq!(piped(native(false), noted).status.code(), Some(2));
     // The same for a proof that only Python can build.
-    let local = r#"[{"claim":"x","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
+    let local = r#"[{"claim":"x","status":"merged","role":"led","date":"2026-11-03","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
     assert_eq!(piped(native(true), local).status.code(), Some(64));
     assert!(!h.data.join("work/proofs/records.jsonl").exists());
     let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
