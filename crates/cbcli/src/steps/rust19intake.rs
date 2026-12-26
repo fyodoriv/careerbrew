@@ -960,9 +960,11 @@ fn source_refusal(item: &Value) -> Option<&'static str> {
         None | Some(Value::Bool(_)) => {
             Some("a source needs fetched_at: when its snapshot was read")
         }
-        // Python reads more ISO forms, so only a clear non-time is refused here.
+        // Python reads more ISO forms, and each starts with a year. Only a
+        // text with no year is refused here.
         Some(Value::String(text)) => {
-            (!text.chars().any(|c| c.is_ascii_digit())).then_some(BAD_FETCH)
+            let year = careerbrew_policy::text::strip(text).bytes().take(4);
+            (year.filter(u8::is_ascii_digit).count() < 4).then_some(BAD_FETCH)
         }
         Some(value @ Value::Number(_)) => fetch_stamp(value).is_none().then_some(BAD_FETCH),
         Some(_) => None,

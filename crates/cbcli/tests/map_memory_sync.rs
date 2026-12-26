@@ -230,8 +230,21 @@ impl Fx {
     fn write(&self) -> Value {
         memory_sync::sync_out(self.root(), true).unwrap()
     }
+    /// A plugin whose policy lets an agent read business data.
+    fn let_business(&self) {
+        let at = "2026-10-01T09:00:00+00:00";
+        let lock = json!({"plugins": {"acme": {"commands": [], "exec_allowed": false,
+            "extends": null, "first_installed_at": at, "installed_at": at,
+            "local_path": "/synthetic/p", "name": "acme", "origin": "plugin:acme",
+            "source": "local-folder", "tree_sha256": "0".repeat(64), "version": "0.1.0"}}});
+        self.home.write(
+            "plugins/acme/careerbrew-plugin.yaml",
+            "name: acme\nversion: 0.1.0\npolicy:\n  agent_may_read_business: true\n",
+        );
+        self.home.write("plugins.lock.json", &lock.to_string());
+    }
     fn mark_personal(&self, id: &str) -> Value {
-        serde_json::from_str(&self.run(&["work", "feed", "mark", id, "--personal", "--json"]))
+        serde_json::from_str(&self.run(&["work", "feed", "mark", id, "personal", "--json"]))
             .unwrap()
     }
 }
@@ -694,9 +707,9 @@ fn the_sync_command_reads_without_business_reading() {
 fn the_sync_events_hold_no_content() {
     let fx = items();
     fx.append(EDIT);
-    std::env::set_var("CAREERBREW_EVENTS", "on");
-    memory_sync::run(fx.root(), true).unwrap();
-    std::env::set_var("CAREERBREW_EVENTS", "off");
+    fx.let_business();
+    // The command logs the sync events.
+    fx.run(&["work", "project", "sync"]);
     let log = fx.home.read("logs/events.jsonl");
     let names: BTreeSet<String> = log
         .lines()
