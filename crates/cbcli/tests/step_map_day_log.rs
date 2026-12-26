@@ -225,3 +225,83 @@ fn config_checks_what_it_saves() {
     step(&home, &["config", "set", "pm_email", "pm@example.com"]);
     refused(&home, &["config", "set", "pm_email", "not-an-email"]);
 }
+
+const DAY_END: &str = "2026-10-29T17:40:00+00:00";
+const CANARY: &str = "zq-endofday-canary-5";
+
+fn ended(id: &'static str) -> Home {
+    let settings =
+        "timezone: Etc/UTC\nwork_end: '17:30'\nwork_wrap_minutes: 30\nrun_pages: false\n";
+    let draft = format!("Daily update: {CANARY} shipped.");
+    home(
+        id,
+        &[
+            ("settings.yaml", settings.to_owned()),
+            ("day/pm-2026-10-29.md", draft),
+        ],
+    )
+}
+
+/// test_issue_265.py: `day end` shows the owner's edited draft as edited and
+/// prints no draft text for an agent; a second end of day adds nothing.
+#[test]
+fn day_end_prints_counts_not_the_draft() {
+    common::strict_here(DAY_END);
+    let home = ended("end-draft");
+    let said = step(&home, &["day", "end"]);
+    assert!(!said.contains(CANARY), "{said}");
+    assert!(
+        said.contains("careerbrew open --view dashboard") && said.contains("end of day:"),
+        "{said}"
+    );
+    let again = step(&home, &["day", "end", "--json"]);
+    let data: Value = serde_json::from_str(&again).unwrap();
+    assert_eq!(data["pm"]["edited"], true, "{again}");
+    assert!(!again.contains(CANARY), "{again}");
+}
+
+/// The open questions go into the handoff, and a loop only the agent can
+/// stop is named with its stop command.
+#[test]
+fn day_end_hands_off_questions_and_names_loops() {
+    common::strict_here(DAY_END);
+    let home = ended("end-handoff");
+    step(
+        &home,
+        &[
+            "day",
+            "question",
+            "add",
+            "/review-prs",
+            "Is the deploy done?",
+            "--recheck",
+            "https://example.com/deploys/1",
+        ],
+    );
+    step(
+        &home,
+        &[
+            "day",
+            "handoff",
+            "add",
+            "waiting",
+            "Waiting on the design review",
+        ],
+    );
+    step(
+        &home,
+        &["day", "loop", "add", "--kind", "cron", "--id", "cron-1"],
+    );
+    let (got, _) = oracle::compare_live(&home, &["day", "end"], true, "day end with a loop");
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(
+        got.stdout.contains("careerbrew day loop stop --id cron-1"),
+        "{got:?}"
+    );
+    seed::snapshot(&home);
+    let handoff = read(&home, "day/handoff-2026-10-29.json");
+    assert!(
+        handoff.contains("deploys/1") && handoff.contains("design review"),
+        "{handoff}"
+    );
+}
