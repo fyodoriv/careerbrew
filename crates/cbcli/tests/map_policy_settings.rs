@@ -639,6 +639,11 @@ fn goals_and_the_search_start_turn_the_study_session_on() {
         assert_eq!(got["arguments"]["learn"], json!("learn"), "{case}");
         assert_eq!(got["arguments"]["interview"], json!("job-switch"), "{case}");
     }
+    let home = Home::new(&[QUIET]);
+    for name in ["synthetic", "example"] {
+        home.ok(NOW, &["plugin", "add", &plugin(&home, name, "")]);
+    }
+    check(&mode(&home, ""), &["indie"], false, "personal with plugins");
 }
 
 /// `test_corporate_with_a_refused_plugin_and_a_job_goal_still_never_runs_job_switch`:
@@ -689,6 +694,7 @@ fn a_corporate_machine_never_reads_a_damaged_job_search() {
         assert_eq!(accessed(), std::time::UNIX_EPOCH);
         let update = ["day", "update", "/careerbrew", "--status", "running"];
         home.ok(NOW, &update);
+        assert_eq!(accessed(), std::time::UNIX_EPOCH);
         assert_eq!(home.read("jobs/search.json"), body);
     }
 }
