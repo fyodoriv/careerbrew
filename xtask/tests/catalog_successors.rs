@@ -555,10 +555,7 @@ fn job_plan_only_adds_the_funnel_choice_to_jobs_metric() {
     let metric = old.iter_mut().find(|row| name(row) == "jobs.metric");
     let args = metric.expect("jobs.metric")["args"].as_array_mut().unwrap();
     let arg = args.iter_mut().find(|arg| arg["name"] == "name").unwrap();
-    arg["choices"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!("funnel"));
+    arg["choices"].as_array_mut().unwrap().push(json!("funnel"));
     assert_eq!(new, old);
     assert_http_delta("ops-install-v16", "job-plan-v17", &new);
 }

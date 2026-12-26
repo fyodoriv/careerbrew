@@ -85,6 +85,25 @@ fn page_rows() {
     assert_eq!(got["target"]["milestones"], json!([]));
     let first = got["next"][0]["command"].as_str().unwrap();
     assert!(first.starts_with("careerbrew goals set"), "{first}");
+    // The newest trends page is read as text: its script never shows.
+    let old = "<html><title>Old week</title><h2>Changes this week</h2><ul><li>old</li></ul></html>";
+    let new = concat!(
+        "<html><head><title>Job trends: Mon Nov 30</title><script>var x='CANARYSCRIPT'</script>",
+        "</head><body><h2>Changes this week</h2><ul><li>Remote staff roles up</li><li>b</li>",
+        "<li>c</li><li>d</li></ul><h2>Companies to watch</h2><p>Northwind</p></body></html>"
+    );
+    let home = Home::new(&[
+        ("out/reports/job-trends-2026-11-23.html", old),
+        ("out/reports/job-trends-2026-11-30.html", new),
+    ]);
+    let news = center(&home, NOW)["news"].clone();
+    assert_eq!(news["date"], "2026-11-30");
+    assert_eq!(news["days_old"], 7);
+    assert_eq!(news["title"], "Job trends: Mon Nov 30");
+    let first =
+        json!({"heading": "Changes this week", "items": ["Remote staff roles up", "b", "c"]});
+    assert_eq!(news["sections"][0], first);
+    assert!(!news.to_string().contains("CANARYSCRIPT"), "{news}");
     let home = Home::new(&[GOAL, STARTED]);
     let target = center(&home, NOW)["target"].clone();
     assert_eq!(target["role"], "Staff engineer, remote");
@@ -501,7 +520,7 @@ fn plan_rows() {
 fn late_check_and_recheck(plan: &Value) {
     // The late check follows the job-switch weeks, not the generic plan.
     let home = Home::new(&[GOAL]);
-    home.ok(NOW, &["jobs", "search-start", "--date", "2026-11-30"]);
+    home.ok(NOW, &["jobs", "plan", "--start", "2026-11-30"]);
     let got = center(&home, NOW);
     assert_eq!(got["target"]["plan_end"], "2027-02-28");
     assert_eq!(got["target"]["plan_late_days"], 0);
@@ -540,10 +559,7 @@ fn late_check_and_recheck(plan: &Value) {
     let fresh = with(plan.clone(), json!({"weeks": study_weeks(3)}));
     home.write("out/reports/job-switch-2026-12-05.json", &fresh.to_string());
     let got = center(&home, NOW);
-    assert!(
-        column(&got["next"], "id").contains(&"recheck"),
-        "probe: this line must fail once"
-    );
+    assert!(!column(&got["next"], "id").contains(&"recheck"), "{got}");
 }
 
 fn newer_and_older_files(plan: &Value) {

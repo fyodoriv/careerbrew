@@ -735,7 +735,7 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     let (code, out, err) = home.run_with(&day, &job, &["day", "run", "--json"]);
     assert_eq!(code, 0, "{out}{err}");
     let plan: Value = serde_json::from_str(&out).unwrap();
-    let done = plan["tracks"][0]["done_when"].as_str().unwrap();
+    let done = plan["mode"]["tracks"][0]["done_when"].as_str().unwrap();
     assert!(done.contains("times itself"), "{done}");
     assert!(done.contains("only untimed work"), "{done}");
     let doc = include_str!("../../../skills/careerbrew-work-day/tracks.md");
@@ -744,5 +744,5 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     let row = json!({"item": "x", "score": 1, "seconds": 1800, "at": "2026-12-01T15:00:00+00:00"});
     home.write("tutor/attempts.jsonl", &format!("{row}\n"));
     let got = jobs(&home, "2026-12-02", &["week"]);
-    assert_eq!(number(&got["values"]["hours-total"]), 0.6);
+    assert_eq!(number(&got["values"]["hours-total"]), 0.5);
 }
