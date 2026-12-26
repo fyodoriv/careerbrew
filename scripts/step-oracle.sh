@@ -184,26 +184,6 @@ record_twice() {
     for suite in "${suites[@]}"; do
         cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
             echo "$suite: the two recordings differ" >&2
-            python3 -I -c '
-import json, sys
-a, b = (json.load(open(p))["cases"] for p in sys.argv[1:3])
-def walk(x, y, at, out):
-    if x == y: return
-    if isinstance(x, dict) and isinstance(y, dict):
-        for k in sorted(set(x) | set(y)): walk(x.get(k), y.get(k), at + "." + k, out)
-    elif isinstance(x, list) and isinstance(y, list) and (at.endswith("signed") or at.endswith("files")):
-        out.append("%s -%s +%s" % (at, sorted(set(x) - set(y))[:6], sorted(set(y) - set(x))[:6]))
-    elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
-        for i, (p, q) in enumerate(zip(x, y)): walk(p, q, at + "." + str(i), out)
-    else:
-        p, q = json.dumps(x), json.dumps(y)
-        i = next((i for i, (c, d) in enumerate(zip(p, q)) if c != d), min(len(p), len(q)))
-        out.append("%s @%d %s | %s" % (at, i, p[max(0, i - 80):i + 60], q[max(0, i - 80):i + 60]))
-for key in sorted(set(a) | set(b)):
-    out = []
-    walk(a.get(key), b.get(key), "", out)
-    for line in out[:8]: print("DIFFER", key, line[:700])
-' "$scratch/first/$suite.json" "$fixtures/$suite.json" >&2
             diff <(jq -S . "$scratch/first/$suite.json") <(jq -S . "$fixtures/$suite.json") | head -c 3000 >&2
             exit 1
         }

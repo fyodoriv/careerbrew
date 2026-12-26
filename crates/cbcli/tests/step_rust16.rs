@@ -30,7 +30,7 @@ use common::*;
 use oracle::{assert_same, compare_live};
 use serde_json::{json, Value};
 use std::cell::Cell;
-use terminal::assert_same_tty;
+use terminal::{assert_same_tty, observe_tty};
 
 // Python answers are recorded (#2247). Only the pinned recorder starts Python
 // and the console script. A replay runs the native binary.
@@ -3666,7 +3666,7 @@ fn day_handoff_on_a_terminal_matches_python() {
     }
     let mut latin = prepare_setup(&HANDOFF_PLAIN);
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
-    assert_refused_tty(&latin, &["day", "handoff", "show"], "not UTF-8");
+    native_tty_refusal(&latin, &["day", "handoff", "show"], "not UTF-8");
 }
 
 #[test]
@@ -4360,11 +4360,9 @@ fn a_failed_outlook_read_adds_a_note_like_python() {
             let security = bin.join("security");
             std::fs::write(&security, "#!/bin/sh\nexit 36\n").unwrap();
             std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
-            let path = format!(
-                "{}:{}",
-                bin.display(),
-                std::env::var("PATH").unwrap_or_default()
-            );
+            let tools = std::env::var("CAREERBREW_TEST_TOOL_PATH")
+                .unwrap_or_else(|_| "/usr/bin:/bin".into());
+            let path = format!("{}:{tools}", bin.display());
             with_env(&mut home, "PATH", &path);
             with_env(
                 &mut home,
@@ -4960,7 +4958,7 @@ fn terminal_promise_lists_cover_odd_titles_closed_rows_and_none() {
         &["work", "promise", "list"][..],
         &["work", "promise", "list", "--json"],
     ] {
-        assert_refused_tty(&number, args, &format!("number title {args:?}"));
+        native_tty_refusal(&number, args, &format!("number title {args:?}"));
     }
     let untitled = list_home("tty-promise-untitled", &[tty_promise("''", "Sam", "", "")]);
     let closed = list_home(
@@ -5037,7 +5035,7 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
         assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
-        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+        native_tty_refusal(&latin, args, &format!("latin-1 {args:?}"));
     }
 }
 
@@ -5141,7 +5139,7 @@ fn terminal_proofs_refuse_a_field_of_the_wrong_shape() {
         ),
     ] {
         let home = proof_home(id, &proof_with(field, value), "zeta\n");
-        assert_refused_tty(&home, &["work", "proofs", "list"], id);
+        native_tty_refusal(&home, &["work", "proofs", "list"], id);
     }
 }
 
@@ -5162,7 +5160,7 @@ fn terminal_proofs_cover_an_empty_store_and_a_term_across_lines() {
         &["work", "proofs", "list"][..],
         &["work", "proofs", "view", "promo"],
     ] {
-        assert_refused_tty(&split, args, &format!("split term {args:?}"));
+        native_tty_refusal(&split, args, &format!("split term {args:?}"));
     }
 }
 
@@ -5195,7 +5193,7 @@ fn terminal_proofs_follow_plugin_redaction_and_refuse_without_utf8() {
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_PROOFS {
         assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
-        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+        native_tty_refusal(&latin, args, &format!("latin-1 {args:?}"));
     }
 }
 
