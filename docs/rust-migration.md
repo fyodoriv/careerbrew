@@ -15475,3 +15475,19 @@ Promotion scoring checks dimension membership first. It then compares tags
 on both the imported ladder and the evidence row. Maps contribute every key,
 even when its value is false. Text contributes individual characters.
 The inbox saves the highest-priority gap that remains after this credit.
+
+### Proof intake (#2436)
+
+Proof lists and cache indexes use the checked PyYAML reader. A YAML timestamp
+in the date field supplies its calendar day. JSONL imports use the vault JSON
+reader so a non-finite value in unused metadata cannot discard the row.
+The native replay requires all 20 recorded file cases to match Python.
+
+Only double-quoted YAML scalars interpret surrogate escapes. Plain,
+single-quoted and block text keep literal backslashes even in the same
+document as a double-quoted escape. On a JSON line, a valid pair
+of surrogate escapes still decodes together if another field has a lone
+surrogate. Structured snapshots use Python JSON spelling before conversion,
+so non-finite numbers do not become null. A non-finite round is invalid.
+In a snapshot object or list, a lone surrogate stays a JSON escape such as
+`\ud800`. Literal backslashes remain doubled in the saved JSON text.
