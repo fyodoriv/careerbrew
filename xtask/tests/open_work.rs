@@ -41,8 +41,22 @@ fn repo() -> tempfile::TempDir {
         &gh,
         r#"#!/bin/sh
 case "$*" in
-  "auth status") test "$DRAFT" = 1 ;;
-  *"state open"*) printf '17\tSynthetic change\ttopic\ttrue\n' ;;
+  "auth status") exit 0 ;;
+  "api user --jq .login") echo "${VIEWER:-fixture}" ;;
+  *"state all"*)
+    echo call >>.git/queries
+    if [ "$SLOW_GH" = 1 ]; then
+      echo $$ >.git/helper-pid
+      sleep 15 &
+      echo $! >.git/child-pid
+      wait
+    fi
+    test "$FAIL_GH" = 1 && exit 1
+    if [ -f .git/prs ]; then cat .git/prs; exit; fi
+    test "$DRAFT" = 1 || exit 0
+    printf 'OPEN\told-tip\ttopic\t17\ttrue\tSynthetic change\tmain\tfixture\n' ;;
+  *"state open"*) test "$DRAFT" = 1 || exit 0
+    printf '17\tSynthetic change\ttopic\ttrue\n' ;;
 esac
 "#,
     )
@@ -59,7 +73,8 @@ fn compare(root: &Path, draft: bool) -> String {
             Command::new(env!("CARGO_BIN_EXE_open-work"))
         } else {
             let mut cmd = Command::new("/bin/bash");
-            cmd.arg("scripts/open-work.sh");
+            // The historical parity fixtures deliberately use old commit dates.
+            cmd.args(["scripts/open-work.sh", "--all"]);
             cmd
         };
         let out = cmd
@@ -154,6 +169,244 @@ fn history() -> tempfile::TempDir {
 
 fn branch(root: &Path, name: &str) {
     git(root, &["switch", "-qc", name, "main"]);
+}
+
+fn scan(root: &Path) -> Command {
+    let mut cmd = Command::new("/bin/bash");
+    cmd.current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", format!("{}/scripts:/usr/bin:/bin", root.display()))
+        .arg("scripts/open-work.sh");
+    cmd
+}
+
+fn output(cmd: &mut Command) -> String {
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn failed_lookup_is_incomplete_and_retried() {
+    let dir = repo();
+    let root = dir.path();
+    let report = output(scan(root).env("FAIL_GH", "1"));
+    assert!(
+        report.contains("open-work incomplete") && !report.contains("none"),
+        "{report}"
+    );
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+    assert_eq!(
+        fs::read_to_string(root.join(".git/queries")).unwrap(),
+        "call\ncall\n"
+    );
+}
+
+#[test]
+fn failed_fetch_is_incomplete_and_retried() {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["remote", "add", "origin", "./missing-repository"]);
+    let report = output(&mut scan(root));
+    assert!(
+        report.contains("open-work incomplete: could not fetch origin") && !report.contains("none"),
+        "{report}"
+    );
+    git(root, &["remote", "remove", "origin"]);
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+}
+
+#[test]
+fn tag_on_main_does_not_hide_unpushed_topic() {
+    let dir = repo();
+    let root = dir.path();
+    fetched(root, "topic", "main");
+    commit_file(root, "pending", "new");
+    git(root, &["tag", "topic", "main"]);
+    let report = output(scan(root).arg("--all"));
+    assert!(
+        report.contains("branch topic: 1 unpushed commit(s)"),
+        "{report}"
+    );
+}
+
+#[test]
+fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
+    use std::{io::Write, process::Stdio, time::Instant};
+    let dir = history();
+    let root = dir.path();
+    branch(root, "old");
+    commit_file(root, "old.txt", "old work");
+    branch(root, "recent");
+    let recent = |name: &str| {
+        fs::write(root.join("new.txt"), name).unwrap();
+        git(root, &["add", "new.txt"]);
+        let out = Command::new("git")
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", "/usr/bin:/bin")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@localhost",
+                "commit",
+                "-qm",
+                name,
+                "--no-gpg-sign",
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(git(root, &["rev-parse", "HEAD"]))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let closed = recent("closed");
+    git(root, &["branch", "local-copy", &closed]);
+    let other = recent("other");
+    fetched(root, "other", &other);
+    let merged = recent("merged");
+    let tip = recent("new");
+    fetched(root, "recent", &tip);
+    fs::write(
+        root.join(".git/prs"),
+        format!(
+            "CLOSED\t{closed}\tdone-0\t1\tfalse\tClosed\tmain\n\
+         MERGED\t{merged}\trecent\t2\tfalse\tMerged\tmain\tpeer\n\
+         OPEN\tother-tip\treview\t3\ttrue\tReview\tmain\tfixture\n\
+         OPEN\tpeer-tip\tpeer-work\t5\tfalse\tPeer\tmain\tpeer\n\
+         MERGED\t{other}\tother\t4\tfalse\tOther\tstaging\n"
+        ),
+    )
+    .unwrap();
+    let mut refs = Command::new("git")
+        .current_dir(root)
+        .args(["update-ref", "--stdin"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = refs.stdin.take().unwrap();
+    for i in 0..1200 {
+        let oid = if i == 0 { &closed } else { &merged };
+        writeln!(input, "create refs/remotes/origin/done-{i} {oid}").unwrap();
+    }
+    drop(input);
+    assert!(refs.wait().unwrap().success());
+    let shim = root.join("scripts/git");
+    fs::write(
+        &shim,
+        "#!/bin/sh\necho \"$*\" >>.git/calls\nexec /usr/bin/git \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let start = Instant::now();
+    let first = scan(root).stdout(Stdio::piped()).spawn().unwrap();
+    let report = output(&mut scan(root));
+    assert_eq!(first.wait_with_output().unwrap().stdout, report.as_bytes());
+    assert!(start.elapsed().as_secs() < 60);
+    assert!(
+        report.contains("branch recent:") && report.contains("PR #3 (review, draft)"),
+        "{report}"
+    );
+    for name in ["local-copy", "done-0", "other"] {
+        assert!(report.contains(&format!("branch {name}:")), "{report}");
+    }
+    assert!(!report.contains("branch old:") && !report.contains("branch done-1:"));
+    assert!(!report.contains("PR #5"));
+    assert_eq!(output(&mut scan(root)), report);
+    assert_eq!(
+        fs::read_to_string(root.join(".git/queries")).unwrap(),
+        "call\n"
+    );
+    let all = output(scan(root).arg("--all"));
+    assert!(
+        all.contains("branch old:") && all.contains("branch recent:"),
+        "{all}"
+    );
+    let calls = fs::read_to_string(root.join(".git/calls")).unwrap();
+    assert!(
+        !calls.contains("done-") && calls.lines().count() < 150,
+        "{calls}"
+    );
+    git(root, &["tag", "archive/recent"]);
+    assert!(output(&mut scan(root)).contains("retired: branch recent"));
+    let peer = output(scan(root).env("VIEWER", "peer"));
+    assert!(peer.contains("PR #5") && !peer.contains("PR #3"), "{peer}");
+}
+
+#[test]
+fn stalled_git_preserves_finished_branches_and_counts_the_rest() {
+    let dir = history();
+    let root = dir.path();
+    for name in ["first", "second", "third"] {
+        branch(root, name);
+        commit_file(root, name, name);
+    }
+    // Remove the unused topic from the synthetic history.
+    git(root, &["branch", "-d", "topic"]);
+    let shim = root.join("scripts/git");
+    fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..refs/heads/second) echo $$ >.git/stalled-pid; exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
+    fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    let start = std::time::Instant::now();
+    let report = output(scan(root).arg("--all").env("OPEN_WORK_SECONDS", "2"));
+    assert!(start.elapsed().as_secs() < 10);
+    assert_stopped(root, "stalled-pid");
+    assert!(
+        report.contains("branch first:") && report.contains("2 branches not read"),
+        "{report}"
+    );
+    fs::remove_file(shim).unwrap();
+    assert!(output(scan(root).arg("--all")).contains("branch third:"));
+}
+
+fn assert_stopped(root: &Path, file: &str) {
+    let pid = fs::read_to_string(root.join(".git").join(file)).unwrap();
+    let state = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid.trim()])
+        .output()
+        .unwrap();
+    assert!(
+        state.stderr.is_empty() && (state.stdout.is_empty() || state.stdout.starts_with(b"Z")),
+        "{state:?}"
+    );
+}
+
+#[test]
+fn deadline_stops_initial_git_and_slow_gh_with_its_child() {
+    let dir = repo();
+    let root = dir.path();
+    let shim = root.join("scripts/git");
+    fs::write(
+        &shim,
+        "#!/bin/sh\necho $$ >.git/initial-pid\nexec sleep 15\n",
+    )
+    .unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+    for slow in ["git", "gh"] {
+        let start = std::time::Instant::now();
+        let report = output(scan(root).env("OPEN_WORK_SECONDS", "2").env("SLOW_GH", "1"));
+        assert!(start.elapsed().as_secs() < 10);
+        assert!(
+            report.contains("open-work incomplete") && !report.contains("none"),
+            "{report}"
+        );
+        if slow == "git" {
+            assert_stopped(root, "initial-pid");
+            fs::remove_file(&shim).unwrap();
+        } else {
+            assert_stopped(root, "helper-pid");
+            assert_stopped(root, "child-pid");
+        }
+    }
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+    assert_eq!(
+        fs::read_to_string(root.join(".git/queries")).unwrap(),
+        "call\ncall\n"
+    );
 }
 
 #[test]
