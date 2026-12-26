@@ -330,7 +330,7 @@ fn files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let name = path.strip_prefix(root).unwrap().display().to_string();
-        if path.is_dir() {
+        if path.symlink_metadata().unwrap().is_dir() {
             if name != "logs" {
                 files(root, &path, out);
             }
@@ -364,6 +364,76 @@ fn only_an_empty_regular_feed_lock_is_allowed() {
     std::os::unix::fs::symlink(other, path).unwrap();
     assert!(!empty_feed_lock(root.path(), name));
     assert!(!empty_feed_lock(root.path(), "work/extra-report.md"));
+}
+
+#[test]
+fn a_directory_symlink_is_visible_to_the_day_end_file_scan() {
+    let home = Home::new(SETTINGS);
+    let root = home.path("data");
+    let feed = root.join("work/feed");
+    std::fs::create_dir_all(&feed).unwrap();
+    let empty = home.path("empty-target");
+    std::fs::create_dir(&empty).unwrap();
+    std::os::unix::fs::symlink(empty, feed.join(".lock")).unwrap();
+    let mut found = Vec::new();
+    files(&root, &root, &mut found);
+    assert!(
+        found.iter().any(|name| name == "work/feed/.lock"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_repeated_owner_day_end_emits_only_one_shutdown() {
+    let home = Home::new(SETTINGS);
+    for time in ["17:40", "17:50"] {
+        let out = home
+            .command(DAY, time, &["day", "end"])
+            .env("CAREERBREW_EVENTS", "on")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let events = home.text("data/logs/events.jsonl");
+    let count = events
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "workday.loop" && row["status"] == "ended")
+        .count();
+    assert_eq!(count, 1, "{events}");
+}
+
+#[test]
+fn morning_rechecks_and_removes_three_closed_handoff_items() {
+    let seed = seed();
+    let home = &seed.home;
+    let removed = home.path("will-close");
+    let other = home.question(
+        "Remove the old fixture flag?",
+        &format!("test -e {}", removed.display()),
+    );
+    home.ok("17:40", &["day", "end"]);
+    let merged = home_item(&home.handoff(), "PR example/tools#7 from /review-prs");
+    std::fs::remove_file(removed).unwrap();
+    let said = home.morning("09:00");
+    assert!(said.contains("3 closed (dropped)"), "{said}");
+    let day = home.json(&format!("data/day/work-{NEXT}.json"));
+    let closed: std::collections::BTreeSet<_> = day["start"]["handoff"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["state"] == "closed")
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        closed,
+        std::collections::BTreeSet::from([seed.gone.as_str(), other.as_str(), merged.as_str()])
+    );
+    let remaining = home.handoff();
+    assert!(
+        ids(&remaining).iter().all(|id| !closed.contains(id)),
+        "{remaining:?}"
+    );
 }
 
 #[test]

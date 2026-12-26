@@ -403,13 +403,21 @@ pub fn checkup_fixture(h: &mut Home) {
     ));
 }
 
+/// A clock pin without an offset takes the machine's zone. The answers
+/// must not depend on where they were recorded. A test that builds its home
+/// without `prepare_setup` calls this: it may run alone in its process.
+#[allow(dead_code)]
+pub fn pin_zone() {
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+}
+
 #[allow(dead_code)]
 pub fn prepare_setup(setup: &Setup) -> Home {
-    // A clock pin without an offset takes the machine's zone. The answers
-    // must not depend on where they were recorded.
-    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    pin_zone();
     isolated_setup(setup)
 }
+
+thread_local!(static STAND_IN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) });
 
 /// `prepare_setup` that leaves the process variables alone, for the self-tests: they run
 /// inside every suite, beside its cases.
@@ -439,15 +447,35 @@ fn isolated_setup(setup: &Setup) -> Home {
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
                 let key = format!("plugin/{}", scenario.id);
+                // A sealed lock differs in each run, so the record holds
+                // its text.
+                let keys = |create| {
+                    careerbrew_vault::synthetic::key_for_data(
+                        &home.data,
+                        std::path::Path::new(&home.key),
+                        create,
+                    )
+                };
+                let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
                 let saved = answer(&key, start(home, args), || {
-                    let contents = fs::read_to_string(&lock)
+                    let sealed = fs::read(&lock)
+                        .unwrap()
+                        .starts_with(careerbrew_vault::MAGIC);
+                    let contents = store
+                        .read_text(&lock, None, false)
+                        .unwrap()
                         .unwrap()
                         .replace(common::repo().to_str().unwrap(), "<repo>");
+                    if sealed {
+                        let root = common::repo().as_os_str().len();
+                        return json!({ "sealed": contents, "root": root });
+                    }
                     fs::write(&lock, &contents).unwrap();
                     json!(contents)
                 });
                 if !recording() {
-                    let contents = saved.as_str().unwrap();
+                    let sealed = saved["sealed"].as_str();
+                    let contents = sealed.unwrap_or_else(|| saved.as_str().unwrap());
                     let manifest: Value = serde_json::from_str(contents).unwrap();
                     let plugins = manifest["plugins"].as_object().unwrap();
                     assert_eq!(plugins.len(), 1, "expected one synthetic plugin");
@@ -456,7 +484,18 @@ fn isolated_setup(setup: &Setup) -> Home {
                         std::path::Path::new(name).file_name().unwrap(),
                         name.as_str()
                     );
-                    fs::write(lock, contents).unwrap();
+                    if sealed.is_some() {
+                        // The size of the sealed file follows the length of
+                        // the recording checkout path. Keep that length.
+                        let length = saved["root"].as_u64().unwrap() as usize;
+                        let checkout = format!("/{}", "r".repeat(length - 1));
+                        STAND_IN.set(Some(checkout.clone()));
+                        store
+                            .write_text(&lock, &contents.replace("<repo>", &checkout))
+                            .unwrap();
+                    } else {
+                        fs::write(&lock, contents).unwrap();
+                    }
                     let dir = home.data.join("plugins");
                     fs::create_dir_all(&dir).unwrap();
                     common::copy_tree(&common::repo().join(source), &dir.join(name));
@@ -489,6 +528,25 @@ fn isolated_setup(setup: &Setup) -> Home {
                     settings.lines().any(|line| line == "web_server: native"),
                     "stale web server setup, record again"
                 );
+            } else if *args == ["day", "question", "recheck"] {
+                assert!(home.data.join(".plaintext").exists());
+                let key = format!("files/{}/{}", scenario.id, next_case());
+                let saved = answer(&key, start(home, args), || {
+                    let mut files = std::collections::BTreeMap::new();
+                    for entry in fs::read_dir(home.data.join("day")).unwrap() {
+                        let entry = entry.unwrap();
+                        let name = entry.file_name().into_string().unwrap();
+                        let text = fs::read_to_string(entry.path()).unwrap();
+                        files.insert(name, common::portable(text, &home.aliases));
+                    }
+                    json!(files)
+                });
+                if !recording() {
+                    for (name, text) in saved.as_object().unwrap() {
+                        fs::write(home.data.join("day").join(name), text.as_str().unwrap())
+                            .unwrap();
+                    }
+                }
             } else if !recording() {
                 if *args == ["data", "encrypt"] {
                     let keys = |create| {
@@ -543,6 +601,10 @@ fn isolated_setup(setup: &Setup) -> Home {
             }
         }
     });
+    // A sealed lock of a replay names a stand-in for the recording checkout.
+    if let Some(path) = STAND_IN.take() {
+        home.aliases.push((path, "<repo>"));
+    }
     // Match the synthetic home before its parent. No recorded argument
     // or output should look like a real user's home directory.
     home.aliases

@@ -60,6 +60,26 @@ pub fn next_wait(base: u64, wait: u64, added: u64) -> u64 {
     }
 }
 
+/// A work hour as `planner._at` reads it: two numbers around one colon, each
+/// as Python's `int` takes ASCII text, so `9:00` and `09 : 5` are times.
+/// None for a text that Python raises on. Other scripts' digits give None too.
+pub fn python_hour(text: &str) -> Option<(u32, u32)> {
+    let number = |part: &str| {
+        let part = part.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
+        let digits = part.strip_prefix(['+', '-']).unwrap_or(part);
+        digits
+            .split('_')
+            .all(|run| !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.replace('_', "").parse::<i64>().ok())
+            .flatten()
+    };
+    let (hour, minute) = text.split_once(':')?;
+    let (hour, minute) = (number(hour)?, number(minute)?);
+    ((0..24).contains(&hour) && (0..60).contains(&minute))
+        .then(|| Some((u32::try_from(hour).ok()?, u32::try_from(minute).ok()?)))
+        .flatten()
+}
+
 /// `watch._in_work_hours`: from 30 minutes before `start` to 30 minutes
 /// after `end` (`HH:MM`). None for a time Python would refuse.
 pub fn in_work_hours(now: NaiveDateTime, start: &str, end: &str, weekends: bool) -> Option<bool> {
@@ -68,12 +88,14 @@ pub fn in_work_hours(now: NaiveDateTime, start: &str, end: &str, weekends: bool)
         return Some(false);
     }
     let at = |text: &str| {
-        let (h, m) = text.split_once(':')?;
-        let time = NaiveTime::from_hms_opt(h.parse().ok()?, m.parse().ok()?, 0)?;
+        let (h, m) = python_hour(text)?;
+        let time = NaiveTime::from_hms_opt(h, m, 0)?;
         Some(now.date().and_time(time))
     };
     let margin = chrono::Duration::minutes(30);
-    Some(at(start)? - margin <= now && now <= at(end)? + margin)
+    // Python reads both hours before it compares one of them.
+    let (start, end) = (at(start)?, at(end)?);
+    Some(start - margin <= now && now <= end + margin)
 }
 
 pub fn state(root: &Path) -> Result<Value> {

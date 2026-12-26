@@ -1,4 +1,4 @@
-//! The cases of `tests/unit/test_project_since.py` (#109) on the native binary.
+//! Source change reports (#109) on the native binary.
 //! Synthetic data; expected values are the Python test's own constants.
 mod port_home;
 use port_home::Home;
@@ -143,6 +143,16 @@ fn since_names_each_state_and_stamps_nothing() {
         "never checked",
     );
     state(&report, mail, "reference", "skipped");
+    for (reference, prefix) in [
+        ("acme/billing", "changed    repo     "),
+        (old.as_str(), "unchanged  doc      "),
+        ("work/billing-notes.md", "never read memory   "),
+    ] {
+        assert!(
+            line(&report, reference).starts_with(&format!("{prefix}{reference}")),
+            "{report}"
+        );
+    }
     assert!(report.contains("nothing stamped"), "{report}");
     assert!(report.contains("read these 4 of 5"), "{report}");
     assert!(

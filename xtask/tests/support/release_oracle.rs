@@ -37,6 +37,63 @@ pub fn answer(root: &Path, args: &[&str], run: impl FnOnce() -> Output) -> Outpu
     with_files(root, args, &[], "", run)
 }
 
+/// Replay a pinned fixture with its metadata under the native table name.
+/// A detached commit and a copy of the actual index preserve dirty scanner cases.
+/// No ref, recorded answer or original index changes.
+pub fn cargo_tree(root: &Path, revision: &str, command: &mut std::process::Command) -> Output {
+    let scratch = tempfile::tempdir().unwrap();
+    let index = scratch.path().join("index");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(root)
+            .env("GIT_INDEX_FILE", &index)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?} {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let cargo = root.join("Cargo.toml");
+    let manifest = git(&["show", &format!("{revision}:pyproject.toml")]);
+    fs::write(
+        &cargo,
+        manifest.replace("[project]", "[workspace.metadata.careerbrew]"),
+    )
+    .unwrap();
+    git(&["read-tree", revision]);
+    git(&["add", "Cargo.toml"]);
+    let allow = root.join("config/public-readiness-allow.txt");
+    if allow.exists() {
+        let original = fs::read_to_string(&allow).unwrap();
+        fs::write(
+            &allow,
+            original.replace("pyproject.toml", "pyproject.toml\nCargo.toml"),
+        )
+        .unwrap();
+        git(&["add", "config/public-readiness-allow.txt"]);
+        fs::write(&allow, original).unwrap();
+    }
+    let tree = git(&["write-tree"]);
+    let commit = git(&["commit-tree", tree.trim(), "-m", "Cargo fixture"]);
+    fs::copy(root.join(".git/index"), &index).unwrap();
+    git(&["add", "Cargo.toml"]);
+    let out = command
+        .env("GIT_INDEX_FILE", index)
+        .args(["--tree", commit.trim()])
+        .output()
+        .unwrap();
+    fs::remove_file(cargo).unwrap();
+    out
+}
+
 // All roots belong to a single synthetic test. Only capture explicitly
 // requested paths. Never follow links or read a generated key.
 fn collect(root: &Path, path: &Path, files: &mut Value) {

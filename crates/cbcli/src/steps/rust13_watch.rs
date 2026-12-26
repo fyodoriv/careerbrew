@@ -112,7 +112,13 @@ fn noted(ctx: &Ctx, store: &Store<'_>) -> Option<String> {
             Some(Canon::Str(impact)) => impact,
             Some(_) => return None,
         };
-        notes.push(format!("{} {impact}", cstr(row, "title")?));
+        // `e.get("title", "")`: an absent title is empty text.
+        let title = match super::super::rust14::get(row, "title") {
+            None => "",
+            Some(Canon::Str(title)) => title,
+            Some(_) => return None,
+        };
+        notes.push(format!("{title} {impact}"));
     }
     Some(notes.join(" "))
 }
@@ -525,42 +531,32 @@ impl Inbox {
     }
 
     /// The open (proposals, questions) after the write.
-    pub(in crate::steps) fn write(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
+    /// Err: the Python name of the error that stopped the write.
+    pub(in crate::steps) fn write(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+    ) -> Result<(usize, usize), &'static str> {
         // Outside the lock, as `regenerate` asks its connectors.
         let mut fresh = self.fresh.clone();
         if let Some(tickets) = &self.tickets {
-            match tickets.search.send(ctx, &tickets.tracked) {
-                Ok(assigned) => {
-                    fresh.splice(tickets.at..tickets.at, assigned);
-                }
-                // As `watch._rebuild`: only this step fails, and the turn
-                // counts the saved items.
-                Err(class) => {
-                    super::emit(
-                        ctx,
-                        "day.source.error",
-                        &[
-                            ("source_kind", Field::Id("inbox")),
-                            ("error", Field::Id(&class.to_ascii_lowercase())),
-                        ],
-                    );
-                    let (_, stored) = inbox_items(store, &self.path)?;
-                    return Some(open_counts(&stored));
-                }
-            }
+            // As `watch._rebuild`: only this step fails.
+            let assigned = tickets.search.send(ctx, &tickets.tracked)?;
+            fresh.splice(tickets.at..tickets.at, assigned);
         }
         let Merged {
             items,
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
-            let merged = self.merged(ctx, store, &fresh)?;
-            let body = inbox::inbox_json(&merged.items).ok()?;
-            store.write_text(&self.path, &body).ok()?;
-            Some(merged)
+            let merged = self.merged(ctx, store, &fresh).ok_or("ValueError")?;
+            let body = inbox::inbox_json(&merged.items).map_err(|_| "ValueError")?;
+            store
+                .write_text(&self.path, &body)
+                .map_err(|error| crate::steps::unowned::store_error_name(&error))?;
+            Ok::<_, &'static str>(merged)
         })
-        .ok()
-        .flatten()?;
+        .map_err(|error| crate::steps::unowned::os_error_name(&error))??;
         let (proposals, questions) = open_counts(&items);
         super::emit(
             ctx,
@@ -582,7 +578,7 @@ impl Inbox {
                 ],
             );
         }
-        Some((proposals, questions))
+        Ok((proposals, questions))
     }
 }
 

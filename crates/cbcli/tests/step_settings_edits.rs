@@ -99,9 +99,10 @@ fn config_show_redacts_a_multiline_setting_as_one_row() {
     assert_eq!(got.code, Some(0), "{got:?}");
     assert!(got.stdout.contains("weekly status\nproject [REDACTED]"));
     assert!(!got.stdout.contains("project priority"));
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, common::observe(&h, &args, &Side::Python));
-    }
+    let expected = oracle::answer(&oracle::next_case(), oracle::start(&h, &args), || {
+        oracle::result(&common::observe(&h, &args, &Side::Python))
+    });
+    assert_eq!(oracle::result(&got), expected);
 }
 
 #[test]
@@ -120,9 +121,10 @@ fn config_writes_windows_settings_as_python_does() {
         let direct = common::observe(&h, args, &Side::Native);
         assert_eq!(direct.code, Some(0), "{direct:?}");
         assert!(!bytes(&h, "settings.yaml").contains(&b'\r'));
-        if common::repo().join(".venv/bin/python").is_file() {
-            assert_eq!(direct, common::observe(&h, args, &Side::Python));
-        }
+        let expected = oracle::answer(&oracle::next_case(), oracle::start(&h, args), || {
+            oracle::result(&common::observe(&h, args, &Side::Python))
+        });
+        assert_eq!(oracle::result(&direct), expected);
     }
 }
 
@@ -151,40 +153,14 @@ fn settings_edits_preserve_a_finite_decimal_as_python_does() {
     assert_eq!(direct.code, Some(0), "{direct:?}");
     let saved = bytes(&h, "settings.yaml");
     assert_eq!(saved, b"x: 1.5\nserve_port: 8800\n");
-    // The replay runs without Python. The regular hosted suite compares both
-    // observations and the stored bytes on the same snapshot.
-    if common::repo().join(".venv/bin/python").is_file() {
+    let expected = oracle::answer(&oracle::next_case(), oracle::start(&h, &args), || {
         let python = common::observe(&h, &args, &Side::Python);
-        assert_eq!(direct, python);
-        assert_eq!(saved, bytes(&h, "settings.yaml"));
-    }
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn settings_writers_merge_edits_made_while_the_lock_is_held() {
-    strict(NOW);
-    let h = home(false, false, "ladder: generic-swe\n");
-    common::restore(&h);
-    let settings = h.data.join("settings.yaml");
-    let lock_path = careerbrew_vault::lock::lock_path(&settings);
-    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
-    let mut cmd = std::process::Command::new(common::BIN);
-    common::base(&mut cmd, &h);
-    let child = cmd
-        .args(["config", "set", "serve_port", "8800"])
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let waiting = common::waiting_on_lock(&child, &lock_path);
-    fs::write(&settings, "ladder: generic-swe\nwork_end: '16:30'\n").unwrap();
-    drop(lock);
-    let result = child.wait_with_output().unwrap();
-    assert!(waiting, "the native writer must wait for the settings lock");
-    assert!(result.status.success(), "{result:?}");
-    let saved = fs::read_to_string(settings).unwrap();
-    assert!(saved.contains("work_end: '16:30'"), "{saved}");
-    assert!(saved.contains("serve_port: 8800"), "{saved}");
+        json!({"run": oracle::result(&python), "settings": bytes(&h, "settings.yaml")})
+    });
+    assert_eq!(
+        json!({"run": oracle::result(&direct), "settings": saved}),
+        expected
+    );
 }
 
 #[test]
@@ -227,11 +203,14 @@ fn a_lone_carriage_return_stops_native_where_python_rewrites_it() {
          so use LF or CRLF line endings.\n"
     );
     assert_eq!(bytes(&h, "settings.yaml"), b"x: a\r");
-    if common::repo().join(".venv/bin/python").is_file() {
+    let python = oracle::answer(&oracle::next_case(), oracle::start(&h, &args), || {
         let python = common::observe(&h, &args, &Side::Python);
-        assert_eq!(python.code, Some(0), "{python:?}");
-        assert_eq!(bytes(&h, "settings.yaml"), b"x: a\nserve_port: 8800\n");
-    }
+        json!({"code": python.code, "settings": bytes(&h, "settings.yaml")})
+    });
+    assert_eq!(
+        python,
+        json!({"code": 0, "settings": b"x: a\nserve_port: 8800\n"})
+    );
 }
 
 #[test]

@@ -1,2 +1,3 @@
 crates/cbcli/tests/settings_scalars.rs,keep-native,rust-00,Compare settings scalar output with 200 recorded PyYAML examples
-crates/cbcli/tests/step_settings_edits.rs,keep-native,rust-00,Verify shared settings edits and consent against recorded Python output
+crates/cbcli/tests/step_settings_edits.rs,keep-native,rust-00,Replay shared settings edits and consent with recorded Python output and saved bytes
+crates/cbcli/tests/settings_writers.rs,keep-native,rust-00,Prove that a Linux settings writer waits for the lock and keeps concurrent edits

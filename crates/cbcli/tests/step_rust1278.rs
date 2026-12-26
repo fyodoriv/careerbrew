@@ -204,12 +204,18 @@ fn assert_refused_unread(h: &Home, code: i32, label: &str) {
             .events
             .iter()
             .any(|event| event.contains("permissionerror")));
-        if common::repo().join(".venv/bin/python").is_file() {
-            let want = common::observe_current(h, &["pair", "join", KEY], &Side::Python);
-            assert_eq!(seen.code, want.code, "{label}");
-            assert_eq!(seen.stdout, want.stdout, "{label}");
-            assert_eq!(seen.files, want.files, "{label}");
-        }
+        let args = ["pair", "join", KEY];
+        let parent = pair_key(h).parent().unwrap().to_path_buf();
+        let mode = fs::metadata(parent).unwrap().permissions().mode() & 0o777;
+        let want = oracle::answer(
+            label,
+            json!([oracle::start(h, &args), mode, before]),
+            || {
+                let want = common::observe_current(h, &args, &Side::Python);
+                json!([want.code, want.stdout, want.files])
+            },
+        );
+        assert_eq!(json!([seen.code, seen.stdout, seen.files]), want, "{label}");
     }
     assert_eq!(
         file.stream_position().unwrap(),
@@ -284,9 +290,13 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
         got
     };
     let got = fill_link(&Side::Native);
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, fill_link(&Side::Python));
-    }
+    let args = ["pair", "join", KEY];
+    let want = oracle::answer(
+        "join-linked-key",
+        json!([oracle::start(&h, &args), "linked-pair-key"]),
+        || oracle::result(&fill_link(&Side::Python)),
+    );
+    assert_eq!(oracle::result(&got), want);
 }
 
 #[test]
@@ -318,9 +328,17 @@ fn pair_init_replaces_the_link_target_without_replacing_the_link() {
             result
         };
         let got = run(&Side::Native);
-        if common::repo().join(".venv/bin/python").is_file() {
-            assert_eq!(got, run(&Side::Python));
-        }
+        let args = ["pair", "init"];
+        let want = oracle::answer(
+            if files.is_empty() {
+                "init-dangling-pair-key"
+            } else {
+                "init-existing-pair-key"
+            },
+            json!([oracle::start(&h, &args), files, "pair-target"]),
+            || run(&Side::Python),
+        );
+        assert_eq!(got, want);
     }
 }
 

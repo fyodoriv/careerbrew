@@ -2,7 +2,7 @@
 # e2e: weight: 90  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # US-46: coding exercises in curriculum order, run locally with time and quality grading, synced with solved work.
 source "$(dirname "$0")/lib.sh"
-"$ROOT/.venv/bin/careerbrew" init >/dev/null
+cb init >/dev/null
 out="$(cb exercises list)"; expect "$out" "  1  arrays and hashing" "the curriculum starts with arrays and hashing"
 expect "$(printf '%s\n' "$out" | sed -n '150p')" "150  bit manipulation" "the classic roadmap ends with bit manipulation"
 expect "$out" "151  trees" "the handbook tree exercise follows the classic roadmap"

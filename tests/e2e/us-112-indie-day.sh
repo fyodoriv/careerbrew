@@ -98,7 +98,8 @@ cat >"$SCRATCH/bin/gh" <<'GH'
 echo '{"data":{"viewer":{"sponsorshipsAsMaintainer":{"totalCount":13}}}}'
 GH
 chmod +x "$SCRATCH/bin/gh"
-export PATH="$ROOT/.venv/bin:$PATH"
+native_build || fail "careerbrew-native did not build"
+export PATH="$ROOT/target/release:$PATH"
 unset CAREERBREW_HTTP_FIXTURES
 expect "$(cb indie bet alpha --measure careerbrew-sponsors-count 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot change a stored measure command"
 expect "$(cb indie bet alpha --success 1 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot move a line"

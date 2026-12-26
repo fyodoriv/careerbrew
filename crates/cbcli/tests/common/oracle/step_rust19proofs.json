@@ -1,5 +1,103 @@
 {
   "cases": {
+    "proof_output_on_a_pipe_follows_the_plugin_grant#0": {
+      "args": [
+        "work",
+        "proofs",
+        "list"
+      ],
+      "label": "proof policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 af2923e3dd711dc7",
+          "plugins/acme/careerbrew-plugin.yaml 67 6506cabfc662122f",
+          "work/proofs/records.jsonl 781 32fcb5cffce448b5"
+        ],
+        "stdout": "  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\nproofs: 3 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true,
+      "start": "8bb33a4460a20e7ac3a69dcd0a2b5ece16439d86d4b56eb2ff7cdae7f2d3e439"
+    },
+    "proof_output_on_a_pipe_follows_the_plugin_grant#1": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "promo",
+        "--json"
+      ],
+      "label": "proof policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 3;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 af2923e3dd711dc7",
+          "plugins/acme/careerbrew-plugin.yaml 67 6506cabfc662122f",
+          "work/proofs/records.jsonl 781 32fcb5cffce448b5"
+        ],
+        "stdout": "{\"count\": 3, \"groups\": [{\"name\": \"led\", \"rows\": [{\"corrections\": 0, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}, {\"name\": \"co-led\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}, {\"name\": \"executed\", \"rows\": [{\"corrections\": 0, \"id\": \"p4\", \"metric\": false, \"month\": \"2026-09\", \"retired\": false, \"role\": \"executed\", \"round\": 1, \"snapshots\": 0, \"sources\": 0, \"status\": \"shipped\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"promo\"}\n"
+      },
+      "served": true,
+      "start": "33d5ef445418dd9da43e13e905808723e3a0a81d5741e3d8bb3c7ca108749043"
+    },
+    "proof_output_on_a_pipe_follows_the_plugin_grant#2": {
+      "args": [
+        "work",
+        "proofs",
+        "list"
+      ],
+      "label": "proof policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 af2923e3dd711dc7",
+          "plugins/acme/careerbrew-plugin.yaml 66 4b5b0a37d8474ad2",
+          "work/proofs/records.jsonl 781 32fcb5cffce448b5"
+        ],
+        "stdout": "  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0\n      Beta | shipped thing\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n      Delta | synthetic private | metric: 3 (week) | with Synthetic Peer\n      https://example.com/a (fetched 2026-11-02T09:00:00+00:00)\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\n      Alpha | other\nproofs: 3\n"
+      },
+      "served": true,
+      "start": "366d6dc6a3831ef06626b919004ef1957d4ec3e271f7e86023056d8f4420c08a"
+    },
+    "proof_output_on_a_pipe_follows_the_plugin_grant#3": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "promo",
+        "--json"
+      ],
+      "label": "proof policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 3;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 af2923e3dd711dc7",
+          "plugins/acme/careerbrew-plugin.yaml 66 4b5b0a37d8474ad2",
+          "work/proofs/records.jsonl 781 32fcb5cffce448b5"
+        ],
+        "stdout": "{\"count\": 3, \"groups\": [{\"name\": \"led\", \"rows\": [{\"claim\": \"synthetic private\", \"co_owners\": [\"Synthetic Peer\"], \"end\": \"2026-11-02\", \"history\": [], \"id\": \"p1\", \"metric\": \"3\", \"metric_scope\": \"week\", \"project\": \"Delta\", \"role\": \"led\", \"round\": 1, \"sources\": [{\"fetched_at\": \"2026-11-02T09:00:00+00:00\", \"snapshot\": \"abc\", \"url\": \"https://example.com/a\"}], \"start\": \"2026-10-22\", \"status\": \"merged\", \"verdict\": \"pass\"}]}, {\"name\": \"co-led\", \"rows\": [{\"claim\": \"other\", \"co_owners\": [], \"end\": \"2026-11-05\", \"history\": [], \"id\": \"p2\", \"metric\": \"\", \"metric_scope\": \"\", \"project\": \"Alpha\", \"role\": \"co-led\", \"round\": 2, \"sources\": [], \"start\": \"2026-11-05\", \"status\": \"open\", \"verdict\": \"pass\"}]}, {\"name\": \"executed\", \"rows\": [{\"claim\": \"shipped thing\", \"co_owners\": [], \"end\": \"2026-09-02\", \"history\": [], \"id\": \"p4\", \"metric\": \"\", \"metric_scope\": \"\", \"project\": \"Beta\", \"role\": \"executed\", \"round\": 1, \"sources\": [], \"start\": \"2026-09-01\", \"status\": \"shipped\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"promo\"}\n"
+      },
+      "served": true,
+      "start": "9b1df68bfa6e5f8763ee824fd77ab2b2e287d80707ad0d18498bf9fddfe532c9"
+    },
     "route302_proof_history#0": {
       "args": [
         "work",
@@ -167,7 +265,7 @@
         ],
         "stdout": "error: role is one of: led, co-led, executed (breaks US-129)\n"
       },
-      "served": false,
+      "served": true,
       "start": "48920840c999bb11d33729675fd245e2f67bf1075db4029b5e0a1721ab562769"
     },
     "route302_proof_history#14": {
@@ -842,5 +940,5 @@
       "start": "9aecebb5ead438b2c7f7017f3512c27d4d683f05c5dbd0c4c60d954da7b1fad3"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }
