@@ -324,20 +324,10 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
     });
 }
 
-/// Python smoke-tests each action that needs no value and no confirm: it ends
-/// with an exit code and no crash. A hand-over to Python fails here.
+/// Each action that needs no value and no confirm, in a fresh home, ends with
+/// an exit code and no crash. A hand-over to Python fails here.
 #[test]
 fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
-    let home = action_home("start_watch: false\nstart_web: false\n");
-    let fixtures = repo().join("tests/fixtures/http");
-    let commands = home.home.join("commands");
-    let envs = [
-        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
-        ("CAREERBREW_NOTIFY", "off"),
-        ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
-        ("BROWSER", "/bin/false"),
-    ];
-    let server = serve_with(&home, NOW, &envs);
     let registry = registry();
     let free: Vec<&str> = rows(&registry)
         .iter()
@@ -352,16 +342,31 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
                     .any(|a| a["required"] == true)
         })
         .map(|row| row["name"].as_str().unwrap())
-        // It needs an argument to do anything (Python skips it too).
-        .filter(|name| *name != "day.watch")
+        // `day.watch` needs an argument to do anything (Python skips it too).
+        // `exercises.check` runs every solution, for minutes; step_rust22.rs
+        // runs the same command.
+        .filter(|name| !["day.watch", "exercises.check"].contains(name))
         .collect();
-    assert!(free.len() >= 116, "{}", free.len());
+    assert!(free.len() >= 115, "{}", free.len());
     let mut failed = Vec::new();
     for name in free {
+        let home = action_home("start_watch: false\nstart_web: false\n");
+        let fixtures = repo().join("tests/fixtures/http");
+        let commands = home.home.join("commands");
+        let envs = [
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+            ("CAREERBREW_NOTIFY", "off"),
+            ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+            ("BROWSER", "/bin/false"),
+        ];
+        let server = serve_with(&home, NOW, &envs);
         // A read past its time limit panics; the other actions still run.
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run(&server, name, json!({"values": {}}))
         }));
+        if name == "work.live.start" {
+            let _ = command(&home, NOW, &["work", "live", "stop"]).output();
+        }
         let Ok(reply) = asked else {
             failed.push(format!("{name}: no answer"));
             continue;
@@ -374,7 +379,5 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
             failed.push(format!("{name}: {} {}", reply.status, reply.body));
         }
     }
-    // Stops the loop an action may have started.
-    let _ = command(&home, NOW, &["work", "live", "stop"]).output();
     assert!(failed.is_empty(), "{failed:#?}");
 }
