@@ -150,7 +150,7 @@ fn day_readers_never_create_a_key_for_a_linked_log() {
     for (link_log, args) in [
         (
             false,
-            &["day", "results", "--date", "20261120", "--show"][..],
+            &["day", "results", "--date", "2026-11-20", "--show"][..],
         ),
         (
             true,

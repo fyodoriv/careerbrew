@@ -15108,6 +15108,8 @@ The masks leave these out, so a fact does not check them:
 - the content of a sealed file and of each file in `logs/` other than `events.jsonl`: only the name is compared;
 - every `.git/` file of the renamed Git source except `HEAD` and `config`;
 - the content of `work/connectors.yaml` in the redirect case, because it holds a random port;
+- the content of `work/projects.yaml` in the named-home import, because it holds a random id (the test reads the name and title itself);
+- in the accepted-plugin day run: the shell checks, the checkout's branch state and its count, and the content of the day's work file;
 - every file of the terminal report case;
 - the `Cloning into` line of a clone, and every event of the file-as-source case;
 - the Git error of the file-as-source case after its first line;
