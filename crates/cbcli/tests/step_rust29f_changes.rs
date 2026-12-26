@@ -402,6 +402,135 @@ fn a_work_turn_with_an_evidence_id_kept_twice_is_like_python() {
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
+/// A home with a source and no task, goal or project takes the work turn too.
+#[test]
+fn a_turn_with_a_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let path = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-nowork-git");
+}
+
+/// A turn that a calendar hands over starts no `git`. The first turn, with
+/// no such calendar, shows that the stand-in sees the calls.
+#[test]
+fn a_handed_over_turn_starts_no_git() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-nowork-handed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let sources = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(sources.parent().unwrap()).unwrap();
+    std::fs::write(sources, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    let log = h.home.join("git-calls");
+    let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
+    // In Python's place: it notes the handover and stops the watcher, which
+    // counts no turn that neither side ran.
+    let marker = h.home.join("handed");
+    let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
+    fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);
+    let stand_in = h._dir.path().join("fake-bin/stand-in");
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        &stand_in.to_string_lossy(),
+    );
+    let served = one_turn(&h, &Side::Native);
+    let calls = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(!calls.is_empty(), "{:?}", served.events);
+    // Only Python reads this calendar kind. The cursor is new, so the cycle
+    // does not read it: the check of the day's plan does. The first turn's
+    // writes go first: its Git calls, its plan and its evidence cursor.
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/calendars.yaml"),
+        "calendars:\n- kind: sample\n",
+    )
+    .unwrap();
+    fresh_calendar_cursor(&h);
+    let handed = one_turn(&h, &Side::Native);
+    assert!(marker.is_file(), "{:?}", handed.events);
+    assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "");
+}
+
+/// The calendar source ran just now, in the saved state and its copy.
+fn fresh_calendar_cursor(h: &Home) {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let text = store.read_text(&path, None, false).unwrap().unwrap();
+    let mut cursors: serde_json::Value = serde_json::from_str(&text).unwrap();
+    cursors["calendar"]["at"] = chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
+        .into();
+    store.write_text(&path, &cursors.to_string()).unwrap();
+    keep(h);
+}
+
+/// A corporate machine plans no job-hunt study, in a turn too.
+#[test]
+fn a_work_turn_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    for (id, goals) in [
+        (
+            "rust29f-work-corporate",
+            "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-learn",
+            "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-search",
+            "queue:\n- {id: g1, kind: job-search, title: Synthetic search, minutes_per_day: 90}\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        for (rel, text) in [
+            ("machine.yaml", "role: corporate\n"),
+            ("work/tasks.yaml", TASKS),
+            ("goals.yaml", goals),
+        ] {
+            let path = h.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        keep(&h);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
 /// The evidence step collects a local repository. The next turn reads the
 /// cache; a turn without the cache collects again and finds nothing new.
 #[test]
