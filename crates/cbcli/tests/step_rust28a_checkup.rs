@@ -492,6 +492,22 @@ const ODD_TEXT: (&str, &str) = (
 "#,
 );
 
+const ODD_READ: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  "Проект café":
+    sources:
+      - {kind: url, ref: 'https://example.com/page', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: "заметки", ref: synthetic}
+      - {kind: memory, ref: "two\nlines", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: memory, ref: "bell\a"}
+  naïve:
+    stale_after_days: 1
+    sources:
+      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+);
+
 #[test]
 fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
     strict(NOW);
@@ -503,10 +519,17 @@ fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
     let h = home("rust28a-checkup-odd-text", files);
     assert_same(&h, &["checkup", "--offline"], true, "offline");
     assert_same(&h, &["checkup"], true, "online, reading off");
+    // With reading on, a tracker, chat or doc ref with other characters
+    // still hands over, so these refs differ.
+    let read_files: &'static [(&'static str, &'static str)] = &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ODD_READ,
+    ];
     let mut read = home_cli(
         "rust28a-checkup-odd-text-read",
         &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
-        files,
+        read_files,
     );
     with_env(&mut read, "CAREERBREW_HTTP_FIXTURES", "/nonexistent/http");
     assert_same(&read, &["checkup"], true, "online, reading on");
