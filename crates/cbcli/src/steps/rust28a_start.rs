@@ -329,8 +329,9 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 }
 
 /// Each example file the home holds is still its example's text, so
-/// settings, profile and terms read as the defaults. Returns the examples
-/// the home lacks, and whether the owner changed `profile.yaml`. None refuses.
+/// settings read as the defaults. Returns the examples the home lacks, and
+/// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
+/// add redaction terms. None refuses.
 fn unedited(
     store: &Store<'_>,
     root: &Path,
@@ -338,7 +339,7 @@ fn unedited(
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
-    let mut own_profile = false;
+    let mut own_terms = false;
     for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
@@ -349,9 +350,9 @@ fn unedited(
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
-        // The owner's profile only adds redaction terms to a start.
-        if rel == "profile.yaml" {
-            own_profile = true;
+        // The owner's profile and term list only add redaction terms.
+        if rel == "profile.yaml" || rel == "sensitive-terms.txt" {
+            own_terms = true;
             continue;
         }
         let equivalent = match rel.as_str() {
@@ -370,7 +371,7 @@ fn unedited(
             return None;
         }
     }
-    Some((missing, own_profile))
+    Some((missing, own_terms))
 }
 
 /// Every source is a git repository on this machine.
@@ -463,7 +464,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_profile) = unedited(&store, &root, &examples, |text| {
+    let (missing, own_terms) = unedited(&store, &root, &examples, |text| {
         start_settings(&store, text)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
@@ -643,6 +644,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
 
     let stamp = stamp(&ready)?;
+    // Python redacts every field of the summary and every line it says.
+    let terms = if own_terms {
+        ctx.say_terms()?
+    } else {
+        Vec::new()
+    };
     let mut run = Run {
         at: stamp.at.clone(),
         id: stamp.id.clone(),
@@ -659,15 +666,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
-        // A start whose redaction changes a text was handed over above.
-        terms: Vec::new(),
+        terms: terms.clone(),
         today: (tomorrow.clone(), overdue.len()),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // Python redacts each of these texts with the profile's terms. A start
-    // whose texts it would change stays with Python.
-    if own_profile {
-        let terms = ctx.say_terms()?;
+    // A start whose listed texts redaction would change stays with Python.
+    if own_terms {
         let items = run.done.iter().chain(&run.blockers).chain(&run.next);
         let fields =
             items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
@@ -1029,16 +1033,19 @@ fn publish(
     stdout: String,
 ) -> Option<Outcome> {
     // Python's `say` redacts every line it prints.
-    let mut link = crate::say_lines(&link, &run.terms);
-    let mut stdout = crate::say_lines(&stdout, &run.terms);
-    if let Some(text) = &ready.text {
-        // `report.write` writes no page, so only the lines are left.
+    let (mut link, stdout) = if let Some(text) = &ready.text {
+        // `report.write` writes no page, so only the lines are left. They
+        // hold the link and are redacted once, as a whole.
         let Some(lines) = text_steps(ctx, ready, run, &link, text) else {
             return crash(ctx, "report");
         };
-        link = lines;
-        stdout = crate::say_lines(CHANGE_A_DEFAULT, &text.1);
-    }
+        (lines, crate::say_lines(CHANGE_A_DEFAULT, &text.1))
+    } else {
+        (
+            crate::say_lines(&link, &run.terms),
+            crate::say_lines(&stdout, &run.terms),
+        )
+    };
     let html = page(run, &stamp.when);
     let data = summary(run, &stamp.page_path, stamp.seq);
     let pages = [
@@ -1145,6 +1152,8 @@ const START_KEYS: &[&str] = &[
     "pm_email",
     "work_steps",
     "feed_tool_sources",
+    "project_priority",
+    "notify_min_priority",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -1183,7 +1192,11 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             // Saved by daily use; a start reads none of them.
             ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
             ("pm_email", Canon::Str(_)) => true,
-            ("work_steps" | "feed_tool_sources", value) => watch_loop::text_list(value),
+            ("work_steps" | "feed_tool_sources" | "project_priority", value) => {
+                watch_loop::text_list(value)
+            }
+            // Python reads it when it sends a pop-up, which the watcher does.
+            ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {

@@ -328,7 +328,22 @@ fn ladder_items(
     Some([quarter, year, company])
 }
 
-pub(super) fn ladder_empty(planner: &plan::Planner) -> Option<[String; 3]> {
+/// Python's words for a ladder or target level that cannot be used.
+fn ladder_fault(root: &Path, planner: &plan::Planner) -> Option<String> {
+    let (ladder_id, level) = planner.inputs.promotion_target();
+    let now = careerbrew_teacher::now_local(root);
+    careerbrew_career::promo::assess(ladder_id, level, &now)
+        .err()
+        .filter(|error| error.class == "LadderError")
+        .map(|error| format!("Fix the ladder first: {}", error.message))
+}
+
+/// The line of each ladder horizon that has nothing: with a ladder that cannot
+/// be used, the reason, as in Python.
+pub(super) fn ladder_empty(root: &Path, planner: &plan::Planner) -> Option<[String; 3]> {
+    if let Some(line) = ladder_fault(root, planner) {
+        return Some([line.clone(), line.clone(), line]);
+    }
     let (ladder_id, level) = planner.inputs.promotion_target();
     let ladders = careerbrew_career::promo::ladders().ok()?;
     let ladder = ladders.get(ladder_id)?;
@@ -354,8 +369,11 @@ pub(super) fn horizons(
     hint: Option<(String, String)>,
 ) -> Option<Vec<Horizon>> {
     let today = day_plan.day.0;
-    let [quarter, year, company] = ladder_items(root, planner, parts)?;
-    let [quarter_empty, year_empty, company_empty] = ladder_empty(planner)?;
+    let [quarter, year, company] = match ladder_fault(root, planner) {
+        Some(_) => [None, None, None],
+        None => ladder_items(root, planner, parts)?,
+    };
+    let [quarter_empty, year_empty, company_empty] = ladder_empty(root, planner)?;
     let at = |label, item, empty: &str| Horizon {
         label,
         item,

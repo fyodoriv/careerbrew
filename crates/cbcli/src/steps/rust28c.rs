@@ -204,9 +204,19 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
-    let planned = (name == "work.focus").then_some(today.as_str());
-    if !inputs::readable(&store, &ctx.root, planned) {
-        return None;
+    let (page, story) = match name {
+        "work.focus" => (inputs::Page::Focus, "US-88"),
+        "day.send" => (inputs::Page::Send, "US-59"),
+        _ => (inputs::Page::Grade, "US-88"),
+    };
+    match inputs::stops_on(&store, &ctx.root, &today, page) {
+        Some(inputs::Unread::Stop(rel, code)) => {
+            args.accept(&["again"]); // Nothing is sent.
+            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+        }
+        Some(inputs::Unread::Python) => return None,
+        None => {}
     }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
@@ -324,18 +334,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if grading {
         let log = ctx.root.join(format!("day/log-{day}.md"));
         store.read_text(&log, None, false).ok()?;
-    }
-    // A level the ladder does not have gives another focus page in Python.
-    if focus {
-        let ladders = crate::steps::rust18::ladders()?;
-        let (ladder, _) = cfg.inputs.promotion_target();
-        let lacking = ladders.get(ladder).is_some_and(|found| {
-            let levels = found.get("levels").and_then(Value::as_array);
-            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
-        });
-        if lacking {
-            return None;
-        }
     }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
@@ -2540,7 +2538,7 @@ fn focus_tasks(
         month,
         "No task is due within 31 days or bigger than a day.",
     );
-    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(planner)?;
+    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(&ctx.root, planner)?;
     let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone());
     line("This quarter", quarter, &quarter_empty);
     line("This year", parts.year_first.clone(), &year_empty);
