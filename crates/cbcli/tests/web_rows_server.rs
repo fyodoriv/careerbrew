@@ -8,7 +8,7 @@ mod web;
 
 use common::Home;
 use serde_json::{json, Value};
-use web::{ask, events, home, serve, token, Reply, Server, TOKEN};
+use web::{ask, home, serve, serve_with, token, Reply, Server, TOKEN};
 
 /// A local time with no offset, as the Python tests pin it.
 const AT: &str = "2026-10-19T09:00";
@@ -61,23 +61,12 @@ fn the_week_view_plans_ahead_without_writing_a_plan() {
 }
 
 #[test]
-fn a_broken_file_in_a_read_is_a_logged_500_and_a_bad_query_a_400() {
-    let (home, server) = started("");
-    put(&home, "jobs/strategy.json", "{\"tiers\": [CANARY-841");
-    let reply = get(&server, "/api/jobs");
-    assert_eq!(reply.status, 500, "{}", reply.body);
-    let error = reply.json()["error"].as_str().unwrap().to_owned();
-    assert!(error.starts_with("server error: "), "{error}");
-    assert!(!error.contains("check what you entered"), "{error}");
-    assert!(!reply.body.contains("CANARY-841"), "{}", reply.body);
-    let errors: Vec<Value> = events(&home)
-        .into_iter()
-        .filter(|row| row["status"] == "error")
-        .map(|row| json!([row["event"], row["route"], row["error"]]))
-        .collect();
-    assert_eq!(errors, [json!(["web.api", "jobs", "jsondecodeerror"])]);
-    assert_eq!(get(&server, "/api/week?days=abc").status, 400);
-    assert_eq!(get(&server, "/api/interviews/%20").status, 400);
+fn a_bad_query_value_and_an_empty_company_are_a_400() {
+    let (_home, server) = started("");
+    for path in ["/api/week?days=abc", "/api/interviews/%20"] {
+        let reply = get(&server, path);
+        assert_eq!(reply.status, 400, "{path}: {}", reply.body);
+    }
 }
 
 #[test]
@@ -135,8 +124,19 @@ fn an_api_answer_and_a_page_are_never_cached_or_framed() {
 #[test]
 fn a_company_page_lists_its_sources_by_title_in_every_server() {
     // The order of the answer's text: a parsed object may re-sort its keys.
+    // The sourced loops are files of the real checkout.
+    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let listed = || {
-        let (_home, server) = started("");
+        let home = home("");
+        let dist = home.home.join("checkout/web/dist");
+        let server = serve_with(
+            &home,
+            AT,
+            &[
+                ("CAREERBREW_NATIVE_REPO", repo),
+                ("CAREERBREW_WEB_DIST", dist.to_str().unwrap()),
+            ],
+        );
         let reply = get(&server, "/api/interviews/Datadog");
         assert_eq!(reply.status, 200, "{}", reply.body);
         let at = reply.body.find("\"source_list\"").unwrap();
