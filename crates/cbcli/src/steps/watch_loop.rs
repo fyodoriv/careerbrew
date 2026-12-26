@@ -495,12 +495,14 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
-        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
+        // A plugin command writes rows with no `title` or `at`, or a time
+        // with no zone; Python takes each.
+        let text_or_none = |value: Option<&Canon>| matches!(value, None | Some(Canon::Str(_)));
         rows.iter()
             .all(|row| {
                 text(field(row, "id"))
-                    && text(field(row, "title"))
-                    && zoned(field(row, "at"))
+                    && text_or_none(field(row, "title"))
+                    && text_or_none(field(row, "at"))
                     && match field(row, "tags") {
                         None => true,
                         Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),

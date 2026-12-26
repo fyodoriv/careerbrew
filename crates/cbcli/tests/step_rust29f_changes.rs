@@ -391,6 +391,35 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     same_turn(&h, "daily settings");
 }
 
+/// A plugin command's evidence row may have no `title`, no `at`, or
+/// neither; a turn keeps such a home native.
+#[test]
+fn a_work_turn_with_bare_evidence_rows_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-bare-rows",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/evidence.jsonl", BARE_ROWS),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "bare evidence rows");
+}
+
+const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "kind": "external", "origin": "plugin:p", "tags": ["ownership"]}
+{"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
+{"id": "p:id-only"}
+"#;
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
