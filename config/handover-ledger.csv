@@ -879,7 +879,7 @@ checkup,"The refresh or the collect reads an http address through an https:// pr
 checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name with a colon that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,"The refresh or the collect reads an address with a user name through a proxy, which Python sends to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,"The refresh or the collect meets a proxy variable that is not UTF-8, a proxy port in digits of another script, macOS proxy settings that cannot be read, an https:// proxy that HTTPS_PROXY applies to, or an Outlook connector with a proxy setting its sign-in cannot use.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,"The refresh or the collect meets an address that the native client would change on the way, such as one with a brace, a caret, a backtick or a dot segment.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect meets an address that the native client would change on the way, such as one with a brace, a caret, a backtick or a dot segment.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
 checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327

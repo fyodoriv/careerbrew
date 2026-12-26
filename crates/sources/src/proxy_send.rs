@@ -1,6 +1,6 @@
-//! One GET through a proxy the way `http.client` sends it, for the two shapes
-//! `ureq` cannot send (#2327): a TLS proxy for a plain request, and an
-//! address that holds a user name.
+//! One GET the way `http.client` sends it, for what `ureq` cannot send
+//! (#2327): a TLS proxy for a plain request, an address that holds a user
+//! name, and an address `ureq` would change on the way.
 
 use crate::{http, Result, SourceError};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -8,14 +8,18 @@ use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The proxy of one request.
+/// Where one request goes.
 pub(crate) struct Route {
-    /// `host:port` of the proxy.
+    /// `host:port` of the peer: the proxy, or the address's own host.
     pub server: String,
-    /// The proxy speaks TLS.
+    /// The peer speaks TLS.
     pub tls: bool,
     /// `user:password` of the proxy.
     pub login: Option<String>,
+    /// The peer is the address's own host: the request line holds the path.
+    pub direct: bool,
+    /// `host:port` to tunnel to through the proxy, for an `https://` address.
+    pub tunnel: Option<String>,
 }
 
 pub(crate) struct Answer {
@@ -96,6 +100,11 @@ fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
     if !route.tls {
         return Ok(Box::new(socket));
     }
+    secure(socket, &route.server)
+}
+
+/// TLS over `stream`, with the certificate checked for the host of `server`.
+fn secure(stream: impl Read + Write + 'static, server: &str) -> Result<Box<dyn Stream>> {
     // The system's trust roots, as `ureq` and Python's `ssl` take them.
     let mut roots = rustls::RootCertStore::empty();
     for certificate in rustls_native_certs::load_native_certs().unwrap_or_default() {
@@ -109,15 +118,15 @@ fn connect(route: &Route, end: Instant) -> Result<Box<dyn Stream>> {
     .map_err(unreached)?
     .with_root_certificates(roots)
     .with_no_client_auth();
-    let host = route.server.rsplit_once(':').map_or("", |(host, _)| host);
+    let host = server.rsplit_once(':').map_or("", |(host, _)| host);
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let name = rustls::pki_types::ServerName::try_from(certified(host)).map_err(unreached)?;
     let session = rustls::ClientConnection::new(Arc::new(config), name).map_err(unreached)?;
-    Ok(Box::new(rustls::StreamOwned::new(session, socket)))
+    Ok(Box::new(rustls::StreamOwned::new(session, stream)))
 }
 
-/// GET `url`, as written, through `route`. An `https://` address is only
-/// asked for its tunnel: `urllib` puts the user name in the name it then
+/// GET `url`, as written, by `route`. An `https://` address with a user name
+/// is only asked for its tunnel: `urllib` puts the name in the host it then
 /// checks the certificate against, so no answer of it is ever read.
 pub(crate) fn get(
     route: &Route,
@@ -132,54 +141,79 @@ pub(crate) fn get(
             return Err(unreached("timed out"));
         }
     }
+    let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // A direct request has no fragment; a proxy gets it.
+    let path = rest[netloc.len()..].split('#').next().unwrap_or_default();
+    let slash = if path.starts_with('/') { "" } else { "/" };
+    let target = if route.direct || route.tunnel.is_some() {
+        format!("{slash}{path}")
+    } else {
+        url.to_owned()
+    };
     // What `http.client` refuses to put in a request line.
-    if url.chars().any(|c| c <= ' ' || c == '\u{7f}') {
+    if target.chars().any(|c| c <= ' ' || c == '\u{7f}') {
         return Err(SourceError::new(
             "InvalidURL",
             "the address cannot be requested",
         ));
     }
-    if !url.is_ascii() {
+    if !target.is_ascii() {
         return Err(SourceError::new(
             "UnicodeEncodeError",
             "the address is not ASCII",
         ));
     }
-    let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
-    let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let tunnel = scheme.eq_ignore_ascii_case("https");
-    let mut head = if tunnel {
-        let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
-        let port = if host.contains(':') { "" } else { ":443" };
-        format!("CONNECT {netloc}{port} HTTP/1.1\r\nHost: {netloc}{port}\r\n")
-    } else {
-        let mut head = format!("GET {url} HTTP/1.1\r\nHost: {netloc}\r\n");
-        head.push_str("Accept-Encoding: identity\r\nConnection: close\r\n");
-        if !headers.iter().any(|(name, _)| *name == "User-Agent") {
-            head.push_str("User-Agent: careerbrew\r\n");
-        }
-        for (name, value) in headers {
-            if value.contains(['\r', '\n']) {
-                return Err(SourceError::new("ValueError", "invalid header value"));
-            }
-            head.push_str(&format!("{name}: {value}\r\n"));
-        }
-        head
-    };
-    if let Some(login) = &route.login {
+    let https = scheme.eq_ignore_ascii_case("https");
+    let signs_in = route.login.as_ref().map(|login| {
         use base64::Engine as _;
         let coded = base64::engine::general_purpose::STANDARD.encode(login);
-        head.push_str(&format!("Proxy-Authorization: Basic {coded}\r\n"));
+        format!("Proxy-Authorization: Basic {coded}\r\n")
+    });
+    let end = Instant::now() + limit;
+    let mut stream = connect(route, end)?;
+    if https && !route.direct {
+        let name = route.tunnel.as_deref().unwrap_or(netloc);
+        let host = name.rsplit_once('@').map_or(name, |(_, host)| host);
+        let port = if host.rfind(':') > host.rfind(']') {
+            ""
+        } else {
+            ":443"
+        };
+        let login = signs_in.as_deref().unwrap_or_default();
+        let ask = format!("CONNECT {name}{port} HTTP/1.1\r\nHost: {name}{port}\r\n{login}\r\n");
+        send(&mut stream, &ask)?;
+        // Nothing follows the answer until this side speaks again.
+        let mut answer = BufReader::new(stream);
+        let code = read(&mut answer, true)?.code;
+        if route.tunnel.is_none() || code != 200 {
+            return Err(unreached(format!("tunnel {code}")));
+        }
+        stream = secure(answer.into_inner(), &format!("{name}{port}"))?;
+    }
+    let mut head = format!("GET {target} HTTP/1.1\r\nHost: {netloc}\r\n");
+    head.push_str("Accept-Encoding: identity\r\nConnection: close\r\n");
+    if !headers.iter().any(|(name, _)| *name == "User-Agent") {
+        head.push_str("User-Agent: careerbrew\r\n");
+    }
+    for (name, value) in headers {
+        if value.contains(['\r', '\n']) {
+            return Err(SourceError::new("ValueError", "invalid header value"));
+        }
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    // A tunnel already took the proxy's password.
+    if route.tunnel.is_none() {
+        head.push_str(signs_in.as_deref().unwrap_or_default());
     }
     head.push_str("\r\n");
-    let mut stream = connect(route, Instant::now() + limit)?;
-    stream.write_all(head.as_bytes()).map_err(unreached)?;
-    stream.flush().map_err(unreached)?;
-    let answer = read(&mut BufReader::new(stream), tunnel)?;
-    if tunnel {
-        return Err(unreached(format!("tunnel {}", answer.code)));
-    }
-    Ok(answer)
+    send(&mut stream, &head)?;
+    read(&mut BufReader::new(stream), false)
+}
+
+fn send(stream: &mut Box<dyn Stream>, text: &str) -> Result<()> {
+    stream.write_all(text.as_bytes()).map_err(unreached)?;
+    stream.flush().map_err(unreached)
 }
 
 fn line(from: &mut impl BufRead) -> Result<String> {
@@ -280,4 +314,48 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
         location,
         body,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ipv6_alias_is_certified_by_its_address() {
+        let alias = format!("{:032x}.ipv6.invalid", 0xfe80_u128 << 112 | 1);
+        assert_eq!(certified(&alias), "fe80::1");
+        let zoned = format!("{:032x}z656e30.ipv6.invalid", 1);
+        assert_eq!(certified(&zoned), "::1");
+        for plain in ["proxy.example.net", "127.0.0.1", "short.ipv6.invalid"] {
+            assert_eq!(certified(plain), plain);
+        }
+    }
+
+    /// Each read is quick, so only a deadline for the whole request ends this.
+    #[test]
+    fn an_endless_100_answer_ends_at_the_deadline() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let route = Route {
+            server: server.local_addr().unwrap().to_string(),
+            tls: false,
+            login: None,
+            direct: false,
+            tunnel: None,
+        };
+        std::thread::spawn(move || {
+            let (mut link, _) = server.accept().unwrap();
+            while link.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").is_ok() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let started = Instant::now();
+        let got = get(
+            &route,
+            "http://pages.example.net/",
+            &[],
+            Some(started + Duration::from_millis(400)),
+        );
+        assert_eq!(got.err().map(|error| error.class), Some("URLError"));
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 }

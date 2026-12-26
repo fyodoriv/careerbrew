@@ -251,7 +251,8 @@ impl Conn {
             }
         }
         let limit = std::time::Duration::from_secs(TIMEOUT_SECONDS);
-        let got = if proxied {
+        // `net::get` would change some addresses on the way; this path does not.
+        let got = if proxied || careerbrew_sources::http::rewritten(url) {
             through_proxy(url, &all, limit)?
         } else {
             net::get(url, &all, limit)

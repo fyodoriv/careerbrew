@@ -316,17 +316,13 @@ impl Transport {
         self.follow_as_urllib(&next, headers, allowed, hops + 1)
     }
 
-    /// True when only Python can send this address: a proxy setting this
-    /// client cannot read, or an address `ureq` changes on the way. A command asks before its first request.
+    /// True when only Python can send this address: its proxy setting is one
+    /// this client cannot read. A command asks before its first request.
     pub fn urllib_needs_python(&self, url: &str) -> bool {
         if !matches!(self, Self::Network { .. }) {
             return false;
         }
-        let target = urllib_url(url);
         let sent = url.trim().split('#').next().unwrap_or_default();
-        if target.failure.is_none() && http::rewritten(sent) {
-            return true;
-        }
         matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
@@ -1087,24 +1083,34 @@ fn proxied(url: &str) -> bool {
 const PROXY_UNREAD: &str =
     "careerbrew cannot read this proxy setting; set HTTPS_PROXY or HTTP_PROXY to http://host:port.";
 
-/// The proxy of an address only `proxy_send` can send: a plain request to a
-/// TLS proxy, or an address with a user name that some proxy takes. The name
-/// stays in the host that `NO_PROXY` is matched against, as in `urllib`.
+/// The route of an address only `proxy_send` can send: a plain request to a
+/// TLS proxy, an address with a user name that some proxy takes, or one
+/// `ureq` would change. The user name stays in the host that `NO_PROXY` is
+/// matched against, as in `urllib`.
 fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.trim();
     let url = url.split_once('#').map_or(url, |(sent, _)| sent);
     let (scheme, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    let netloc = rest.split(['/', '?', '#']).next()?;
+    let authority = netloc.to_ascii_lowercase();
     let named = authority.contains('@');
-    let (address, login, tls) = if scheme.eq_ignore_ascii_case("https") {
-        if !named {
+    let changed = http::rewritten(url);
+    let https = scheme.eq_ignore_ascii_case("https");
+    let (address, login, tls) = if https {
+        if !named && !changed {
             return None;
         }
-        let (address, login) = split_login(&tunnel_for(&authority).ok()??);
-        (address, login, false)
+        match tunnel_for(&authority).ok()? {
+            Some(address) => {
+                let (address, login) = split_login(&address);
+                (address, login, false)
+            }
+            None => return direct_route(netloc, https, named),
+        }
     } else {
         match plain_route(&authority) {
-            Ok(Some((address, login))) if named => (address, login, false),
+            Ok(Some((address, login))) if named || changed => (address, login, false),
+            Ok(None) if changed => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
                 if behind_a_proxy(&value) {
                     return None;
@@ -1120,6 +1126,29 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         server: server.trim_end_matches('/').to_owned(),
         tls,
         login,
+        direct: false,
+        tunnel: (https && !named).then(|| netloc.to_owned()),
+    })
+}
+
+/// No proxy takes this address. With a user name `urllib` reaches no host.
+fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Route> {
+    if named {
+        return None;
+    }
+    let port = if netloc.rfind(':') > netloc.rfind(']') {
+        ""
+    } else if https {
+        ":443"
+    } else {
+        ":80"
+    };
+    Some(proxy_send::Route {
+        server: format!("{netloc}{port}"),
+        tls: https,
+        login: None,
+        direct: true,
+        tunnel: None,
     })
 }
 
