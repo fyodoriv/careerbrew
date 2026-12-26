@@ -2531,6 +2531,9 @@ fn a_second_turn_after_a_pop_up_is_like_python() {
                 state.remove(name);
             }
         });
+        for lock in ["day/watch.lock", "day/watch.loop.lock"] {
+            let _ = std::fs::remove_file(h.data.join(lock));
+        }
         age_cursors(&h);
         keep(&h);
         same_turn(&h, again);
