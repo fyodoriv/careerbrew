@@ -503,16 +503,17 @@ impl<'a> Parser<'a> {
                     return Err(self.fail(at, &message));
                 }
                 let value = number.replace('_', "").parse::<f64>().ok();
-                // A bet's metric can fall below zero. A negative income goal
-                // reaches the handler, whose refusal names US-112 (#2424).
+                // A bet's metric can fall below zero.
                 let signed = matches!(
                     (self.name, spec.flag),
                     ("indie.measure", Some("--value"))
-                        | ("indie.goal", Some("--monthly"))
                         | ("indie.bet", Some("--success" | "--pivot"))
                 );
+                // Every income goal reaches its handler, whose refusal of a
+                // negative or non-finite number names US-112 (#2424).
+                let goal = (self.name, spec.flag) == ("indie.goal", Some("--monthly"));
                 let Some(value) =
-                    value.filter(|value| value.is_finite() && (*value >= 0.0 || signed))
+                    value.filter(|value| goal || (value.is_finite() && (*value >= 0.0 || signed)))
                 else {
                     return Err(self.own(at, "use 0 or a larger number"));
                 };

@@ -263,14 +263,11 @@ fn added_and_edited_projects_refuse_unknown_names_and_loops() {
                 argv("work project show billing"),
                 argv("work project set billing --parent payments"),
                 argv("work project list"),
+                argv("work project set payments --parent billing"),
+                argv("work project set payments --parent payments"),
+                argv("work project list"),
             ],
         ),
-    );
-    // Python refuses the loop; native leaves it to the ledger's `refuse` row.
-    refused_unwritten(
-        &h,
-        &["work", "project", "set", "payments", "--parent", "billing"],
-        "work/projects.yaml",
     );
 }
 
