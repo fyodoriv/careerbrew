@@ -1134,7 +1134,7 @@ fn held() -> Home {
 #[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
-    home.write("settings.yaml", "watch_interval_s: 1\nwork_start: 900\n");
+    home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
     fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
@@ -1578,6 +1578,9 @@ fn a_work_hour_that_is_no_time_starts_no_python() {
     for (name, line) in [
         ("work_start", "work_start: 9am\n"),
         ("work_end", "work_end: '25:00'\n"),
+        ("work_start", "work_start: 900\n"),
+        ("work_start", "work_start: null\n"),
+        ("work_end", "work_end: 17:30\n"),
     ] {
         let home = Home::new();
         home.write("settings.yaml", line);
@@ -1588,6 +1591,41 @@ fn a_work_hour_that_is_no_time_starts_no_python() {
         assert!(home.python_starts().is_empty(), "{line}");
         assert_eq!(home.cycles(), 0, "{line}");
     }
+}
+
+/// A Monday before the default work day.
+const EARLY: &str = "2026-11-30T07:00:00";
+
+/// `_in_work_hours` reads both hours before it compares one of them, so a bad
+/// end is named even before the start.
+#[test]
+fn a_bad_work_end_is_named_before_the_work_day() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_end: null\n");
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.env("CAREERBREW_NOW", EARLY)
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the watcher names the setting", || {
+        said(&log, "work_end is not a time") > 0
+    });
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 0);
+}
+
+/// Without an interval the hours decide. `int` takes spaces, a plus sign and
+/// underscores, and 07:15 less half an hour is before 07:00.
+#[test]
+fn a_loop_reads_a_work_hour_as_pythons_int_does() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_start: ' +0_7 : 1_5 '\n");
+    let mut cmd = home.command(&["__day-watch", "--turns=1"]);
+    cmd.env("CAREERBREW_NOW", EARLY).stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    until("the turn", || watcher.0.try_wait().unwrap().is_some());
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 1);
 }
 
 /// A child that names each signal it gets and ends on a line of input.
