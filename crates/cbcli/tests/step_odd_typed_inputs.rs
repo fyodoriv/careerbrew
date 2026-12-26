@@ -121,6 +121,8 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
         ("a: 1\n\t# c\n", 2, tab),
         ("p:\n  a: 1\n  \t# c\n", 3, tab),
         ("project_priority:\n-\talpha\n", 2, tab),
+        ("x:\n- -\ta\n", 2, tab),
+        ("x:\n- - \ta\nserve_port: 1\n", 2, tab),
         ("a: |\n  \tx\n", 2, tab),
         ("a: 'x'\r  \t\r", 1, carriage),
         ("note: |\n  \t\n  x\n", 2, tab),
@@ -151,6 +153,7 @@ fn settings_rewrites_enforce_indentation_and_line_endings() {
     for text in [
         "timezone: Etc/UTC\t\n",
         "note: \"a\tb\"\n",
+        "a: 1 # x\ty\n",
         "timezone: Etc/UTC\r\n",
     ] {
         save(&home, "settings.yaml", text);
