@@ -274,7 +274,7 @@ fn free_port() -> u16 {
 }
 
 /// `open` in `home` with an `lsof` whose first `fails` runs do `first`: its exit
-/// status within 45 s, and what it said on stderr.
+/// status within 45 s, and what it said.
 fn open_with_a_first_lookup(home: &Home, fails: u32, first: &str) -> (ExitStatus, String) {
     let bin = home.base.join("bin");
     fs::create_dir(&bin).unwrap();
@@ -287,18 +287,19 @@ fn open_with_a_first_lookup(home: &Home, fails: u32, first: &str) -> (ExitStatus
             asked = asked.display()
         ),
     );
-    let errors = home.base.join("open.err");
+    let output = home.base.join("open.out");
+    let file = fs::File::create(&output).unwrap();
     let mut command = web(home, &["open"]);
     command
         .env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin", bin.display()))
         .env("BROWSER", "/bin/echo")
-        .stdout(Stdio::null())
-        .stderr(fs::File::create(&errors).unwrap());
+        .stdout(file.try_clone().unwrap())
+        .stderr(file);
     let mut open = Kill(command.spawn().unwrap());
 
     let ended = open.wait(Duration::from_secs(45));
 
-    let said = fs::read_to_string(&errors).unwrap();
+    let said = fs::read_to_string(&output).unwrap();
     assert!(asked.is_file(), "the lookup was not reached: {said}");
     let status = ended.unwrap_or_else(|| panic!("open did not end in 45 s: {said}"));
     (status, said)
