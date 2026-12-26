@@ -810,6 +810,7 @@ checkup,"The refresh meets an address with text outside ASCII, a user name, a # 
 checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
 checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/steps/rust24.rs::sync_ready,state,port,#2327
 checkup,The checkup collects from a connector while a proxy is set,crates/cbcli/src/steps/rust28b2_collect.rs::collect_ready,state,port,#2327
+checkup,The refresh meets a local file source with text outside ASCII or a control character,crates/cbcli/src/steps/rust28absorb.rs::local_notes,state,port,#2327
 day.inbox,Use the saved whole-number limit when ranking new questions.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2088
 day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
 work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,port,#1835

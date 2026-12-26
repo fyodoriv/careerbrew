@@ -462,6 +462,9 @@ pub(super) fn plan(
         if done.contains(&source) {
             continue;
         }
+        if matches!(job, Ok(Job::Synced)) && stamped_by_a_note(&ctx.root, &every, &stale, &memory) {
+            continue;
+        }
         let got = match job {
             Ok(job) => send(job, &stale.kind, since),
             Err(reason) => Err(reason),
@@ -535,6 +538,35 @@ pub(super) fn plan(
         refreshed,
         proposed,
     })
+}
+
+/// A note found earlier in this refresh goes into this memory file, which
+/// holds an edit not read yet. The write reads that edit first and stamps the
+/// source, so Python skips the source.
+fn stamped_by_a_note(
+    root: &std::path::Path,
+    every: &Records,
+    stale: &Stale,
+    notes: &[(String, String, Vec<String>)],
+) -> bool {
+    let own = every
+        .iter()
+        .find(|(name, _)| name == &stale.project)
+        .and_then(|(_, record)| get(plain_map(record)?, "memory"));
+    if !matches!(own, Some(Canon::Str(memory)) if memory == &stale.reference) {
+        return false;
+    }
+    let file = |path: &str| {
+        let path = crate::events::expand_user(path, std::env::var("HOME").ok())?;
+        root.join(path).canonicalize().ok()
+    };
+    let Some(target) = file(&stale.reference) else {
+        return false;
+    };
+    notes
+        .iter()
+        .any(|(path, _, _)| file(path).as_ref() == Some(&target))
+        && careerbrew_memory::memory_sync::unread_edit(root, &stale.reference).unwrap_or(false)
 }
 
 /// The `checked_at` of the memory source saved as `reference`.

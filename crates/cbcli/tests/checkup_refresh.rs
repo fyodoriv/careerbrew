@@ -528,6 +528,50 @@ fn two_synced_memory_sources_are_one_refresh() {
     );
 }
 
+/// The page's note reads the unread edit of the memory file, which stamps its
+/// source, so the refresh does not count that source again.
+#[test]
+fn a_note_that_reads_the_memory_file_first_skips_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "status: on track\n");
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "source",
+            "billing",
+            "url",
+            "http://pages.example.net/plan",
+        ],
+    );
+    std::fs::write(&memory, "status: at risk\n").unwrap();
+    let checks = |home: &Home| {
+        home.read("logs/events.jsonl")
+            .matches("\"action\": \"check\"")
+            .count()
+    };
+    let before = checks(&home);
+    let (address, _) = proxy(|_| PAGE);
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(checks(&home) - before, 1);
+    let rows = sources(&home, "billing");
+    let row = rows.iter().find(|row| row["kind"] == "memory").unwrap();
+    assert_eq!(row["status"], "at risk", "{rows:?}");
+    assert!(
+        row["checked_at"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-10-20"),
+        "{rows:?}"
+    );
+}
+
 /// The sync adds `ABC-2` first, so a later read does not propose it.
 #[test]
 fn a_source_the_sync_added_is_not_proposed() {
