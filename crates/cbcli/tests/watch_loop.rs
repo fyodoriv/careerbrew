@@ -449,16 +449,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a mail check time that is no time",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                (
-                    "day/cursors.json",
-                    r#"{"mail": {"last_good": "yesterday"}}"#.to_owned(),
-                ),
-            ],
-        ),
-        (
             "a saved plan with no schedule",
             vec![
                 ("day/plan-2026-12-03.json", r#"{"items": []}"#.to_owned()),
@@ -1715,6 +1705,34 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
         assert_eq!(read("day/suggestions.jsonl"), rows);
         assert_eq!(read("day/plan-2026-12-03.json"), plan);
     }
+}
+
+/// A mail check time only Python can judge goes to it before any write, in a
+/// start and in a turn. A word is served: the mail source records its error.
+#[test]
+fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
+    let saved = |time: &str| format!("{{\"mail\": {{\"last_good\": \"{time}\", \"ok\": false}}}}");
+    for args in [
+        &["start", "--no-web", "--no-watch"][..],
+        &["__day-watch", "--interval=1", "--turns=1"][..],
+    ] {
+        let home = Home::new();
+        home.write("day/cursors.json", &saved("29.11.2026"));
+        home.run(args);
+        assert_eq!(home.python_starts().len(), 1, "{args:?}");
+        assert_eq!(home.cycles(), 0, "{args:?}");
+        let kept = fs::read_to_string(home.data().join("day/cursors.json")).unwrap();
+        assert_eq!(kept, saved("29.11.2026"), "{args:?}");
+    }
+    let home = Home::new();
+    home.write("day/cursors.json", &saved("yesterday"));
+    let out = home.run(&["start", "--no-web", "--no-watch"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    let kept = fs::read_to_string(home.data().join("day/cursors.json")).unwrap();
+    let kept: Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!(kept["mail"]["error"], "ValueError");
+    assert_eq!(kept["mail"]["last_good"], "yesterday");
 }
 
 /// A watcher turn makes the day's one send with a saved yes, and none

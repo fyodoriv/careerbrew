@@ -728,6 +728,53 @@ fn collect_on_a_terminal_writes_the_notes_and_the_report_counts_them() {
     );
     let again = fx.run(&["work", "project", "sync"]);
     assert!(again.contains("memory in: 0 changed file(s)"), "{again}");
+    assert_eq!(memory_counts(&fx), (4, 0));
+
+    // A new rule makes one noted event personal: the next collect removes it.
+    make_pages_personal(&fx);
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(memory_counts(&fx), (0, 1));
+    let report = fx.run(&["report", "latest"]);
+    assert!(
+        report.contains("Updated project memory files: 1 note(s) of events now personal removed"),
+        "{report}"
+    );
+}
+
+#[test]
+fn collect_with_pages_off_prints_its_project_memory_lines() {
+    let fx = items();
+    fx.run(&["work", "project", "sync"]);
+    fx.run(&["config", "set", "run_pages", "false"]);
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("project memory: 4 note(s) written to 1 project(s)"),
+        "{out}"
+    );
+    make_pages_personal(&fx);
+    let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("project memory: 1 note(s) of events now personal removed"),
+        "{out}"
+    );
+}
+
+/// The `memory_notes` and `memory_removed` counts of the newest run.
+fn memory_counts(fx: &Fx) -> (u64, u64) {
+    let summary: Value = serde_json::from_str(&fx.run(&["report", "latest", "--json"])).unwrap();
+    let count = |key: &str| summary["counts"][key].as_u64().unwrap();
+    (count("memory_notes"), count("memory_removed"))
+}
+
+fn make_pages_personal(fx: &Fx) {
+    fx.home.write(
+        "work/feed-rules.yaml",
+        &format!("{RULES}  - {{name: pages, when: {{source: pagerduty}}, personal: true}}\n"),
+    );
+    fx.run(&["work", "feed", "retriage"]);
 }
 
 #[test]
