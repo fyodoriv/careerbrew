@@ -296,10 +296,11 @@ fn an_unclosed_recheck_quote_is_refused_with_the_fix() {
         err.contains("The --recheck command has an unclosed quote"),
         "{err}"
     );
-    let list = ["day", "question", "list"];
-    assert!(!home.ok(now, &list).contains("x?"));
+    let list = ["day", "question", "list", "--json"];
+    let kept = || home.json(now, &list)["questions"].as_array().unwrap().len();
+    assert_eq!(kept(), 0);
     home.ok(now, &args("sh -c 'true'"));
-    assert!(home.ok(now, &list).contains("x?"));
+    assert_eq!(kept(), 1);
 }
 
 /// `test_v2_grader.py`: a suggestion pop-up hides the listed
