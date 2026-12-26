@@ -463,3 +463,64 @@ fn changes_replan_names_a_day_file_python_stops_on() {
     offline(&mut home);
     assert_stopped_unwritten(&home, &["changes"], "a task list that is a number");
 }
+
+/// Ladder text fields that are empty or `0.0`. Python prints them with `str()`
+/// or passes over them.
+const EMPTY_FORMS: (&str, &str) = (
+    "ladders/synthetic.yaml",
+    "id: synthetic-ladder\nname: Synthetic ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 0.5\n    signals: {tags: [quality]}\n    expect: {one: 1, two: 3}\n    how_to_close: []\n    descriptions: {two: []}\n    examples: {two: {looks_like: [[], {}, 0.0], doesnt_look_like: 0.0}}\n  - id: reach\n    name: Reach\n    weight: 0.4\n    signals: {tags: [reach]}\n    expect: {one: 1, two: 3}\n    how_to_close: {}\n    descriptions: {two: 0.0}\n    examples: {two: {}}\n  - id: care\n    name: Care\n    weight: 0.3\n    signals: {tags: [care]}\n    expect: {one: 1, two: 3}\n    how_to_close: 0.0\n    examples: {two: []}\n",
+);
+
+#[test]
+fn changes_replan_with_empty_ladder_forms_matches_python() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, EMPTY_FORMS] as &[(&str, &str)],
+        &[PLAIN, EMPTY_FORMS, TASKS, EVIDENCE],
+    ] {
+        let mut home = ladder_home(files);
+        offline(&mut home);
+        assert_same(&home, &["changes"], false, "empty ladder forms");
+    }
+}
+
+/// A file after a run: whether it is a link, and its text.
+fn end(home: &Home, rel: &str) -> serde_json::Value {
+    let path = home.data.parent().unwrap().join(rel);
+    let link = path.symlink_metadata().is_ok_and(|meta| meta.is_symlink());
+    serde_json::json!({"link": link, "text": std::fs::read_to_string(&path).ok()})
+}
+
+/// An output that is a link to a file not there yet. Python writes through it
+/// or replaces it.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_a_dangling_output_link_matches_python() {
+    strict(NOW);
+    for (link, target) in [
+        ("data/out/promo-synthetic-ladder-two.md", "../../kept/doc"),
+        ("data/metrics.jsonl", "../kept/metrics"),
+        ("data/day/plan-2026-11-20.json", "../../kept/plan"),
+        ("data/work/evidence.jsonl", "../../kept/evidence"),
+        ("data/goals.yaml", "../kept/goals"),
+    ] {
+        let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+        offline(&mut home);
+        let snap = home._dir.path().join("snap");
+        std::fs::create_dir_all(snap.join("kept")).unwrap();
+        let path = snap.join(link);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(target, path).unwrap();
+        let args: &[&str] = &["changes"];
+        let kept = format!("kept/{}", target.rsplit('/').next().unwrap());
+        let run = |side: &Side| {
+            let code = observe(&home, args, side).code;
+            serde_json::json!({"code": code, "link": end(&home, link), "target": end(&home, &kept)})
+        };
+        let want = oracle::answer(link, oracle::start(&home, args), || run(&Side::Python));
+        let got = run(&Side::Native);
+        if got["code"] != 64 {
+            assert_eq!(got, want, "{link}");
+        }
+    }
+}
