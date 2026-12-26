@@ -117,10 +117,7 @@ pub(super) fn read_bands(
     Some(match read_saved(vault, &bands_path(ctx)) {
         Ok(Some(value)) if truthy(&value) => Ok(value),
         Ok(_) => Ok(Canon::Map(vec![])),
-        Err(Saved::NotHeld) => Ok(match python_bands(vault, ctx)? {
-            value if truthy(&value) => value,
-            _ => Canon::Map(vec![]),
-        }),
+        Err(Saved::NotHeld) => return None,
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
@@ -326,7 +323,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // A saved file that only Python can hold goes to it before any command
     // is started.
     let held = |path: &std::path::Path| !matches!(read_saved(&vault, path), Err(Saved::NotHeld));
-    if !held(&bands_path(ctx)) && python_bands(&vault, ctx).is_none() {
+    if !held(&bands_path(ctx)) {
         return None;
     }
     if cached {
@@ -627,7 +624,6 @@ fn save(
     let dir = ctx.root.join("jobs");
     std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
     let path = dir.join("pay-bands.json");
-    let stood_in = python_bands(vault, ctx).is_some();
     let mut saved = read_bands(vault, ctx, &[])
         .and_then(Result::ok)
         .ok_or(NOT_SAVED)?;
@@ -673,18 +669,9 @@ fn save(
             }
         }
     }
-    let mut json = json_write(&saved).map_err(|_| NOT_SAVED)?;
-    // Only a file with lone surrogates holds stand-ins. A real character of
-    // their range in the reply would be taken for one, so nothing is saved.
-    if stood_in {
-        if holds_stand_in(reply) {
-            return Err(NOT_SAVED);
-        }
-        json = with_surrogates(json);
-    }
     vault
         .store()
-        .write_text_if_changed(&path, &json)
+        .write_json_if_changed(&path, &saved)
         .map_err(|_| NOT_SAVED)?;
     Ok(())
 }

@@ -628,6 +628,21 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
     );
 }
 
+/// A fetch beside a lone surrogate would rewrite the file, and a list that
+/// holds one prints with `repr`: both are Python's.
+#[test]
+fn a_lone_surrogate_that_native_does_not_serve_is_left_to_python() {
+    let (url, seen) = server(200, bands());
+    let home = home("levels-surrogate", &url, &[PLAIN]);
+    put_bands(&home, r#"{"a":"\ud800"}"#);
+    let (code, said) = silent(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 64, "{said}");
+    put_bands(&home, r#"{"a":{"location":["\ud800"],"levels":[]}}"#);
+    let (code, said) = silent(&home, &[]);
+    assert_eq!(code, 64, "{said}");
+    assert!(seen.lock().unwrap().is_empty());
+}
+
 #[test]
 fn a_band_file_that_cannot_be_read_is_named() {
     let (url, seen) = server(200, bands());

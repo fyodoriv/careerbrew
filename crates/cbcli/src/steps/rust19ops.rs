@@ -1102,8 +1102,10 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let vault = Context::from_env().ok()?;
-    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Some(Ok(data)) => data,
+    // Only a run with no company shows a file with lone surrogates: a fetch
+    // would rewrite it, so `fetch` hands that run over before any request.
+    let (data, stood_in) = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => (data, false),
         Some(Err(answer)) => return Some(answer),
         // A request has left the machine: this answer is never Python's.
         None if fetched => {
@@ -1112,9 +1114,8 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 1,
             ))
         }
-        None => return None,
+        None => (super::rust19levels::python_bands(&vault, ctx)?, true),
     };
-    let stood_in = super::rust19levels::python_bands(&vault, ctx).is_some();
     Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
         Some(Ok(text)) => out(text, 0),
         // Python says why after the lines before the one it cannot encode.

@@ -166,12 +166,18 @@ fn a_saved_file_only_python_holds_is_shown_and_kept() {
             "a real character of the stand-in range",
         ),
     ];
+    // A fetch would rewrite the file, so only these, with no lone surrogate,
+    // are fetched natively.
+    let fetched = [
+        "a surrogate pair beside a number too large",
+        "a real character of the stand-in range",
+    ];
     for (files, label) in cases {
-        for args in [
-            &["jobs", "levels"][..],
-            &["jobs", "levels", "--json"],
-            &ARGS,
-        ] {
+        let mut runs = vec![&["jobs", "levels"][..], &["jobs", "levels", "--json"]];
+        if fetched.contains(&label) {
+            runs.push(&ARGS);
+        }
+        for args in runs {
             assert_same(&home(files, &reply()), args, true, label);
         }
     }
