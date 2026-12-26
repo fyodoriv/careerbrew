@@ -226,7 +226,9 @@ fn your_rules_run_first_on_the_kept_originals_and_a_bad_rule_is_refused() {
             .message;
         assert!(said.contains(fix), "{said}");
         let pulled = run(&h, &["work", "feed", "pull"]);
-        assert_ne!(pulled.code, Some(0), "{pulled:?}");
+        assert_eq!(pulled.code, Some(1), "{pulled:?}");
+        assert!(pulled.stdout.contains("3 error(s)"), "{pulled:?}");
+        assert!(pulled.stdout.contains("rule 1: "), "{pulled:?}");
         assert!(!h.data.join("work/feed/events.jsonl").exists());
     }
 }
@@ -280,7 +282,25 @@ fn a_personal_mark_drops_the_evidence_and_the_owner_mark_sticks() {
         !has(&h, "slack:1792596000.000500"),
         "the same event as recognition"
     );
+    ok(&h, &["work", "collect"]);
+    assert!(!has(&h, "pagerduty:R1ACK"), "the mark holds");
+    assert!(!has(&h, "slack:1792596000.000500"), "the mark holds");
     ok(&h, &["work", "feed", "mark", "pagerduty:R1ACK", "work"]);
+    ok(&h, &["work", "collect"]);
+    assert!(has(&h, "pagerduty:R1ACK"), "{:?}", evidence_ids(&h));
+}
+
+#[test]
+fn slack_recognition_skips_what_your_rules_keep_personal() {
+    let h = home(false, &[("work/feed-rules.yaml", RULES)]);
+    ok(&h, &["work", "collect"]);
+    let ids = evidence_ids(&h);
+    let slack: Vec<&String> = ids.iter().filter(|id| id.starts_with("slack:")).collect();
+    assert_eq!(slack.len(), 4, "{ids:?}");
+    assert!(
+        !ids.iter().any(|id| id == "slack:1792596000.000500"),
+        "{ids:?}"
+    );
 }
 
 #[test]
@@ -335,6 +355,27 @@ fn plugin_events_leave_with_the_plugin_and_an_unknown_plugin_is_refused() {
     assert_eq!(event(&h, "acme:doc-7")["triage"], "fyi");
     assert_eq!(event(&h, "acme:doc-7")["origin"], "plugin:acme");
     assert_eq!(event(&h, "acme:cal-9")["personal"], true);
+    let bad = h.data.join("in/bad.jsonl");
+    fs::write(
+        &bad,
+        format!("{lines}{{\"id\":\"x\",\"title\":\"no time\"}}\n"),
+    )
+    .unwrap();
+    let before = text(&h, "work/feed/events.jsonl");
+    let out = run(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            bad.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+    );
+    assert_eq!(out.code, Some(2), "{out:?}");
+    assert!(format!("{out:?}").contains("line 3: missing at"), "{out:?}");
+    assert_eq!(text(&h, "work/feed/events.jsonl"), before);
     ok(&h, &["plugin", "remove", "acme", "--purge-data"]);
     for rel in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
         assert!(!text(&h, rel).contains("acme:"), "{rel}");
@@ -392,10 +433,8 @@ fn a_marked_page_leaves_the_day_log() {
     let h = home(false, &[]);
     ok(&h, &["work", "feed", "pull"]);
     ok(&h, &["work", "feed", "cycle", "--require", "pagerduty"]);
-    // The log and its PM lines, with no connector to read and no live
-    // records: the native day log hands a home with them to Python (#2088).
+    // The log and its PM lines, with no connector to read.
     let log = || {
-        let _ = fs::remove_file(h.data.join("work/live/state.json"));
         fs::write(h.data.join("work/connectors.yaml"), r#"{"connectors":[]}"#).unwrap();
         ok(&h, &["day", "log"]);
         fs::write(h.data.join("work/connectors.yaml"), CONNECTORS).unwrap();
