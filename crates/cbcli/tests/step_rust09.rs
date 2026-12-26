@@ -7,7 +7,7 @@ mod common;
 mod oracle;
 
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare_live, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 
@@ -978,6 +978,7 @@ fn promotion_and_review_policy_redact_their_reports() {
             ("plugins/example-plugin/terms.txt", "overall coverage\nplugin policy\n"),
         ],
     );
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_LLM", "off");
     for (args, term, code) in [
         (&["work", "promo"][..], "overall coverage", 0),
@@ -1061,7 +1062,7 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 #[test]
 fn plugin_ladder_is_used_for_promotion_validation() {
     strict(NOW);
-    let h = empty_home(
+    let mut h = empty_home(
         "plugin-ladder-validation",
         &[
             (".plaintext", ""),
@@ -1073,6 +1074,7 @@ fn plugin_ladder_is_used_for_promotion_validation() {
             ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 1}}]\n"),
         ],
     );
+    native_checkout(&mut h);
     let (out, _) = compare_live(
         &h,
         &[
@@ -1093,7 +1095,8 @@ fn plugin_ladder_is_used_for_promotion_validation() {
 #[test]
 fn promotion_rejects_an_unknown_unicode_level_like_python() {
     strict(NOW);
-    let home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    let mut home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    native_checkout(&mut home);
     let (want, _) = compare_live(
         &home,
         &["work", "promo", "--level", "未定"],
@@ -1231,7 +1234,9 @@ fn assert_remote_business_refused(args: &[&str]) {
         checkout.join("pyproject.toml"),
     )
     .unwrap();
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -1292,7 +1297,9 @@ fn a_granted_remote_business_route_is_served() {
         "routes:\n  - name: local\n    private_data: true\n    base_url: https://models.invalid/v1\n",
     )
     .unwrap();
+    native_checkout(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_LLM", "on");
     assert_same(&h, &["work", "promo"], true, "granted remote route");
 }
