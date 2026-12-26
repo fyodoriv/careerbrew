@@ -154,3 +154,13 @@ its temporary files.
 - **Success**: 100% of the compared synthetic report rows agree and 1 Python eval entry point is removed.
 - **Pivot**: Keep the original path if 1 report mismatch persists after 2 fixes or a synthetic data boundary fails.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### US-66 judge report (#2767)
+
+The hosted record-steps job accepts the suite name `us66`.
+It combines the runner from `ad7f8335` with the locked package from `58dc01c8` and current skills, cases and model settings.
+It runs the fake judge twice with separate caches and checks that both reports match.
+
+Run `gh workflow run ci.yml -R fyodoriv/careerbrew --ref <branch> -f part=record-steps -f suites=us66` after merging main.
+Download the changed `us66.json` from the `step-answers` artifact to `crates/voice/tests/common/oracle/`.
+The story checks both revision IDs and compares every report line before checking the case counts, calls and labels.
