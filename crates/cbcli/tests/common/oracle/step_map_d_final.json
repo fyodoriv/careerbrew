@@ -1,0 +1,846 @@
+{
+  "cases": {
+    "alias-prep": {
+      "answer": [
+        {
+          "company": "Orbit Test",
+          "gaps": [
+            {
+              "action": "Run `careerbrew drill session` focused on data structures until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "coding-onsite:readiness",
+              "step": "coding-onsite",
+              "text": "Drill readiness on data structures is at least 70% (now 0%)",
+              "weight": 9
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:readiness",
+              "step": "behavioral",
+              "text": "Drill readiness on behavioral is at least 70% (now 0%)",
+              "weight": 6
+            },
+            {
+              "action": "Add stories with `careerbrew prep story \"<title>\" --competencies a,b --situation \"...\" --action \"...\" --result \"...\"` (leadership, conflict, failure, impact, ambiguity, ownership).",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:stories",
+              "step": "behavioral",
+              "text": "Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)",
+              "weight": 6
+            },
+            {
+              "action": "Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.",
+              "auto": false,
+              "done": false,
+              "id": "company-research",
+              "step": "all",
+              "text": "You can explain the product, the team's mission, and two recent company events",
+              "weight": 2
+            },
+            {
+              "action": "Draft it from your Want score reasons and the company's mission; say it out loud twice.",
+              "auto": false,
+              "done": false,
+              "id": "why-company",
+              "step": "all",
+              "text": "You have a 60-second, specific answer to 'why this company'",
+              "weight": 2
+            },
+            {
+              "action": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep1",
+              "step": "coding-onsite",
+              "text": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "weight": 2
+            },
+            {
+              "action": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep2",
+              "step": "coding-onsite",
+              "text": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "weight": 2
+            },
+            {
+              "action": "Do a 10-minute test call and open the coding tool they named.",
+              "auto": false,
+              "done": false,
+              "id": "environment",
+              "step": "all",
+              "text": "Camera, mic, IDE or coding pad, and internet are tested in the same setup",
+              "weight": 1
+            },
+            {
+              "action": "Write 3 questions per interviewer: about the team, the work, and how success is measured.",
+              "auto": false,
+              "done": false,
+              "id": "questions",
+              "step": "all",
+              "text": "You have at least 3 questions to ask each interviewer type",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep1",
+              "step": "online-assessment",
+              "text": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep2",
+              "step": "online-assessment",
+              "text": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep1",
+              "step": "behavioral",
+              "text": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep2",
+              "step": "behavioral",
+              "text": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Prepare 3-5 high-impact project stories that you can adapt to many questions.",
+              "auto": false,
+              "done": false,
+              "id": "hiring-manager:prep1",
+              "step": "hiring-manager",
+              "text": "You practiced this: Prepare 3-5 high-impact project stories that you can adapt to many questions.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Explain your own actions and reasons, not only what the team did.",
+              "auto": false,
+              "done": false,
+              "id": "hiring-manager:prep2",
+              "step": "hiring-manager",
+              "text": "You practiced this: Explain your own actions and reasons, not only what the team did.",
+              "weight": 1
+            }
+          ],
+          "known_loop": true,
+          "score": 0.051,
+          "trend": [
+            0.051
+          ]
+        },
+        {
+          "company": "Orbit Test",
+          "gaps": [
+            {
+              "action": "Run `careerbrew drill session` focused on data structures until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "coding-onsite:readiness",
+              "step": "coding-onsite",
+              "text": "Drill readiness on data structures is at least 70% (now 0%)",
+              "weight": 9
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:readiness",
+              "step": "behavioral",
+              "text": "Drill readiness on behavioral is at least 70% (now 0%)",
+              "weight": 6
+            },
+            {
+              "action": "Add stories with `careerbrew prep story \"<title>\" --competencies a,b --situation \"...\" --action \"...\" --result \"...\"` (leadership, conflict, failure, impact, ambiguity, ownership).",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:stories",
+              "step": "behavioral",
+              "text": "Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)",
+              "weight": 6
+            },
+            {
+              "action": "Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.",
+              "auto": false,
+              "done": false,
+              "id": "company-research",
+              "step": "all",
+              "text": "You can explain the product, the team's mission, and two recent company events",
+              "weight": 2
+            },
+            {
+              "action": "Draft it from your Want score reasons and the company's mission; say it out loud twice.",
+              "auto": false,
+              "done": false,
+              "id": "why-company",
+              "step": "all",
+              "text": "You have a 60-second, specific answer to 'why this company'",
+              "weight": 2
+            },
+            {
+              "action": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep1",
+              "step": "coding-onsite",
+              "text": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "weight": 2
+            },
+            {
+              "action": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep2",
+              "step": "coding-onsite",
+              "text": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "weight": 2
+            },
+            {
+              "action": "Do a 10-minute test call and open the coding tool they named.",
+              "auto": false,
+              "done": false,
+              "id": "environment",
+              "step": "all",
+              "text": "Camera, mic, IDE or coding pad, and internet are tested in the same setup",
+              "weight": 1
+            },
+            {
+              "action": "Write 3 questions per interviewer: about the team, the work, and how success is measured.",
+              "auto": false,
+              "done": false,
+              "id": "questions",
+              "step": "all",
+              "text": "You have at least 3 questions to ask each interviewer type",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep1",
+              "step": "online-assessment",
+              "text": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep2",
+              "step": "online-assessment",
+              "text": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep1",
+              "step": "behavioral",
+              "text": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep2",
+              "step": "behavioral",
+              "text": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Prepare 3-5 high-impact project stories that you can adapt to many questions.",
+              "auto": false,
+              "done": false,
+              "id": "hiring-manager:prep1",
+              "step": "hiring-manager",
+              "text": "You practiced this: Prepare 3-5 high-impact project stories that you can adapt to many questions.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Explain your own actions and reasons, not only what the team did.",
+              "auto": false,
+              "done": false,
+              "id": "hiring-manager:prep2",
+              "step": "hiring-manager",
+              "text": "You practiced this: Explain your own actions and reasons, not only what the team did.",
+              "weight": 1
+            }
+          ],
+          "known_loop": true,
+          "score": 0.051,
+          "trend": [
+            0.051,
+            0.051
+          ]
+        },
+        {
+          "runs": [
+            {
+              "answers": {
+                "behavioral:prep1": false,
+                "behavioral:prep2": false,
+                "coding-onsite:prep1": false,
+                "coding-onsite:prep2": false,
+                "company-research": false,
+                "environment": false,
+                "hiring-manager:prep1": false,
+                "hiring-manager:prep2": false,
+                "logistics": true,
+                "online-assessment:prep1": false,
+                "online-assessment:prep2": false,
+                "questions": false,
+                "why-company": false
+              },
+              "at": "2026-10-21T10:00:00+00:00",
+              "score": 0.051
+            },
+            {
+              "answers": {
+                "behavioral:prep1": false,
+                "behavioral:prep2": false,
+                "coding-onsite:prep1": false,
+                "coding-onsite:prep2": false,
+                "company-research": false,
+                "environment": false,
+                "hiring-manager:prep1": false,
+                "hiring-manager:prep2": false,
+                "logistics": true,
+                "online-assessment:prep1": false,
+                "online-assessment:prep2": false,
+                "questions": false,
+                "why-company": false
+              },
+              "at": "2026-10-21T10:00:00+00:00",
+              "score": 0.051
+            }
+          ]
+        }
+      ],
+      "start": "f65ef8dbc3721605e4058735985b22f290fc46db395a85a6ff175f4e9be79552"
+    },
+    "blank-prep": {
+      "answer": {
+        "runs": [
+          {
+            "answers": {
+              "behavioral:prep1": true,
+              "behavioral:prep2": true,
+              "coding-onsite:prep1": true,
+              "coding-onsite:prep2": true,
+              "company-research": true,
+              "environment": true,
+              "logistics": true,
+              "questions": true,
+              "recruiter-screen:prep1": true,
+              "recruiter-screen:prep2": true,
+              "system-design:prep1": true,
+              "system-design:prep2": true,
+              "technical-phone-screen:prep1": true,
+              "technical-phone-screen:prep2": true,
+              "why-company": true
+            },
+            "at": "2026-10-21T10:00:00+00:00",
+            "score": 0.512
+          },
+          {
+            "answers": {
+              "behavioral:prep1": true,
+              "behavioral:prep2": true,
+              "coding-onsite:prep1": true,
+              "coding-onsite:prep2": true,
+              "company-research": true,
+              "environment": true,
+              "logistics": true,
+              "questions": true,
+              "recruiter-screen:prep1": true,
+              "recruiter-screen:prep2": true,
+              "system-design:prep1": true,
+              "system-design:prep2": true,
+              "technical-phone-screen:prep1": true,
+              "technical-phone-screen:prep2": true,
+              "why-company": true
+            },
+            "at": "2026-10-21T10:00:00+00:00",
+            "score": 0.512
+          }
+        ]
+      },
+      "start": "40aef0c28350640b0cedd658fa0be44b1bc8b5a8146d324b5b4e21ca7df59184"
+    },
+    "legal_names_and_aliases_share_prep_history_without_duplicate_gaps#0": {
+      "answer": {
+        "inputs": "b212521d6e625c242121e229eb71c0b8adb5902e3f9f943b15514aa0e6739127",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-orbit-test-inc.md 6629 878ac73925379a21",
+            "plugins.lock.json 175 caa91e8cbf4a833a",
+            "plugins/synthetic-interview-loops/careerbrew-plugin.yaml 173 605d2d9f448b9933",
+            "plugins/synthetic-interview-loops/company-orbit.yaml 189 fb8b21d6e377014f",
+            "settings.yaml 41 7631ebaa7c39b783"
+          ],
+          "stdout": "sha256:4fe585914d64af8b57d1c017a9c86acf46704ef2a99ec004b3d6ccbef75b27e3"
+        },
+        "served": true
+      },
+      "start": "535cd2e688b92e661d2b520a7f6275e72720cb4f13a7431c210bb23293108a7e"
+    },
+    "legal_names_and_aliases_share_prep_history_without_duplicate_gaps#1": {
+      "answer": {
+        "inputs": "7aaadf4c4fd547057eb18786a1c49ac72e8d8c2a06d272542d2a6d2f00a6a785",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-orbit-test--inc-.md 6629 878ac73925379a21",
+            "plugins.lock.json 175 caa91e8cbf4a833a",
+            "plugins/synthetic-interview-loops/careerbrew-plugin.yaml 173 605d2d9f448b9933",
+            "plugins/synthetic-interview-loops/company-orbit.yaml 189 fb8b21d6e377014f",
+            "settings.yaml 41 7631ebaa7c39b783"
+          ],
+          "stdout": "sha256:4fe585914d64af8b57d1c017a9c86acf46704ef2a99ec004b3d6ccbef75b27e3"
+        },
+        "served": true
+      },
+      "start": "50f2c33e212ce4880f8f5777ed5a660afe08323d11e253799bb71dbed94b176c"
+    },
+    "legal_names_and_aliases_share_prep_history_without_duplicate_gaps#2": {
+      "answer": {
+        "inputs": "1b0b26ea6556b2308f7bfcc0887213ad6f1b4abfba609728f32c00531d52b375",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-orbit-test-llc.md 6629 878ac73925379a21",
+            "plugins.lock.json 175 caa91e8cbf4a833a",
+            "plugins/synthetic-interview-loops/careerbrew-plugin.yaml 173 605d2d9f448b9933",
+            "plugins/synthetic-interview-loops/company-orbit.yaml 189 fb8b21d6e377014f",
+            "settings.yaml 41 7631ebaa7c39b783"
+          ],
+          "stdout": "sha256:4fe585914d64af8b57d1c017a9c86acf46704ef2a99ec004b3d6ccbef75b27e3"
+        },
+        "served": true
+      },
+      "start": "461fb7bf409298fb6eebcddda5ea40f8f7fc8cd7e2fb99b53f7ea8d2d943b112"
+    },
+    "legal_names_and_aliases_share_prep_history_without_duplicate_gaps#3": {
+      "answer": {
+        "inputs": "1a994104ff0ab7b74d5ca76128411b1d243806779e003c90b1a9e6086a57612e",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"interview\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/interview-ot.md 6629 878ac73925379a21",
+            "plugins.lock.json 175 caa91e8cbf4a833a",
+            "plugins/synthetic-interview-loops/careerbrew-plugin.yaml 173 605d2d9f448b9933",
+            "plugins/synthetic-interview-loops/company-orbit.yaml 189 fb8b21d6e377014f",
+            "settings.yaml 41 7631ebaa7c39b783"
+          ],
+          "stdout": "sha256:4fe585914d64af8b57d1c017a9c86acf46704ef2a99ec004b3d6ccbef75b27e3"
+        },
+        "served": true
+      },
+      "start": "27f6f12b9365e70abc377ad605a0d1505367136e5bb3949f7d07e461a1338efe"
+    },
+    "pm-cut": {
+      "answer": {
+        "lines": [
+          "shop: build the error card, fix the retry loop, add the export button, and speed up the search page (4 PRs)."
+        ],
+        "notes": [
+          "shop: Not sure: no impact recorded yet (careerbrew work impact)."
+        ]
+      },
+      "start": "14d3243c5fb62fa5282febe040b720b40462a0b771dc02b165870e25f3afd326"
+    },
+    "pm-delivery": {
+      "answer": {
+        "email": "mailto:?subject=Daily%20update%202026-10-21&body=Other%3A%20next%3A%20fix%20the%20failed%20exports%3B%20impact%3A%20failed%20exports%2040%20to%203%20per%20day.\nopen that link to get a draft in your mail app; you press send\n",
+        "shown": {
+          "lines": [
+            "Other: next: fix the failed exports; impact: failed exports 40 to 3 per day."
+          ],
+          "notes": [
+            "Other: Helps SYNTHETICWHY; expected: fewer failed exports; checked: failed exports 40 to 3 per day (1 evidence link)."
+          ]
+        },
+        "slack": "*Daily update 2026-10-21*\nOther: next: fix the failed exports; impact: failed exports 40 to 3 per day.\n"
+      },
+      "start": "2ac11169305742903b94287df8b189d39fbd7b716174582f46595402e9bbc1ad"
+    },
+    "pm-rename": {
+      "answer": {
+        "lines": [
+          "shop: build the error card, fix the retry loop, add the export button, and speed up the search page (4 PRs).",
+          "Exports: next: fix the failed exports."
+        ],
+        "notes": [
+          "shop: Not sure: no impact recorded yet (careerbrew work impact).",
+          "Exports: Not sure: helps SYNTHETICWHY; expected: fewer failed exports; measured by failed exports per day."
+        ]
+      },
+      "start": "3b158893445ad2a51cc0fa911b38f3b2fae6f1e4077b16f6d755d00a9696d991"
+    },
+    "pm-short": {
+      "answer": {
+        "lines": [
+          "shop: build the error card, fix the retry loop, add the export button, and speed up the search page (4 PRs).",
+          "Other: next: fix the failed exports."
+        ],
+        "notes": [
+          "shop: Not sure: no impact recorded yet (careerbrew work impact).",
+          "Other: Not sure: helps SYNTHETICWHY; expected: fewer failed exports; measured by failed exports per day."
+        ]
+      },
+      "start": "05f82d7a5ad62a4a5568bb4684a405d8d6c1cc5c75a92cf0b4d7266699a02efa"
+    },
+    "six-stories": {
+      "answer": [
+        {
+          "company": "Amazon",
+          "gaps": [
+            {
+              "action": "Run `careerbrew drill session` focused on data structures until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "coding-onsite:readiness",
+              "step": "coding-onsite",
+              "text": "Drill readiness on data structures is at least 70% (now 0%)",
+              "weight": 9
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:readiness",
+              "step": "behavioral",
+              "text": "Drill readiness on behavioral is at least 70% (now 0%)",
+              "weight": 6
+            },
+            {
+              "action": "Add stories with `careerbrew prep story \"<title>\" --competencies a,b --situation \"...\" --action \"...\" --result \"...\"` (leadership, conflict, failure, impact, ambiguity, ownership).",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:stories",
+              "step": "behavioral",
+              "text": "Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)",
+              "weight": 6
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on system design until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "system-design:readiness",
+              "step": "system-design",
+              "text": "Drill readiness on system design is at least 70% (now 0%)",
+              "weight": 3
+            },
+            {
+              "action": "Reply to the recruiter to confirm the schedule and ask who you will meet.",
+              "auto": false,
+              "done": false,
+              "id": "logistics",
+              "step": "all",
+              "text": "Date, time zone, interviewer names, and the call or onsite link are confirmed",
+              "weight": 2
+            },
+            {
+              "action": "Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.",
+              "auto": false,
+              "done": false,
+              "id": "company-research",
+              "step": "all",
+              "text": "You can explain the product, the team's mission, and two recent company events",
+              "weight": 2
+            },
+            {
+              "action": "Draft it from your Want score reasons and the company's mission; say it out loud twice.",
+              "auto": false,
+              "done": false,
+              "id": "why-company",
+              "step": "all",
+              "text": "You have a 60-second, specific answer to 'why this company'",
+              "weight": 2
+            },
+            {
+              "action": "Do a 10-minute test call and open the coding tool they named.",
+              "auto": false,
+              "done": false,
+              "id": "environment",
+              "step": "all",
+              "text": "Camera, mic, IDE or coding pad, and internet are tested in the same setup",
+              "weight": 1
+            },
+            {
+              "action": "Write 3 questions per interviewer: about the team, the work, and how success is measured.",
+              "auto": false,
+              "done": false,
+              "id": "questions",
+              "step": "all",
+              "text": "You have at least 3 questions to ask each interviewer type",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep1",
+              "step": "online-assessment",
+              "text": "You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "auto": false,
+              "done": false,
+              "id": "online-assessment:prep2",
+              "step": "online-assessment",
+              "text": "You practiced this: Scan all questions first and choose an order that fits your strengths.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.",
+              "auto": false,
+              "done": false,
+              "id": "recruiter-screen:prep1",
+              "step": "recruiter-screen",
+              "text": "You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Prepare a specific answer to 'Why this company?'.",
+              "auto": false,
+              "done": false,
+              "id": "recruiter-screen:prep2",
+              "step": "recruiter-screen",
+              "text": "You practiced this: Prepare a specific answer to 'Why this company?'.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Ask 2-3 clarifying questions and work a small example before coding.",
+              "auto": false,
+              "done": false,
+              "id": "technical-phone-screen:prep1",
+              "step": "technical-phone-screen",
+              "text": "You practiced this: Ask 2-3 clarifying questions and work a small example before coding.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.",
+              "auto": false,
+              "done": false,
+              "id": "technical-phone-screen:prep2",
+              "step": "technical-phone-screen",
+              "text": "You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep1",
+              "step": "coding-onsite",
+              "text": "You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "auto": false,
+              "done": false,
+              "id": "coding-onsite:prep2",
+              "step": "coding-onsite",
+              "text": "You practiced this: Draw diagrams for trees, graphs, and matrices.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.",
+              "auto": false,
+              "done": false,
+              "id": "system-design:prep1",
+              "step": "system-design",
+              "text": "You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Define core entities and the API before the high-level design.",
+              "auto": false,
+              "done": false,
+              "id": "system-design:prep2",
+              "step": "system-design",
+              "text": "You practiced this: Define core entities and the API before the high-level design.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep1",
+              "step": "behavioral",
+              "text": "You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "auto": false,
+              "done": false,
+              "id": "behavioral:prep2",
+              "step": "behavioral",
+              "text": "You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Prepare one or two stories for each Leadership Principle.",
+              "auto": false,
+              "done": false,
+              "id": "bar-raiser:prep1",
+              "step": "bar-raiser",
+              "text": "You practiced this: Prepare one or two stories for each Leadership Principle.",
+              "weight": 1
+            },
+            {
+              "action": "You practiced this: Show the principles through your actions; do not just name them.",
+              "auto": false,
+              "done": false,
+              "id": "bar-raiser:prep2",
+              "step": "bar-raiser",
+              "text": "You practiced this: Show the principles through your actions; do not just name them.",
+              "weight": 1
+            }
+          ],
+          "known_loop": true,
+          "score": 0.0,
+          "trend": [
+            0.0
+          ]
+        },
+        {
+          "company": "Amazon",
+          "gaps": [
+            {
+              "action": "Run `careerbrew drill session` focused on data structures until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "coding-onsite:readiness",
+              "step": "coding-onsite",
+              "text": "Drill readiness on data structures is at least 70% (now 0%)",
+              "weight": 9
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "behavioral:readiness",
+              "step": "behavioral",
+              "text": "Drill readiness on behavioral is at least 70% (now 0%)",
+              "weight": 6
+            },
+            {
+              "action": "Run `careerbrew drill session` focused on system design until readiness reaches 70%.",
+              "auto": true,
+              "done": false,
+              "id": "system-design:readiness",
+              "step": "system-design",
+              "text": "Drill readiness on system design is at least 70% (now 0%)",
+              "weight": 3
+            }
+          ],
+          "known_loop": true,
+          "score": 0.609,
+          "trend": [
+            0.0,
+            0.609
+          ]
+        },
+        {
+          "runs": [
+            {
+              "answers": {
+                "bar-raiser:prep1": false,
+                "bar-raiser:prep2": false,
+                "behavioral:prep1": false,
+                "behavioral:prep2": false,
+                "coding-onsite:prep1": false,
+                "coding-onsite:prep2": false,
+                "company-research": false,
+                "environment": false,
+                "logistics": false,
+                "online-assessment:prep1": false,
+                "online-assessment:prep2": false,
+                "questions": false,
+                "recruiter-screen:prep1": false,
+                "recruiter-screen:prep2": false,
+                "system-design:prep1": false,
+                "system-design:prep2": false,
+                "technical-phone-screen:prep1": false,
+                "technical-phone-screen:prep2": false,
+                "why-company": false
+              },
+              "at": "2026-10-21T10:00:00+00:00",
+              "score": 0.0
+            },
+            {
+              "answers": {
+                "bar-raiser:prep1": true,
+                "bar-raiser:prep2": true,
+                "behavioral:prep1": true,
+                "behavioral:prep2": true,
+                "coding-onsite:prep1": true,
+                "coding-onsite:prep2": true,
+                "company-research": true,
+                "environment": true,
+                "logistics": true,
+                "online-assessment:prep1": true,
+                "online-assessment:prep2": true,
+                "questions": true,
+                "recruiter-screen:prep1": true,
+                "recruiter-screen:prep2": true,
+                "system-design:prep1": true,
+                "system-design:prep2": true,
+                "technical-phone-screen:prep1": true,
+                "technical-phone-screen:prep2": true,
+                "why-company": true
+              },
+              "at": "2026-10-21T10:00:00+00:00",
+              "score": 0.609
+            }
+          ]
+        }
+      ],
+      "start": "2444909c83ff652c113bb4af52542604643c5fe3ca808f4b8bd6e612c531c100"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -3,7 +3,7 @@ use crate::input_key;
 use serde_json::json;
 use std::{
     env,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -440,6 +440,7 @@ fn rust_group(group: &str) -> bool {
                         "careerbrew-xtask",
                         "--exclude",
                         "careerbrew-cli",
+                        "--no-fail-fast",
                     ],
                 )
         }
@@ -463,6 +464,50 @@ fn rust_group(group: &str) -> bool {
             false
         }
     }
+}
+
+/// A row of a `.csv` table is one record. True when the branch already holds
+/// every row edit of the incoming side: then its whole table dropped nothing.
+fn table_has_edits(branch: &str, incoming: &str, path: &OsStr) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    if !path.as_bytes().ends_with(b".csv") {
+        return false;
+    }
+    let Some(base) = text("git", &["merge-base", branch, incoming]) else {
+        return false;
+    };
+    let rows = |rev: &str| -> Option<Vec<Vec<u8>>> {
+        let mut object = OsString::from(format!("{rev}:"));
+        object.push(path);
+        let out = Command::new("git").arg("show").arg(object).output().ok()?;
+        out.status.success().then(|| {
+            let end = out.stdout.strip_suffix(b"\n").unwrap_or(&out.stdout);
+            end.split(|b| *b == b'\n').map(<[u8]>::to_vec).collect()
+        })
+    };
+    let (Some(old), Some(new), Some(now)) = (rows(&base), rows(incoming), rows(branch)) else {
+        return false;
+    };
+    let (added, removed) = (rows_left(&new, &old), rows_left(&old, &new));
+    !(added.is_empty() && removed.is_empty())
+        && rows_left(&added, &now).is_empty()
+        && !removed.iter().any(|row| now.contains(row))
+}
+
+/// The rows of `a` that `b` does not hold, with their number of copies.
+fn rows_left(a: &[Vec<u8>], b: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut copies = std::collections::HashMap::new();
+    for row in b {
+        *copies.entry(row.as_slice()).or_insert(0usize) += 1;
+    }
+    let left = a.iter().filter(|row| match copies.get_mut(row.as_slice()) {
+        Some(n) if *n > 0 => {
+            *n -= 1;
+            false
+        }
+        _ => true,
+    });
+    left.cloned().collect()
 }
 
 fn check_merges() -> bool {
@@ -523,7 +568,7 @@ fn check_merges() -> bool {
             return false;
         }
         for raw in diff.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
-            let path = std::ffi::OsStr::from_bytes(raw);
+            let path = OsStr::from_bytes(raw);
             let mut object = OsString::from(format!("{branch}:"));
             object.push(path);
             if !Command::new("git")
@@ -550,6 +595,9 @@ fn check_merges() -> bool {
                 return false;
             };
             if result.success() {
+                if table_has_edits(branch, incoming, path) {
+                    continue;
+                }
                 eprintln!("check.sh: merge {} resolved {} as a whole file, dropping incoming edits git could merge cleanly",&merge[..12],path.to_string_lossy());
                 ok = false;
             } else if result.code() != Some(1) {

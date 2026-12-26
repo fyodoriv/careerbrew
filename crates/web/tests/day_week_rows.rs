@@ -1,0 +1,138 @@
+//! The week and Today views as `tests/unit/test_day.py` checks them (#2088),
+//! answered by the native front. Synthetic data only.
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
+
+/// A home with `files`, pinned at `now`; the front over it.
+fn front(top: &Path, now: &str, files: &[(&str, String)]) -> State {
+    for (name, text) in files {
+        let path = top.join("data").join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    fs::write(top.join("data/.plaintext"), "").unwrap();
+    for (key, value) in [
+        ("HOME", top.join("home").display().to_string()),
+        ("CAREERBREW_HOME", top.join("data").display().to_string()),
+        (
+            "CAREERBREW_KEY_FILE",
+            top.join("absent").display().to_string(),
+        ),
+        ("CAREERBREW_NOW", now.to_owned()),
+        ("CAREERBREW_EVENTS", "off".to_owned()),
+        ("TZ", "UTC".to_owned()),
+        ("DO_NOT_TRACK", "1".to_owned()),
+    ] {
+        std::env::set_var(key, value);
+    }
+    let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist");
+    let token = Some("synthetic".into());
+    State::new(Context::from_env().unwrap(), 8765, token, dist)
+}
+
+fn get(state: &State, target: &str) -> Value {
+    let request = Request {
+        method: "GET".into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    match state.handle(&request, b"") {
+        Outcome::Answer(answer) => {
+            assert_eq!(answer.status, 200, "{target}");
+            serde_json::from_slice(&answer.body).unwrap()
+        }
+        Outcome::Forward(step) => panic!("{target} handed over to {step}"),
+    }
+}
+
+// One test: the home comes from this process's environment.
+#[test]
+fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
+    let week_home = tempfile::tempdir().unwrap();
+    let tasks: Vec<Value> = [
+        ("plan the Q1 platform roadmap", 12.0),
+        ("fix flaky test", 1.0),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (title, hours))| {
+        json!({"id": format!("t{:03}", i + 1), "title": title, "impact": 3,
+                   "urgency": 3, "estimate_h": hours, "status": "open"})
+    })
+    .collect();
+    let state = front(
+        week_home.path(),
+        "2026-11-20T09:20:00-05:00",
+        &[
+            ("settings.yaml", "timezone: America/Toronto\n".to_owned()),
+            ("work/tasks.yaml", json!({ "tasks": tasks }).to_string()),
+        ],
+    );
+    let week = get(&state, "/api/week");
+    let days = week["days"].as_array().unwrap();
+    let mut placed = Vec::new();
+    for day in days {
+        for block in day["schedule"].as_array().unwrap() {
+            assert_eq!(day["workday"], true, "{day}");
+            placed.push(block["task"].clone());
+        }
+    }
+    assert_eq!(placed, [json!("t002")], "{week}");
+    assert!(days.iter().any(|day| day["workday"] == false), "{week}");
+    let big = json!([{"task": "t001", "minutes": 720, "title": "plan the Q1 platform roadmap"}]);
+    assert_eq!(days.last().unwrap()["too_big"], big, "{week}");
+    let kept: Vec<_> = fs::read_dir(week_home.path().join("data/day"))
+        .map(|rows| rows.map(|row| row.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    assert!(
+        !kept
+            .iter()
+            .any(|name| name.to_string_lossy().starts_with("plan-")),
+        "{kept:?}"
+    );
+
+    let ask = |id: &str, kind: &str, at: &str| {
+        json!({"id": id, "kind": kind, "at": at, "title": format!("Synthetic next step {id}"),
+               "url": format!("https://example.com/next-step/{id}"), "triage": "act",
+               "source": "github"})
+    };
+    let first = "2026-10-19T15:00:00-04:00";
+    let rows = [
+        ask("ask-a", "dm", first),
+        ask("ask-b", "dm", first),
+        ask("review", "review", "2026-10-19T15:01:00-04:00"),
+    ];
+    for reversed in [false, true] {
+        let mut lines: Vec<String> = rows.iter().map(|row| format!("{row}\n")).collect();
+        if reversed {
+            lines.reverse();
+        }
+        let home = tempfile::tempdir().unwrap();
+        let state = front(
+            home.path(),
+            "2026-10-19T17:16:00-04:00",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/GMT+4\nwork_end: '17:30'\n".to_owned(),
+                ),
+                ("work/feed/events.jsonl", lines.concat()),
+            ],
+        );
+        let next = get(&state, "/api/today")["next"].clone();
+        assert_eq!(next["kind"], "feed", "{next}");
+        assert_eq!(next["title"], "Synthetic next step ask-a", "{next}");
+        assert_eq!(
+            next["links"][0]["url"], "https://example.com/next-step/ask-a",
+            "{next}"
+        );
+    }
+}

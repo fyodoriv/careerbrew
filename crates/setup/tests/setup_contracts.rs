@@ -36,6 +36,36 @@ fn component_plugin_add_refuses_settings_tabs_before_installing() {
     assert!(!data.join("plugins.lock.json").exists());
 }
 
+#[test]
+fn a_refused_plugin_source_leaves_the_empty_plugins_folder_as_python_does() {
+    // Python makes `plugins/` before it reads the source.
+    for (name, manifest) in [
+        ("no manifest", None),
+        ("bad manifest", Some("name: Bad\nversion: '1'\n")),
+        ("unreadable manifest", Some("name: [\n")),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let source = tmp.path().join("source");
+        fs::create_dir(&data).unwrap();
+        fs::create_dir(&source).unwrap();
+        if let Some(text) = manifest {
+            fs::write(source.join(plugins::MANIFEST), text).unwrap();
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_setup-component"))
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", &data)
+            .args(["plugin", "add", source.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{name}");
+        let left = fs::read_dir(data.join("plugins")).unwrap().count();
+        assert_eq!(left, 0, "{name}");
+        assert!(!data.join("plugins.lock.json").exists(), "{name}");
+    }
+}
+
 fn answers() -> Value {
     let answers: Value = serde_json::from_str(include_str!("setup_answers.json")).unwrap();
     assert!(include_str!("../../../scripts/setup-oracle.sh")

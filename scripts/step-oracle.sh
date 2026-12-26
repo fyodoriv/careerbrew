@@ -228,6 +228,13 @@ record)
     # Later pins also contain old answers. Start each recording with an empty suite.
     git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     mkdir -p "$scratch/$fixtures"
+    # #2244 moved the peer source paths, which `peer status` prints (#2480).
+    peers="$scratch/src/careerbrew/peers.py"
+    sed -e 's|"src/careerbrew/indie.py"|"crates/cbcli/src/steps/rust28b2_indie.rs"|' \
+        -e 's|"src/careerbrew/workday"|"crates/workday"|' "$peers" > "$peers.new"
+    mv "$peers.new" "$peers"
+    [[ $(grep -cE '"crates/(cbcli/src/steps/rust28b2_indie.rs|workday)"' "$peers") == 2 ]] ||
+        { echo 'The pinned peer source paths changed' >&2; exit 1; }
     uv sync --directory "$scratch" --locked --no-dev --quiet
     for suite in "${suites[@]}"; do
         CAREERBREW_STEP_RECORD="$pin" CAREERBREW_STEP_RECORD_ROOT="$scratch" \

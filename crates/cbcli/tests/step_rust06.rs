@@ -937,8 +937,8 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         };
         assert_eq!(mtime, std::time::UNIX_EPOCH + expected, "{label} mtime");
         let repeat = run(&["backup", "restore", archive, dest.to_str().unwrap()]);
-        assert_eq!(repeat.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&repeat.stdout).contains("choose an empty folder"));
+        // A second restore into the same folder replaces the same files (#2409).
+        assert!(repeat.status.success(), "{repeat:?}");
     }
 }
 
@@ -992,7 +992,7 @@ fn backup_restore_checks_legacy_input_before_writing() {
 
     let blocked = native_restore(&home, archive, &used);
     assert_eq!(blocked.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&blocked.stdout).contains("choose an empty folder"));
+    assert!(String::from_utf8_lossy(&blocked.stdout).contains("holds a link"));
     assert_eq!(std::fs::read_link(linked).unwrap(), outside);
     assert_eq!(std::fs::read_to_string(outside).unwrap(), "keep");
 
@@ -1219,6 +1219,8 @@ fn backup_guards_match_the_python_entry_point() {
     let saved = home._dir.path().join("guards");
     copy_tree(live, &saved);
     let missing = home.home.join("missing.cbk");
+    // A snapshot still needs an empty folder; a `.cbk` file does not.
+    let snapshot = home.home.join("repo/snapshots").join("a".repeat(64));
     let invalid = [
         (
             vec!["backup", "create"],
@@ -1244,7 +1246,7 @@ fn backup_guards_match_the_python_entry_point() {
             vec![
                 "backup",
                 "restore",
-                input.to_str().unwrap(),
+                snapshot.to_str().unwrap(),
                 used.to_str().unwrap(),
             ],
             None,

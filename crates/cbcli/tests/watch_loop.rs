@@ -492,10 +492,13 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "an evidence row with no time",
+            "an evidence time with no zone",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"title\": \"t\", \"at\": \"2026-01-05T08:00:00\"}\n".to_owned(),
+                ),
             ],
         ),
         (
@@ -545,13 +548,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("work/feed-rules.yaml", "rules:\n- when: {kind: review}\n  personal: \"yes\"\n".to_owned()),
-            ],
-        ),
-        (
-            "a feed event whose channel is a number",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"channel\": 5}\n".to_owned()),
             ],
         ),
         (
@@ -1632,7 +1628,7 @@ fn a_watcher_turn_makes_the_daily_send() {
 /// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
 /// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
 /// with the reason it hands over. Else one saved value keeps every later turn
-/// on Python (#1835). `notify_events: true` hands over by value.
+/// on Python (#1835).
 #[test]
 fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
     const HANDED_OVER: &[&str] = &[];

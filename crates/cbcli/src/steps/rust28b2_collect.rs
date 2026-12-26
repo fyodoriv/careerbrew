@@ -1402,7 +1402,17 @@ fn collect(
             }
             _ => return None,
         }
-        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+        if wanted.iter().any(|want| {
+            matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::needs_python(kind, cfg))
+        }) {
+            return None;
+        }
+        // Outlook signs in with its own client.
+        if wanted
+            .iter()
+            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
+            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
+        {
             return None;
         }
         Some(super::rust29b_connectors::Conn::new()?)
@@ -1464,14 +1474,6 @@ fn collect(
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
     if checks_only {
-        // The project refresh reads through a proxy; these connectors cannot.
-        if wanted
-            .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind != "outlook"))
-            && conn.as_mut().is_some_and(|conn| conn.refuses_proxy())
-        {
-            return None;
-        }
         return Some(Outcome {
             stdout: String::new(),
             stderr: String::new(),
