@@ -7,7 +7,7 @@ expect "$(cb day handoff show)" "handoff: none from an earlier day" "no handoff 
 expect "$(cb day handoff add promises 'Send the synthetic design doc' --link https://example.com/doc)" "added h-" "add a promise"
 expect "$(cb day handoff add waiting 'Synthetic review on PR 12')" "to waiting for tomorrow" "add a wait"
 expect "$(cb day handoff add nope x 2>&1 || true)" "breaks US-85" "error case: an unknown section names the story"
-wid="$(cb day handoff show --today --json | python3 -c 'import json,sys; print([i["id"] for i in json.load(sys.stdin)["items"] if i["section"]=="waiting"][0])')"
+wid="$(cb day handoff show --today --json | jq -er 'first(.items[] | select(.section == "waiting") | .id)')"
 expect "$(cb day handoff done "$wid")" "dropped $wid" "drop a done item"
 expect "$(cb day handoff done "$wid" 2>&1 || true)" "no handoff item" "error case: an unknown id"
 export CAREERBREW_NOW="2026-10-22T09:00+00:00"

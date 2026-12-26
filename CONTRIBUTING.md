@@ -157,23 +157,17 @@ with `heavy-run scripts/replay-source-guard.sh` in a clean checkout.
 Each case creates a temporary Git repository with its own hooks, home and
 process sessions. Look under `.metrics/issue327-portable/retained/` for its
 command journal and file comparisons. The Lefthook stub verifies dispatch
-only. Keep the native hook qualification in `tests/safety/` separate.
+only. The native module uses the real Git client and Lefthook 2.2.2.
+Set `HOOK_327_BINARY` to the absolute path of the pinned executable.
+The xtask jobs supply this binary on Linux and nightly macOS.
 
-## PM browser proof metadata (#303)
+### Native hook qualification (#2767)
 
-- **Hypothesis**: Rust can record and verify the browser proof for all seven modes while preserving the current refusal paths. Compare the JSON evidence and exit codes on synthetic runs.
-- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test pm_proof`. Compare against `9a3c179bc` using generated tool files and server records. Normalize clock and process identifiers, temporary paths and the list of migrated sources. Count `git ls-files '*.py' | wc -l`.
-- **Success**: 7 of 7 modes agree, all three portability checks pass and 0 planted defects are accepted. Retire two Python files (468 to 466).
-- **Pivot**: Keep the Python path for 1 missed refusal, exit mismatch or unexplained evidence difference.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
-The PM browser runner builds `pm-proof` offline before isolating the tool
-environment. Each invocation owns its launch header, startup records and
-terminal report. The tool compares source hashes and matches server and
-browser shutdown records. Playwright still owns the processes.
-The unit fixture forbids child processes, so it checks the public part of
-`tests/safety/issue373-sources.txt` in process. The browser proof also checks
-the installed files. These hashes describe the observed checkout only.
+- **Hypothesis**: Rust can detect broken Git hook enforcement and unsafe child cleanup in isolated repositories while removing two Python files.
+- **Measurement**: `cargo test --locked -p careerbrew-xtask --test portable_hooks` on hosted Linux and `git ls-files -- '*.py' | wc -l`.
+- **Success**: 19 cases pass and 3 broken hook variants fail. Python count falls from 279 to 277.
+- **Pivot**: Keep both files for 1 missed mutation or 1 missing case.
+- **Anchor**: [Differential Testing for Software, McKeeman 1998](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Live source-health fixture (#303)
 

@@ -166,6 +166,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let how = match name {
         // The `error:` line of `cli.main`, or one refusal line.
         _ if out.code == 2 => Said::One,
+        // A saved link can span lines. project_since redacts whole rows.
+        "work.project.check" if args.flag("since") => return Some(out),
         // A plain `print`: nothing is redacted.
         "metrics.time-saved" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
@@ -1233,8 +1235,6 @@ impl Api {
     }
 
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
-        // `urllib` drops the fragment before it sends.
-        let url = url.split_once('#').map_or(url, |(sent, _)| sent);
         self.transport
             .within(std::time::Duration::from_secs(30))
             .get_json_as_urllib(
@@ -1348,7 +1348,10 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
 }
 
 /// [`repo_target`] for a reference the caller has checked.
-fn repo_source_target(vault: &Context, reference: &str) -> Option<Result<RepoTarget, String>> {
+pub(super) fn repo_source_target(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<RepoTarget, String>> {
     if let Some(reason) = denied_connector("github")? {
         return Some(Err(reason));
     }
@@ -1425,8 +1428,10 @@ pub(super) fn github_item_target(
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let sent = careerbrew_sources::transport::urllib_url(reference);
     careerbrew_sources::http::check_host(&sent.clean, allowed.as_deref()).ok()?;
-    if target.host != original.host
-        && (original.host.as_str(), target.host.as_str()) != ("github.com", "api.github.com")
+    // Python makes both hosts small, letters outside ASCII too.
+    let (item_host, api_host) = (original.host.to_lowercase(), target.host.to_lowercase());
+    if api_host != item_host
+        && (item_host.as_str(), api_host.as_str()) != ("github.com", "api.github.com")
     {
         return Some(Err(
             "the GitHub connector host does not match this item host".to_owned(),
@@ -1436,6 +1441,10 @@ pub(super) fn github_item_target(
         Ok(token) => token,
         Err(reason) => return Some(Err(reason)),
     };
+    // Python names a host outside ASCII on the wire by its own rules.
+    if !api_host.is_ascii() {
+        return None;
+    }
     let sender = Api::new(api, format!("Bearer {token}"))?;
     let endpoint = if kind == "pull" { "pulls" } else { "issues" };
     let url = format!("{api}/repos/{owner}/{repo}/{endpoint}/{number}");
@@ -1584,7 +1593,7 @@ pub(super) fn network_target(
 }
 
 /// [`network_target`] for a reference the caller has checked.
-fn source_target(
+pub(super) fn source_target(
     vault: &Context,
     kind: &str,
     reference: &str,
@@ -1841,11 +1850,12 @@ fn count_updated(
     };
     let mut count = 0;
     for pull in pulls {
-        let updated = match pull.as_object()?.get("updated_at") {
-            None => "",
-            Some(value) => value.as_str()?,
+        let updated = pull.as_object()?.get("updated_at");
+        let text = match updated {
+            Some(serde_json::Value::Null) => "None".to_owned(),
+            _ => careerbrew_setup::value::text(updated),
         };
-        count += usize::from(updated > stamp);
+        count += usize::from(text.as_str() > stamp);
     }
     Some(Ok(count))
 }
@@ -1865,26 +1875,20 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     // A chat link goes into an encoded query. Elsewhere it is part of the
     // path, and `urllib` drops the fragment before it sends.
     let sent = reference
-        .split_once('#')
+        .rsplit_once('#')
         .map_or(reference, |(sent, _)| sent);
     let path = kind != "chat";
-    // A repository link with a fragment loses `/pulls`, and Python then
-    // fails on the answer.
-    if path && (reference.matches('#').count() > 1 || (kind == "repo" && sent != reference)) {
-        return None;
-    }
     // `http.client` refuses a space in a path, then a letter outside ASCII,
     // before it sends.
     let refused = if !path {
         None
-    } else if sent.contains(' ') {
+    } else if sent.chars().any(|c| c <= ' ' || c == '\x7f') {
         Some("InvalidURL")
     } else {
         (!sent.is_ascii()).then_some("UnicodeEncodeError")
     };
-    // `urllib` decodes a connector host with `%xx` or a letter outside ASCII.
-    // Only Python sends an odd link to such a host.
-    let odd_host = |api: &Api| {
+    // Only Python reads some proxy settings of an odd link's address.
+    let unread_proxy = |api: &Api| {
         path && refused.is_none()
             && api
                 .transport
@@ -1892,7 +1896,7 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     };
     if kind == "repo" {
         return Some(match repo_source_target(vault, reference)? {
-            Ok(target) if odd_host(&target.api) => return None,
+            Ok(target) if unread_proxy(&target.api) => return None,
             Ok(target) => match refused {
                 Some(class) => unread(target.api.unsent(kind, class)),
                 None => repo_read(target, stamp),
@@ -1901,27 +1905,13 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
         });
     }
     Some(match source_target(vault, kind, reference)? {
-        Ok(target) if odd_host(&target.api) => return None,
+        Ok(target) if unread_proxy(&target.api) => return None,
         Ok(target) => match refused {
             Some(class) => unread(target.api.unsent(kind, class)),
             None => item_read(target, stamp),
         },
         Err(reason) => unread(reason),
     })
-}
-
-/// The link as the sign-in rules read it. They decide by the host, so a letter
-/// outside ASCII after the host does not change their answer.
-fn checkable_link(reference: &str) -> std::borrow::Cow<'_, str> {
-    let Some(start) = reference.find("://").map(|at| at + 3) else {
-        return reference.into();
-    };
-    let path = reference[start..]
-        .find(['/', '?', '#'])
-        .map_or(reference.len(), |at| start + at);
-    let (host, rest) = reference.split_at(path);
-    let rest = rest.replace(|c: char| !c.is_ascii(), "_");
-    format!("{host}{rest}").into()
 }
 
 /// [`saved_url_since`] for a source saved as a key or an `owner/name`.
@@ -1959,6 +1949,8 @@ enum Since {
 }
 
 fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let say = |text: &str| super::say_text(text, &terms);
     if !ctx.root.join("work").is_dir() || ctx.incomplete_feed_plugins() {
         return None;
     }
@@ -1983,7 +1975,7 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         Err(message) => return project_error(ctx, &message),
     };
     // Every source is decided before the first request, so a link that only
-    // Python reads hands over unsent. An odd reply still hands over later.
+    // Python reads hands over unsent.
     let mut found = Vec::new();
     for index in targets {
         let row = plain_map(&sources[index])?;
@@ -1995,17 +1987,19 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         };
         // A link may hold letters outside ASCII. A key, a name or a path
         // with them is Python's.
-        if !printable(kind)
-            || reference.chars().any(char::is_control)
-            || (!reference.contains("://") && !printable(reference))
-        {
+        if !printable(kind) || (!reference.contains("://") && !printable(reference)) {
             return None;
         }
-        let link = checkable_link(reference);
+        let host = if reference.contains("://") {
+            super::rust28absorb::refs::python_host(reference)?.to_lowercase()
+        } else {
+            String::new()
+        };
+        let blocked = reading.host_reason(&host, kind);
         let reason = match get(row, "reference") {
             Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
             Some(Canon::Bool(false)) => String::new(),
-            None | Some(Canon::Null) => reading.unreadable_reason(&link, kind)?,
+            None | Some(Canon::Null) => blocked.clone(),
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
@@ -2035,13 +2029,11 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     "unknown",
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
-            } else if let Some(why) =
-                Some(reading.unreadable_reason(&link, kind)?).filter(|why| !why.is_empty())
-            {
+            } else if !blocked.is_empty() {
                 // `research.read` refuses a sign-in link before any request,
                 // also one that the person chose to track.
-                Since::Known("unknown", format!("why: {why}"))
-            } else if reading.reader(kind, &link)? == "agent" {
+                Since::Known("unknown", format!("why: {blocked}"))
+            } else if reading.host_reader(&host, kind, reference)? == "agent" {
                 Since::Known("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
                 let send = if reference.contains("://") {
@@ -2056,13 +2048,16 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         };
         found.push((kind.clone(), reference.clone(), since));
     }
-    let mut out =
-        format!("{name}: what changed since each source's last check (nothing stamped)\n");
+    let mut out = say(&format!(
+        "{name}: what changed since each source's last check (nothing stamped)"
+    ));
     let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
     for (kind, reference, since) in found {
         let (state, detail) = match since {
             Since::Known(state, detail) => (state, detail),
-            Since::Read(when, send) => match send()? {
+            Since::Read(when, send) => match send()
+                .unwrap_or_else(|| Err(format!("{kind} could not be read (KeyError)")))
+            {
                 Ok(0) => ("unchanged", when),
                 Ok(count) => ("changed", format!("{count} change(s) {when}")),
                 Err(reason) => ("unknown", format!("why: {reason}")),
@@ -2071,14 +2066,16 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         tracked += usize::from(state != "reference");
         todo += usize::from(matches!(state, "changed" | "never read" | "unknown"));
         changed_count += usize::from(state == "changed");
-        out.push_str(&format!("  {state:<10} {kind:<8} {reference}  {detail}\n"));
+        out.push_str(&say(&format!(
+            "  {state:<10} {kind:<8} {reference}  {detail}"
+        )));
     }
     if todo == 0 {
-        out.push_str(&format!(
-            "nothing changed in {tracked} source(s): no read needed now\n"
-        ));
+        out.push_str(&say(&format!(
+            "nothing changed in {tracked} source(s): no read needed now"
+        )));
     } else {
-        out.push_str(&format!("read these {todo} of {tracked} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"\n"));
+        out.push_str(&say(&format!("read these {todo} of {tracked} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"")));
     }
     emit_json(
         ctx,
@@ -2776,11 +2773,14 @@ fn reference_targets(sources: &[Canon], wanted: &str) -> Option<Result<Vec<usize
     }
     let normalize = |kind: &str, reference: &str| {
         let reference = reference.trim();
-        if !printable(reference) || reference.starts_with('~') {
+        if reference.starts_with('~') {
             return None;
         }
         if kind == "memory" {
             return Some(Some(reference.to_owned()));
+        }
+        if !printable(reference) || reference.contains("://") {
+            return Some(super::rust28absorb::refs::outside_ascii(kind, reference)?.ok());
         }
         Some(match careerbrew_memory::research::detect(reference) {
             Ok((found, canonical)) if found == kind => Some(canonical),
@@ -6692,6 +6692,9 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
     if !off.is_empty() {
         return Some(off.to_owned());
     }
+    if plugin_sink_named() == Some(true) {
+        return Some(SINK_SET.to_owned());
+    }
     if let Some(why) = refusal {
         return Some(why.to_owned());
     }
@@ -6718,10 +6721,14 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
         if careerbrew_sources::http::host_allowed(&host, hosts.as_deref()) {
             String::new()
         } else {
-            format!("the plugin policy allowed_hosts does not list {host}")
+            format!("{UNLISTED_HOST}{host}")
         },
     )
 }
+
+const UNLISTED_HOST: &str = "the plugin policy allowed_hosts does not list ";
+const UNREADABLE_SINK: &str =
+    "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)";
 
 fn telemetry_host(endpoint: &str) -> Option<String> {
     let host = careerbrew_sources::http::parse_url(endpoint).ok()?.host;
@@ -6833,7 +6840,7 @@ const UNLISTED_COLLECTOR: &str =
 
 /// `_destination_block`: a corporate machine may still use its own,
 /// non-PostHog collector, when the plugin policy lists that exact host.
-fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+pub(super) fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let refusal = posthog_refusal(ctx)?;
     if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
     {
@@ -7450,6 +7457,69 @@ fn record_week(
     patch("week_recorded", week)
 }
 
+/// Python's `telemetry.brief()`: the checkup's one line. It writes nothing:
+/// no install id, no consent time and no log row. An agent may publish the
+/// line, so it holds no host name and no free text of a record. None: a record
+/// that Python reads another way.
+pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
+    let vault = vault_context()?;
+    let store = vault.store();
+    let settings = stored_settings(&store)?;
+    let settings = plain_map(&settings)?;
+    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    if telemetry_env_off()?.is_empty() && plugin_sink_named().is_none() {
+        return Some(format!("telemetry: off ({UNREADABLE_SINK})"));
+    }
+    let refusal = destination_refusal(ctx)?;
+    // A yes with no time yet is still a yes, and nothing is pending before one.
+    let timeless = matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
+        && !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    let consent = telemetry_consent(refusal.is_some() || timeless, settings, &state)?;
+    let consent = role_consent(ctx, consent)?;
+    let mut why = telemetry_blocked(refusal, consent)?;
+    let on = why.is_empty() && {
+        let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
+        if from_env {
+            telemetry_key()?.0
+        } else {
+            telemetry_keychain_key()?.0
+        }
+    };
+    if why.is_empty() {
+        why = if on { "on" } else { TELEMETRY_NO_KEY }.to_owned();
+    }
+    if why.starts_with(UNLISTED_HOST) {
+        why = format!("{UNLISTED_HOST}the telemetry host");
+    }
+    match get(&state, "offset") {
+        None | Some(Canon::Int(_) | Canon::Bool(_)) => {}
+        Some(value) if !truthy(value) => {}
+        Some(_) => return None,
+    }
+    let waiting = match get(&state, "install_id") {
+        Some(Canon::Str(id)) if !id.is_empty() => {
+            let log = ctx.root.join("logs").join("events.jsonl");
+            pending_events(&state, &log, id)?.0.len()
+        }
+        Some(value) if truthy(value) => return None,
+        _ => 0,
+    };
+    let last = match get(&state, "last_send_day") {
+        Some(Canon::Str(day)) if is_day(day) => day.as_str(),
+        Some(value) if truthy(value) => "unknown",
+        _ => "never",
+    };
+    Some(format!(
+        "telemetry: {} ({why}); answer: {consent}; pending: {waiting} event(s); last send: {last}",
+        if on { "on" } else { "off" }
+    ))
+}
+
+/// True for a day written as `2026-01-31`.
+fn is_day(text: &str) -> bool {
+    text.len() == 10 && chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok()
+}
+
 /// `telemetry status`. It writes a random install id when none is saved.
 /// Refuses when Python would write a consent time, parse an endpoint
 /// override, or count pending events from the log, its own
@@ -7869,6 +7939,12 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
 
 pub(super) const CORPORATE_POSTHOG_REFUSAL: &str = "PostHog is disabled on corporate machines";
 
+/// PyYAML reads the text, and its top mapping names `role` more than once.
+fn repeated_role(text: &str) -> bool {
+    careerbrew_vault::pyyaml_read::read(text).is_ok()
+        && careerbrew_vault::json_yaml::top_key_count(text, "role") > 1
+}
+
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
 pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
@@ -7896,6 +7972,8 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let docs = match strict_documents(text) {
         Ok(docs) => docs,
         Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
+        // Two `role` keys never grant a role, in either order.
+        Err(_) if repeated_role(text) => return Some(Some(NO_ROLE)),
         Err(_) => return None,
     };
     let fields = match docs.as_slice() {

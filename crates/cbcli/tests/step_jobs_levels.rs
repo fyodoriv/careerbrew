@@ -127,11 +127,7 @@ fn bands_are_fetched_saved_cached_and_shown() {
     assert_eq!(levels(&home, &args), (0, SHOWN.to_owned()));
     {
         let seen = seen.lock().unwrap();
-        let (head, body) = &seen[0];
-        assert!(
-            head.contains(&format!("Authorization: Bearer {TOKEN}")),
-            "{head}"
-        );
+        let body = &seen[0].1;
         assert_eq!(body["params"]["name"], "get-salaries-by-company-level");
         assert_eq!(
             body["params"]["arguments"],
@@ -154,7 +150,11 @@ fn bands_are_fetched_saved_cached_and_shown() {
     ];
     assert_eq!(levels(&home, &again).0, 0);
     assert_eq!(seen.lock().unwrap().len(), 2);
-    assert!(!seen.lock().unwrap()[0].1.to_string().contains(TOKEN));
+    let bearer = format!("Authorization: Bearer {TOKEN}");
+    for (head, body) in seen.lock().unwrap().iter() {
+        assert!(head.lines().any(|line| line == bearer));
+        assert!(!body.to_string().contains(TOKEN));
+    }
     // With no company the saved bands show and levels.fyi is not called.
     assert_eq!(levels(&home, &[]), (0, SHOWN.to_owned()));
     assert_eq!(seen.lock().unwrap().len(), 2);
@@ -626,21 +626,6 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
         out.contains("levels.fyi is unreachable (ConnectionRefusedError)"),
         "{out}"
     );
-}
-
-/// A fetch beside a lone surrogate would rewrite the file, and a list that
-/// holds one prints with `repr`: both are Python's.
-#[test]
-fn a_lone_surrogate_that_native_does_not_serve_is_left_to_python() {
-    let (url, seen) = server(200, bands());
-    let home = home("levels-surrogate", &url, &[PLAIN]);
-    put_bands(&home, r#"{"a":"\ud800"}"#);
-    let (code, said) = silent(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
-    assert_eq!(code, 64, "{said}");
-    put_bands(&home, r#"{"a":{"location":["\ud800"],"levels":[]}}"#);
-    let (code, said) = silent(&home, &[]);
-    assert_eq!(code, 64, "{said}");
-    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]

@@ -106,6 +106,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Every other command here reads each installed plugin, so a refused
+    // manifest, a bad `verify` or `timeout` included, stops it first (#2276).
+    if !name.starts_with("work.session.") && name != "day.active" {
+        if let Some(stop) = ctx.refused_plugin(name) {
+            return Some(stop);
+        }
+    }
     let recheck = name == "day.question.recheck";
     let show_questions = recheck
         && if ctx.terminal() {
@@ -1518,7 +1525,7 @@ fn kept_plan_file(rel: &str) -> bool {
         .is_some_and(day_form)
 }
 
-fn pm_plan_file(rel: &str) -> bool {
+pub(super) fn pm_plan_file(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
     };
@@ -3804,13 +3811,28 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
     let rel = format!("day/work-{day}.json");
-    let data = read_json(root, &rel)?;
-    let end = get(&data, "end");
-    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
-    if end.is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty())) {
-        return end_first::first_end(args, ctx, pages);
+    let data = read_json(root, &rel);
+    let record = data.as_ref().and_then(|data| get(data, "end"));
+    // A record that stops Python is refused here: the reads below hand over.
+    if data.is_none() || record.is_some_and(|end| !matches!(end, Canon::Map(_))) {
+        let command = crate::steps::rust28c::DayCommand::End;
+        if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day.to_string(), command)? {
+            return Some(stop);
+        }
     }
-    let end = end?;
+    let mut data = data?;
+    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+    if get(&data, "end").is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty()))
+    {
+        let taken = std::cell::Cell::new(false);
+        let first = end_first::first_end(args, ctx, pages, &taken);
+        if !taken.get() {
+            return first;
+        }
+        // Another run ended the day meanwhile. Python says so.
+        data = read_json(root, &rel)?;
+    }
+    let end = get(&data, "end")?;
     let at = string(end, "at")?;
     let by = string(end, "by")?;
     if !printable(at) || !printable(by) {

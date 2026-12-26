@@ -3,11 +3,8 @@
 //! `projects._source_ref` and `projects.no_reader`, over the printable ASCII
 //! refs Python reads the same way.
 //!
-//! Links follow Python 3.12's `urllib.parse.urlsplit` and `hostname`. A link
-//! with `[` or `]` in its host part (Python may raise "Invalid IPv6 URL") or
-//! a `%` in its host (a zone Python keeps in its case) refuses, and so does
-//! a path that `pathlib` reads another way (`~user`, a trailing `/` or
-//! `/.`). None in every function means: refuse (exit 64), Python runs it.
+//! Absorb keeps its strict URL checks. Refresh and source selection also
+//! read bracketed IPv6 literals and preserve the case of a zone after '%'.
 use super::{channel_id, printable};
 use std::path::PathBuf;
 
@@ -36,7 +33,8 @@ fn urlsplit(url: &str) -> Option<Split<'_>> {
     if url.chars().any(char::is_control) || url.starts_with(' ') {
         return None;
     }
-    split(url)
+    let parsed = split(url)?;
+    (!parsed.netloc.contains('[')).then_some(parsed)
 }
 
 /// The split itself, on text `urlsplit` no longer changes.
@@ -56,7 +54,8 @@ fn split(url: &str) -> Option<Split<'_>> {
         let end = after.find(['/', '?', '#']).unwrap_or(after.len());
         netloc = &after[..end];
         rest = &after[end..];
-        if netloc.contains('[') || netloc.contains(']') {
+        let info = netloc.rsplit('@').next()?;
+        if netloc.contains(['[', ']']) && careerbrew_sources::http::policy_host(info) == info {
             return None;
         }
     }
@@ -100,16 +99,43 @@ fn netloc_ok(netloc: &str) -> bool {
 /// case.
 fn any_host(netloc: &str) -> String {
     let info = netloc.rsplit_once('@').map_or(netloc, |(_, h)| h);
-    let host = info.split_once(':').map_or(info, |(h, _)| h);
+    let host = if info.starts_with('[') {
+        careerbrew_sources::http::policy_host(info)
+    } else {
+        info.split_once(':').map_or(info, |(h, _)| h)
+    };
     match host.split_once('%') {
         Some((head, zone)) => format!("{}%{zone}", head.to_lowercase()),
         None => host.to_lowercase(),
     }
 }
 
+/// `urlsplit(reference).hostname` of any link, "" for no host. None where
+/// Python raises.
+pub(in crate::steps) fn python_host(reference: &str) -> Option<String> {
+    let url = cleaned(reference);
+    let netloc = split(&url)?.netloc;
+    netloc_ok(netloc).then(|| any_host(netloc))
+}
+
+/// `host` with each character but a lowercase ASCII letter, a digit, `.`,
+/// `_` and `-` spelled as its number between `|` marks. Two texts stay equal,
+/// or one stays the dot suffix of the other, as they were.
+pub(in crate::steps) fn stand_in(host: &str) -> String {
+    host.chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c) {
+                c.to_string()
+            } else {
+                format!("|{:x}|", u32::from(c))
+            }
+        })
+        .collect()
+}
+
 /// A short ASCII link the host checks read as they read `reference`: the
-/// same scheme and host, with `_` for each other host character, which no
-/// known host holds. A ref with no `://` stays. None where Python raises.
+/// same scheme, and the host as [`stand_in`] spells it. A ref with no `://`
+/// stays. None where Python raises.
 pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(reference.to_owned());
@@ -119,12 +145,14 @@ pub(in crate::steps) fn checkable(reference: &str) -> Option<String> {
     if !netloc_ok(u.netloc) {
         return None;
     }
-    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c);
-    let host: String = any_host(u.netloc)
-        .chars()
-        // `|` is in no host, so no `allowed_hosts` entry can match by it.
-        .map(|c| if plain(c) { c } else { '|' })
-        .collect();
+    // Python makes the whole host small, a part after `%` too.
+    let host = any_host(u.netloc).to_lowercase();
+    // Reading recognizes loopback before it consults the allowed hosts.
+    let host = if host == "::1" {
+        "localhost".to_owned()
+    } else {
+        stand_in(&host)
+    };
     let scheme = if u.scheme.is_empty() { "x" } else { &u.scheme };
     Some(format!("{scheme}://{host}/"))
 }
@@ -136,7 +164,7 @@ fn python_word(c: char) -> bool {
 
 /// `projects._source_ref(kind, ref)` for text outside printable ASCII, or
 /// with outer spaces, which `source_ref` does not judge. Answers as it does.
-pub(super) fn outside_ascii(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+pub(in crate::steps) fn outside_ascii(kind: &str, reference: &str) -> Option<Result<String, ()>> {
     let space = |c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c);
     let r = reference.trim_matches(space);
     if kind == "chat" && channel_id(r) {
@@ -210,8 +238,9 @@ fn parts(path: &str) -> Vec<&str> {
 /// `research.github_item(ref)`: the owner/repo/item path of a GitHub PR or
 /// issue link, Some(None) for any other link.
 pub(in crate::steps) fn github_item(reference: &str) -> Option<Option<Vec<String>>> {
-    let u = urlsplit(reference)?;
-    let host = hostname(u.netloc)?.unwrap_or_default();
+    let u = split(reference)?;
+    // A host with a `%xx` code is read too: `urllib` decodes it to send.
+    let host = any_host(u.netloc);
     let p = parts(u.path);
     let github = host == "github.com" || host.starts_with("github.");
     let item = github

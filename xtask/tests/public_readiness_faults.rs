@@ -109,8 +109,7 @@ impl Repo {
         }
         vars.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
         vars.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
-        // The interpreter of this checkout has a TOML reader; an old system python3 may not.
-        let mut path = vec![root().join(".venv/bin")];
+        let mut path = Vec::new();
         if release {
             path.insert(0, tmp.join("dotfiles/bin"));
         }
@@ -125,7 +124,7 @@ impl Repo {
             release,
         };
         this.git(&["init", "-q", "--template="]);
-        put(&this.root.join(".git/info/exclude"), ".venv/\n");
+        put(&this.root.join(".git/info/exclude"), "scripts/native.sh\n");
         if release {
             this.git(&[
                 "config",
@@ -232,7 +231,8 @@ impl Repo {
 
 /// Each case: the exit status of the script, then the recorded surfaces.
 fn verdicts() -> BTreeMap<String, (i32, Surfaces)> {
-    serde_json::from_str(VERDICTS).unwrap()
+    // The same single dependency now comes from Cargo. Preserve every verdict and count.
+    serde_json::from_str(&VERDICTS.replace("python=1 rust=0 ", "rust=1 ")).unwrap()
 }
 
 #[test]

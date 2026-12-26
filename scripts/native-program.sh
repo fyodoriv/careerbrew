@@ -32,7 +32,7 @@ sha256() {
 }
 
 data="${CAREERBREW_HOME:-$PWD/private}"
-case "$data" in "~/"*) data="$HOME/${data#??}" ;; esac
+case "$data" in \~/*) data="$HOME/${data#??}" ;; esac
 
 # The role the installer was given, else what the machine says.
 # 0: personal. 1: corporate. 2: nobody can read it, so nothing is downloaded without a yes.
@@ -44,16 +44,25 @@ personal() {
   fi
   [ -e "$data/machine.yaml" ] || return 0
   if [ -x "$program" ]; then
-    shown="$(CAREERBREW_NATIVE_REPO="$PWD" "$program" machine show 2>/dev/null </dev/null || true)"
-  elif [ -x .venv/bin/careerbrew ]; then
-    shown="$(.venv/bin/careerbrew machine show 2>/dev/null </dev/null || true)"
+    shown="$(CAREERBREW_NATIVE_REPO="$PWD" "$program" machine show 2>/dev/null </dev/null)" || return 2
   else
-    # No program yet: a plain file answers, a sealed one stays unread.
-    shown="$(cat "$data/machine.yaml" 2>/dev/null || true)"
+    # Without a program, accept one plain role. Do not guess at a sealed or ambiguous file.
+    shown="$(awk '
+      /^role:/ { print; next }
+      /^label: / || /^[[:space:]]*(#|$)/ { next }
+      { exit 1 }
+    ' "$data/machine.yaml" 2>/dev/null)" || return 2
+    case "$shown" in
+      "role: personal") return 0 ;;
+      "role: corporate") return 1 ;;
+      *) return 2 ;;
+    esac
   fi
-  if grep -q '^role: personal' <<<"$shown"; then return 0; fi
-  if grep -q '^role: corporate' <<<"$shown"; then return 1; fi
-  return 2
+  case "${shown%%$'\n'*}" in
+    "role: personal"|"role: personal label:"*) return 0 ;;
+    "role: corporate"|"role: corporate label:"*) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 if [ "${1:-}" = --check ]; then

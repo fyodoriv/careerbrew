@@ -66,7 +66,7 @@ can follow.
 
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
-| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job)) | No |
+| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `unit-test-map`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job), then clippy for the changed crates) | No |
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
@@ -75,6 +75,19 @@ can follow.
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
+
+### Stories without Python
+
+The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
+```
+
+- In that pass a stand-in takes the place of `python3` and `uv`: on PATH, in `.venv`, and over each interpreter in the runner's folders, so a full path is refused too.
+- A story that tried to start Python, or that was handed over (listed or not), never counts, also when it drops the exit status.
+- It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
+- Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
 
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
@@ -90,6 +103,9 @@ it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
 stays a draft. To test your suites on each push, name them in the pull request
 text ([below](#run-suites-in-the-draft-job)); do not also start a run by hand.
+Before you push a draft, run no clippy, build or leak check on your machine: the
+draft job answers for them. Format the files you changed with `rustfmt`. The
+pre-push hook still scans.
 For one hosted answer without a pull request, or for more than five suites, run
 one part, not the whole gate. For `native-cli`, name the suites you changed
 ([below](#run-only-some-suites)):
@@ -109,7 +125,8 @@ Suites: step_rust28a step_rust20
 - The `draft quick` job runs the quick checks, then these suites, in one job with one build folder.
   It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
 - The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
-- No line means quick checks only.
+- No line means no suites.
+- The job then runs `scripts/clippy-changed.sh`: clippy with warnings as errors for each crate under `crates/` or `xtask/` that the branch changes, with all targets. A change to the lock file, the toolchain or a workspace setting lints every crate.
 - Every `Suites:` line at the start of a line counts, also inside a code block or an HTML comment. Two such lines fail the job.
 - An indented, bold or lowercase form is ignored without a message.
 - The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
@@ -193,6 +210,10 @@ saver, not a security boundary: a pull request that edits the workflow can
 write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
+
+The readability test uses the Rust reference runner for binary search.
+It passes the result to the grader with two source samples.
+A stand-in checks the lint arguments and input, so this test needs no learner interpreter or installed linter.
 
 Run `cargo run --locked --quiet --bin exercise-reference-runner -- --check`
 from the repository root to validate the public curriculum. The command
@@ -449,6 +470,11 @@ Linux `native`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI.
 
+The workspace libraries run the policy controls directly in Rust. Day log,
+PM report and claim-audit tests compare Rust output with checked-in answers.
+The tutor sample-company and web action allowlist tests check the YAML
+rules and the native action registry without starting a Python process.
+
 | Part | Steps | Rust tests |
 |---|---|---|
 | `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
@@ -654,8 +680,8 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
 ## Work with the hosted checks
 
-1. While you work, run lint, format and type checks only. Tests run on
-   hosted CI only (see "Tests run on hosted CI only" below).
+1. While you work, format the files you changed. Lint and tests run on
+   hosted CI (see "Tests run on hosted CI only" below).
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.
@@ -737,8 +763,8 @@ A checkout holds `scripts/check.sh` and a name: `[workspace.metadata.careerbrew]
 in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder that
 holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
-version of `crates/vault`, which the native program reports. Until #304
-`pyproject.toml` must hold the same values (`xtask/tests/project_identity.rs`).
+version of `crates/vault`, which the native program reports.
+Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
 under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
 A half-done delete fails `format`, `lint`, `types` and `unit`.
@@ -814,7 +840,7 @@ tagging. A refusal prints a notice and exits successfully.
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
    or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
    while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
-   patch. When `pyproject.toml` already holds a higher untagged version (from
+   patch. When `crates/vault/Cargo.toml` already holds a higher untagged version (from
    `scripts/release.sh <x.y.z>`), that version is tagged without a second bump.
 
 The publish job runs `scripts/public-readiness.sh --released --tree <sha>` on the
@@ -832,8 +858,8 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
-`pyproject.toml`, `uv.lock` and `CHANGELOG.md` as a JSON object.
-Without `pyproject.toml` (#304) both move the version in `crates/vault/Cargo.toml` and `Cargo.lock`.
+`crates/vault/Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` as a JSON object.
+While `pyproject.toml` exists, the preview and release script also update its version and the careerbrew entry in `uv.lock` when present.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release
@@ -876,7 +902,9 @@ The **Record step answers** run uses a standard Linux runner and read-only
 repository access. It never pushes. It checks the names against the
 [recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
 pinned Python recorder twice in fresh folders and compares the bytes.
-In the pinned tree it first moves the two peer source paths that `peer status`
+The interpreter, model guard and legacy archive writer come from that same checkout.
+A missing guard or writer stops recording before Python setup.
+In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
@@ -1827,7 +1855,10 @@ any check fails. The input checks apply to every revision.
 
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
-S10 reads local Cargo sources, the web lock and package metadata from the checkout’s `.venv` without starting Python.
+S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
+While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras. Run `uv sync --locked` to supply the installed licence metadata.
+Run `cargo fetch --locked` if a crate is missing. The check rejects missing licences and stale exceptions.
+S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 

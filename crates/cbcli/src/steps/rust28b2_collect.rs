@@ -228,7 +228,87 @@ struct GitSource {
     origin: String,
     repo: String,
     name: String,
-    authors: Vec<String>,
+    authors: Authors,
+    /// `expanduser` found no home folder for `~user`: the source fails.
+    no_home: bool,
+}
+
+/// `src.get("authors") or []`: Python asks `email not in authors`, so a text
+/// takes each email that is part of it.
+enum Authors {
+    Listed(Vec<Canon>),
+    Text(String),
+    /// A map with entries: Python asks its keys.
+    Keys(Vec<(Canon, Canon)>),
+}
+
+impl Authors {
+    fn takes(&self, email: &str) -> bool {
+        match self {
+            Self::Listed(items) => {
+                items.is_empty()
+                    || items
+                        .iter()
+                        .any(|item| matches!(item, Canon::Str(text) if text == email))
+            }
+            Self::Text(text) => text.contains(email),
+            Self::Keys(pairs) => pairs
+                .iter()
+                .any(|(key, _)| matches!(key, Canon::Str(text) if text == email)),
+        }
+    }
+
+    /// The value as the cache name holds it.
+    fn key(&self) -> Canon {
+        match self {
+            Self::Listed(items) => Canon::List(items.clone()),
+            Self::Text(text) => Canon::Str(text.clone()),
+            Self::Keys(pairs) => Canon::Map(pairs.clone()),
+        }
+    }
+}
+
+/// The root and the parts of `Path(raw)`.
+fn path_parts(raw: &str) -> (&'static str, Vec<String>) {
+    let root = if raw.starts_with("//") && !raw.starts_with("///") {
+        "//"
+    } else if raw.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts = raw
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .map(str::to_owned)
+        .collect();
+    (root, parts)
+}
+
+/// `pwd.getpwnam(name).pw_dir`, or Some(None) for an unknown user. None when
+/// the lookup fails or the folder is not UTF-8.
+fn user_home(name: &str) -> Option<Option<String>> {
+    let name = std::ffi::CString::new(name).ok()?;
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut buffer = vec![0 as libc::c_char; 1 << 16];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call, and `buffer` outlives
+    // the strings that `found` points to.
+    let code = unsafe {
+        libc::getpwnam_r(
+            name.as_ptr(),
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+    if found.is_null() {
+        return (code == 0).then_some(None);
+    }
+    // SAFETY: `found` is not null, so `entry` holds a NUL-ended `pw_dir`.
+    let folder = unsafe { std::ffi::CStr::from_ptr((*found).pw_dir) };
+    Some(Some(folder.to_str().ok()?.to_owned()))
 }
 
 /// A source this port runs, in file order.
@@ -412,44 +492,59 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
 }
 
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
-/// for a path `pathlib` would print another way or authors that are not a
-/// list of strings.
+/// for no path text, or authors that Python cannot ask (a number, a date).
+/// Also None for a map with a key that is not text: it has no cache name.
 fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
     };
-    let repo = if raw == "~" || raw.starts_with("~/") {
-        let home = std::env::var("HOME").ok()?;
-        format!("{}{}", home.trim_end_matches('/'), &raw[1..])
-    } else if raw.starts_with('~') {
+    if raw.contains('\0') {
         return None;
-    } else {
-        raw.clone()
+    }
+    let (mut root, mut parts) = path_parts(raw);
+    let mut no_home = false;
+    let tilde = parts.first().and_then(|first| first.strip_prefix('~'));
+    if let (true, Some(user)) = (root.is_empty(), tilde) {
+        let folder = if user.is_empty() {
+            Some(std::env::var("HOME").ok()?)
+        } else {
+            user_home(user)?
+        };
+        match folder {
+            Some(folder) => {
+                let folder = folder.trim_end_matches('/');
+                let (top, mut inner) = path_parts(if folder.is_empty() { "/" } else { folder });
+                inner.extend(parts.drain(1..));
+                (root, parts) = (top, inner);
+            }
+            None => no_home = true,
+        }
+    }
+    let name = parts.last().cloned().unwrap_or_default();
+    let repo = match (root, parts.join("/")) {
+        ("", joined) if joined.is_empty() => ".".to_owned(),
+        (root, joined) => format!("{root}{joined}"),
     };
-    if repo.contains('\0') || !plain_root(Path::new(&repo)) {
-        return None;
-    }
-    let name = repo.rsplit('/').next()?.to_owned();
-    if name.is_empty() || name == ".." {
-        return None;
-    }
     let authors = match get(item, "authors") {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Vec::new(),
-        Some(Canon::Str(text)) if text.is_empty() => Vec::new(),
-        Some(Canon::List(items)) => items
-            .iter()
-            .map(|author| match author {
-                Canon::Str(text) => Some(text.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?,
+        None | Some(Canon::Null | Canon::Bool(false)) => Authors::Listed(Vec::new()),
+        Some(Canon::Int(n)) if n.to_string() == "0" => Authors::Listed(Vec::new()),
+        Some(Canon::Float(n)) if *n == 0.0 => Authors::Listed(Vec::new()),
+        Some(Canon::Map(pairs)) if pairs.is_empty() => Authors::Listed(Vec::new()),
+        Some(Canon::Str(text)) if text.is_empty() => Authors::Listed(Vec::new()),
+        Some(Canon::Str(text)) => Authors::Text(text.clone()),
+        Some(Canon::List(items)) => Authors::Listed(items.clone()),
+        Some(Canon::Map(pairs)) => Authors::Keys(pairs.clone()),
         Some(_) => return None,
     };
+    // The cache name needs a text key in every map. Said here, before any
+    // source has run a command or sent a request.
+    careerbrew_vault::helpers::digest(&[authors.key()]).ok()?;
     Some(GitSource {
         origin: origin.to_owned(),
         repo,
         name,
         authors,
+        no_home,
     })
 }
 
@@ -630,6 +725,7 @@ const NOT_UTF8: &str = "not UTF-8";
 /// failing or missing `git`. None refuses.
 fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
     let output = match Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(args)
@@ -671,7 +767,7 @@ fn count(text: &str) -> Option<i64> {
 /// The `read()` inside `collect_git`: one row per commit by a wanted
 /// author, with its `--numstat` totals, or Err(the `ValueError` text) for
 /// a header line with too few fields. None refuses.
-fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Canon>, String>> {
+fn parse_log(out: &str, name: &str, authors: &Authors) -> Option<Result<Vec<Canon>, String>> {
     struct Commit {
         id: String,
         title: String,
@@ -693,7 +789,7 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Can
                 )));
             };
             current = false;
-            if !authors.is_empty() && !authors.iter().any(|a| a == email) {
+            if !authors.takes(email) {
                 continue;
             }
             let short: String = sha.chars().take(12).collect();
@@ -736,16 +832,86 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Can
 /// A `store.cached` entry's `value`: the commit rows a run stored.
 fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Option<Vec<Canon>> {
     let entry = store.read_json(file, Canon::Null, false).ok()?;
-    let Some(Canon::List(items)) = get(&entry, "value") else {
-        return None;
+    let items = match get(&entry, "value")? {
+        Canon::List(items) => items,
+        // Python iterates an empty mapping or text as no items.
+        Canon::Map(pairs) if pairs.is_empty() => return Some(Vec::new()),
+        Canon::Str(text) if text.is_empty() => return Some(Vec::new()),
+        _ => return None,
     };
-    if items
-        .iter()
-        .any(|item| !matches!(item, Canon::Map(_)) || has_float(item))
-    {
+    let titled = |item| matches!(get(item, "title"), Some(Canon::Str(_)));
+    if items.iter().any(|item| !titled(item) || has_float(item)) {
         return None;
     }
     Some(items.clone())
+}
+
+/// The commit id `HEAD` names, read from the repository's files. None when
+/// they do not say, as in a `reftable` repository.
+fn head_commit(repo: &str) -> Option<String> {
+    let start = std::fs::canonicalize(repo).ok()?;
+    let git_dir = start.ancestors().find_map(|folder| {
+        let dot = folder.join(".git");
+        if dot.is_dir() {
+            Some(dot)
+        } else if let Ok(text) = std::fs::read_to_string(&dot) {
+            Some(folder.join(py_strip(text.strip_prefix("gitdir:")?)))
+        } else {
+            // A bare repository.
+            (folder.join("HEAD").is_file() && folder.join("objects").is_dir())
+                .then(|| folder.to_path_buf())
+        }
+    })?;
+    let common = std::fs::read_to_string(git_dir.join("commondir"))
+        .map_or_else(|_| git_dir.clone(), |text| git_dir.join(py_strip(&text)));
+    let mut value = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    // Git follows at most five symbolic refs.
+    for _ in 0..5 {
+        let Some(name) = value.strip_prefix("ref:") else {
+            let id = py_strip(&value);
+            let hex = id.bytes().all(|byte| byte.is_ascii_hexdigit());
+            return (hex && matches!(id.len(), 40 | 64)).then(|| id.to_owned());
+        };
+        let name = py_strip(name).to_owned();
+        value = std::fs::read_to_string(git_dir.join(&name))
+            .or_else(|_| std::fs::read_to_string(common.join(&name)))
+            .ok()
+            .or_else(|| {
+                let packed = std::fs::read_to_string(common.join("packed-refs")).ok()?;
+                packed.lines().find_map(|line| {
+                    let (id, packed_name) = line.split_once(' ')?;
+                    (packed_name == name).then(|| id.to_owned())
+                })
+            })?;
+    }
+    None
+}
+
+/// The cache file of a source at a commit.
+fn cache_file(src: &GitSource, root: &Path, head: &str) -> Option<PathBuf> {
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("git-evidence".to_owned()),
+        Canon::Str(src.repo.clone()),
+        Canon::Str(head.to_owned()),
+        src.authors.key(),
+    ])
+    .ok()?;
+    Some(root.join("cache").join(format!("{key}.json")))
+}
+
+/// None when a cache file does not read.
+fn cache_reads(root: &Path, store: &careerbrew_vault::store::Store<'_>) -> Option<()> {
+    let folder = match std::fs::read_dir(root.join("cache")) {
+        Ok(folder) => folder,
+        Err(error) => return (error.kind() == std::io::ErrorKind::NotFound).then_some(()),
+    };
+    for entry in folder {
+        let path = entry.ok()?.path();
+        if path.extension().is_some_and(|end| end == "json") {
+            store.read_json(&path, Canon::Null, false).ok()?;
+        }
+    }
+    Some(())
 }
 
 /// The cache file of a source's `HEAD`, and its items when it is there.
@@ -758,18 +924,14 @@ fn cache_entry(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
 ) -> Option<Result<CacheEntry, String>> {
+    if src.no_home {
+        return Some(Err("Could not determine home directory.".to_owned()));
+    }
     let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
         Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
     };
-    let key = careerbrew_vault::helpers::digest(&[
-        Canon::Str("git-evidence".to_owned()),
-        Canon::Str(src.repo.clone()),
-        Canon::Str(head),
-        Canon::List(src.authors.iter().cloned().map(Canon::Str).collect()),
-    ])
-    .ok()?;
-    let file = root.join("cache").join(format!("{key}.json"));
+    let file = cache_file(src, root, &head)?;
     let cached = if file.exists() {
         Some(cached_items(store, &file)?)
     } else {
@@ -1234,7 +1396,7 @@ pub(super) struct GitRead {
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
-/// `gh` search or a connector the turn runs. Runs `git` only: no `gh` and no
+/// `gh` search or a command or a connector the turn runs. Runs `git` only: no `gh` and no
 /// connector request. Writes nothing. None for any other source, or one this cannot read as
 /// Python does.
 pub(super) fn git_sources(
@@ -1260,14 +1422,35 @@ pub(super) fn git_sources(
         .map(|(origin, item)| match get(item, "kind") {
             Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
             Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
+            Some(Canon::Str(kind)) if kind == "command" => {
+                command_source(item, origin, &plugins).map(Want::Command)
+            }
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
     // A `gh` request cannot be taken back, so no plan sends one.
-    read.collects =
-        !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
-    // Every cache entry is read before the first log. An entry's name holds the
-    // commit id, so only `rev-parse` runs before this.
+    read.collects = !connectors.is_empty()
+        || sources
+            .iter()
+            .any(|wanted| matches!(wanted, Want::Gh(_) | Want::Command(_)));
+    // A damaged cache is looked for before the first `git`: every entry must
+    // read, and each source's own entry must hold items.
+    if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
+        cache_reads(root, store)?;
+    }
+    for wanted in &sources {
+        let Want::Git(source) = wanted else { continue };
+        if source.no_home {
+            continue;
+        }
+        if let Some(head) = head_commit(&source.repo) {
+            let file = cache_file(source, root, &head)?;
+            if file.exists() {
+                cached_items(store, &file)?;
+            }
+        }
+    }
+    // Every cache entry is read before the first log.
     let entries = sources
         .iter()
         .filter_map(|wanted| match wanted {
@@ -1363,14 +1546,16 @@ pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
 
 /// `evidence.collect()` as `checkup` runs it: the counts `(new, errors)`,
 /// with no memory sync, run page or `cli.run` row. None refuses before any
-/// write; Some(None) is a failure after a write or a used sign-in.
+/// write; Some(None) is a failure after a write or a used sign-in. `sent`
+/// says the caller has sent a request: then it never refuses.
 pub(super) fn collect_step(
     ctx: &Ctx,
+    sent: bool,
     before_writes: &mut dyn FnMut(),
 ) -> Option<Option<(i64, i64)>> {
-    let mut refreshed = false;
+    let mut refreshed = sent;
     let mut counts = None;
-    let run = Run::Collect;
+    let run = if sent { Run::Sent } else { Run::Collect };
     match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, run) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
@@ -1395,6 +1580,8 @@ pub(super) fn collect_turn(ctx: &Ctx) -> Option<()> {
 enum Run {
     Checks,
     Collect,
+    /// `Collect` after a request: a source that fails is one source error.
+    Sent,
     Turn,
 }
 
@@ -1486,11 +1673,12 @@ fn collect(
         }) {
             return None;
         }
-        // Outlook signs in with its own client.
-        if wanted
-            .iter()
-            .any(|want| matches!(want, Want::Connector(kind, _) if kind == "outlook"))
-            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
+        // Asked before the caller's first request: this run would refuse
+        // such an address.
+        if run == Run::Checks
+            && wanted.iter().any(|want| {
+                matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::odd_address(kind, cfg))
+            })
         {
             return None;
         }
@@ -1580,15 +1768,16 @@ fn collect(
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
     let mut ran = Vec::new();
+    // These runs have written or sent: a failed source never hands over.
+    let records = matches!(run, Run::Turn | Run::Sent);
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
             Want::Gh(src) => (
                 "gh",
-                match collect_gh(src, run == Run::Turn) {
+                match collect_gh(src, records) {
                     Some(result) => result,
-                    // A turn has written already: one failed source.
-                    None if run == Run::Turn => Err("unreadable answer".to_owned()),
+                    None if records => Err("unreadable answer".to_owned()),
                     None => return None,
                 },
             ),
@@ -1600,7 +1789,7 @@ fn collect(
                 // `work collect` shows Python's own decode error text, which
                 // this does not spell. A watcher turn has written by now and
                 // only counts the error, as Python does.
-                if run != Run::Turn && matches!(&result, Err(text) if text == NOT_UTF8) {
+                if !records && matches!(&result, Err(text) if text == NOT_UTF8) {
                     return None;
                 }
                 ("git", result)
@@ -1619,8 +1808,8 @@ fn collect(
                             Ok(rows) => Ok(rows),
                             Err(fail) => Err(match fail.text() {
                                 Some(text) => text,
-                                // A turn keeps only the count and the event.
-                                None if run == Run::Turn => "unreadable answer".to_owned(),
+                                // Only the count and the event are kept.
+                                None if records => "unreadable answer".to_owned(),
                                 None => return None,
                             }),
                         },

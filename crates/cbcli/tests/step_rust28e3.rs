@@ -369,6 +369,46 @@ fn every_shared_metric_is_a_number() {
     }
 }
 
+#[test]
+fn an_invalid_shared_payload_cannot_replace_an_export() {
+    use careerbrew_cli::steps::rust28e3::write_private_export;
+    use serde_json::json;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().join("records");
+    std::fs::create_dir(&root).unwrap();
+    let parent = scratch.path().join("shared");
+    std::fs::create_dir(&parent).unwrap();
+    let name = "weekly-2026-W47.json";
+    let file = parent.join(name);
+    let valid = json!({
+        "tool": "careerbrew",
+        "version": "0",
+        "week": "2026-W47",
+        "machine_id": "synthetic",
+        "metrics": {"evidence_items": 1},
+    });
+    write_private_export(&parent, name, &root, &valid.to_string()).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut text_metric = valid.clone();
+    text_metric["metrics"]["evidence_items"] = json!("synthetic text");
+    let mut missing_key = valid;
+    missing_key.as_object_mut().unwrap().remove("week");
+
+    for (payload, reason) in [
+        (text_metric, "weekly metrics must contain only numbers"),
+        (
+            missing_key,
+            "weekly metrics keys must match the export schema",
+        ),
+    ] {
+        let error = write_private_export(&parent, name, &root, &payload.to_string()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(error.to_string(), reason);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+}
+
 /// A replace that fails keeps what was there and leaves no temporary file.
 #[test]
 fn a_failed_replace_keeps_the_entry_and_cleans_the_temporary_file() {

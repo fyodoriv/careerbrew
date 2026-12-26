@@ -234,7 +234,9 @@ fn a_dismiss_during_a_refresh_survives_it() {
 #[test]
 fn a_bare_start_logs_the_day_and_says_what_needs_you() {
     common::strict_here(FRIDAY);
-    let h = home("daylog-start", false, &[(DAY_FILE, RESULTS.to_owned())]);
+    let mut h = home("daylog-start", false, &[(DAY_FILE, RESULTS.to_owned())]);
+    // No Python: a hand-over fails the start (#2631).
+    common::with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let start = ["--no-watch", "--no-web", "--no-refresh"];
     let out = run(&h, &start);
     assert!(
@@ -406,8 +408,23 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     assert!(goals.contains("kind: promotion"), "{goals}");
 }
 
-/// `test_day_sessions_page.py`: a run page with no blocker and no table still
+/// A run page with no blocker and no table still
 /// has its three sections.
+#[test]
+fn the_web_day_log_reads_the_saved_pm_edits() {
+    let edit = r#"{"day":"2026-10-20","saved":"2026-10-20T15:00:00+00:00","via":"web","shown":"Billing: check receipts","body":""}"#;
+    let h = home(
+        "daylog-pm-edits",
+        false,
+        &[
+            ("day/pm-edits.jsonl", format!("{edit}\n")),
+            ("day/pm-resets.json", "{}\n".to_owned()),
+        ],
+    );
+    let log: Value = serde_json::from_str(&run(&h, &["__web-daylog"])).unwrap();
+    assert!(log["pm"]["draft"].is_string(), "{log}");
+}
+
 #[test]
 fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
     let dir = tempfile::tempdir().unwrap();

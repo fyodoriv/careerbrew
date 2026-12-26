@@ -83,6 +83,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
+- Plugin checkups read and record local history with `checkup-runs`.
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 
 <a name="handoff"></a>

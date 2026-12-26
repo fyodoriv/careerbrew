@@ -622,18 +622,16 @@ fn events(got: &Observed) -> Vec<String> {
 /// Runs one damaged copy on both sides. `None` means they keep the rule.
 /// Returns the outcome, Python's answer and Rust's answer.
 /// Runs the command from the made-up home folder, not from the checkout.
-fn away(home: &Home, argv: &[&str], side: &Side) -> common::Observed {
-    common::observe_configured(home, argv, side, |cmd| {
-        // Python runs in the made-up home: a file there is not a module.
-        cmd.current_dir(&home.home)
-            .env("PYTHONSAFEPATH", "1")
-            .env("PYTHONNOUSERSITE", "1")
-            // Python asks the binary for its due-check lines.
-            .env(
-                "CAREERBREW_NATIVE_BIN",
-                env!("CARGO_BIN_EXE_careerbrew-native"),
-            );
-    })
+fn away(home: &Home, cmd: &mut std::process::Command) {
+    // Python runs in the made-up home: a file there is not a module.
+    cmd.current_dir(&home.home)
+        .env("PYTHONSAFEPATH", "1")
+        .env("PYTHONNOUSERSITE", "1")
+        // Python asks the binary for its due-check lines.
+        .env(
+            "CAREERBREW_NATIVE_BIN",
+            env!("CARGO_BIN_EXE_careerbrew-native"),
+        );
 }
 
 fn differs(
@@ -650,7 +648,24 @@ fn differs(
     prepare();
     let key = key(home);
     let before = tree(home);
-    let rust = away(home, argv, &Side::Native);
+    // Observed keeps stdout only. Check the new stderr contract before
+    // converting to the legacy comparison shape.
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    cmd.args(argv);
+    common::base(&mut cmd, home);
+    away(home, &mut cmd);
+    let output = cmd.output().unwrap();
+    let message = String::from_utf8_lossy(&output.stderr);
+    let named = output.status.code() == Some(1)
+        && output.stdout.is_empty()
+        && message.lines().count() == 1
+        && path
+            .strip_prefix(&home.data)
+            .is_ok_and(|rel| message.starts_with(&format!("error: {}, ", rel.display())))
+        && (message.contains(", line ") || message.contains(", item "))
+        && message.contains(" (fix: ")
+        && message.ends_with("). Nothing was changed.\n");
+    let rust = common::observation(home, output);
     let after = tree(home);
     let unwritten = before == after;
     let quiet = rust
@@ -665,12 +680,12 @@ fn differs(
         && rust
             .stdout
             .contains("Restore the work-day record or repair its lock path");
-    if (work_day || common::named_refusal(&rust)) && unwritten {
+    if (work_day || common::named_refusal(&rust) || (named && quiet)) && unwritten {
         return None;
     }
     let saved = opened(&key, after);
     prepare();
-    let python = away(home, argv, &Side::Python);
+    let python = common::observe_configured(home, argv, &Side::Python, |cmd| away(home, cmd));
     let mut what = Vec::new();
     let mut detail = String::new();
     if rust.code == Some(64) {
@@ -786,11 +801,19 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
 }
 
 /// `day.pm-grade` and `day.send` share the code and the files of `work.focus`,
-/// which takes every copy. They take 1 copy in 8.
+/// which takes every copy. They take 1 copy in 8, and so do the commands that
+/// read most of the home.
 fn thinned(command: &str, file: &str, damage: &str) -> bool {
     matches!(
         command,
-        "day.pm-grade" | "day.send" | "day.next" | "day.log" | "day.run" | "day.start" | "day.end"
+        "day.pm-grade"
+            | "day.send"
+            | "day.next"
+            | "day.log"
+            | "day.run"
+            | "day.start"
+            | "day.end"
+            | "start"
     ) && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
 }
 

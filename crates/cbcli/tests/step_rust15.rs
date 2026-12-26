@@ -3120,7 +3120,7 @@ fn the_day_commands_serve_hand_written_shapes() {
 }
 
 /// The goal day prints the title, and the block sizes multiply the minutes.
-/// What native cannot do as Python does stays with Python, before any write.
+/// Damaged titles and minutes stop before any write.
 #[test]
 fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
     strict(NOW);
@@ -3130,7 +3130,9 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
             cli: &[],
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        let row = format!("queue:\n- {{id: g1, kind: custom, {fields}}}\n");
+        // A `.nan` that nothing reads does not stop the day.
+        let row =
+            format!("queue:\n- {{id: g1, kind: custom, {fields}}}\nhistory:\n- {{score: .nan}}\n");
         plant(&home, "goals.yaml", &row);
         home
     };
@@ -3141,26 +3143,194 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         for command in ["next", "plan", "log"] {
             assert_same(&prepared(fields), &["day", command], true, fields);
         }
+        // Python's end of a day is not the same twice, so it has no record.
+        let ended = observe(&prepared(fields), &["day", "end"], &Side::Native);
+        assert_eq!(ended.code, Some(0), "{fields}: {}", ended.stdout);
+    }
+    for minutes in ["1_000", "'1_000'"] {
+        let fields = format!("title: Learn, minutes_per_day: {minutes}");
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(&fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(0), "{fields}: {command}: {}", got.stdout);
+        }
     }
     for fields in [
-        "date: '2026-11-20'",
         "title: true, date: '2026-11-20'",
         "title: null, date: '2026-11-22'",
         "title: Learn, minutes_per_day: 1.0e+19",
         "title: Learn, minutes_per_day: '2000000'",
-        "title: Learn, minutes_per_day: .nan",
-        "title: Learn, minutes_per_day: .inf",
+        "title: Learn, company: .nan",
     ] {
         for command in ["next", "plan", "log", "end"] {
             let got = observe(&prepared(fields), &["day", command], &Side::Native);
-            assert_eq!(got.code, Some(64), "{fields}: {command}");
+            if fields.contains("company:") {
+                assert_eq!(got.code, Some(64), "{fields}: {command}");
+            } else {
+                assert_eq!(got.code, Some(1), "{fields}: {command}");
+                assert!(got.stdout.is_empty());
+            }
         }
     }
 }
 
-/// An inbox that the log cannot list hands over before a calendar is fetched.
+/// Python stops on these files, so native refuses, names the file and saves
+/// nothing.
 #[test]
-fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+fn the_day_commands_refuse_a_file_that_stops_python() {
+    strict(NOW);
+    let all: &[&str] = &["next", "plan", "log", "end"];
+    let built: &[&str] = &["log", "end"];
+    let end: &[&str] = &["end"];
+    let work = "day/work-2026-11-20.json";
+    let inbox = "day/inbox.json";
+    let loops = "day/loops.json";
+    let goal = |fields: &str| format!("queue:\n- {{id: g1, {fields}}}\n");
+    let item = |rest: &str| format!(r#"{{"items": [{{"id": "q1", "status": "open"{rest}}}]}}"#);
+    let mut cases = vec![
+        (
+            "work/tasks.yaml",
+            "tasks:\n- title: Sample\n".to_owned(),
+            all,
+        ),
+        (inbox, item(""), built),
+        (inbox, item(r#", "type": "question""#), built),
+        (work, "{".to_owned(), end),
+        (work, String::new(), end),
+        (work, r#"{"end": 1}"#.to_owned(), end),
+        (loops, "{".to_owned(), end),
+        (loops, "[]".to_owned(), end),
+        (loops, r#"{"loops": 1}"#.to_owned(), end),
+    ];
+    for fields in [
+        "title: Learn",
+        "kind: custom, title: Learn, minutes_per_day: lots",
+        "kind: custom, title: Learn, minutes_per_day: .nan",
+        "kind: custom, title: Learn, date: soon",
+        "kind: custom, title: Learn, date: 2027",
+    ] {
+        cases.push(("goals.yaml", goal(fields), all));
+    }
+    let titleless = goal("kind: custom, date: '2026-11-20'");
+    cases.push(("goals.yaml", titleless.clone(), all));
+    let data = |home: &Home| {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs") && !row.contains(".lock "));
+        rows
+    };
+    for (rel, text, commands) in cases {
+        for command in commands {
+            let case = format!("{rel}: {text}: {command}");
+            let home = prepare_setup(&Setup {
+                id: "stops-python",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+            });
+            plant(&home, rel, &text);
+            restore(&home);
+            let before = data(&home);
+            let got = observe_current(&home, &["day", command], &Side::Native);
+            let damaged =
+                rel == "work/tasks.yaml" || (rel == "goals.yaml" && !text.contains("kind:"));
+            let code = if damaged || *command == "log" { 1 } else { 2 };
+            assert_eq!(got.code, Some(code), "{case}");
+            if damaged {
+                assert!(got.stdout.is_empty(), "{case}");
+            } else {
+                assert!(
+                    got.stdout.contains(&format!("cannot read {rel};")),
+                    "{case}"
+                );
+            }
+            assert_eq!(data(&home), before, "{case}");
+            // Python's end saves timed files before it reads this title, so
+            // two recordings of it differ.
+            if *command == "end" && text == titleless {
+                continue;
+            }
+            let python = control(&home, &["day", command]);
+            assert_ne!(python.code, Some(0), "{case}");
+        }
+    }
+}
+
+/// The whole queue needs kinds, even on a day off.
+#[test]
+fn a_day_off_still_checks_a_goal_missing_its_kind() {
+    strict(NOW);
+    for command in ["log", "end"] {
+        let home = prepare_setup(&Setup {
+            id: "goal-day-off",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "settings.yaml",
+                    "run_pages: false\nwork_days: [0, 1, 2, 3]\n",
+                ),
+            ],
+        });
+        plant(
+            &home,
+            "goals.yaml",
+            "queue:\n- {id: g1, date: '2026-11-20'}\n",
+        );
+        restore(&home);
+        let got = observe_current(&home, &["day", command], &Side::Native);
+        assert_eq!(got.code, Some(1), "{command}: {}", got.stdout);
+        assert!(got.stdout.is_empty());
+    }
+}
+
+/// Check damaged ids and kinds before fetching the meeting calendar.
+#[test]
+fn a_meeting_hands_over_the_files_day_next_does_not_read() {
+    strict(NOW);
+    let meeting = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\n\
+                   DTSTART:20261120T083000Z\nDTEND:20261120T093000Z\nSUMMARY:Synthetic sync\n\
+                   END:VEVENT\nEND:VCALENDAR\n";
+    let goal = |fields: &str| format!("queue:\n- {{id: g1, {fields}}}\n");
+    for (rel, text) in [
+        ("work/tasks.yaml", "tasks:\n- title: Sample\n".to_owned()),
+        ("goals.yaml", goal("title: Learn")),
+        (
+            "goals.yaml",
+            goal("kind: custom, title: Learn, minutes_per_day: lots"),
+        ),
+        ("goals.yaml", goal("kind: custom, title: Learn, date: soon")),
+        ("goals.yaml", goal("kind: custom, date: '2026-11-20'")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "meeting-stops",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(
+            &home,
+            "day/calendars.yaml",
+            "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+        );
+        plant(&home, rel, &text);
+        let live = home.home.parent().unwrap();
+        for root in [live.to_path_buf(), live.with_file_name("snap")] {
+            std::fs::write(root.join("home/sample.ics"), meeting).unwrap();
+        }
+        restore(&home);
+        let got = observe_current(&home, &["day", "next"], &Side::Native);
+        if rel == "work/tasks.yaml" || !text.contains("kind:") {
+            assert_eq!(got.code, Some(1), "{text}: {}", got.stdout);
+            assert!(got.stdout.is_empty());
+        } else {
+            assert_eq!(got.code, Some(64), "{text}: {}", got.stdout);
+        }
+        let python = control(&home, &["day", "next"]);
+        assert_eq!(python.code, Some(0), "{text}: {}", python.stdout);
+    }
+}
+
+/// An inbox that the log cannot list is refused before a calendar is fetched.
+#[test]
+fn the_day_log_refuses_an_unread_inbox_before_any_request() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
     strict(NOW);
@@ -3200,7 +3370,7 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         );
         plant(&home, "day/inbox.json", &item);
         let got = observe(&home, &["day", "log"], &Side::Native);
-        assert_eq!(got.code != Some(64), served, "{served}");
+        assert_eq!(got.code != Some(1), served, "{served}");
         assert_eq!(requests.try_recv().is_ok(), served, "{served}");
     }
 }

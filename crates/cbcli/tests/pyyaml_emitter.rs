@@ -1,13 +1,12 @@
 //! Differential test of the native PyYAML emitter (`careerbrew_cli::pyyaml`)
-//! against pinned PyYAML output: seeded synthetic values dumped by both
-//! sides. Every value the native side writes must match byte for byte, and
-//! each seed must retain its recorded native coverage.
+//! against pinned PyYAML output. Every value the native side writes must
+//! match byte for byte, and each seed must retain its recorded coverage.
+//! Only scripts/yaml-oracle.sh record starts the pinned interpreter.
 use careerbrew_cli::pyyaml::safe_dump;
 use careerbrew_day::sha256_hex;
 use careerbrew_vault::canon::Canon;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 /// Each pair holds a seed and its minimum number of native answers.
 const CASES: usize = 8000;
@@ -374,29 +373,21 @@ fn framed(mut bytes: &[u8]) -> Vec<String> {
 
 const PIN: &str = "ef2375a11e52777c4610d95a2a34db77ccded8bb";
 
-fn record(root: &Path, input: &str) -> Vec<String> {
+fn write_answers(root: &Path, corpus: &str) {
     assert_eq!(
         fs::read_to_string(root.join("revision")).unwrap().trim(),
         PIN
     );
-    let path = root.join("cases.json");
-    fs::write(&path, input).unwrap();
-    let run = Command::new(root.join(".venv/bin/python"))
-        .arg(root.join("emitter.py"))
-        .arg(&path)
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .output()
-        .unwrap();
-    assert!(
-        run.status.success(),
-        "oracle failed: {}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    framed(&run.stdout)
+    let frames = fs::read(root.join("answers.bin")).unwrap();
+    let answers: Vec<_> = framed(&frames)
         .iter()
         .map(|text| sha256_hex(text))
-        .collect()
+        .collect();
+    assert_eq!(answers.len(), SEEDS.len() * CASES);
+    for ((seed, _), rows) in SEEDS.iter().zip(answers.as_chunks::<CASES>().0) {
+        let file = format!("{PIN}\n{corpus}\n{}\n", rows.join("\n"));
+        fs::write(root.join(format!("seed-{seed:x}.txt")), file).unwrap();
+    }
 }
 
 fn replay<'a>(file: &'a str, corpus: &str) -> Vec<&'a str> {
@@ -445,16 +436,17 @@ fn native_emitter_matches_pyyaml() {
         .collect();
     let typed: Vec<String> = cases.iter().map(|c| c.to_json().to_string()).collect();
     let input = format!("[{}]", typed.join(","));
+    if let Some(file) = std::env::var_os("CB_YAML_EXPORT") {
+        fs::write(file, &input).unwrap();
+        return;
+    }
     let corpus = sha256_hex(&input);
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/common/pyyaml");
     let recording = std::env::var_os("CB_YAML_RECORD");
     if let Some(dir) = &recording {
-        let answers = record(Path::new(dir), &input);
-        assert_eq!(answers.len(), cases.len());
-        for ((seed, _), rows) in SEEDS.iter().zip(answers.as_chunks::<CASES>().0) {
-            let file = format!("{PIN}\n{corpus}\n{}\n", rows.join("\n"));
-            fs::write(Path::new(dir).join(format!("seed-{seed:x}.txt")), file).unwrap();
-        }
+        let dir = Path::new(dir);
+        assert_eq!(fs::read_to_string(dir.join("cases.json")).unwrap(), input);
+        write_answers(dir, &corpus);
     }
     let dir = recording.as_deref().map_or(root.as_path(), Path::new);
     for (index, &(seed, minimum)) in SEEDS.iter().enumerate() {

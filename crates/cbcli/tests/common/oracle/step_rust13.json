@@ -1175,6 +1175,34 @@
       "served": true,
       "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
+    "day_inbox_asks_a_jira_connector_before_a_plugin_source#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox connector before plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1019 6524eaf96f14bae2",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "fixtures/jira.example.invalid/rest_api_3_search_jql.json 73 b225126b08357d44",
+          "fixtures/other.example.invalid/rest_api_3_search_jql.json 69 f61daf2feb242c06",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+          "plugins/demo/sources.yaml 92 3ec8859375047f10",
+          "work/connectors.yaml 122 e9b8d540624eefd0"
+        ],
+        "stdout": "proposal new-task-eba38ee3    new-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "4761c2cf5855add47f17e78d0da40bcdb179049f934e5986b55a470135425fed"
+    },
     "day_inbox_expires_done_asks_as_the_setting_says#0": {
       "args": [
         "day",
@@ -1665,6 +1693,30 @@
       },
       "served": true,
       "start": "0ad63e27bbc41e30e78899e06b7fde5ac9a91fc9faaf40ce43be48c294f4d733"
+    },
+    "day_inbox_links_a_proposed_repo_from_a_gh_connector#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox gh connector link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1068 415a185d0672330a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 52 f977a679e6965980",
+          "work/projects.yaml 118 676bd3c4336f7281"
+        ],
+        "stdout": "proposal source-6a674327      source  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "1639ad255e34aeffb577220493840d07ac6e39e2018994186ce0556271855271"
     },
     "day_inbox_matches_python#0": {
       "args": [
@@ -3965,47 +4017,35 @@
       "served": true,
       "start": "b440494ccea6b0c16fb3b073d30eb05061af0bebe19064c0019d01524526b947"
     },
-    "keep-days-large": {
+    "late/line/{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n": {
       "answer": {
-        "code": 0,
+        "code": 2,
         "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 61 67231ba20344cd16",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 2c47b632c1468392",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+          "settings.yaml 65 0a77bb17a8364365"
         ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+        "stdout": "error: --since 'soon': use an ISO time or a duration such as 30m, 2h, 1d\n"
       },
-      "start": "07edb758f9b94860bbf6d18e7abf456764526c6925b5572a492251c140b87dc4"
+      "start": "f1c6324d2d1bf98f585aaad6488705db17d6031eb3991e8399d240c77175633c"
     },
-    "keep-days-text": {
+    "late/line/{\"type\":[1]}\n": {
       "answer": {
-        "code": 0,
+        "code": 2,
         "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 62 41ff1d71a4c1877f",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 2c47b632c1468392",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+          "settings.yaml 65 0a77bb17a8364365"
         ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+        "stdout": "error: --since 'soon': use an ISO time or a duration such as 30m, 2h, 1d\n"
       },
-      "start": "35762395295945a2aeadc287b9fb951236fb2e17d64282b23bc91e7e112821e3"
+      "start": "fd89a015ef2af6992112854cd456ac616bbcc3aa9e9a0c0c9b54d0d3744b8e1a"
     },
     "latest_check_for_the_same_pull_request_wins#1": {
       "args": [
@@ -4032,48 +4072,6 @@
       },
       "served": true,
       "start": "e52f106f4888af0aff4ddc89c7a94f9136aafcc0e7ae0a720d5032fd0720e670"
-    },
-    "line-nan": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "cd5039a06b8874a93f91e5ab91485e739de66962b06ae2f9eb41b8d721589700"
-    },
-    "line-unmapped-block-type": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "cdf9b12e3d74af74cb49ce92b6e865ffa1ec9b580c93b391d08346b177471898"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -4632,6 +4630,22 @@
       },
       "start": "ad54fcb8390b6a31de96699f05e2c0454215c60645f564b67f7526c433511105"
     },
+    "named/keep-days/": {
+      "answer": true,
+      "start": "4a15236c550211a95d2e432b9a923c7e07741ce1e95c6726637536b8d5a26118"
+    },
+    "named/keep-days/[1]": {
+      "answer": true,
+      "start": "ff41a40eabc466881c5c1849ac367f5141e71950585346c262fa233cddc069c6"
+    },
+    "named/keep-days/many": {
+      "answer": true,
+      "start": "65ebe51b9bf1bcc440c61d64613fb95d46df949c9d9a43b1c9545a9c2ea5b156"
+    },
+    "named/keep/range": {
+      "answer": true,
+      "start": "4f8fe642da845a16c62af58ef63d94340daf464dea1481fa71f23085ca99f122"
+    },
     "named/line/{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n": {
       "answer": true,
       "start": "f1c6324d2d1bf98f585aaad6488705db17d6031eb3991e8399d240c77175633c"
@@ -4639,6 +4653,10 @@
     "named/line/{\"type\":[1]}\n": {
       "answer": true,
       "start": "fd89a015ef2af6992112854cd456ac616bbcc3aa9e9a0c0c9b54d0d3744b8e1a"
+    },
+    "named/reply-type": {
+      "answer": true,
+      "start": "764fb5395ae07e14ba6413ff776e6d6d6f8906ef4424e911f6fdf84ab2d0c9a2"
     },
     "named/settings/feed_tool_sources: [chat]\n": {
       "answer": true,
@@ -4651,6 +4669,22 @@
     "named/settings/feed_tool_sources: null\n": {
       "answer": true,
       "start": "26f6ea4868e4a274c4c6b78aa64228fbb71c902e7362dc4092c4b2a845cf0b32"
+    },
+    "named/team/- one\n": {
+      "answer": true,
+      "start": "db165106e1b6f071d98f8fcc69f589b5ad1bcac16182e90c6d6ce954d5f8022f"
+    },
+    "named/team/quiet": {
+      "answer": true,
+      "start": "e37e1ed0502c59ff3b028b54442af46a44208cb2d0318bfbd130bb2aa9951ae4"
+    },
+    "named/team/team: *nope\n": {
+      "answer": true,
+      "start": "8d658fc9129e1df494f6bfaff7dd8e127181478e58781a1fbe36818a9cef1a71"
+    },
+    "named/team/team: 5\n": {
+      "answer": true,
+      "start": "e9e3b711fdb882727d36bcf22132c5a13ac91d64f4e9a6b634621b2a4b08a83d"
     },
     "reply-large-number": {
       "answer": {
@@ -4672,23 +4706,6 @@
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 1 skipped (no id, time, or title)\nreplies: chat=2, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
       "start": "782ed3ed61fd8c475acedbbb64e63f59c06a5fd2793d379f6c2050295d8c35b2"
-    },
-    "roster-never-read": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/team.yaml 6 17ff0b88090c5c02"
-        ],
-        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=0, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "8172d0476bad08c6afb486e5b4c9f5e070c68a3e5327c1a44e261ab86e13fe17"
     },
     "route302_feed_review#0": {
       "args": [
@@ -5000,6 +5017,399 @@
         "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
       },
       "start": "45b5e686cf421b1a19a68c55a6439c3ad153e703acae932a843bae3197445ea7"
+    },
+    "served/huge-time": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "6f276f630b32547a9863b939514a264f1dcb36bd32cc50650ee0bd4cfc32cac1"
+    },
+    "served/keep-float": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 61 7e047bd439eae003",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "b89b15aa204398e47dc561ed381757cc4ddc046280070bcc00065d4a01c05a99"
+    },
+    "served/keep-large": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 61 67231ba20344cd16",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "cc62e97a0f37f66cc7bfd5a018538eedd8b33449b64a2f2f8c275466286b4ba9"
+    },
+    "served/keep-text": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 62 41ff1d71a4c1877f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "c7416d564982b8df8595fccdc650c90fc25b5139c4411032f1eb0c7c8affd483"
+    },
+    "served/keep-underscore": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 ad59eb00f53acf96",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 221 04ac72c02c0b8987"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "78cf5896fd798b82cc9e3913a31ecb73c0d3b84df98ee2053c8be11addcc5868"
+    },
+    "served/keep-wide-digits": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 1;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 63 8f338565b3aa5374",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "62f88daa8cac956976824bd4fad2ee2c5b974979b9c49e7ef926bd6ecc999110"
+    },
+    "served/keep-zero": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 1;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 59 0b74f509ba7110aa",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 2c47b632c1468392",
+          "work/feed/originals.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "cbf05f10b56b72c384f5b0006e6d899d14f56d8bbbcf47e1a49d8faecbcd4f22"
+    },
+    "served/nan": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "d1fcb987cb15d2b4a91ef42816a9a265e7fb2439712f6a0b6861954cc46fb27c"
+    },
+    "served/refused-pointer": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 72bcaa6069c95369",
+          "work/team.yaml 8 70184ce6ca28ebd9"
+        ],
+        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 1 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "b97e015f8a602ccfac66d48ec5aee4129f459c1393e51c06491f1dfb640fd9bd"
+    },
+    "served/since-spaced": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365"
+        ],
+        "stdout": "error: --since ' soon ': use an ISO time or a duration such as 30m, 2h, 1d\n"
+      },
+      "start": "f2204f651738b2364dc058a4f79c087374c45587a0bc9586adf1dae00e61a0e3"
+    },
+    "served/sources-map": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 44 c0486385caf68797",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 6c24bd2fdf36a89d",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
+      },
+      "start": "fb1e9aef7c73b1bd934e848a154a6cf8ee569f405c282d9d479f8456a54ad3c8"
+    },
+    "served/team-bool": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 21 db4f9c142c76b8cc"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "75562cfe2aa579a29e16cbcddccb4c3e52f7ff66ec83d6b76bf6efc3021e6ae7"
+    },
+    "served/team-bool-named": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 443 c80a2cca96b683a5",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 194 91fd36cd6c0784bc",
+          "work/team.yaml 21 db4f9c142c76b8cc"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "97f49141ad7b6e4a6ed0ddde1969a5d0f66ec686654c80cd9c27838aa4e1b9b9"
+    },
+    "served/team-decimal": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 20 8cdd1d3158c48ba4"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "3173bdd8f413c391faf07e840a33392f06d867c211dc83b249acab436d5a073e"
+    },
+    "served/team-decimal-named": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 442 cd7d71b27ed27a5b",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 192 dd5e37e6f971f3ea",
+          "work/team.yaml 20 8cdd1d3158c48ba4"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "6d9279d7fbea6ca3ae46b536d2e5fc9d0064f6f60165802cda09ef4a48445416"
+    },
+    "served/team-map": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 15 58b79f0950d99a34"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "a1ef9a9f86ced6262e0e6b9800b09b8ea5dda5a946412bf6759c82faaeeace83"
+    },
+    "served/team-merge": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33",
+          "work/team.yaml 48 7cebb320d0333bc5"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "5f7324f0705ca5dce5b1356a143c89e147b478b45b547a8a8f19133e33032881"
+    },
+    "served/team-never-read": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 2;new\": 0;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/team.yaml 6 17ff0b88090c5c02"
+        ],
+        "stdout": "stored 0 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=0, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  chat: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "d1b70b81ac678ad4852d9deda1ad9f467d76191a297c0c2ffc7c11256e27a817"
+    },
+    "served/unmapped-type": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
+          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
+          "work/feed/originals.jsonl 156 9fbcaea309793c33"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "fa5fc67fe0c96fa987ee82c5456374df5ce7c677fcfd175312e74a8b23530c7f"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
       "answer": {
@@ -5411,6 +5821,36 @@
         }
       },
       "start": "0d5acf419632ae47f7bad144ccadc0dfc3c7a570b924f2c550722f2f95adad8d"
+    },
+    "setup/feed_transcript_serves_what_python_reads_another_way#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "5f8e69521d956154e782a4aee0afc02475a1e443d5ece466f1823154de008bba"
     },
     "setup/feed_transcript_serves_what_python_skips_or_takes#0": {
       "answer": {
@@ -6262,7 +6702,7 @@
       },
       "start": "fd9a155c0da56c5dad9b761edd4e0920e60018ae70151854e3f6b370c8da5389"
     },
-    "setup/work_task_matches_python#7": {
+    "setup/work_task_matches_python#10": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -6318,27 +6758,6 @@
       },
       "start": "9dd8d5e4eca1acfc11fc1f5118e86ac4f45198acc0e5fa7c4b5b1ba855e866fc"
     },
-    "sources-map": {
-      "answer": {
-        "code": 0,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 0;new\": 1;skipped\": 0;status\": \"ok\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 44 c0486385caf68797",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 6c24bd2fdf36a89d",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\n"
-      },
-      "start": "b16af3c3b1ef18f47e9193bd805229e80b96bfffbee41e9828902a36a6e40155"
-    },
     "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#1": {
       "args": [
         "day",
@@ -6388,28 +6807,6 @@
       },
       "served": true,
       "start": "2d012f2a23723295d23fd1414c289033c1eee335fc6c3e3c0c41435414cdfda0"
-    },
-    "team-map": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33",
-          "work/team.yaml 15 58b79f0950d99a34"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "3cfcd2ee68374f4bf5e12972e75a6374addf4109ff8691d8ce6b33b1f5619dee"
     },
     "team_add_matches_python#0": {
       "args": [
@@ -7460,50 +7857,6 @@
       "served": true,
       "start": "d711ef646fd36422f327420819c19457849ad57db88e4d2d6b52b10fae668e5f"
     },
-    "teammate-bool": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33",
-          "work/team.yaml 21 db4f9c142c76b8cc"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "57843865234ce9da1b6316ef08ba4bed2810ec11133c9061da9eeed529d72780"
-    },
-    "teammate-decimal": {
-      "answer": {
-        "code": 1,
-        "events": [
-          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
-          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 65 0a77bb17a8364365",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/feed/events.jsonl 437 ac29af9bc59d4b6d",
-          "work/feed/feed-cycle.json 229 5a4138663b928f0e",
-          "work/feed/originals.jsonl 156 9fbcaea309793c33",
-          "work/team.yaml 20 8cdd1d3158c48ba4"
-        ],
-        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 0 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
-      },
-      "start": "b166b99fcabb0cdd787b452401b84325b5c7cd32fb4b2863659f2621498a6124"
-    },
     "terminal/adding_a_teammate_uses_the_business_grant#2": {
       "answer": {
         "inputs": [
@@ -7535,6 +7888,37 @@
         }
       },
       "start": "582075e455209ecc012022bcdc49b178bd15885771922484cf0ad6af32d11f1b"
+    },
+    "terminal/day_inbox_asks_a_jira_connector_before_a_plugin_source#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "day.inbox connector before plugin"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1019 6524eaf96f14bae2",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "fixtures/jira.example.invalid/rest_api_3_search_jql.json 73 b225126b08357d44",
+            "fixtures/other.example.invalid/rest_api_3_search_jql.json 69 f61daf2feb242c06",
+            "plugins.lock.json 80 10f5a63fee24bf97",
+            "plugins/demo/careerbrew-plugin.yaml 67 906928b6348165d5",
+            "plugins/demo/sources.yaml 92 3ec8859375047f10",
+            "work/connectors.yaml 122 e9b8d540624eefd0"
+          ],
+          "stdout": "proposal new-task-eba38ee3    Add a task for ABC-7, assigned to you: Synthetic ticket  (accept or dismiss)\n         why: ABC-7 is assigned to you in Jira and still open, but no task in Week tracks it\n         from: careerbrew: Jira, a ticket assigned to you\n         link: ABC-7 https://jira.example.invalid/browse/ABC-7\n         accept: Adds this task to Week (priority 3, value 3, 1 hour, source: proposal), so the planner can schedule it.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. No task is added.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "8041544e1f62ef87d4ced4fc0bcab6a06ad5e85d194f62c65a8dc74bf01f08da"
     },
     "terminal/day_inbox_in_normal_use_matches_python#2": {
       "answer": {
@@ -7591,6 +7975,33 @@
         }
       },
       "start": "36d71382ec04cfaaf300284adf4c9d02077e4cd777226b7018ffd9d94e292982"
+    },
+    "terminal/day_inbox_links_a_proposed_repo_from_a_gh_connector#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "day.inbox gh connector link"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1068 415a185d0672330a",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/connectors.yaml 52 f977a679e6965980",
+            "work/projects.yaml 118 676bd3c4336f7281"
+          ],
+          "stdout": "proposal source-6a674327      Add repo sample/demo to project synth  (accept or dismiss)\n         why: a refresh of project synth found sample/demo linked to one of its sources\n         from: careerbrew: research on project synth\n         link: sample/demo https://git.example.invalid/sample/demo\n         accept: Adds sample/demo to the sources of project synth; its work then counts for that project.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. The project stays as it is.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "4b2c98941bbbe77c1c811746e8af81187bd9ef4af1e7845c2f19902602d21da4"
     },
     "terminal/day_inbox_reads_jira_and_github_connectors#1": {
       "answer": {
@@ -8251,7 +8662,63 @@
       "served": true,
       "start": "35452977386b094e5dd76a4ac9662c8343b39ff904dd9480dd14645e0d0bc08a"
     },
-    "work_task_matches_python#10": {
+    "work_task_matches_python#11": {
+      "args": [
+        "work",
+        "task",
+        "Second",
+        "--why",
+        "y"
+      ],
+      "label": "work.task second",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 838 5072b41f3c2610dd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 420 30467c967800b0a5"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      },
+      "served": true,
+      "start": "5faf95d6841608c250ab47433538d71cce52e75c5e725a85d79badfed6d8cd81"
+    },
+    "work_task_matches_python#12": {
+      "args": [
+        "work",
+        "task",
+        "Again",
+        "--why",
+        "z"
+      ],
+      "label": "work.task offer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"updated\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 405 d522456b28e77c66",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 203 0e643c91c765596d"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
+    },
+    "work_task_matches_python#13": {
       "args": [
         "work",
         "task",
@@ -8279,7 +8746,7 @@
       "served": true,
       "start": "0a8b348b262810af098aa67c901251c8a4706f31bdba1d710ef4520cedb06859"
     },
-    "work_task_matches_python#11": {
+    "work_task_matches_python#14": {
       "args": [
         "work",
         "task",
@@ -8399,6 +8866,90 @@
       "args": [
         "work",
         "task",
+        "Short date",
+        "--why",
+        "x",
+        "--due",
+        "20261201"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 415 ee6b9d8c9c7826d9",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 214 33bf95e6a76558d2"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "7ed52dda263d2b1280b5d4ea29f796aa791d20e97c3120f81fd89c3e544b76be"
+    },
+    "work_task_matches_python#7": {
+      "args": [
+        "work",
+        "task",
+        "Week date",
+        "--why",
+        "x",
+        "--due",
+        "2026-W49-2"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 413 9045438f8afde1a3",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 213 2804c82497023eae"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "8a368e802171aba898fb65e0007967523c4d9a58ed19d4e601fe140a8c0dcaee"
+    },
+    "work_task_matches_python#8": {
+      "args": [
+        "work",
+        "task",
+        "No date",
+        "--why",
+        "x",
+        "--due",
+        "tomorrow"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
+      },
+      "served": true,
+      "start": "382cc59d7b539ad5e8a858914b7283079088dd9d430b08f557c442941e788797"
+    },
+    "work_task_matches_python#9": {
+      "args": [
+        "work",
+        "task",
         "Many links",
         "--why",
         "x",
@@ -8440,62 +8991,6 @@
       },
       "served": true,
       "start": "2c057f80d17cce5d24e0673dc4d9803c0c834c8c3a2b11188f86b032489700c8"
-    },
-    "work_task_matches_python#8": {
-      "args": [
-        "work",
-        "task",
-        "Second",
-        "--why",
-        "y"
-      ],
-      "label": "work.task second",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 838 5072b41f3c2610dd",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 420 30467c967800b0a5"
-        ],
-        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
-      },
-      "served": true,
-      "start": "5faf95d6841608c250ab47433538d71cce52e75c5e725a85d79badfed6d8cd81"
-    },
-    "work_task_matches_python#9": {
-      "args": [
-        "work",
-        "task",
-        "Again",
-        "--why",
-        "z"
-      ],
-      "label": "work.task offer",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"updated\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 405 d522456b28e77c66",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 203 0e643c91c765596d"
-        ],
-        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
-      },
-      "served": true,
-      "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
     },
     "work_task_reads_every_link_as_python_does#0": {
       "args": [
@@ -9284,60 +9779,6 @@
         "T",
         "--why",
         "x",
-        "--due",
-        "20261201"
-      ],
-      "label": "work.task refused",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 397 30e3d7fa450945c7",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 205 d2183e1ab6352dd8"
-        ],
-        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
-      },
-      "served": false,
-      "start": "008422ab07e71eaeec821e5cff04b51a62de17fbc73db7b1524d815d4a35696e"
-    },
-    "work_task_refuses_what_it_cannot_repeat#2": {
-      "args": [
-        "work",
-        "task",
-        "T",
-        "--why",
-        "x",
-        "--due",
-        "tomorrow"
-      ],
-      "label": "work.task refused",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325"
-        ],
-        "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
-      },
-      "served": false,
-      "start": "58bfe51f9807a4e40655b65e1436933b4ac3b46554e90ca4d7c084fd47cb7373"
-    },
-    "work_task_refuses_what_it_cannot_repeat#3": {
-      "args": [
-        "work",
-        "task",
-        "T",
-        "--why",
-        "x",
         "--link",
         "javascript:alert"
       ],
@@ -9361,7 +9802,7 @@
       "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
-    "work_task_refuses_what_it_cannot_repeat#4": {
+    "work_task_refuses_what_it_cannot_repeat#2": {
       "args": [
         "work",
         "task",
@@ -9382,10 +9823,10 @@
         ],
         "stdout": "error: hours must be a number from 0.05 to 200, not 500.0\n"
       },
-      "served": false,
+      "served": true,
       "start": "907c100a6e1cc8fbd9d7e60b6cedb4cbb891eda61e2ff50d05325c896e3e7f19"
     },
-    "work_task_refuses_what_it_cannot_repeat#5": {
+    "work_task_refuses_what_it_cannot_repeat#3": {
       "args": [
         "work",
         "task",
@@ -9413,7 +9854,7 @@
       "served": false,
       "start": "837f00730286f8ccd901b25521eb30129000c9a8dfdeba12931350acc706f3bb"
     },
-    "work_task_refuses_what_it_cannot_repeat#6": {
+    "work_task_refuses_what_it_cannot_repeat#4": {
       "args": [
         "work",
         "task",
@@ -9442,7 +9883,7 @@
       "served": false,
       "start": "a8545fb2d408505aa8c67a54b6b52a0c1029fd2d4bc7972d822242b8d5ec88c4"
     },
-    "work_task_refuses_what_it_cannot_repeat#7": {
+    "work_task_refuses_what_it_cannot_repeat#5": {
       "args": [
         "work",
         "task",

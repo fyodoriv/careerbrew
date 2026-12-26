@@ -55,27 +55,11 @@ mod checkup;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
 
-/// `research.refresh(read_allowed=False)` for the watcher's turn: every read
-/// is refused, so each stale source is marked unread and no request is made.
-/// With `write` off it only checks. None when only Python can do it.
-pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
+/// Validate project inputs during planning. Only a rebuild performs reads.
+pub(super) fn watch_refresh(ctx: &super::Ctx, write: bool) -> Option<()> {
     let vault = super::rust24::vault_context()?;
     let every = super::rust24::load_projects(&vault.store(), &ctx.root)?;
     refresh_records(ctx, &vault, every, write)
-}
-
-/// Whether a plugin lets Python's refresh read a source of `records`. The
-/// refresh above reads none, so a watcher turn must not run it then.
-pub(super) fn read_due(
-    ctx: &super::Ctx,
-    records: impl FnOnce() -> Option<Vec<(String, careerbrew_vault::canon::Canon)>>,
-) -> Option<bool> {
-    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-    if policy["agent_may_read_business"] != true {
-        return Some(false);
-    }
-    let reading = super::rust24::project_reading(ctx, &policy)?;
-    refresh::due(ctx, &reading, super::rust18::py_now_utc(ctx)?, records()?)
 }
 
 /// The checks of that refresh on records not saved yet; it writes nothing.
@@ -95,9 +79,21 @@ fn refresh_records(
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let reading = super::rust24::project_reading(ctx, &policy)?;
     let now = super::rust18::py_now_utc(ctx)?;
-    let planned = refresh::plan(ctx, vault, &reading, now, false, every)?;
+    let allowed = policy["agent_may_read_business"] == true;
     if write {
-        planned.apply(ctx)?;
+        refresh::plan(ctx, vault, &reading, now, allowed, every)?.apply(ctx)?;
+    } else {
+        let mut every = every;
+        super::rust28absorb::normalize_for_add(&mut every, false)?;
+        refresh::prepare_jobs(
+            ctx,
+            vault,
+            &reading,
+            now,
+            allowed,
+            &every,
+            &now.naive_utc().date().to_string(),
+        )?;
     }
     Some(())
 }
@@ -513,14 +509,18 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
     // A server an older version started is replaced (#1499, #1952).
     let kind = field(&state, "kind");
-    let other = answers.is_some() && other_server(kind, sport, spid);
+    let other = answers.is_some() && other_server(kind, field(&state, "build"), sport, spid);
     if other {
         // `server.start_background`: nothing stops until the new server can
         // take the port and has started on a spare one (#1499).
         let tok = stored.as_deref()?;
         let port16 = u16::try_from(port).ok()?;
         let holders = listening_pids(port16);
-        if holders.iter().any(|pid| *pid != spid && !runs_serve(*pid))
+        // Only this user's careerbrew servers can be cleared off the port.
+        let mine = user_listeners(port16);
+        if holders
+            .iter()
+            .any(|pid| *pid != spid && !(mine.contains(pid) && runs_serve(*pid)))
             || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
         {
             *failed = Some(format!(
@@ -535,7 +535,25 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             ));
             return None;
         }
-        stop_answering(spid, sport, tok)?;
+        let logs = ctx.root.join("logs");
+        let log = std::fs::create_dir_all(&logs).and_then(|()| {
+            OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(logs.join("web.log"))
+        });
+        if log.is_err() {
+            *failed = Some(format!(
+                "logs/web.log cannot be opened, so the old web server keeps running on port {sport} (fix: make it a writable file)"
+            ));
+            return None;
+        }
+        if stop_answering(spid, sport, tok).is_none() {
+            *failed = Some(format!(
+                "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
+            ));
+            return None;
+        }
         let was = match kind {
             Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
             _ => "the web server an older careerbrew started",
@@ -548,6 +566,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
         let port16 = u16::try_from(port).ok()?;
+        // With the older server gone, each failure says so and how to start.
+        let gone = other.then(|| {
+            format!("the old web server stopped and the new one did not start on port {port16}; start it with: careerbrew open (see logs/web.log)")
+        });
+        failed.clone_from(&gone);
         // Every refusal that can be known comes before a stop or a write.
         let command = background_serve_command(ctx, port16)?;
         // The port setting changed: stop the old server too.
@@ -560,11 +583,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         }
         let tracked = if sport == port16 { spid } else { 0 };
         if let Err(why) = clear_port(ctx, port16, tracked) {
-            *failed = Some(why);
+            *failed = Some(gone.unwrap_or(why));
             return None;
         }
         // From the token write onward a retry can repeat a side effect.
-        *failed = Some(startup_message(i64::from(port16)));
+        *failed = Some(gone.unwrap_or_else(|| startup_message(i64::from(port16))));
         let tok = match stored {
             Some(tok) => tok,
             None => write_token(&vault, &ctx.root, "first")?,
@@ -636,12 +659,47 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
     Some(())
 }
 
-/// True when the tracked server was saved as another kind than the Rust
-/// one, or with none, and its pid holds the port, so that the stop can be
-/// proven.
-pub(super) fn other_server(kind: Option<&Canon>, port: u16, pid: i64) -> bool {
-    !matches!(kind, Some(Canon::Str(kind)) if kind == "native")
-        && listening_pids(port).contains(&pid)
+/// The size and change time of a server program, saved with its server.
+fn build_of(program: &std::path::Path) -> Option<String> {
+    let size = std::fs::metadata(program).ok()?.len();
+    Some(format!("{size}-{}", changed_at(program)?))
+}
+
+/// The change time of a program, in nanoseconds: a later build has a higher one.
+fn changed_at(program: &std::path::Path) -> Option<u128> {
+    let changed = std::fs::metadata(program).ok()?.modified().ok()?;
+    let since = changed.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(since.as_nanos())
+}
+
+/// `changed_at` the program a start would launch now.
+fn served_change() -> Option<u128> {
+    let program = match std::env::var_os("CAREERBREW_WEB_BIN") {
+        Some(named) if front_named() => PathBuf::from(named),
+        _ => std::env::current_exe().ok()?,
+    };
+    changed_at(&program)
+}
+
+/// True when the tracked server is an older one and its pid holds the port.
+/// Older means another kind than the Rust one, no saved build (#2011), or a
+/// build changed before this program's. A newer server stays, so two builds
+/// do not replace each other in turns.
+pub(super) fn other_server(
+    kind: Option<&Canon>,
+    build: Option<&Canon>,
+    port: u16,
+    pid: i64,
+) -> bool {
+    let saved = match build {
+        Some(Canon::Str(saved)) => saved
+            .split_once('-')
+            .and_then(|(_, changed)| changed.parse::<u128>().ok()),
+        _ => None,
+    };
+    let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
+        && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
+    !current && listening_pids(port).contains(&pid)
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -649,12 +707,45 @@ fn answering_pids(port: u16) -> Vec<i64> {
     lsof_pids(&[&["-i4TCP@127.0.0.1:", &port.to_string()].concat()])
 }
 
-/// Stops the tracked server, only while its pid still answers the token.
+/// When the process `pid` started: with the pid, it names one process.
+fn started_at(pid: i64) -> Option<String> {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        // The name in brackets can hold spaces; the start is field 22.
+        let fields = stat.rsplit_once(')')?.1;
+        return fields.split_whitespace().nth(19).map(str::to_owned);
+    }
+    // macOS has no `/proc`.
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
+    let text = bounded_output(ps)?.trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The holders of TCP `port` that are processes of this user.
+fn user_listeners(port: u16) -> Vec<i64> {
+    // SAFETY: getuid has no preconditions.
+    let user = unsafe { libc::getuid() }.to_string();
+    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+    let mine = owned();
+    // No answer can be a lookup that failed or timed out: ask once more (#2398).
+    if mine.is_empty() {
+        return owned();
+    }
+    mine
+}
+
+/// Stops the tracked server: a careerbrew server of this user that answers the
+/// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
-    if !(answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
+    let started = started_at(pid)?;
+    let ours = user_listeners(port).contains(&pid) && runs_serve(pid);
+    if !(ours && answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
+        if !(answering_pids(port).contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
+            return None;
+        }
         let _ = Command::new("/bin/kill")
             .args([signal, &pid.to_string()])
             .output();
@@ -782,16 +873,21 @@ fn start_server(
         .create(true)
         .open(logs.join("web.log"))
         .ok()?;
+    let build = build_of(std::path::Path::new(cmd.get_program()));
     let mut child = spawn_server(cmd, Stdio::from(log))?;
     let pair = |pid: i64| {
-        Canon::Map(vec![
+        let mut pairs = vec![
             (Canon::Str("pid".into()), Canon::Int(pid.into())),
             (
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
             (Canon::Str("kind".into()), Canon::Str("native".into())),
-        ])
+        ];
+        if let Some(build) = &build {
+            pairs.push((Canon::Str("build".into()), Canon::Str(build.clone())));
+        }
+        Canon::Map(pairs)
     };
     if vault
         .store()
@@ -826,14 +922,7 @@ fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
         return Ok(());
     }
     let answers = answers_as_careerbrew(port);
-    // SAFETY: getuid has no preconditions.
-    let user = unsafe { libc::getuid() }.to_string();
-    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
-    let mut mine = owned();
-    // No answer can be a lookup that failed or timed out: ask once more (#2398).
-    if mine.is_empty() {
-        mine = owned();
-    }
+    let mine = user_listeners(port);
     let (ours, others): (Vec<i64>, Vec<i64>) = holders
         .into_iter()
         .partition(|pid| (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid));

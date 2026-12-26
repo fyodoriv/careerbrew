@@ -103,15 +103,31 @@ speed() { scripts/metrics.sh; }
 
 # Telemetry on this machine: the answer, the events waiting, and the last send day. Never a key or the install id:
 # the checkup page is not personal, so an agent may publish it.
+native_line() {
+  # An older downloaded program does not know this word: print no text of its.
+  local line
+  line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]] && printf '%s\n' "$line"
+}
+
 telemetry() {
-  if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
-  local text answer pending
-  text="$(bash scripts/native.sh telemetry status)" || return 1
-  # A plugin-managed collector prints neither a consent nor a pending line.
-  answer="$(sed -nE 's/^consent: ([a-z]+).*/\1/p' <<< "$text")"
-  pending="$(grep '^pending: ' <<< "$text")"
-  printf 'telemetry: %s%s%s\n' "$(sed -n 's/^telemetry: //p' <<< "$text")" \
-    "${answer:+; answer: $answer}" "${pending:+; $pending}"
+  local said
+  # The built program first, when it is there: it writes nothing and prints no host name.
+  if bash scripts/build-native.sh --check >/dev/null 2>&1 && native_line; then return; fi
+  # No error text of Python reaches the page: it can hold paths.
+  if [ -x "$py" ] && said="$("$py" -c 'from careerbrew import telemetry; print(telemetry.brief())' 2>/dev/null)" &&
+    [[ "$said" == "telemetry: "* ]]; then
+    # The same rule as the built program: no host name, and only a date as the last send day.
+    said="$(printf '%s\n' "${said//$'\n'/ }" |
+      sed -E 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/')"
+    # The whole value after the first `last send: ` must be one of these.
+    [[ "${said#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
+      said="${said%%last send: *}last send: unknown"
+    printf '%s\n' "$said"
+    return
+  fi
+  native_line && return
+  echo "telemetry: no line from this careerbrew program; run: careerbrew telemetry status"
+  return 1
 }
 
 open_work() { scripts/open-work.sh; }

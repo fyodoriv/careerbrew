@@ -126,6 +126,9 @@ fn commands() -> Cases {
         // The census pings the port it chose.
         ("serve", &["serve"]),
         ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
+        // The `watcher` row measures a whole cycle. This row asks for status,
+        // also when a step test runs `day watch once`.
+        ("day.watch", &["day", "watch", "status"]),
         (
             "day.question.add",
             &["day", "question", "add", "/synth-missing", "q"],
@@ -237,7 +240,19 @@ fn measure(cases: &Cases, kind: &str) -> String {
     let mut h = home::snapshot(kind == "plugin");
     match kind {
         "used" => used::fill(&h),
-        "seeded" => seeded::fill(&mut h),
+        "seeded" => {
+            seeded::fill(&mut h);
+            // The seed itself ran a cycle before connecting Slack. Check
+            // the completed home too, independently of the loop below.
+            writers::restore(&h);
+            let mut once = Command::new(common::BIN);
+            once.args(["day", "watch", "once"]);
+            assert_eq!(
+                home::run(&h, &mut once, "day.watch", kind),
+                "ok",
+                "seeded watch once"
+            );
+        }
         _ => {}
     }
     let mut cli = 0;
@@ -247,7 +262,9 @@ fn measure(cases: &Cases, kind: &str) -> String {
         writers::restore(&h);
         let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
         // A refusal would count as native too: these must start (#1952).
-        if matches!(name.as_str(), "open" | "notify.open" | "serve") {
+        if matches!(name.as_str(), "open" | "notify.open" | "serve")
+            || (kind == "seeded" && name == "start")
+        {
             assert_eq!(reason, "ok", "{name} must start natively in {kind}");
         }
         match reason {
@@ -276,10 +293,16 @@ fn measure(cases: &Cases, kind: &str) -> String {
         };
         web += row(&mut table, &command, kind, reason);
     }
-    // day.watch in the step tests asks for status. Starting the separate
+    // The day.watch row asks for status. Starting the separate
     // loop is the operation in us-23-day-watch.sh.
     writers::restore(&h);
     let reason = watcher(&h, kind);
+    if kind == "seeded" {
+        assert_eq!(
+            reason, "ok",
+            "the seeded watcher must complete a native cycle"
+        );
+    }
     let reason = if kind == "plugin" && reason == "ok" {
         // The row stays native only if a saved goal needs no Python too.
         writers::restore(&h);
@@ -838,6 +861,24 @@ fn successful_parent_cannot_hide_python() {
         let reason = home::run(&h, cmd.args(["-c", script]), "actions", "init");
         assert_eq!(reason, "python-exec");
         assert_eq!(row(&mut String::new(), "actions", "init", reason), 1);
+    }
+}
+
+#[test]
+fn only_a_learners_exercise_run_may_use_python() {
+    let h = home::snapshot(false);
+    for (name, script, want) in [
+        ("exercises.check", "exec python3 -I -c 'pass'", "ok"),
+        (
+            "exercises.check",
+            "python3 -m careerbrew; exit 0",
+            "python-exec",
+        ),
+        ("actions", "python3 -I -c 'pass'; exit 0", "python-exec"),
+    ] {
+        let mut cmd = Command::new("/bin/sh");
+        let reason = home::run(&h, cmd.args(["-c", script]), name, "init");
+        assert_eq!(reason, want, "{name}: {script}");
     }
 }
 

@@ -1,4 +1,4 @@
-//! Recorded scenarios for `tests/unit/test_project_import.py`,
+//! Recorded scenarios for project imports,
 //! `test_issue_263.py`, `test_issue_268.py` and `test_notion_import.py`.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
@@ -518,6 +518,10 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
             .expect("an action of this server")
     };
     let source = repo().join(SHEET);
+    let (status, message) =
+        action("work.project.import", json!({"values":{"source":source}})).unwrap_err();
+    assert!(status == 400 && message.contains("confirm"), "{message}");
+    assert!(!h.data.join("work/projects.yaml").exists());
     let values = json!({"source": source.to_str().unwrap(), "dry_run": true});
     let (status, message) = action("work.project.import", json!({"values": values})).unwrap_err();
     assert!(status == 400 && message.contains("confirm"), "{message}");
@@ -527,7 +531,9 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     );
     let dry = careerbrew_web::json::dumps(&dry.unwrap());
     assert!(
-        dry.contains("6 row(s): 6 added") && dry.contains("nothing written"),
+        serde_json::from_str::<Value>(&dry).unwrap()["exit"] == 0
+            && dry.contains("6 row(s): 6 added")
+            && dry.contains("nothing written"),
         "{dry}"
     );
     assert!(!h.data.join("work/projects.yaml").exists());

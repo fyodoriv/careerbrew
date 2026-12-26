@@ -96,6 +96,32 @@ fn profile_fields_are_set_as_python_sets_them() {
         &["--name", "SYNTHETIC-CANARY"],
         "an encrypted folder",
     );
+    let mut expected = PROFILE.to_owned();
+    for (field, old) in [("name", "Old Name"), ("employer", "Old Employer")] {
+        let secret = format!("SYNTHETIC-{}-CANARY", field.to_uppercase());
+        let saved = run(
+            &sealed,
+            &[
+                "data",
+                "set",
+                "profile.yaml",
+                &format!("--{field}"),
+                &secret,
+            ],
+        );
+        assert!(saved.status.success());
+        for output in [saved.stdout, saved.stderr] {
+            assert!(!String::from_utf8_lossy(&output).contains(&secret));
+        }
+        let bytes = fs::read(sealed.data.join("profile.yaml")).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+        assert!(!String::from_utf8_lossy(&bytes).contains(&secret));
+        let key = fs::read_to_string(&sealed.key).unwrap();
+        let opened = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+        let text = String::from_utf8(opened).unwrap();
+        expected = expected.replace(old, &format!("{secret:?}"));
+        assert_eq!(text, expected);
+    }
     let empty = home(
         "412-empty",
         "name: # keep name comment\nemployer: null # keep employer comment\n",
@@ -295,8 +321,48 @@ fn errors_hide_values_and_a_keyless_write_keeps_the_file() {
     assert!(!std::path::Path::new(&plain.key).exists());
 }
 
-/// Hand-written: the test holds the profile lock, so the writer must wait and
-/// must read the change made while it waited.
+/// Hold both writers at the lock so neither update can finish before the other starts.
+#[test]
+fn parallel_profile_writers_each_acknowledge_and_keep_their_own_change() {
+    strict_here(NOW);
+    let plain = home("412-parallel", PROFILE);
+    let path = plain.data.join(".profile-set.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let writers = [
+        ("name", "Synthetic Name"),
+        ("employer", "Synthetic Employer"),
+    ]
+    .map(|(field, value)| {
+        let child = program(
+            &plain,
+            &["data", "set", "profile.yaml", &format!("--{field}"), value],
+        )
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+        (field, child)
+    });
+    #[cfg(target_os = "linux")]
+    for (_, child) in &writers {
+        assert!(waiting_on_lock(child, &path));
+    }
+    drop(lock);
+    for (field, child) in writers {
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap().trim(),
+            format!("saved profile.yaml fields: {field}")
+        );
+    }
+    let saved = careerbrew_setup::value::from_canon(
+        &careerbrew_vault::pyyaml_read::read(&profile(&plain)).unwrap(),
+    );
+    assert_eq!(saved["name"], "Synthetic Name");
+    assert_eq!(saved["employer"], "Synthetic Employer");
+    assert_eq!(saved["other"]["nested"], "kept");
+}
+
 #[test]
 fn a_writer_waits_for_the_lock_and_keeps_the_other_change() {
     strict(NOW);

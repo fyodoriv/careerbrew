@@ -194,20 +194,40 @@ pub(super) fn load(
     let Some(text) = file_text(store, root, file)? else {
         return Ok(None);
     };
-    // A YAML reader that is not this one may read the text, such as a merge key.
     if file.ends_with(".yaml") {
-        return match careerbrew_vault::json_yaml::yaml_read(&text) {
-            Ok(value) => Ok(Some(careerbrew_setup::value::from_canon(&value))),
-            Err(_) => Err(Stop::HandOver),
-        };
+        let value = yaml(file, &text)?;
+        return Ok(Some(careerbrew_setup::value::from_canon(&value)));
     }
-    match serde_json::from_str(&text) {
-        Ok(value) => Ok(Some(value)),
-        Err(error) => {
-            let problem = format!("is not valid JSON (line {})", error.line());
-            rejected(&text).and_then(|()| damaged(file, problem))
-        }
+    if let Some(value) = python_value(&text) {
+        return Ok(Some(value));
     }
+    let line = serde_json::from_str::<serde_json::Value>(&text).map_or_else(|e| e.line(), |_| 0);
+    let problem = format!("is not valid JSON (line {line})");
+    rejected(&text).and_then(|()| damaged(file, problem))
+}
+
+/// `yaml.safe_load`. A form that this app does not read as PyYAML does is
+/// Python's.
+fn yaml(file: &str, text: &str) -> Result<Canon, Stop> {
+    use careerbrew_vault::pyyaml_read::{read, NoValue};
+    match read(text) {
+        Ok(value) => Ok(value),
+        Err(NoValue::Error) => damaged(file, "is not valid YAML"),
+        Err(NoValue::Refused(_)) => Err(Stop::HandOver),
+    }
+}
+
+/// `json.loads`. Python also takes `NaN`, `Infinity` and a lone surrogate.
+/// This app only counts and compares these files, so it never writes the
+/// values that stand for them.
+pub(super) fn python_value(text: &str) -> Option<serde_json::Value> {
+    use super::rust13::{python_json, PyJson};
+    use careerbrew_feed::transcript::{mend, mend_numbers};
+    serde_json::from_str(text).ok().or_else(|| {
+        matches!(python_json(text), PyJson::Reads)
+            .then(|| serde_json::from_str(&mend_numbers(&mend(text))).ok())
+            .flatten()
+    })
 }
 
 /// Ok when Python rejects the text too. It reads `NaN` and a lone surrogate.
@@ -231,13 +251,13 @@ pub(super) fn rows(
             if piece.trim().is_empty() {
                 continue;
             }
-            match serde_json::from_str::<serde_json::Value>(piece) {
-                Ok(row) if row.is_object() => {
+            match python_value(piece) {
+                Some(row) if row.is_object() => {
                     out.push((number + 1, row));
                     continue;
                 }
-                Ok(_) => {}
-                Err(_) => rejected(piece)?,
+                Some(_) => {}
+                None => rejected(piece)?,
             }
             return damaged(file, format!("line {} is not a JSON object", number + 1));
         }
@@ -274,7 +294,8 @@ fn py_key(value: &serde_json::Value) -> Option<String> {
 
 /// `_mastered` (learn/project.py) for one concept. It reads a `level` only of
 /// a second good answer, and stops at the first one that is `apply` or higher.
-fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, Stop> {
+/// `Err`: Python stops on a level that is missing or not in its list.
+fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, ()> {
     let missed = rows.iter().rposition(|row| {
         (row["mode"] == "retest" || row["mode"] == "review")
             && (row["result"] == "wrong" || row["result"] == "dontknow")
@@ -292,7 +313,7 @@ fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, Stop> {
         let level = row["level"].as_str();
         let at = level.and_then(|level| BLOOM.iter().position(|known| *known == level));
         match at {
-            None => return Err(Stop::HandOver),
+            None => return Err(()),
             Some(at) if at >= 2 => return Ok(true),
             Some(_) => {}
         }
@@ -300,13 +321,22 @@ fn is_mastered(rows: &[serde_json::Value]) -> Result<bool, Stop> {
     Ok(false)
 }
 
-/// A text that starts as a date does: YAML may have read it as one.
-fn dated(text: &str) -> bool {
-    let mut shape = text.bytes().take(10);
-    "dddd-dd-dd".bytes().all(|want| {
-        shape
-            .next()
-            .is_some_and(|got| got == want || (want == b'd' && got.is_ascii_digit()))
+/// `str(card["id"])`, which the card state is keyed by. `None`: a list or
+/// mapping that holds a date or time, whose `repr` this app does not write.
+fn card_key(id: &Canon) -> Option<String> {
+    fn timed(value: &Canon) -> bool {
+        match value {
+            Canon::Date(_) | Canon::DateTime(_) => true,
+            Canon::List(items) => items.iter().any(timed),
+            Canon::Map(items) => items.iter().any(|(k, v)| timed(k) || timed(v)),
+            _ => false,
+        }
+    }
+    Some(match id {
+        Canon::Date(text) => text.clone(),
+        Canon::DateTime(text) => text.replacen('T', " ", 1),
+        other if timed(other) => return None,
+        other => super::rust19levels::py_str(other),
     })
 }
 
@@ -402,7 +432,14 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     let mut mastered = 0;
     for id in &concepts {
         let rows = py_key(id).and_then(|key| answers.get(&key));
-        mastered += usize::from(is_mastered(rows.map_or(&[], Vec::as_slice))?);
+        let Ok(done) = is_mastered(rows.map_or(&[], Vec::as_slice)) else {
+            let problem = format!(
+                "has an answer whose level is not one of {}",
+                BLOOM.join(", ")
+            );
+            return damaged(&file, problem);
+        };
+        mastered += usize::from(done);
     }
     let file = at("manifest.json");
     let manifest = load(store, root, &file)?.unwrap_or_default();
@@ -437,7 +474,21 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     let mut order = Vec::new();
     for deck in decks {
         let file = at(&deck);
-        let doc = object(&deck)?;
+        let Some(text) = file_text(store, root, &file)? else {
+            continue;
+        };
+        let canon = yaml(&file, &text)?;
+        let doc = careerbrew_setup::value::from_canon(&canon);
+        if filled(&doc) && !doc.is_object() {
+            return damaged(&file, "does not hold a mapping");
+        }
+        let ids = match super::rust14::get(&canon, "cards") {
+            Some(Canon::List(cards)) => cards
+                .iter()
+                .map(|card| super::rust14::get(card, "id"))
+                .collect(),
+            _ => Vec::new(),
+        };
         let Some(rows) = doc.get("cards") else {
             continue;
         };
@@ -448,18 +499,11 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
             let Some(id) = card.get("id") else {
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             };
-            // `str(c["id"])`, which the card state is keyed by. This app does
-            // not write a list, a mapping or a date as Python does.
-            let key = match id {
-                serde_json::Value::String(text) if !dated(text) => text.clone(),
-                serde_json::Value::Null => "None".to_owned(),
-                serde_json::Value::Bool(true) => "True".to_owned(),
-                serde_json::Value::Bool(false) => "False".to_owned(),
-                serde_json::Value::Number(number) if number.is_f64() => {
-                    careerbrew_projects::python_float(number.as_f64().unwrap_or_default())
-                }
-                serde_json::Value::Number(number) => number.to_string(),
-                _ => return Err(Stop::HandOver),
+            let key = ids.get(n).copied().flatten().and_then(card_key);
+            let key = match key {
+                Some(key) => key,
+                None if id.is_string() => id.as_str().unwrap_or_default().to_owned(),
+                None => return Err(Stop::HandOver),
             };
             let topic = match card.get("topic") {
                 None => Some("is missing"),

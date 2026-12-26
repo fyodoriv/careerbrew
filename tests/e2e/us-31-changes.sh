@@ -7,9 +7,9 @@ cp -R "$FIX/plugin-acme" "$SCRATCH/acme"
 cb plugin add "$SCRATCH/acme" >/dev/null
 expect "$(cb changes)" "first run only records a baseline" "baseline"
 expect "$(cb changes)" "no changes" "nothing changed"
-python3 - "$SCRATCH/acme/ladders/acme-eng.yaml" <<'PY'
-import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s.replace("expect: {e4: 1, e5: 3}", "expect: {e4: 2, e5: 5}"))
-PY
+ladder="$SCRATCH/acme/ladders/acme-eng.yaml"
+sed 's/expect: {e4: 1, e5: 3}/expect: {e4: 2, e5: 5}/g' "$ladder" >"$ladder.new"
+mv "$ladder.new" "$ladder"
 cb plugin add "$SCRATCH/acme" >/dev/null   # company updated its promotion criteria
 out="$(cb changes)"
 expect "$out" "changed: ladder acme-eng" "ladder change detected"

@@ -147,6 +147,13 @@ fn redacted(mut out: Outcome, terms: &[String]) -> Outcome {
 /// `project_import.COLUMNS`, as the error lines print them.
 const COLUMNS: &str = "name, title, group, parent, links, trackers";
 
+fn sheet_refusal(ctx: &Ctx, message: &str) -> Option<Outcome> {
+    let mut refusal = command_error(ctx, "connectorerror", message)?;
+    refusal.stderr =
+        "To import locally, download the sheet as CSV and import the file.\n".to_owned();
+    Some(refusal)
+}
+
 fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let source = args.text("source")?;
     if source.is_empty()
@@ -162,10 +169,11 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // Python's `http_get` stops here, before any request.
             args.accept(&["dry_run"]);
             under_lock(ctx, || ())?;
-            return command_error(ctx, "connectorerror", &blocked.message);
+            return sheet_refusal(ctx, &blocked.message);
         }
         let transport = careerbrew_sources::transport::Transport::from_env();
-        return import_locked(args.flag("dry_run"), ctx, || {
+        let dry_run = args.flag("dry_run");
+        return import_locked(ctx, || {
             let fetched = transport
                 .within(std::time::Duration::from_secs(30))
                 .get_bytes(&url, allowed.as_deref());
@@ -179,15 +187,16 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         parse_input_rows(&text, false)?
                     }
                 }
-                Err(error) if matches!(error.class, "URLError" | "TimeoutError") => {
-                    Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class))
+                Err(error) if error.class == "ConnectorError"
+                    && error.message.ends_with(" is not in the plugin policy allowed_hosts") => {
+                    return sheet_refusal(ctx, &error.message);
                 }
-                Err(error) => {
-                    let status = error.status?;
-                    Err(format!("the sheet answered HTTP {status} ({SHARE})"))
-                }
+                Err(error) => match error.status {
+                    Some(status) => Err(format!("the sheet answered HTTP {status} ({SHARE})")),
+                    None => Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class)),
+                },
             };
-            Some(rows)
+            import_rows(rows, dry_run, ctx)
         });
     }
     if is_link(source) && source.to_ascii_lowercase().contains("docs.google.com") {
@@ -1071,19 +1080,15 @@ fn merge(
 /// data root: its read errors, its numbered problem list, and the write
 /// (or, with `--dry-run`, the check) of its rows.
 fn import_file(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    import_locked(dry_run, ctx, || read_rows(path, ctx))
+    import_locked(ctx, || import_rows(read_rows(path, ctx)?, dry_run, ctx))
 }
 
 /// Python holds the project lock while reading the sheet and applying it.
-fn import_locked(
-    dry_run: bool,
-    ctx: &Ctx,
-    read: impl FnOnce() -> Option<ReadRows>,
-) -> Option<Outcome> {
+fn import_locked(ctx: &Ctx, import: impl FnOnce() -> Option<Outcome>) -> Option<Outcome> {
     if !super::record_state::usable(&ctx.root, &ctx.root.join("work/.projects.yaml.lock")) {
         return None;
     }
-    under_lock(ctx, || import_rows(read()?, dry_run, ctx))
+    under_lock(ctx, import)
         .flatten()
         .or_else(|| project_error(ctx, "could not finish importing the project sheet; check work project list before trying again"))
 }

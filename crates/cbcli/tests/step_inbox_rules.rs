@@ -31,6 +31,18 @@ const MARKED: (&str, &str) = (
     ),
 );
 
+/// The kept texts of one ask of each proposed rule, so that accept has events
+/// to sort again.
+const ORIGINALS: (&str, &str) = (
+    "work/feed/originals.jsonl",
+    concat!(
+        r#"{"id":"slack:C1:0","at":"2026-10-21T14:00:00+00:00","text":"can you check the synthetic build?"}"#,
+        "\n",
+        r#"{"id":"slack:D1:0","at":"2026-10-21T14:03:00+00:00","text":"can you read the synthetic note?"}"#,
+        "\n",
+    ),
+);
+
 fn home(id: &'static str, rules: &'static str) -> Home {
     strict(NOW);
     let files = vec![PLAIN, MARKED, (RULES, rules)];
@@ -162,4 +174,86 @@ fn a_rules_file_in_rare_yaml_reads_as_python_reads_it() {
     ] {
         assert_eq!(proposed(id, text), want, "{id}");
     }
+}
+
+/// A rare file whose value JSON cannot hold stays with Python.
+#[test]
+fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
+    for (id, text) in [
+        (
+            "rules-rare-date",
+            "base: &base {channel: release-bot}\nsince: 2026-01-01\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-rare-number-key",
+            "base: &base {channel: release-bot}\n1: note\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-rare-huge-number",
+            "base: &base {channel: release-bot}\ncount: 99999999999999999999\nrules:\n- {when: {<<: *base}, triage: fyi}\n",
+        ),
+        (
+            "rules-tab-indent",
+            "rules:\n\t- {when: {channel: release-bot}, triage: fyi}\n",
+        ),
+    ] {
+        require_refusal(&home(id, text), &["day", "inbox"], id);
+    }
+}
+
+/// A home where Python proposed the feed rules, and the id of the first one.
+fn open_proposal(id: &'static str, text: &'static str) -> (Home, String) {
+    let files = vec![PLAIN, MARKED, ORIGINALS, (RULES, text)];
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[&["day", "inbox"]],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    native_checkout(&mut h);
+    let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap();
+    let inbox: serde_json::Value = serde_json::from_str(&inbox).unwrap();
+    let rule = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "feed-rule")
+        .unwrap();
+    let rule = rule["id"].as_str().unwrap().to_owned();
+    (h, rule)
+}
+
+/// `day accept` writes the proposed rule into a rules file in rare YAML and
+/// keeps the owner's text, as Python does.
+#[test]
+fn accept_keeps_a_rules_file_in_rare_yaml_as_python_does() {
+    strict(NOW);
+    for (id, text) in [
+        (
+            "accept-merge",
+            "# my rules\nbase: &base {source: pagerduty}\nrules:\n  - {when: {<<: *base}, triage: noise}\n",
+        ),
+        (
+            "accept-alias",
+            "# my rules\nquiet: &quiet noise\nrules:\n- {when: {source: pagerduty}, triage: *quiet}\n",
+        ),
+    ] {
+        let (h, rule) = open_proposal(id, text);
+        assert_same(&h, &["day", "accept", &rule], true, id);
+    }
+}
+
+/// A merge key in an inline list cannot take the new rule, so Python runs
+/// `day accept`, and native leaves no new lock file behind.
+#[test]
+fn accept_hands_over_an_inline_list_before_it_takes_the_feed_lock() {
+    strict(NOW);
+    let id = "accept-inline";
+    let (h, rule) = open_proposal(
+        id,
+        "base: &base {source: pagerduty}\nrules: [{when: {<<: *base}, triage: noise}]\n",
+    );
+    let lock = h.data.join("work/feed/.lock");
+    assert!(!lock.exists(), "the setup must hold no feed lock");
+    assert_refused(&h, &["day", "accept", &rule], id);
+    assert!(!lock.exists(), "native left a lock file behind");
 }

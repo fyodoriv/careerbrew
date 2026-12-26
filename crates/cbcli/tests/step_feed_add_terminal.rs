@@ -55,6 +55,8 @@ fn python_answer(h: &Home, label: &str) -> Value {
 }
 
 const SYNC_OFF: (&str, &str) = ("settings.yaml", "project_memory_sync: false\n");
+const SYNC_ZERO: (&str, &str) = ("settings.yaml", "project_memory_sync: 0\n");
+const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n");
 
 /// `folder`: a folder stands where the file belongs, so nothing opens it.
 fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {
@@ -136,7 +138,8 @@ fn a_stopped_import_still_forgets_a_personal_note() {
     };
     assert_eq!(first.code, Some(0), "{}", first.stdout);
     std::fs::write(h.data.join(PROJECTS), "- a list\n").unwrap();
-    // The native import leaves an empty lock file that Python's does not.
+    // Kept difference (#2599): native writes `projects.yaml` under its lock,
+    // so it leaves an empty lock file that Python does not.
     let _ = std::fs::remove_file(h.data.join("work/.projects.yaml.lock"));
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
@@ -175,5 +178,71 @@ fn a_terminal_import_stops_where_python_stops() {
         let h = home(id, files);
         let want = python_answer(&h, id);
         same_as_python(&h, id, &want);
+    }
+}
+
+/// A project file that the user may not read stops the import before the
+/// first write, and the repair in the message works. With the sync off the
+/// import saves the events, as Python does.
+#[test]
+fn a_terminal_import_refuses_a_file_it_may_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let want = concat!(
+        "error: work/projects.yaml, whole file: no permission to read it ",
+        "(fix: run chmod u+r work/projects.yaml in the data folder). Nothing was changed.\n",
+    );
+    for (id, files, sync) in [
+        ("projects-closed", &[][..], true),
+        ("projects-closed-sync-off", &[SYNC_OFF][..], false),
+        ("projects-closed-sync-zero", &[SYNC_ZERO][..], false),
+        ("projects-closed-sync-null", &[SYNC_NULL][..], false),
+    ] {
+        let h = home(id, files);
+        let projects = h.data.join(PROJECTS);
+        std::fs::create_dir_all(projects.parent().unwrap()).unwrap();
+        std::fs::write(&projects, "projects: {}\n").unwrap();
+        let mode = |bits| {
+            std::fs::set_permissions(&projects, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        let data = || {
+            let mut rows = Vec::new();
+            common::walk(&h.data, &h.data, &mut rows);
+            rows.retain(|row| !row.starts_with("logs"));
+            rows.sort();
+            rows
+        };
+        let file = h.data.join(EVENTS.0);
+        let args = ["work", "feed", "add", file.to_str().unwrap()];
+        let before = data();
+        mode(0o000);
+        let refused = common::terminal_current(&h, &args);
+        mode(0o600);
+        if !sync {
+            assert_eq!(refused.code, Some(0), "{id}: {}", refused.stdout);
+            assert!(
+                refused.stdout.starts_with("added 2 event(s)"),
+                "{id}: {}",
+                refused.stdout
+            );
+            assert_ne!(data(), before, "{id}");
+            let again = common::terminal_current(&h, &args);
+            assert!(
+                again.stdout.starts_with("added 0 event(s)"),
+                "{id}: {}",
+                again.stdout
+            );
+            continue;
+        }
+        assert_eq!(refused.code, Some(1), "{id}: {}", refused.stdout);
+        assert_eq!(refused.stdout.replace('\r', ""), want, "{id}");
+        assert_eq!(data(), before, "{id}");
+        let added = common::terminal_current(&h, &args);
+        assert_eq!(added.code, Some(0), "{id}: {}", added.stdout);
+        assert!(
+            added.stdout.starts_with("added 2 event(s)"),
+            "{id}: {}",
+            added.stdout
+        );
     }
 }

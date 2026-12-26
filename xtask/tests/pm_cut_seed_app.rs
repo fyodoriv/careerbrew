@@ -57,7 +57,8 @@ fn real_app_reads_the_encrypted_seed_and_learns_one_cut() {
         serde_json::from_slice::<Value>(&receipt).unwrap(),
         json!({
             "raw":"billing: next: reconcile amber invoices.\nOther: reviewed 4 PRs.",
-            "kept":"billing: next: reconcile amber invoices."
+            "kept":"billing: next: reconcile amber invoices.",
+            "labels":["Other"]
         })
     );
     assert!(root.join("key").is_file());

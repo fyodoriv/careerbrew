@@ -480,7 +480,7 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     );
     assert_eq!(
         text(&cache["if"]),
-        "${{ (inputs.rust_cache || steps.pr.outputs.suites != '') && !inputs.cold }}"
+        "${{ (inputs.rust_cache || inputs.pr_suites) && !inputs.cold }}"
     );
     assert_eq!(
         cache["with"]["cache-workspace-crates"].as_bool(),
@@ -490,7 +490,7 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     // The CLI test shares use one key; the replay part reads it and saves nothing.
     assert_eq!(
         text(&cache["with"]["key"]),
-        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || steps.pr.outputs.suites != '') && 'rust-test-cli-nextest-' || \
+        "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
@@ -564,6 +564,72 @@ fn a_draft_job_runs_the_suites_its_pull_request_names() {
             "{step}"
         );
     }
+}
+
+#[test]
+fn a_draft_job_lints_the_changed_crates_after_its_suites() {
+    let part = workflow("gate-part.yml");
+    let steps = list(&part["jobs"]["part"]["steps"]);
+    let at = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(name))
+            .unwrap()
+    };
+    let lint = at("Clippy for the changed crates");
+    assert!(at("Tests of the suites named in the pull request") < lint);
+    assert_eq!(text(&steps[lint]["if"]), "inputs.pr_suites");
+    assert_eq!(text(&steps[lint]["run"]), "scripts/clippy-changed.sh");
+}
+
+/// The arguments the draft lint gives Cargo for a branch that changes `files`.
+fn linted(files: &[&str]) -> String {
+    let (_temp, repo) = check_repo();
+    executable(
+        &repo.join("scripts/clippy-changed.sh"),
+        &fs::read_to_string(root().join("scripts/clippy-changed.sh")).unwrap(),
+    );
+    executable(&repo.join("cargo"), "#!/bin/sh\necho \"$*\" >> ran\n");
+    for (dir, name) in [("crates/day", "sample-day"), ("xtask", "sample-xtask")] {
+        write(
+            &repo.join(dir).join("Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\n[[bin]]\nname = \"other\"\n"),
+        );
+    }
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-qm", "base"]);
+    git(&repo, &["branch", "base"]);
+    for file in files {
+        write(&repo.join(file), "changed\n// more\n");
+    }
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-qm", "change", "--allow-empty"]);
+    let out = Command::new("scripts/clippy-changed.sh")
+        .arg("base")
+        .current_dir(&repo)
+        .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    fs::read_to_string(repo.join("ran")).unwrap_or_default()
+}
+
+#[test]
+fn the_draft_lint_covers_each_changed_crate_once() {
+    let rest = "--all-targets -- -D warnings\n";
+    assert_eq!(
+        linted(&[
+            "crates/day/src/a.rs",
+            "crates/day/tests/b.rs",
+            "xtask/src/c.rs"
+        ]),
+        format!("clippy --locked -p sample-day -p sample-xtask {rest}")
+    );
+    assert_eq!(linted(&["docs/a.md", "crates/gone/src/a.rs"]), "");
+    assert_eq!(
+        linted(&["Cargo.lock", "crates/day/src/a.rs"]),
+        format!("clippy --locked --workspace {rest}")
+    );
 }
 
 #[test]
@@ -1230,6 +1296,7 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
             "format",
             "lint",
             "handover-ledger",
+            "unit-test-map",
             "rust-fmt",
             "rust-inventory"
         ]
@@ -1711,7 +1778,13 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
         names.lines().map(str::to_owned).collect::<Vec<_>>()
     };
     let (recorded, skipped) = (list("recorded"), list("replay-only"));
-    let mut guarded = 0;
+    // The share rule and this test must look for the same words.
+    let script = fs::read_to_string(root().join("scripts/native-suites.sh")).unwrap();
+    assert!(
+        script.contains(GUARD),
+        "the guard text changed: update both rules"
+    );
+    assert!(!recorded.is_empty());
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
         let code = squeeze(&fs::read_to_string(path).unwrap());
@@ -1721,10 +1794,8 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
             "{name}: ask for Python only with `{GUARD}`, or teach both rules the new form"
         );
         let live = code.contains(GUARD);
-        guarded += usize::from(live);
         assert_eq!(skipped.contains(name), !live, "{name}");
     }
-    assert!(guarded > 0, "the guard text changed: update both rules");
 }
 
 /// The self-tests of the oracle run inside every recorded suite, next to its cases. A process
