@@ -1575,14 +1575,16 @@ fn day_watch_on_refuses_a_state_file_python_cannot_read() {
 /// starts no Python.
 #[test]
 fn a_work_hour_that_is_no_time_starts_no_python() {
-    for line in ["work_start: 9am\n", "work_end: '25:00'\n"] {
+    for (name, line) in [
+        ("work_start", "work_start: 9am\n"),
+        ("work_end", "work_end: '25:00'\n"),
+    ] {
         let home = Home::new();
         home.write("settings.yaml", line);
         let log = home.dir.path().join("watcher.log");
         let _watcher = start_logged(&home, &log);
-        until("the watcher names the setting", || {
-            said(&log, "work_start or work_end is not a time") > 0
-        });
+        let named = format!("{name} is not a time; fix it with `careerbrew config set {name} ");
+        until("the watcher names the setting", || said(&log, &named) > 0);
         assert!(home.python_starts().is_empty(), "{line}");
         assert_eq!(home.cycles(), 0, "{line}");
     }
@@ -2408,4 +2410,61 @@ fn a_work_turn_delivers_a_pop_up() {
         assert!(std::time::Instant::now() < deadline, "no pop-up");
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+}
+
+/// A state with no read permission is whole: `on` reports the permission, as
+/// Python does, and keeps the file.
+#[test]
+fn on_names_the_permission_for_a_state_it_cannot_open() {
+    let home = Home::new();
+    let path = home.data().join("day/watch.json");
+    let before = fs::read(&path).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(said.contains("[Errno 13] Permission denied"), "{said}");
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+/// A turn in a home with an empty evidence file and a Git source: a cache file
+/// that does not read hands the turn to Python before `git` starts and before
+/// the turn writes.
+#[test]
+fn a_damaged_evidence_cache_hands_over_before_git_starts() {
+    let turn = |damaged: bool| {
+        let home = Home::new();
+        let source = home.dir.path().join("repo");
+        fs::create_dir_all(&source).unwrap();
+        home.write(
+            "work/sources.yaml",
+            &format!(
+                "sources:\n- kind: git\n  path: {}\n  authors: [sample@example.com]\n",
+                source.display()
+            ),
+        );
+        home.write("work/evidence.jsonl", "");
+        if damaged {
+            home.write("cache/damaged.json", "{\"at\": 1, \"value\": [");
+        }
+        let path = home.fake_tool("git", "echo \"$*\" >> \"$HOME/git.log\"");
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
+        let written = ["day/inbox.json", "cache/.damaged.json.lock"]
+            .iter()
+            .filter(|name| home.data().join(name).exists())
+            .count();
+        (git.lines().count(), home.python_starts().len(), written)
+    };
+    // Without the damage the turn is native and starts `git`.
+    let (git, python, _) = turn(false);
+    assert!(git > 0 && python == 0, "{git} {python}");
+    assert_eq!(turn(true), (0, 1, 0));
 }

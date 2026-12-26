@@ -985,7 +985,12 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
             Some(false) => return None,
             // Python's turn stops here before it writes; no need to start it.
             None if stops_python(&s.start) || stops_python(&s.end) => {
-                log("watcher: work_start or work_end is not a time; fix it with `careerbrew config set work_start 09:00` (breaks US-26)");
+                let (name, example) = if stops_python(&s.start) {
+                    ("work_start", "09:00")
+                } else {
+                    ("work_end", "17:30")
+                };
+                log(&format!("watcher: {name} is not a time; fix it with `careerbrew config set {name} {example}` (breaks US-26)"));
                 return None;
             }
             None => return python_turn(store, &ctx.root, interval, lock),

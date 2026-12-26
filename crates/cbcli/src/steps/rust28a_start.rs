@@ -1474,17 +1474,31 @@ fn int_may_read(text: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Python's `VaultError` for a watcher state the key does not open. The file
-/// is whole, so the fix is the key: deleting it would lose the history and
-/// the marks that keep a notice from coming twice. None hands over.
-fn wrong_key(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> Option<Option<Outcome>> {
-    let read = store.read_json(&root.join("day/watch.json"), Canon::Null, false);
-    if !matches!(
-        read,
-        Err(careerbrew_vault::atomic::StoreError::Vault
-            | careerbrew_vault::atomic::StoreError::NoKey)
-    ) {
-        return None;
+/// Python's error for a watcher state that does not open: the wrong or no
+/// key, or no permission. The file may be whole, so the advice is never to
+/// delete it: that loses the history and the marks that keep a notice from
+/// coming twice. `Some(None)` hands over.
+fn unopened_state(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    root: &Path,
+    command: &str,
+) -> Option<Option<Outcome>> {
+    use careerbrew_vault::atomic::StoreError;
+    let path = root.join("day/watch.json");
+    match store.read_json(&path, Canon::Null, false) {
+        Err(StoreError::Vault | StoreError::NoKey) => {}
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            // Python prints the path as a `repr`.
+            let plain = |shown: &&str| {
+                !shown.contains(['\'', '\\']) && !shown.chars().any(char::is_control)
+            };
+            return Some(path.to_str().filter(plain).and_then(|shown| {
+                let message = format!("[Errno 13] Permission denied: '{shown}'");
+                ctx.python_error(command, "permissionerror", &message)
+            }));
+        }
+        _ => return None,
     }
     let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
         return Some(None);
@@ -1503,7 +1517,7 @@ fn stopped_watcher(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> 
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
-    } else if let Some(answer) = wrong_key(ctx, store, root, command) {
+    } else if let Some(answer) = unopened_state(ctx, store, root, command) {
         return answer;
     } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
