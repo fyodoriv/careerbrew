@@ -2627,6 +2627,17 @@ fn a_running_host_session_lifts_a_careerbrew_session_to_working() {
     assert_eq!(code, Some(0), "{out}");
     // careerbrew alone says `soon` for h-run; h-idle is host-only.
     assert_eq!(page_counts(&home), [0, 1, 1, 0]);
+    let page = latest(&home, "html");
+    let table = page
+        .split_once("<h2 id=\"t-sessions\">")
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    for cell in ["🟢 alpha", "🟡 beta"] {
+        assert!(table.contains(cell), "{cell}: {table}");
+    }
 }
 
 #[test]
