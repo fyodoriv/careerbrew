@@ -373,7 +373,6 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() {
         return None;
     }
-    let terms = ctx.say_terms()?;
     let root_text = ctx.root.to_str()?;
     if !root_text.starts_with('/') {
         return None;
@@ -461,6 +460,10 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         Some(value @ Canon::Map(_)) => strict_map(value)?,
         Some(_) => return None,
     };
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
+    let terms = ctx.say_terms()?;
     let text_of = |name: &str| match field(&incoming, name) {
         Some(Canon::Str(value)) if value.chars().count() <= 64 => Some(value.as_str()),
         _ => None,
