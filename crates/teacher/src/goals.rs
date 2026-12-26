@@ -298,6 +298,9 @@ fn free_id(goal: &Value, taken: &BTreeSet<String>) -> String {
     id
 }
 
+/// The refusal of a job-hunt goal on a work machine.
+pub const CORPORATE_JOB_HUNT: &str = "interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware).";
+
 /// `set_queue`: replace every upcoming goal at once and re-plan.
 pub fn set_queue(ctx: &Ctx, queue: &[Value]) -> Result<Value> {
     let mut clean = queue
@@ -328,7 +331,7 @@ pub fn set_queue(ctx: &Ctx, queue: &[Value]) -> Result<Value> {
             .iter()
             .any(|goal| JOB_HUNT_KINDS.contains(&text(field(goal, "kind")).as_str()))
     {
-        return Err(goal_error("interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware)."));
+        return Err(goal_error(CORPORATE_JOB_HUNT));
     }
     let mut data = load(ctx)?;
     let before = data["upcoming"].clone();

@@ -617,7 +617,7 @@ GET /api/goals;GET /api/growth;GET /api/cards;GET /api/drill;GET /api/library;GE
 POST /api/cards/*;POST /api/explanations/*,"A card, review or explanation file is damaged, so recover that file and send the update again.",crates/web/src/tutor_views.rs::serve_post,rare,refuse,
 POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/teach/feedback,"A drill or coaching request, or a stored teaching file, has a shape the app never writes, so reload the page or fix that file.",crates/web/src/drill_views.rs::voice;crates/web/src/teach_view.rs::complete;crates/web/src/acts.rs::teach_draft;crates/web/src/acts.rs::teach_feedback,rare,refuse,
 POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/teach/feedback,"The coaching step cannot run code with this install or exercise folder setting, so run uv sync in the careerbrew folder and start the web app again.",crates/web/src/drill_views.rs::voice;crates/web/src/teach_view.rs::complete;crates/web/src/acts.rs::teach_draft;crates/web/src/acts.rs::teach_feedback,state,refuse,
-POST /api/goals,"This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.",crates/web/src/goals_act.rs::post,state,refuse,
+POST /api/goals,"This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.",crates/web/src/goals_act.rs::post,state,done,#2088
 POST /api/goals,"A goal, calendar, project or settings file cannot be read, so fix that file and save the goal again.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/goals,"An extra knowledge folder, another data folder or a linked work or day folder is set, so remove it and start the web app again.",crates/web/src/goals_act.rs::post,state,refuse,
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"A card, deck, library or drill file has a value of the wrong type, so fix that file and run the command again.",crates/cbcli/src/steps/rust20.rs::run,rare,refuse,
@@ -966,10 +966,14 @@ connect,A literal token value passed as --ref,crates/cbcli/src/steps/rust28c_pol
 plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,port,#2440
-work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
-work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
-work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
-day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
-work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#2456
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
+work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds an id or title that is no text and not empty, such as a number; Python stores its text form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
+day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,done,#2088
+work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
+work.feed.add,"A JSON Lines input where a line holds an at that is no text and not empty, such as a number; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds a number as `at` that is not a date, such as 7; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088

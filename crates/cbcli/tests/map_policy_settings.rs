@@ -1176,7 +1176,9 @@ fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
     for (machine, saved) in [(PERSONAL, true), (CORPORATE, false)] {
         for kind in ["interview", "job-search"] {
             for field in ["queue", "upcoming"] {
-                let home = Home::new(&[QUIET, machine]);
+                let goals = "queue:\n- {id: topic, kind: learn, title: Made-up topic}\n";
+                let home = Home::new(&[QUIET, machine, ("goals.yaml", goals)]);
+                let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
                 std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
                 let goal = json!({"kind": kind, "title": "Made-up loop"});
                 let value = if field == "queue" {
@@ -1195,13 +1197,25 @@ fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
                     ],
                     http09: false,
                 };
-                let status = match home.front(NOW).handle(&request, body.as_bytes()) {
-                    Outcome::Answer(response) => Some(response.status),
-                    Outcome::Forward(_) => None,
-                };
                 let case = format!("{kind} {field} saved={saved}");
-                assert_eq!(status, saved.then_some(200), "{case}");
-                assert_eq!(home.data.join("goals.yaml").exists(), saved, "{case}");
+                let Outcome::Answer(response) = home.front(NOW).handle(&request, body.as_bytes())
+                else {
+                    panic!("{case}: handed over");
+                };
+                let answer = String::from_utf8(response.body).unwrap();
+                let after = std::fs::read(home.data.join("goals.yaml")).unwrap();
+                if saved {
+                    assert_eq!(response.status, 200, "{case}: {answer}");
+                    assert_ne!(after, before, "{case}");
+                } else {
+                    assert_eq!(response.status, 400, "{case}: {answer}");
+                    assert!(
+                        answer.contains("Set them on your personal machine"),
+                        "{case}: {answer}"
+                    );
+                    assert_eq!(after, before, "{case}");
+                    assert!(!home.data.join("day").exists(), "{case}");
+                }
             }
         }
     }
