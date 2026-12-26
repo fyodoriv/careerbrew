@@ -497,9 +497,19 @@ fn pending(
         });
     let mut accepted = std::collections::VecDeque::new();
     let mut replay = std::collections::HashMap::new();
+    let mut deferred = std::collections::HashMap::new();
+    let mut skipped = Vec::new();
+    let mut consent_offset = offset;
+    let mut ambiguous_until = 0usize;
     let mut pos = offset.min(data.len());
     let same_cursor = |field| rust24::get(receipt, field) == rust24::get(state, "offset");
     if let Some(end) = previous.filter(|_| same_cursor("start") || same_cursor("end")) {
+        if let Some(Canon::Int(n)) = rust24::get(receipt, "consent_offset") {
+            consent_offset = n
+                .to_string()
+                .parse()
+                .map_err(|_| "invalid consent offset")?;
+        }
         if let Some(Canon::List(rows)) = rust24::get(receipt, "rows") {
             accepted.extend(rows.iter().cloned());
         }
@@ -507,16 +517,32 @@ fn pending(
             && rust24::get(receipt, "prefix") == Some(&Canon::Str(fingerprint(&data[..end])))
         {
             pos = end;
+            if let Some(Canon::Int(n)) = rust24::get(receipt, "ambiguous_until") {
+                ambiguous_until = n.to_string().parse().map_err(|_| "invalid consent limit")?;
+            }
+            if let Some(Canon::Map(rows)) = rust24::get(receipt, "deferred") {
+                for (at, id) in rows {
+                    if let (Canon::Str(at), Canon::Str(id)) = (at, id) {
+                        if let Ok(next) = at.parse::<usize>() {
+                            deferred.insert(next, id);
+                        }
+                    }
+                }
+            }
         } else {
-            // The log was rewritten. Match occurrences, not just distinct rows.
-            pos = 0;
+            // Consent and the first event can share a timestamp. Keep the
+            // original byte boundary while it still fits the rewritten log.
+            pos = consent_offset;
             for row in &accepted {
                 if let Canon::Str(id) = row {
                     *replay.entry(id.clone()).or_insert(0usize) += 1;
                 }
             }
         }
-    } else if offset > data.len() {
+    }
+    if consent_offset > data.len() {
+        ambiguous_until = data.len();
+        consent_offset = 0;
         pos = 0;
     }
     let mut queue = std::collections::VecDeque::new();
@@ -524,16 +550,20 @@ fn pending(
         let next = pos + len + 1;
         if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&data[pos..next - 1]) {
             let event = careerbrew_reports::telemetry::to_event(&record, install, since);
-            if !event.is_null() {
+            // Without the byte boundary a timestamp tie cannot prove consent.
+            let ambiguous = pos < ambiguous_until && record["ts"] == consent;
+            if !event.is_null() && !ambiguous {
                 let id = fingerprint(&data[pos..next]);
                 if let Some(count) = replay.get_mut(&id).filter(|n| **n > 0) {
                     *count -= 1;
-                    pos = next;
-                    continue;
-                }
-                queue.push_back((event, next, id));
-                if queue.len() > BACKLOG {
-                    queue.pop_front();
+                    skipped.push((next, id));
+                } else if deferred.get(&next).copied() == Some(&id) {
+                    skipped.push((next, id));
+                } else {
+                    queue.push_back((event, next, id));
+                    if queue.len() > BACKLOG {
+                        queue.pop_front();
+                    }
                 }
             }
         }
@@ -555,7 +585,23 @@ fn pending(
             event
         })
         .collect();
+    // The scan can see retained rows beyond this batch. Bind each skip to
+    // its position so a byte-identical append remains a new occurrence.
+    let deferred = skipped
+        .into_iter()
+        .filter(|(next, _)| *next > offset)
+        .map(|(next, id)| (Canon::Str(next.to_string()), Canon::Str(id)))
+        .collect();
     let receipt = Canon::Map(vec![
+        (
+            Canon::Str("consent_offset".into()),
+            Canon::Int(consent_offset.into()),
+        ),
+        (Canon::Str("deferred".into()), Canon::Map(deferred)),
+        (
+            Canon::Str("ambiguous_until".into()),
+            Canon::Int(ambiguous_until.into()),
+        ),
         (Canon::Str("key".into()), Canon::Str(key)),
         (
             Canon::Str("start".into()),
