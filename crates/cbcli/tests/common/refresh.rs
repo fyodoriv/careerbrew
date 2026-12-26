@@ -52,13 +52,14 @@ pub fn mask_json(value: &mut serde_json::Value) {
             for (name, item) in map.iter_mut() {
                 match name.as_str() {
                     "at" => *item = serde_json::Value::String("<at>".into()),
+                    // A clock of the run is masked; a planted value of
+                    // another shape stays and must match as it is.
                     "last_good" => {
-                        chrono::NaiveDateTime::parse_from_str(
-                            item.as_str().unwrap(),
-                            "%Y-%m-%dT%H:%M:%S",
-                        )
-                        .unwrap();
-                        *item = serde_json::Value::String("<last_good>".into());
+                        let text = item.as_str().unwrap_or_default();
+                        if chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").is_ok()
+                        {
+                            *item = serde_json::Value::String("<last_good>".into());
+                        }
                     }
                     "cpu_ms" | "rss_mb" => mask_number(item),
                     "cpu_history" => {
