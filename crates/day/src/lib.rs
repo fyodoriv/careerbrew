@@ -11,6 +11,7 @@ pub mod difflib;
 pub mod done_elsewhere;
 pub mod focus;
 pub mod handoff;
+mod impact;
 pub mod inbox;
 pub mod loader;
 pub mod log_build;
@@ -32,7 +33,6 @@ pub mod standup;
 pub mod synthetic;
 pub mod token_use;
 pub mod watch;
-mod impact;
 
 use careerbrew_career::py;
 pub use careerbrew_feed::{FeedError as DayError, Result};
