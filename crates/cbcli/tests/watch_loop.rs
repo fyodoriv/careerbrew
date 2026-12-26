@@ -1639,7 +1639,9 @@ fn day_watch_on_prints_an_odd_pid_like_python() {
                  Pause any time: careerbrew day watch pause\n"
             )
         );
-        assert_eq!(home.state()["state"], "on", "{saved}");
+        // Read as text: `NaN` is no JSON.
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert!(after.contains("\"state\": \"on\""), "{saved}: {after}");
         assert!(home.python_starts().is_empty(), "{saved}");
     }
 }
