@@ -77,6 +77,22 @@ fn a_task_is_added_and_finished_and_bad_requests_say_so() {
     assert_eq!(untitled.status, 400, "{}", untitled.body);
 }
 
+/// Python reads the version with `int()`, and no control reads the saved pid.
+#[test]
+fn a_watch_control_takes_an_odd_version_and_pid() {
+    let (home, server) = started("");
+    for state in [
+        r#"{"state":"on","version":"2","pid":"x"}"#,
+        r#"{"state":"on","version":2.0,"pid":-1}"#,
+        r#"{"state":"on","version":true,"pid":99999999999}"#,
+    ] {
+        put(&home, "day/watch.json", state);
+        let reply = post(&server, "/api/watch/pause", &json!({}));
+        assert_eq!(reply.status, 200, "{state}: {}", reply.body);
+        assert_eq!(reply.json()["watcher"]["state"], "paused", "{state}");
+    }
+}
+
 #[test]
 fn a_corporate_machine_blocks_the_job_cards_and_library_views() {
     let home = home("");
