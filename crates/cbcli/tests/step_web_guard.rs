@@ -40,7 +40,7 @@ const OTHER: &[&str] = &[
 ];
 /// The reader leaves these to PyYAML, also a broken text inside brackets.
 const LEFT: &[&str] = &["role: [\n", "role:\tcorporate\n"];
-/// Python answers 500 for these.
+/// Python fails on these: a GET answers 500, and a POST 400 for some.
 const BROKEN: &[&[u8]] = &[
     b"role: a: b\n",
     b"- corporate\n",
@@ -214,8 +214,12 @@ fn the_guard_reads_the_role_as_python_does() {
         ] {
             let (python, got) = asked(&home, machine, method, path);
             let (status, body) = got.unwrap_or_else(|| panic!("{text:?} {path}: forwarded"));
-            assert_eq!(python["status"], 500, "{text:?} {path}: Python");
-            assert_eq!(status, 500, "{text:?} {path}: {body}");
+            let failed = python["status"].as_u64().unwrap_or_default();
+            assert!(
+                failed == 500 || (method == "POST" && failed == 400),
+                "{text:?} {path}: {failed}"
+            );
+            assert_eq!(u64::from(status), failed, "{text:?} {path}: {body}");
             assert!(body.contains("machine.yaml cannot be read"), "{body}");
             assert_eq!(python["events"], python["native_events"], "{text:?} {path}");
         }

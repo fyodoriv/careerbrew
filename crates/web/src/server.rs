@@ -632,6 +632,10 @@ impl State {
             Role::Python => return Err(Outcome::Forward("rust-25")),
             // As Python: no guarded request is answered when the role cannot
             // be read.
+            // A Python POST answers 400 with no event for its input errors.
+            Role::Broken("AttributeError" | "UnicodeDecodeError") if req.method == "POST" => {
+                return Err(answer(api_error(400, ROLE_UNREADABLE)));
+            }
             Role::Broken(class) => {
                 let route = if req.method == "GET" {
                     route_name(path)
