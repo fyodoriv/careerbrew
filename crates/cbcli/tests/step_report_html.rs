@@ -447,3 +447,20 @@ fn the_script_asks_python_when_the_binary_does_not_know_the_entry() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(said(&output), "python -m careerbrew.report html t a b\n");
 }
+
+#[test]
+fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
+    let home = Home::new();
+    home.write("run.log", "## docs\nall good\n");
+    let output = home.run(&["html", "Quiet run", "run.log", "out/page.html"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let page = home.read("out/page.html");
+    for want in [
+        "href=\"#h-blockers\">Blockers (0)",
+        "href=\"#h-next\">Next (",
+        "href=\"#h-done\">Done (",
+        "No blockers.",
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+}
