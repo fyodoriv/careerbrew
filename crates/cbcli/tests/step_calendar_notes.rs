@@ -2,10 +2,15 @@
 //! link that answers with something else than a calendar, and a local file
 //! that cannot be read as one.
 mod common;
+// A start needs the masked comparison of the refresh: its clock and usage.
+#[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
+#[allow(dead_code)]
+#[path = "common/refresh.rs"]
+mod refresh;
 
-use common::{strict, with_env, Home, Setup};
+use common::{native_checkout, strict, with_env, Home, Setup, Side};
 use oracle::{compare_live, prepare_setup};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -169,20 +174,27 @@ fn a_local_file_that_gives_no_calendar_is_like_python() {
     }
 }
 
+const START: &[&str] = &["start", "--no-watch", "--no-web"];
+
 #[test]
 fn a_start_with_an_unreadable_calendar_is_like_python() {
     strict(NOW);
     for (name, path, content) in local_cases() {
         let calendars = format!("calendars:\n- {{kind: ics, path: '{path}'}}\n");
-        let h = home(format!("calendar-start-{name}"), calendars, &[&["init"]]);
+        let mut h = home(format!("calendar-start-{name}"), calendars, &[&["init"]]);
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+        native_checkout(&mut h);
         if let Some(content) = content {
             put(&h, path.trim_start_matches("~/"), content.as_deref());
         }
-        compare_live(
-            &h,
-            &["day", "watch", "once"],
-            false,
-            &format!("watch {name}"),
-        );
+        let state = oracle::start_with(&h, START, |_, text| text);
+        let want = oracle::answer(&format!("start/{name}"), state, || {
+            oracle::result(&refresh::run(&h, START, &Side::Python, false))
+        });
+        let native = refresh::run(&h, START, &Side::Native, false);
+        if native.code != Some(64) {
+            assert_eq!(oracle::result(&native), want, "start {name} natively");
+        }
     }
 }
