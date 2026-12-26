@@ -13,6 +13,14 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
 - Anchor: Feathers (2004), Working Effectively with Legacy Code.
 
+## Selected company team in a watcher turn (#1835)
+
+- Hypothesis: A saved team selection can shape the watcher plan without starting Python.
+- Measurement: Compare the saved plan, events and exit status in `step_rust29f_changes` with the pinned Python recording.
+- Success: 1 native turn with the selected team's hours and 0 differences.
+- Pivot: Keep the plugin row open for 1 difference or a hand-over after a side effect.
+- Anchor: [Watcher runtime migration](https://github.com/fyodoriv/careerbrew/issues/1835).
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
