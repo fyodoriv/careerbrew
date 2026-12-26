@@ -341,6 +341,7 @@ __pycache__/
 !/crates/cbcli/tests/learn_rows.rs
 !/crates/cbcli/tests/ops_rows.rs
 !/crates/cbcli/tests/day_rows.rs
+!/crates/cbcli/tests/indie_rows.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
 !/crates/cbcli/tests/rows_session_parity.rs
