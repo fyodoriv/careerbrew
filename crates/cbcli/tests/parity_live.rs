@@ -216,9 +216,18 @@ fn inbox_handover_skips_denied_jira_before_the_token() {
         cli: &[],
         files: Box::leak(Box::new([
             (".plaintext", ""),
-            ("work/connectors.yaml", Box::leak(connector.into_boxed_str())),
-            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#),
-            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\npolicy:\n  allowed_connectors: [github]\n"),
+            (
+                "work/connectors.yaml",
+                Box::leak(connector.into_boxed_str()),
+            ),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  allowed_connectors: [github]\n",
+            ),
         ])),
     });
     fake_tools(&mut h, &[
@@ -228,9 +237,19 @@ fn inbox_handover_skips_denied_jira_before_the_token() {
     with_env(&mut h, "STEP_BIN", BIN);
     h.console_bin = h._dir.path().join("fake-bin/handover");
     let got = observe(&h, &["day", "inbox"], &Side::Console);
-    assert_eq!(fs::read_to_string(h.home.join("native-exit")).unwrap().trim(), "64");
+    assert_eq!(
+        fs::read_to_string(h.home.join("native-exit"))
+            .unwrap()
+            .trim(),
+        "64"
+    );
     assert_eq!(got.code, Some(0), "{got:?}");
     assert!(!h.home.join("token-read").exists());
-    assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
-    assert!(!fs::read_to_string(h.data.join("day/inbox.json")).unwrap().contains("new-task"));
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    assert!(!fs::read_to_string(h.data.join("day/inbox.json"))
+        .unwrap()
+        .contains("new-task"));
 }

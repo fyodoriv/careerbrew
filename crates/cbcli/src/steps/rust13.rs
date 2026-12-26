@@ -3213,7 +3213,7 @@ impl TicketSearch {
                 .iter()
                 .any(|kind| kind == "jira")
         {
-            // Python would still ask Jira. Finish here before reading a token.
+            // Finish before reading a token, as in the Python fallback.
             return Some(None);
         }
         let transport = transport::Transport::from_env();

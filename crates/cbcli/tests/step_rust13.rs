@@ -4197,7 +4197,10 @@ fn day_inbox_skips_a_denied_jira_connector() {
             cli: &[],
             files: Box::leak(Box::new(files)),
         });
-        fake_tools(&mut home, &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)]);
+        fake_tools(
+            &mut home,
+            &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)],
+        );
         let got = observe(&home, &["day", "inbox"], &Side::Native);
         assert_eq!(got.code, Some(0), "{}", got.stdout);
         assert_eq!(
