@@ -100,7 +100,7 @@ fn work_live_stop_refuses_what_it_cannot_copy() {
             "live-odd-count",
             &[(
                 "work/live/state.json",
-                "{\"cycles\": \"3\", \"running\": true}\n",
+                "{\"cycles\": 3.5, \"running\": true}\n",
             )][..],
         ),
     ] {
