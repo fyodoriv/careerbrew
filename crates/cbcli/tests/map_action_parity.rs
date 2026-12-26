@@ -408,6 +408,8 @@ fn the_owner_sees_titles_that_an_agent_does_not() {
             "4",
             "--hours",
             "1",
+            "--why",
+            "synthetic owner row",
         ],
     );
     let (_, out, _) = ran("work.focus", json!({}), false);
