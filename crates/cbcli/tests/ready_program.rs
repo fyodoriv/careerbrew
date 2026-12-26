@@ -655,6 +655,53 @@ fn refresh(machine: &Machine) -> String {
     said
 }
 
+/// The new release hands its plugin refresh to Python (exit 64): the refresh
+/// then runs it through uv (#2482).
+#[test]
+fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let log = machine.fake.join("uv-calls");
+    script(
+        &machine.fake.join("uv"),
+        &format!("echo \"$*\" >>'{}'", log.display()),
+    );
+    machine.install();
+    // A newer release whose program answers only `--version`.
+    let newer = "v9.9.10";
+    for args in [&["tag", newer][..], &["push", "-q", "origin", newer]] {
+        ok(machine
+            .command("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args));
+    }
+    machine.publish(newer);
+    let files = machine.releases.join("files");
+    script(
+        &files.join("careerbrew-native"),
+        "[ \"$1\" = --version ] && exit 0\nexit 64",
+    );
+    let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
+    let out = machine.releases.join(newer);
+    ok(Command::new("tar")
+        .arg("-czf")
+        .arg(out.join(&file))
+        .arg("-C")
+        .arg(&files)
+        .arg("."));
+    let sum = ok(Command::new("shasum")
+        .args(["-a", "256", &file])
+        .current_dir(&out));
+    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    refresh(&machine);
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "run careerbrew plugin refresh\n"
+    );
+}
+
 /// A run that stops after the program is in place and before its release is
 /// written down fetches the release again (#2518).
 #[test]

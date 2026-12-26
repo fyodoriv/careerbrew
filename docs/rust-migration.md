@@ -14738,7 +14738,8 @@ The macOS test runs in the nightly workflow only.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
 `exercise_practice` runs the solutions with the interpreter that the product finds: the checkout's `.venv` if it is there, else `python3` from `PATH`.
 The model guard suite keeps the Rust source check for flags that bypass the Python recorder's model guard.
-`argparse_parity` reads every command of the registry. Regenerate its recorded answers when the registry changes.
+`argparse_parity` generates cases from a fixed copy of the pinned parser's inputs.
+Extend that list and record again only when the pinned Python parser supports the new input.
 
 ### Project notes after a plugin command (#2189)
 

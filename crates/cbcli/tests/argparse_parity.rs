@@ -1,5 +1,9 @@
 //! The native argument reader against pinned argparse answers (#1835).
-//! Generated inputs cover every registered command.
+//! `argparse_inputs.json` holds the command arguments and groups from the
+//! Python reference registry. To extend it, add only commands or arguments
+//! that the pinned Python parser supports, then record `argparse_parity`
+//! with the hosted `record-steps` job. Keep native-only additions out.
+//! Use `jq -c .` to compact the downloaded answers before committing them.
 use careerbrew_cli::args::{read, Read, Value};
 use careerbrew_cli::registry::{Json, Registry};
 use careerbrew_day::sha256_hex;
@@ -44,6 +48,11 @@ json.dump(out, sys.stdout)
 "#;
 
 const CASES: usize = 200;
+const INPUTS: &str = include_str!("argparse_inputs.json");
+
+fn pinned_inputs() -> Json {
+    careerbrew_cli::registry::parse(INPUTS).unwrap()
+}
 
 /// Lists that other suites send to a handler, so Python's reading of each
 /// one is compared here.
@@ -202,7 +211,8 @@ fn every_command_reads_its_arguments_as_argparse_does() {
     let reg = Registry::load().unwrap();
     let mut rng = Rng(1835);
     let mut cases = Vec::new();
-    for row in &reg.rows {
+    let inputs = pinned_inputs();
+    for row in inputs.get("rows").unwrap().as_array().unwrap() {
         let name = row.get("name").and_then(Json::as_str).unwrap();
         let args = row.get("args").and_then(Json::as_array).unwrap();
         let text =
@@ -363,9 +373,11 @@ fn native_parser(h: &common::Home, args: &[&str], columns: &str) -> J {
 #[test]
 fn parser_errors_match_python_at_other_widths() {
     let h = parser_home();
-    let reg = careerbrew_cli::registry::Registry::load().unwrap();
+    let reg = Registry::load().unwrap();
+    let inputs = pinned_inputs();
+    let rows = inputs.get("rows").unwrap().as_array().unwrap();
     let mut cases = Vec::new();
-    for row in &reg.rows {
+    for row in rows {
         let name = row.get("name").and_then(|n| n.as_str()).unwrap();
         cases.push((name, Vec::new()));
         for arg in row.get("args").and_then(|a| a.as_array()).unwrap() {
@@ -385,7 +397,7 @@ fn parser_errors_match_python_at_other_widths() {
         ("start", vec!["--no-w"]),
     ]);
     // Every command whose one positional lists choices.
-    for row in &reg.rows {
+    for row in rows {
         let name = row.get("name").and_then(|n| n.as_str()).unwrap();
         let args = row.get("args").and_then(|a| a.as_array()).unwrap();
         let positional: Vec<_> = args.iter().filter(|a| a.get("flag").is_none()).collect();
@@ -459,29 +471,69 @@ fn parser_errors_match_python_at_other_widths() {
     assert!(served > 30, "only {served} errors served");
 }
 
-/// A word that names no command of its group, at every group.
+/// Compare the original diagnostic when a known group gains subcommands.
+/// Extra choices can wrap the usage onto another line.
+fn group_expansion_matches(help: &str, actual: &J, pinned: &J) -> Option<bool> {
+    let usage = help.split_once("\n\n")?.0;
+    let current = usage.split_once('{')?.1.split_once('}')?.0;
+    let (prefix, choices) = pinned["stderr"].as_str()?.split_once(" (choose from ")?;
+    let old = choices.trim_end().strip_suffix(')')?;
+    let old_words: Vec<_> = old.split(", ").collect();
+    let current_words: Vec<_> = current.split(',').collect();
+    let old_in_current: Vec<_> = current_words
+        .iter()
+        .copied()
+        .filter(|word| old_words.contains(word))
+        .collect();
+    if old_in_current != old_words || current_words.len() <= old_words.len() {
+        return Some(false);
+    }
+
+    let old_usage = format!("{{{}}}", old_words.join(","));
+    let new_usage = format!("{{{current}}}");
+    let expected = format!(
+        "{} (choose from {})",
+        prefix.replacen(&old_usage, &new_usage, 1),
+        current_words.join(", ")
+    );
+    Some(
+        actual["code"] == pinned["code"]
+            && actual["stdout"] == pinned["stdout"]
+            && actual["stderr"]
+                .as_str()?
+                .split_whitespace()
+                .eq(expected.split_whitespace()),
+    )
+}
+
+#[test]
+fn an_added_native_subcommand_preserves_the_pinned_group_error() {
+    let pinned = serde_json::json!({
+        "code": 2, "stdout": "",
+        "stderr": "usage: careerbrew demo [-h] {one,two} ...\ncareerbrew demo: error: argument sub: invalid choice: 'zz' (choose from one, two)\n"
+    });
+    let help = "usage: careerbrew demo [-h] {one,native-only,two} ...\n\nDemo";
+    let mut actual = serde_json::json!({
+        "code": 2, "stdout": "",
+        "stderr": "usage: careerbrew demo [-h]\n    {one,native-only,two} ...\ncareerbrew demo: error: argument sub: invalid choice: 'zz' (choose from one, native-only, two)\n"
+    });
+    assert_eq!(group_expansion_matches(help, &actual, &pinned), Some(true));
+    actual["code"] = J::from(0);
+    assert_eq!(group_expansion_matches(help, &actual, &pinned), Some(false));
+}
+
+/// A word that names no command of a group in the pinned Python parser.
 #[test]
 fn unknown_commands_match_python() {
     let h = parser_home();
-    let reg = careerbrew_cli::registry::Registry::load().unwrap();
-    let mut groups: Vec<String> = Vec::new();
-    for row in &reg.rows {
-        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
-        let words: Vec<&str> = name.split('.').collect();
-        for taken in 1..=words.len() {
-            let path = words[..taken].join(" ");
-            let group = reg
-                .help(&path)
-                .is_some_and(|page| page.split("\n\n").next().unwrap().contains("} ..."));
-            if group && !groups.contains(&path) {
-                groups.push(path);
-            }
-        }
-    }
+    let reg = Registry::load().unwrap();
+    let pinned = pinned_inputs();
+    let groups = pinned.get("groups").unwrap().as_array().unwrap();
     let inputs: Vec<_> = groups
         .iter()
         .enumerate()
         .map(|(at, group)| {
+            let group = group.as_str().unwrap();
             let mut args: Vec<&str> = group.split_whitespace().collect();
             args.push("zz");
             (args, ["80", "120", "50"][at % 3])
@@ -496,9 +548,14 @@ fn unknown_commands_match_python() {
     let answers = recorded.as_array().unwrap();
     assert_eq!(answers.len(), inputs.len());
     let mut wrong = Vec::new();
-    for ((args, columns), want) in inputs.iter().zip(answers) {
+    for (((args, columns), want), group) in inputs.iter().zip(answers).zip(groups) {
         let said = native_parser(&h, args, columns);
-        if &said != want {
+        let matches_expansion = || {
+            reg.help(group.as_str().unwrap())
+                .and_then(|help| group_expansion_matches(help, &said, want))
+                == Some(true)
+        };
+        if &said != want && !matches_expansion() {
             wrong.push(format!("{args:?}:\n{said}\n{want}"));
         }
     }
