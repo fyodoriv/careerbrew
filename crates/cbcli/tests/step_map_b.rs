@@ -243,6 +243,11 @@ fn saved(home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, S
             continue;
         }
         let raw = fs::read(&path).unwrap();
+        if flow.name == "ask-sealed" && name == "day/work-2026-10-28.json" {
+            assert!(!raw
+                .windows(CANARY.len())
+                .any(|bytes| bytes == CANARY.as_bytes()));
+        }
         let text = if raw.starts_with(careerbrew_vault::MAGIC) {
             "<sealed>".to_owned()
         } else {
@@ -970,7 +975,7 @@ fn agents_are_told_to_use_keys() {
     assert!(row["agent_note"].as_str().unwrap().contains("--keys"));
 }
 
-// --- test_issue_261.py ---
+// --- Work-day questions ---
 
 const ASK: &str = "2026-10-28T09:00:00+00:00";
 const CANARY: &str = "zq-question-canary-3";
