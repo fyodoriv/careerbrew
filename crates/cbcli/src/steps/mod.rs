@@ -625,6 +625,24 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reason: Default::default(),
     };
     crate::handover::clear_blame();
+    let checks_calendar = matches!(name, "start" | "day.plan" | "day.next" | "work.focus")
+        || (name == "day.watch" && matches!(parsed.text("action"), Some("status" | "once")));
+    if checks_calendar {
+        if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
+            if let Some(error) = careerbrew_day::meetings::damage::local_problem(
+                &vault.store(),
+                &ctx.root,
+                &vault.home,
+            ) {
+                return Some(Outcome {
+                    code: 1,
+                    stdout: String::new(),
+                    stderr: format!("{error}\n"),
+                    emit_event: false,
+                });
+            }
+        }
+    }
     let outcome = (step.run)(name, &parsed, &ctx);
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))

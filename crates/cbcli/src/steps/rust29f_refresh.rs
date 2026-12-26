@@ -831,9 +831,7 @@ fn meetings(
         return Some((Vec::new(), notes));
     }
     // A team roster adds its own matches to the feed rules.
-    if !absent(&root.join("work/team.yaml")) {
-        return None;
-    }
+    let roster = careerbrew_feed::feed::roster(root).ok()?;
     let rules = careerbrew_feed::feed::rules(root).ok()?;
     // The owner's marks on feed events, by event id.
     let marks: Vec<serde_json::Value> = store
@@ -871,7 +869,7 @@ fn meetings(
             None => None,
         };
         let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
-        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &[]);
+        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",
             "title": event.title, "source": "calendar", "origin": "user",
@@ -947,10 +945,6 @@ fn plan_as(
     }
     // A home with no work collects no source.
     if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
-        return None;
-    }
-    // A home with no work builds its plan without reading a calendar.
-    if quiet && careerbrew_day::meetings::any_configured(store, root)? {
         return None;
     }
     let at = crate::steps::rust18::py_now(ctx)?;

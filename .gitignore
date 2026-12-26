@@ -157,6 +157,9 @@ __pycache__/
 !/crates/day/src/saved_inputs.rs
 !/crates/day/src/token_use.rs
 !/crates/day/src/meetings.rs
+!/crates/day/src/meetings/
+/crates/day/src/meetings/*
+!/crates/day/src/meetings/damage.rs
 !/crates/day/src/page.rs
 !/crates/day/src/page.css
 !/crates/day/src/promises/
