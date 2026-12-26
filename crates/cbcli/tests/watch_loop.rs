@@ -1306,22 +1306,22 @@ fn a_paused_then_killed_watcher_saves_each_note_once() {
         });
         watcher
     };
-    // The saved notes of every day, by id.
-    let notes = || -> Vec<String> {
-        let mut ids = Vec::new();
+    // The saved notes of every day: id and title.
+    let notes = || -> Vec<(String, String)> {
+        let mut saved = Vec::new();
         for entry in fs::read_dir(home.data().join("day")).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|end| end == "jsonl") {
                 let text = fs::read_to_string(path).unwrap();
-                ids.extend(
+                saved.extend(
                     text.lines()
                         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
                         .filter(|row| row["kind"] == "note")
-                        .map(|row| row["id"].to_string()),
+                        .map(|row| (row["id"].to_string(), row["title"].to_string())),
                 );
             }
         }
-        ids
+        saved
     };
 
     note("synthetic first note");
@@ -1351,9 +1351,17 @@ fn a_paused_then_killed_watcher_saves_each_note_once() {
     until("the watcher stops", || {
         again.0.try_wait().unwrap().is_some()
     });
-    let ids = notes();
-    let unique: std::collections::BTreeSet<_> = ids.iter().collect();
-    assert_eq!((ids.len(), unique.len()), (3, 3), "{ids:?}");
+    let saved = notes();
+    let ids: std::collections::BTreeSet<_> = saved.iter().map(|(id, _)| id).collect();
+    assert_eq!(ids.len(), 3, "{saved:?}");
+    let mut titles: Vec<&str> = saved.iter().map(|(_, title)| title.as_str()).collect();
+    titles.sort_unstable();
+    let planted = [
+        "\"synthetic first note\"",
+        "\"synthetic note after the kill\"",
+        "\"synthetic note while paused\"",
+    ];
+    assert_eq!(titles, planted, "{saved:?}");
     assert_eq!(home.python_starts(), Vec::<String>::new());
 }
 
