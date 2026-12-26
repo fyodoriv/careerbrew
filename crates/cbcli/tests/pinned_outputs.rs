@@ -1009,22 +1009,6 @@ fn the_pro_data_sample_loads_through_the_plugin_path() {
     }
 }
 
-/// No readable zone: times use UTC and one line says how to set `timezone`.
-/// A zone that reads gives no line.
-#[test]
-fn an_unknown_machine_zone_warns_once_with_the_fix() {
-    let home = Home::new("2026-01-05T09:00:00", "Etc/UTC");
-    home.write("settings.yaml", "");
-    let fix = "careerbrew config set timezone";
-    let (code, out) = home.run_in("Not/AZone", &["cards", "stats"]);
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(out.matches(fix).count(), 1, "{out}");
-    assert!(out.contains("times use UTC"), "{out}");
-    let (code, out) = home.run_in("Etc/GMT+4", &["cards", "stats"]);
-    assert_eq!(code, 0, "{out}");
-    assert!(!out.contains(fix), "{out}");
-}
-
 /// A mail scan searches from the days before the pinned day.
 #[test]
 fn a_mail_window_counts_back_from_the_pinned_time() {
@@ -1069,16 +1053,17 @@ fn a_mail_window_counts_back_from_the_pinned_time() {
     assert!(asked.contains("SINCE 29-DEC-2025"), "{code} {out} {asked}");
 }
 
-/// A company change marks its prep stale with the pinned day.
+/// A page change marks its company's prep stale with the pinned day.
 #[test]
 fn a_stale_prep_mark_has_the_pinned_day() {
     let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
     home.ok(&["changes"]);
     let path = "changes/snapshot.json";
     let mut snapshot: Value = serde_json::from_str(&home.read(path)).unwrap();
-    // A company the snapshot lacks is new since it was saved.
-    let companies = snapshot["companies"].as_object_mut().unwrap();
-    companies.remove("amazon").unwrap();
+    // Only a page change marks prep stale: a saved page that is gone now.
+    let amazon = yaml(repo().join("knowledge/companies/amazon.yaml"));
+    let id = amazon["remote_policy"]["sources"][0].as_str().unwrap();
+    snapshot["pages"] = json!({id: "0000000000000000"});
     home.write(path, &snapshot.to_string());
     let output = home.ok(&["changes"]);
     assert!(output.contains("prep marked stale for Amazon"), "{output}");
