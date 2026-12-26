@@ -105,6 +105,9 @@ fn proof_refusals_name_the_field() {
         r#"{"claim":"c","verdict":"maybe"}"#,
         r#"{"claim":"c","project":5}"#,
         r#"{"claim":"c","co_owners":5}"#,
+        r#"{"claim":"c","sources":["not a url"]}"#,
+        r#"{"claim":"c","sources":[""]}"#,
+        r#"{"claim":"c","sources":["https://example.com/a"]}"#,
     ] {
         fs::write(&file, format!("[{CLAIM},{bad}]")).unwrap();
         assert_same(&h, &args, true, &format!("proof refusal of {bad:.120}"));
@@ -127,7 +130,7 @@ fn proof_import_counts_what_it_skips() {
     for (name, text) in [
         (
             "index.json",
-            r#"{"claims":{"Led the rewrite":{"status":"merged","role":"led","date":"2026-11-03","verdict":"pass","round":2,"files":["pr-12.json",{"file":"thread.txt","url":"https://chat.example.com/t/1"}]},"a raw row":["pr-12.json","../outside.txt","missing.txt"],"plain file":{"url":"https://example.com/p","files":["thread.txt"]},"a number":7}}"#,
+            r#"{"claims":{"Led the rewrite":{"status":"merged","role":"led","date":"2026-11-03","verdict":"pass","round":2,"files":["pr-12.json",{"file":"thread.txt","url":"https://chat.example.com/t/1"}]},"a raw row":["pr-12.json","../outside.txt","missing.txt"],"plain file":{"url":"https://example.com/p","files":["thread.txt"]},"a number":7,"empty file fields":{"date":"2026-11-03","sources":[{"url":"https://example.com/n","file":null},{"url":"https://example.com/e","file":""},{"url":"https://example.com/l","file":[],"path":0},{"url":"https://example.com/p2","file":null,"path":"thread.txt"}]}}}"#,
         ),
         (
             "pr-12.json",
@@ -189,8 +192,23 @@ fn proof_corrections_are_refused_by_name() {
         ];
         assert_same(&h, &args, true, "correction refusal");
     }
+    // Python reads any run of spaces as one dash, so this is no refusal.
+    let args = [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "in\treview",
+        "--reason",
+        "r",
+    ];
+    assert_same(&h, &args, false, "correction with a tab");
     for args in [
-        &["work", "proofs", "retire", "p1", "--reason", " "][..],
+        &["work", "proofs", "list", "--month", "2026-+5"][..],
+        &["work", "proofs", "retire", "p1", "--reason", " "],
         &["work", "proofs", "retire", "p0000000000", "--reason", "r"],
         &["work", "proofs", "list", "--month", "2026-13"],
         &["work", "proofs", "view", "monthly", "--month", "soon"],

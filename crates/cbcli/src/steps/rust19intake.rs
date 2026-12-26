@@ -341,7 +341,7 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
             None => skipped += 1,
         };
         for source in sources {
-            if source.get("file").or_else(|| source.get("path")).is_some() {
+            if cache_name(&source).is_some() {
                 add(cache_source(store, &canonical, &source, None)?);
             } else {
                 add(Some(source));
@@ -397,8 +397,23 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
     Some(Ok((imported, skipped)))
 }
 
+/// Python's truth of a JSON value.
 fn truthy(value: &Value) -> bool {
-    !matches!(value, Value::Null | Value::Bool(false)) && value != ""
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(fields) => !fields.is_empty(),
+    }
+}
+
+/// The cache file a source names: `file or path`, by Python's truth.
+fn cache_name(source: &Value) -> Option<&Value> {
+    ["file", "path"]
+        .iter()
+        .find_map(|key| source.get(*key).filter(|value| truthy(value)))
 }
 
 fn stamp_of(path: &Path) -> Option<String> {
@@ -446,7 +461,7 @@ fn cache_source(
 ) -> Option<Option<Value>> {
     let Some(name) = source
         .as_str()
-        .or_else(|| source.get("file").or_else(|| source.get("path"))?.as_str())
+        .or_else(|| cache_name(source)?.as_str())
         .filter(|name| !careerbrew_policy::text::strip(name).is_empty())
     else {
         return Some(None);
@@ -652,7 +667,7 @@ fn owner_names(value: Option<&Value>) -> Option<Vec<String>> {
     )
 }
 
-fn proof_token(value: &str) -> String {
+pub(super) fn proof_token(value: &str) -> String {
     let lower = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     let mut token = String::new();
     let mut separator = false;
@@ -934,9 +949,14 @@ pub(super) fn window_refusal(value: &Value) -> Option<&'static str> {
 
 /// Why Python refuses one source. `None` also covers a source it accepts.
 fn source_refusal(item: &Value) -> Option<&'static str> {
+    // Python reads a text source as `{url: text}`.
+    let text_source;
     let fields = match item {
         Value::Object(fields) => fields,
-        Value::String(_) => return Some("a source needs fetched_at: when its snapshot was read"),
+        Value::String(url) => {
+            text_source = serde_json::Map::from_iter([("url".to_owned(), json!(url))]);
+            &text_source
+        }
         _ => return Some("a source is a URL or {url, fetched_at, snapshot}"),
     };
     let url = ["url", "source_url"]

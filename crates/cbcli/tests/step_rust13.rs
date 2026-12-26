@@ -3102,4 +3102,20 @@ fn a_feed_add_names_the_plugin_that_is_not_installed() {
         true,
         "unknown feed plugin",
     );
+    // With a source, Python records the failure first, so it keeps the case.
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+            "--source",
+            "slack",
+        ],
+        false,
+        "unknown feed plugin with a source",
+    );
 }

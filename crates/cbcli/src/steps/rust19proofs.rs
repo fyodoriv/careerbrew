@@ -186,13 +186,14 @@ fn month_shape(month: &str) -> bool {
     bytes.len() == 7
         && bytes[4] == b'-'
         && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[5..].iter().all(u8::is_ascii_digit)
         && matches!(month[5..].parse(), Ok(1..=12u8))
 }
 
 /// Why Python refuses a value that `correction` turned down. `None` means
 /// Python may accept it, so only Python decides.
 fn bad_correction(rec: &Value, field: &str, value: &str) -> Option<String> {
-    let token = value.to_ascii_lowercase().replace([' ', '_'], "-");
+    let token = super::rust19intake::proof_token(value);
     let choice = |list: &[&str]| {
         if value.is_empty() {
             (rec["verdict"] == "pass").then(|| format!("a proof with verdict pass needs a {field}"))
