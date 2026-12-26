@@ -1,7 +1,5 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
-#[path = "common/collector.rs"]
-mod collector;
 mod common;
 #[path = "python_need/used.rs"]
 mod used;
@@ -3284,16 +3282,39 @@ fn focus_and_the_pm_commands_serve_hand_written_files() {
 /// An inbox that the log cannot list hands over before a calendar is fetched.
 #[test]
 fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
     strict(NOW);
-    let (url, requests) = collector::collector();
-    let calendar = format!("calendars:\n- {{kind: ics, url: '{url}/sample.ics'}}\n");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A calendar `url` is a secret reference, not an address.
+    let url = format!("http://{}/sample.ics", listener.local_addr().unwrap());
+    let (sent, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            sent.send(()).unwrap();
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
     for (status, served) in [("open", true), ("snoozed", false)] {
-        let home = prepare_setup(&Setup {
+        let mut home = prepare_setup(&Setup {
             id: "unread-inbox",
             cli: &[],
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        plant(&home, "day/calendars.yaml", &calendar);
+        common::with_env(&mut home, "SYNTHETIC_ICS", &url);
+        plant(&home, "day/calendars.yaml", calendar);
         let item = format!(
             "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
         );
