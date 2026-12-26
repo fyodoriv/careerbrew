@@ -1363,10 +1363,7 @@ mod popup_tests {
             "{script}"
         );
 
-        let args = sent("1 change(s) for CANARYCORP: act now.");
-        assert_eq!(
-            args.last().unwrap(),
-            "1 change(s) for [REDACTED]: [REDACTED] now."
-        );
+        let args = sent("1 change(s): act now.");
+        assert_eq!(args.last().unwrap(), "1 change(s): [REDACTED] now.");
     }
 }

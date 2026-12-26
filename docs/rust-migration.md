@@ -14809,6 +14809,7 @@ None of the five rows closes yet.
 The daily work records are ported after this table (#2456).
 The watcher and `start` pass over the sessions, loops, team, growth days, day work files and a readable `machine.yaml`, as `day log` does.
 A damaged record gives Python's answer.
+The `machine.yaml` that the install writes no longer makes the first `start` on a clean home hand over (part of #2488; `day watch off` there is not checked).
 A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
 An empty file is fine, and Python reads an empty `machine.yaml` as personal.
 The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
