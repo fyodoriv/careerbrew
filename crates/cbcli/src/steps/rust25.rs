@@ -3024,6 +3024,17 @@ fn one_order(value: &serde_json::Value) -> bool {
     }
 }
 
+/// Every mapping key in the value is text.
+fn text_keys(value: &Canon) -> bool {
+    match value {
+        Canon::List(items) => items.iter().all(text_keys),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && text_keys(value)),
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -3062,6 +3073,21 @@ fn document_ladder(
         let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
         if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
             return Err(None);
+        }
+        // `from_canon` writes every key as text, and Python prints the key
+        // as it is.
+        for (_, value) in pairs.iter().filter(|(key, _)| comps(key)) {
+            let Canon::List(list) = value else { continue };
+            for comp in list {
+                let Canon::Map(fields) = comp else { continue };
+                let printed = |key: &Canon| matches!(key, Canon::Str(key) if ["how_to_close", "descriptions", "examples"].contains(&key.as_str()));
+                if fields
+                    .iter()
+                    .any(|(key, value)| printed(key) && !text_keys(value))
+                {
+                    return Err(None);
+                }
+            }
         }
     }
     let mut data = from_canon(&record.data);

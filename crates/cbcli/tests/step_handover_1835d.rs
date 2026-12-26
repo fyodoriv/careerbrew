@@ -372,6 +372,37 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     assert!(!read.stdout.contains("InvalidURL"), "{read:?}");
 }
 
+/// The host rule comes before `http.client`: a link it cannot send says the
+/// refused connector host, not the class of the send error.
+#[test]
+fn a_refused_connector_host_is_said_before_a_link_that_cannot_be_sent() {
+    strict(NOW);
+    const POLICY: (&str, &str) = (
+        "plugins/demo-hosts/careerbrew-plugin.yaml",
+        "name: demo-hosts\nversion: '1'\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: [example.com]\n",
+    );
+    const REFUSED: (&str, &str) = (
+        "work/projects.yaml",
+        r#"projects:
+  alpha:
+    sources:
+      - {kind: tracker, ref: 'https://example.com/issues/SYN 1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/café', checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+    );
+    let mut h = home(
+        "h1835d-since-host",
+        &[],
+        &[PLAIN, ZONE, POLICY, REFUSED, CONNECTORS],
+    );
+    with_env(&mut h, "CB_SYNTHETIC_TOKEN", "synthetic");
+    let (refused, _) = compare_live(&h, &SINCE, true, "a refused connector host");
+    assert!(refused.stdout.contains("allowed_hosts"), "{refused:?}");
+    for class in ["InvalidURL", "UnicodeEncodeError"] {
+        assert!(!refused.stdout.contains(class), "{refused:?}");
+    }
+}
+
 /// `http.client` sends the path and query of the URL as they are, up to the
 /// `#`. Every link that native serves must leave `ureq` the same way.
 #[test]
