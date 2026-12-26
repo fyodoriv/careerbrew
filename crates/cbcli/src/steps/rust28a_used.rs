@@ -9,8 +9,9 @@
 use super::watch_loop::daily_record;
 use super::{
     begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
-    watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
+    watch_loop::read_as_python, web_step, Ctx, Item, Outcome, Ready, Run,
 };
+use crate::args::Parsed;
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
@@ -56,13 +57,15 @@ impl Day {
 }
 
 pub(super) fn start(
+    args: &Parsed,
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
-    ready: &Ready,
+    ready: &mut Ready,
     examples: &[(String, String)],
     no_refresh: bool,
 ) -> Option<Outcome> {
-    let root = ready.root.as_path();
+    let home = ready.root.clone();
+    let root = home.as_path();
     let store = vault.store();
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
@@ -102,6 +105,9 @@ pub(super) fn start(
         Some(now)
     })?;
     let stamp = stamp(ready)?;
+    if let Err(ended) = web_step(args, ctx, vault, ready) {
+        return ended;
+    }
 
     let (mut done, watch_at) = opening_steps(ready);
     if cycle.is_some() {

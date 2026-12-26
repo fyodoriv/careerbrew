@@ -204,9 +204,12 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
     let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(update["ok"], true);
     assert_eq!(update["updated"], true);
+    // The git stand-in puts the plugin source in this checkout, so the list
+    // names the plugin and not the folder. The recorded update without a
+    // plugin (`map-update-agent`) proves the file name.
     assert_eq!(
         update["changed_files"],
-        serde_json::json!(["<repo>/commands/work.md"])
+        serde_json::json!(["plugin:sample"])
     );
     let plan = observe_current(&h, &["day", "run", "--json"], &Side::Native);
     assert_eq!(plan.code, Some(0), "{}", plan.stdout);

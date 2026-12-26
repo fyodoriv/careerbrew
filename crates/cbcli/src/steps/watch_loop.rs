@@ -43,7 +43,7 @@ const BASE_INTERVAL: u64 = 300;
 /// its default, a key the turn reads holds the type `config set` writes, and
 /// no other key could change what the turn reads. Some(false) and None
 /// refuse.
-fn turn_settings(store: &Store<'_>) -> Option<bool> {
+pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
