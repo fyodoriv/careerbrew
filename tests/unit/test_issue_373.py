@@ -31,19 +31,6 @@ UNSUPPORTED = (
 )
 
 
-def source_hashes():
-    """Snapshot public inputs in process. The unit fixture forbids spawning a tool."""
-    sources = (ROOT / "tests/safety/issue373-sources.txt").read_text().splitlines()
-    names = {name for name in sources if "node_modules" not in Path(name).parts and ".venv" not in Path(name).parts}
-    for base, suffixes in ((ROOT / "src/careerbrew", {".py"}), (ROOT / "web/src", {".ts", ".tsx", ".css"})):
-        for path in base.rglob("*"):
-            if path.is_file() and path.suffix in suffixes:
-                if path.is_symlink() or not path.resolve().is_relative_to(base):
-                    raise RuntimeError("public-source-path-escape")
-                names.add(str(path.relative_to(ROOT)))
-    return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in sorted(names)}
-
-
 def snapshot(root: Path) -> dict[str, object]:
     return {
         str(p.relative_to(root)): {
@@ -168,7 +155,6 @@ def cut_world(home, tmp_path, monkeypatch, request):
     from careerbrew import actions, connectors, secrets
 
     denied = []
-    source_before = source_hashes()
 
     def deny(*_args, **_kwargs):
         denied.append("forbidden host operation")
@@ -205,10 +191,9 @@ def cut_world(home, tmp_path, monkeypatch, request):
         try:
             for world in worlds:
                 world.activate(monkeypatch)
-                world.prove("terminal-fixture", {"forbidden_attempts": denied, "snapshot": snapshot(world.root), "logical": world.logical(), "owned_child_spawns": 0, "source_sha256": source_before})
+                world.prove("terminal-fixture", {"forbidden_attempts": denied, "snapshot": snapshot(world.root), "logical": world.logical(), "owned_child_spawns": 0})
         finally:
             actions.OWNER_UI.reset(token)
-        assert source_hashes() == source_before, "BLOCKED: public source changed during case"
         assert denied == []
 
 

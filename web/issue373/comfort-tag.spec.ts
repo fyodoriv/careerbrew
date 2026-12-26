@@ -3,12 +3,12 @@ import { MODES, geometry, open, preserveFold, record, state, test } from "../e2e
 
 for (const mode of MODES) {
     test(`comfort tag preserves complete and unknown PM geometry (${mode.id})`, async ({ page, proof }, info) => {
-      const ready = await open(page, proof, "crowded");
+      const ready = await open(page, proof);
       expect(ready.labels).toHaveLength(15);
-      const before = state("crowded");
+      const before = state();
       proof.measured = true;
       await preserveFold(page);
-      expect(state("crowded"), "fold controls changed synthetic state").toEqual(before);
+      expect(state(), "fold controls changed synthetic state").toEqual(before);
       for (const phase of ["complete", "unknown"]) {
         if (phase === "unknown") await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
         const measured = await geometry(page);
@@ -34,7 +34,7 @@ for (const mode of MODES) {
             expect.soft(line.right).toBeLessThanOrEqual(long.rect.right + 1);
           }
         }
-        expect(state("crowded"), "read-only geometry changed synthetic state").toEqual(before);
+        expect(state(), "read-only geometry changed synthetic state").toEqual(before);
       }
       // Restore the clean editor before close; a dirty blur would save by design.
       await page.getByLabel("PM update", { exact: true }).fill(ready.kept);
