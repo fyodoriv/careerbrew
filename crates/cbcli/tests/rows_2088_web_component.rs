@@ -72,7 +72,7 @@ fn grow_and_company_goals_are_served() {
         let home = Home::new(&[("goals.yaml", &goals)]);
         let (status, body) = home.get(NOW, "/api/goals").expect("native");
         assert_eq!(status, 200, "{company}: {body}");
-        assert!(body.to_string().contains("Practice the loop"), "{body}");
+        assert_eq!(body["upcoming"]["title"], "Practice the loop", "{body}");
     }
 }
 
@@ -95,7 +95,9 @@ fn a_refused_teach_step_is_400_and_writes_nothing() {
         ),
     ] {
         let home = Home::new(files_in);
-        let done = || ["", "teach", "tutor", "jobs"].map(|folder| files_only(&home, folder));
+        let done = || {
+            ["", "teach", "tutor", "tutor/decks", "jobs"].map(|folder| files_only(&home, folder))
+        };
         let before = done();
         let body = json!({"step": step, "result": result}).to_string();
         let answer = post(&home, "/api/teach/complete", &body).expect("native");
@@ -257,10 +259,33 @@ fn the_web_review_answers_and_records_its_row_and_event() {
     assert_eq!(value("prep_score"), 0.75, "{body}");
     assert!(value("practice_pass_rate").is_number(), "{body}");
     assert!(value("loops_sourced").is_number(), "{body}");
-    assert_eq!(lines(&home, "review.jsonl").len(), 1);
-    let events = lines(&home, "logs/events.jsonl");
-    let ran = events.iter().filter(|row| row.contains("review.run"));
-    assert_eq!(ran.count(), 1, "{events:?}");
+    check_review(&home, &body);
+}
+
+fn records(home: &Home, name: &str) -> Vec<Value> {
+    lines(home, name)
+        .iter()
+        .map(|row| serde_json::from_str(row).unwrap())
+        .collect()
+}
+
+fn check_review(home: &Home, body: &Value) {
+    let saved = records(home, "review.jsonl");
+    assert_eq!(saved.len(), 1);
+    let metrics = body["metrics"].as_array().unwrap();
+    assert!(!metrics.is_empty());
+    for row in metrics {
+        let name = row["metric"].as_str().unwrap();
+        assert_eq!(saved[0]["status"].get(name), Some(&row["status"]));
+        assert_eq!(saved[0]["values"].get(name), Some(&row["value"]));
+    }
+    let events = records(home, "logs/events.jsonl");
+    let ran: Vec<_> = events
+        .iter()
+        .filter(|row| row["event"] == "review.run")
+        .collect();
+    assert_eq!(ran.len(), 1);
+    assert_eq!(ran[0]["status"], "ok");
 }
 
 #[test]
@@ -269,7 +294,7 @@ fn a_review_with_a_gap_list_is_served_and_recorded() {
     let (home, answer) = review(&[("tutor/gap-items.yaml", "items: []\n")]);
     let (status, body) = answer.expect("native");
     assert_eq!(status, 200, "{body}");
-    assert_eq!(lines(&home, "review.jsonl").len(), 1);
+    check_review(&home, &body);
 }
 
 #[test]
@@ -436,12 +461,16 @@ fn a_watch_control_answers_and_saves_with_and_without_a_watcher() {
 
 /// A home with the recorded standup rows, and `extra` written over them.
 fn standup(extra: &[(&str, &str)]) -> Home {
+    fixture_home("standup-rows", extra)
+}
+
+fn fixture_home(id: &str, extra: &[(&str, &str)]) -> Home {
     let cases: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/web/rust25-cases.json"
     ))
     .unwrap();
     let mut all = cases["cases"].as_array().unwrap().iter();
-    let case = all.find(|case| case["id"] == "standup-rows").unwrap();
+    let case = all.find(|case| case["id"] == id).unwrap();
     let home = Home::new(&[]);
     for file in case["setup"]["files"].as_array().unwrap() {
         home.write(
@@ -525,7 +554,14 @@ fn the_standup_view_with_a_company_plugin_shows_its_private_term() {
     home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
     let (status, body) = home.get(NOW, "/api/standup").expect("native");
     assert_eq!(status, 200, "{body}");
-    assert!(body.to_string().contains("Billing cleanup"), "{body}");
+    assert!(
+        body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["title"] == "Billing cleanup"),
+        "{body}"
+    );
 }
 
 #[test]
@@ -616,10 +652,12 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
         let (status, answer) = post(&home, path, &body).expect("native");
         assert_eq!(status, 200, "{path}: {answer}");
     }
-    let readiness = home.read("tutor/readiness.jsonl");
-    assert_eq!(readiness.lines().count(), 1, "{readiness}");
-    let goals = home.read("goals.yaml");
-    assert!(goals.contains("Close the synthetic gap"), "{goals}");
+    let readiness = records(&home, "tutor/readiness.jsonl");
+    assert_eq!(readiness.len(), 1);
+    assert_eq!(readiness[0]["item"], "arrays-two-pointers-1");
+    assert_eq!(readiness[0]["graded_by"], "voice-typed");
+    let goals = careerbrew_setup::value::yaml_read(&home.read("goals.yaml")).unwrap();
+    assert_eq!(goals["queue"][0]["title"], "Close the synthetic gap");
     let plan: Value = serde_json::from_str(&home.read("day/plan-2026-11-20.json")).unwrap();
     let schedule = plan["schedule"].as_array().unwrap();
     assert!(!schedule.is_empty(), "{plan}");
@@ -739,6 +777,272 @@ fn every_get_view_of_a_team_home_is_served_natively() {
             .nth(1)
             .and_then(|code| code.parse::<u16>().ok());
         assert!(status.is_some_and(|code| code < 500), "{path}: {answer}");
+    }
+}
+
+fn ordered(mut raw: &str, keys: &[&str]) {
+    for key in keys {
+        raw = raw
+            .split_once(&format!("\"{key}\":"))
+            .unwrap_or_else(|| panic!("missing {key} in {raw}"))
+            .1;
+    }
+}
+
+fn view(home: &Home, path: &str) -> (String, Value) {
+    let request = Request {
+        method: "GET".into(),
+        target: path.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(response) = home.front(NOW).handle(&request, b"") else {
+        panic!("{path} forwarded")
+    };
+    assert_eq!(response.status, 200);
+    let raw = String::from_utf8(response.body).unwrap();
+    let body = serde_json::from_str(&raw).unwrap();
+    (raw, body)
+}
+
+#[test]
+fn local_drill_and_standup_keep_the_planted_words_in_their_fields() {
+    let _held = env();
+    let home = Home::new(&[("sensitive-terms.txt", "sorted\npointers\n")]);
+    let (_, drill) = view(&home, "/api/drill");
+    assert!(drill["item"]["prompt"].as_str().unwrap().contains("sorted"));
+    let text = "I assume the array is sorted. Two pointers beat brute force.";
+    let typed = json!({"item":"arrays-two-pointers-1","text":text});
+    let (status, answer) = post(&home, "/api/drill/voice", &typed.to_string()).unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(answer["transcript"], text);
+    for id in ["standup-notes", "standup-proofs"] {
+        let home = fixture_home(id, &[("sensitive-terms.txt", "search\n")]);
+        let (raw, body) = view(&home, "/api/standup");
+        assert!(body["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["title"] == "Faster search"));
+        ordered(
+            &raw,
+            &[
+                "window",
+                "start",
+                "end",
+                "rows",
+                "title",
+                "status",
+                "owner",
+                "keys",
+                "groups",
+                "updated",
+                "counts",
+                "feed_health",
+            ],
+        );
+    }
+}
+
+const DECK:&str="cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n  weight: 1.0e-05\n  scale: 1.0e+16\n  source: {title: Notes, at: today}\n";
+const LEARNED: &str = r#"{"c1":{"card_id":1,"state":2,"step":null,"stability":12.0,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-08T09:00:00+00:00"}}"#;
+const APPROVAL: &str = r#"[{"id":"ap1","title":"Send the draft","detail":"","by":"agent","at":"2026-11-20T08:00:00+00:00","status":"pending","note":""}]"#;
+const JOB: &str = r#"{"tiers":{"practice":[{"posting_id":"100","company":"Example Widgets","role":"Engineer","url":"https://jobs.example.com/100","fit":1e-05}]}}"#;
+
+fn study_home(kind: &str) -> Home {
+    let home = fixture_home("teach-exercise", &[]);
+    if kind != "exercise" {
+        home.write("teach/state.json", "{}");
+    }
+    match kind {
+        "card" | "validate" => {
+            home.write("tutor/decks/mine.yaml", DECK);
+            home.write("tutor/card-state.json", LEARNED);
+        }
+        "approve" => home.write("approvals.json", APPROVAL),
+        "resume" => home.write("jobs/strategy.json", JOB),
+        _ => {}
+    }
+    home
+}
+
+#[test]
+fn teach_keeps_stored_records_and_step_key_order() {
+    let _held = env();
+    for kind in ["exercise", "approve", "card", "resume"] {
+        let home = study_home(kind);
+        if kind == "resume" {
+            let empty = home.base.join("empty");
+            std::fs::create_dir(&empty).unwrap();
+            std::env::set_var("CAREERBREW_EXERCISES", &empty);
+            std::env::set_var("CAREERBREW_PUBLIC_CARDS", &empty);
+        }
+        let (raw, body) = view(&home, "/api/teach");
+        if kind == "resume" {
+            std::env::remove_var("CAREERBREW_EXERCISES");
+            std::env::remove_var("CAREERBREW_PUBLIC_CARDS");
+        }
+        let step = &body["step"];
+        assert_eq!(step["kind"], kind, "{raw}");
+        ordered(
+            &raw,
+            &[
+                "step",
+                "kind",
+                "title",
+                "why",
+                "started",
+                "summary",
+                "steps",
+                "minutes",
+                "by_kind",
+                "mistake_repeat_rate",
+                "rules_version",
+            ],
+        );
+        match kind {
+            "exercise" => ordered(
+                &raw,
+                &[
+                    "exercise",
+                    "id",
+                    "pattern",
+                    "difficulty",
+                    "title",
+                    "statement",
+                    "starter",
+                    "hints",
+                    "tests",
+                ],
+            ),
+            "approve" => {
+                assert_eq!(step["approval"]["id"], "ap1");
+                ordered(
+                    &raw,
+                    &[
+                        "approval", "id", "title", "detail", "by", "at", "status", "note",
+                    ],
+                );
+            }
+            "card" => {
+                assert_eq!(step["card"]["weight"], 1e-5);
+                ordered(
+                    &raw,
+                    &[
+                        "card", "id", "question", "answer", "topic", "weight", "scale", "source",
+                    ],
+                );
+                assert!(raw.contains("1e-05") && raw.contains("1e+16"));
+            }
+            _ => {
+                assert_eq!(step["job"]["fit"], 1e-5);
+                ordered(
+                    &raw,
+                    &["job", "posting_id", "company", "role", "url", "fit"],
+                );
+                assert!(raw.contains("1e-05"));
+            }
+        }
+    }
+}
+
+#[test]
+fn teach_completion_records_one_outcome_and_returns_the_next_step() {
+    let _held = env();
+    let validate = json!({"kind":"validate","card":{"id":"c1","mode":"new"}});
+    let lesson = json!({"kind":"lesson","pattern":"hashing"});
+    let resume = json!({"kind":"resume","tier":"practice","job":{"company":"Example Widgets","posting_id":"100"}});
+    for (step, result, outcome) in [
+        (json!({"kind":"goal"}), json!({}), "done"),
+        (json!({"kind":"done"}), json!({}), "done"),
+        (
+            json!({"kind":"mistake","mistake":{"at":"2026-11-19T08:00:00+00:00","tip":"Check the empty list."}}),
+            json!({}),
+            "done",
+        ),
+        (
+            json!({"kind":"card","card":{"id":"c1"}}),
+            json!({"rating":"good"}),
+            "good",
+        ),
+        (
+            validate.clone(),
+            json!({"decision":"fix","answer":"Spread the load."}),
+            "fix",
+        ),
+        (validate.clone(), json!({"decision":"drop"}), "drop"),
+        (validate, json!({"decision":"keep"}), "keep"),
+        (
+            lesson.clone(),
+            json!({"confirmed":true,"explanation":"one\u{1c}two\u{1f} three"}),
+            "confirmed",
+        ),
+        (
+            lesson.clone(),
+            json!({"confirmed":true,"explanation":"  one  two   three  "}),
+            "confirmed",
+        ),
+        (lesson, json!({"confirmed":false}), "not-yet"),
+        (
+            json!({"kind":"approve","approval":{"id":"ap1"}}),
+            json!({"decision":"approved","note":" Go. "}),
+            "approved",
+        ),
+        (resume.clone(), json!({"sent":false}), "skipped"),
+        (resume, json!({"sent":true}), "sent"),
+    ] {
+        let kind = step["kind"].as_str().unwrap();
+        let home = study_home(kind);
+        let body = json!({"step":step,"result":result}).to_string();
+        std::env::set_var("CAREERBREW_EVENTS", "on");
+        let response = post(&home, "/api/teach/complete", &body);
+        std::env::remove_var("CAREERBREW_EVENTS");
+        let (status, answer) = response.expect("native");
+        assert_eq!(status, 200, "{body}: {answer}");
+        assert!(answer["message"].is_string());
+        assert!(answer["next"]["kind"].is_string());
+        let steps = records(&home, "teach/steps.jsonl");
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0]["kind"], kind);
+        assert_eq!(steps[0]["outcome"], outcome);
+        let events = records(&home, "logs/events.jsonl");
+        for (event, status) in [("teach.step", outcome), ("web.act", "ok")] {
+            let statuses: Vec<_> = events
+                .iter()
+                .filter(|r| r["event"] == event)
+                .map(|r| &r["status"])
+                .collect();
+            assert_eq!(statuses, [status], "{events:?}");
+        }
+        let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
+        match outcome {
+            "confirmed" => assert_eq!(
+                records(&home, "teach/explanations.jsonl")[0]["text"],
+                "one two three"
+            ),
+            "not-yet" => assert_eq!(records(&home, "tutor/mistakes.jsonl")[0]["kind"], "concept"),
+            "approved" => assert_eq!(
+                serde_json::from_str::<Value>(&home.read("approvals.json")).unwrap()[0]["status"],
+                "approved"
+            ),
+            "skipped" => assert_eq!(state["skipped_jobs"], json!(["100"])),
+            "sent" => assert_eq!(
+                records(&home, "jobs/applications.jsonl")[0]["tier"],
+                "practice"
+            ),
+            "drop" => assert_eq!(state["dropped_cards"], json!(["c1"])),
+            "fix" => assert_eq!(
+                careerbrew_setup::value::yaml_read(&home.read("tutor/decks/mine.yaml")).unwrap()
+                    ["cards"][0]["answer"],
+                "Spread the load."
+            ),
+            "keep" => assert_eq!(state["validated_cards"], json!(["c1"])),
+            "done" if kind == "mistake" => assert_eq!(state["last_alarm"], step["mistake"]["at"]),
+            _ => {}
+        }
     }
 }
 
