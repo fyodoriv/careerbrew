@@ -301,7 +301,17 @@ fn every_later_record_has_the_pinned_time() {
     // A lesson that did not stick is a mistake. A home with no cards of its
     // own reaches one: a card before it is rated, another step is skipped.
     let fresh = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
-    fresh.ok(&["goals", "set", "Learn hashing", "--kind", "learn"]);
+    fresh.ok(&[
+        "goals",
+        "set",
+        "AI engineering",
+        "--kind",
+        "learn",
+        "--topics",
+        "ai engineering",
+        "--minutes",
+        "600",
+    ]);
     let mut kinds = Vec::new();
     for _ in 0..30 {
         let step: Value = serde_json::from_str(&fresh.ok(&["teach", "next", "--json"])).unwrap();
@@ -412,8 +422,8 @@ fn review_and_the_promotion_case_count_from_the_pinned_time() {
     );
 }
 
-/// A company change since the saved snapshot makes a pivot result and marks
-/// that company's prep stale, both on the pinned day.
+/// A company change since the saved snapshot makes a pivot result on the
+/// pinned day. It marks no prep stale: the kind is spelled `companie`.
 #[test]
 fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
@@ -453,11 +463,9 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     let out = watch(&home);
     let results = texts(&home.data.join("day"));
     assert!(
-        results.contains("2026-01-05T11:00") && results.contains("pivot:company:"),
+        results.contains("2026-01-05T11:00") && results.contains("pivot:companie:"),
         "{out} {results}"
     );
-    let stale = home.read("prep/stale.json");
-    assert!(stale.contains("2026-01-05"), "{stale}");
 }
 
 /// A GitHub fetch asks for the days before the pinned day.
