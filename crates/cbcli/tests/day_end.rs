@@ -555,20 +555,15 @@ fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-/// The sign-in answer is a pipe, so the run that holds the day stays inside its
-/// first calendar request until the other run has ended.
-#[test]
-fn the_run_that_loses_the_claim_asks_no_calendar() {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    use std::process::Stdio;
+const SIGN_IN: &str = r#"{"access_token":"synthetic-access","expires_in":3600}"#;
 
+/// The "new" case with a device sign-in for its calendar: the home, the
+/// recorded answers and the path of the sign-in answer.
+fn signed_in_home(base: &Path) -> (Value, PathBuf, PathBuf, PathBuf) {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let case = cases.iter().find(|case| case["name"] == "new").unwrap();
-    let temp = tempfile::tempdir().unwrap();
-    let base = temp.path().canonicalize().unwrap();
-    let root = home_of(case, &base);
+    let root = home_of(case, base);
     std::fs::create_dir_all(root.join("work")).unwrap();
     std::fs::write(root.join(".plaintext"), "").unwrap();
     std::fs::write(
@@ -582,14 +577,34 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     std::fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
     let login = http.join("login.microsoftonline.com");
     std::fs::create_dir_all(&login).unwrap();
-    let pipe = login.join("organizations_oauth2_v2.0_token.json");
+    let sign_in = login.join("organizations_oauth2_v2.0_token.json");
+    (case.clone(), root, http, sign_in)
+}
+
+fn signed_in(root: &Path, base: &Path, case: &Value, http: &Path) -> Command {
+    let mut command = native(root, base, case);
+    command
+        .env("CAREERBREW_HTTP_FIXTURES", http)
+        .env("SYNTHETIC_OUTLOOK", "synthetic");
+    command
+}
+
+/// The sign-in answer is a pipe, so the run that holds the day stays inside its
+/// first calendar request until the other run has ended.
+#[test]
+fn the_run_that_loses_the_claim_asks_no_calendar() {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::process::Stdio;
+
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root, http, pipe) = signed_in_home(&base);
     let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
     // SAFETY: `name` is a path that ends in NUL and lives through the call.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     let start = || {
-        native(&root, &base, case)
-            .env("CAREERBREW_HTTP_FIXTURES", &http)
-            .env("SYNTHETIC_OUTLOOK", "synthetic")
+        signed_in(&root, &base, &case, &http)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -615,22 +630,45 @@ fn the_run_that_loses_the_claim_asks_no_calendar() {
     assert_eq!(second.status.code(), Some(0), "{said}");
     assert!(said.contains("end of day: already ended at"), "{said}");
 
-    let answer = br#"{"access_token":"synthetic-access","expires_in":3600}"#;
-    held.write_all(answer).unwrap();
+    // Later requests of the first run read a file, not the pipe.
+    let next = base.join("sign-in.json");
+    std::fs::write(&next, SIGN_IN).unwrap();
+    std::fs::rename(&next, &pipe).unwrap();
+    held.write_all(SIGN_IN.as_bytes()).unwrap();
     drop(held);
-    // A recorded sign-in is not kept, so the run may ask again.
-    until("the first run does not end", || {
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        if let Some(status) = first.try_wait().unwrap() {
-            return Some(status);
-        }
-        if let Some(mut again) = asked() {
-            again.write_all(answer).unwrap();
-        }
-        None
-    });
+    until("the first run does not end", || first.try_wait().unwrap());
     let first = first.wait_with_output().unwrap();
     let said = String::from_utf8(first.stdout).unwrap();
     assert_eq!(first.status.code(), Some(0), "{said}");
     assert!(said.contains("end of day: PM draft ready"), "{said}");
+}
+
+/// The edit history is found inside the log save, after the calendar. Each
+/// case has written something by then, so a claim taken back would hide it.
+#[test]
+fn a_failure_after_a_write_keeps_the_claim() {
+    for name in ["a sign-in refresh", "a new vault key"] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (case, root, http, sign_in) = signed_in_home(&base);
+        std::fs::write(sign_in, SIGN_IN).unwrap();
+        std::fs::create_dir_all(root.join("day/pm-edits.jsonl")).unwrap();
+        let mut command = signed_in(&root, &base, &case, &http);
+        if name == "a new vault key" {
+            std::fs::remove_file(root.join(".plaintext")).unwrap();
+            std::fs::remove_file(root.join("work/connectors.yaml")).unwrap();
+            command.env_remove("CAREERBREW_ENCRYPT");
+        }
+        let out = command.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{name}: {said}");
+        assert!(
+            said.contains("could not finish the end of day"),
+            "{name}: {said}"
+        );
+        let day = &str_of(&case["now"])[..10];
+        let work = root.join(format!("day/work-{day}.json"));
+        assert!(std::fs::metadata(work).is_ok(), "{name}");
+    }
 }

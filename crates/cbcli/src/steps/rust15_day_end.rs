@@ -606,6 +606,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
     // Python claims the day before it loads the calendar: a run that loses
     // asks no calendar and refreshes no sign-in. The clock claims in `check`,
     // after its wrap-up.
+    let had_key = vault.key_file.exists();
     let claim = match by {
         EndBy::Owner(taken) => match claim_owner_end(root, &iso, &at) {
             Some(Some(claim)) => Some(claim),
@@ -684,6 +685,11 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         check,
     );
     if let Some(claim) = claim.as_ref().filter(|_| !writing) {
+        // A sign-in refresh may have saved something, and the claim may have
+        // made the vault key. Python keeps its claim then, so this one stays.
+        if refresh_started.load(Ordering::Relaxed) || (!had_key && vault.key_file.exists()) {
+            return failed();
+        }
         if release(root, &iso, claim).is_none() {
             return failed();
         }
