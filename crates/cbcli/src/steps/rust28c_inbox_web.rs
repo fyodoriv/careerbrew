@@ -14,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 /// The proposal kind that can open tasks without changing other planner inputs.
 const ACCEPTED: &str = "agent-task";
 /// Question kinds whose effects the native day view has checked.
-const ANSWERED: &[&str] = &["impact", "memory"];
+const ANSWERED: &[&str] = &["competency", "impact", "memory"];
 /// The same words as the web front's, for a change that stopped half-way.
 const HALF: &str =
     "server error: the change started but did not finish; check it before you repeat it";
