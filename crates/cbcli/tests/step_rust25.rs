@@ -1957,6 +1957,27 @@ fn changes_ladder_replan_sorts_number_ids_as_python_does() {
 const ONE_HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
 const ONE_ROW: &str = "  - {id: craft, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n";
 
+/// Python keys the gap of `id: 10` by the number, so the text tag `'10'` of a
+/// task earns no bonus, and the saved plan must say so.
+#[test]
+fn changes_replan_gives_a_text_tag_no_bonus_for_a_number_id() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/generic-swe.yaml",
+            "id: generic-swe\nname: Synthetic ladder\nlevels: [senior]\ncompetencies:\n  - {id: 10, name: Craft, weight: 3, signals: {}, expect: {senior: 1}}\n  - {id: delivery, name: Delivery, weight: 1, signals: {}, expect: {senior: 1}}\n",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n  - {id: t1, title: Synthetic first task, status: open, competencies: ['10']}\n  - {id: t2, title: Synthetic second task, status: open, competencies: [delivery]}\n",
+        ),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    assert_same(&home, &["changes"], true, "text tag beside a number id");
+}
+
 /// `validate_ladder` refuses each of these, and `cli.main` prints its line.
 #[test]
 fn changes_names_a_ladder_field_as_python_does() {

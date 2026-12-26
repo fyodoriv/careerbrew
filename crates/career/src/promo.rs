@@ -379,6 +379,11 @@ pub fn assess_inputs(
     }
 }
 
+/// `Row::tag_key` of a number id.
+pub fn number_key(number: i64) -> String {
+    format!("\0{number}")
+}
+
 /// `gaps(assessment)`: below the bar, highest priority first.
 pub fn gaps(a: &Assessment) -> Vec<Row> {
     let mut out = a
@@ -391,16 +396,28 @@ pub fn gaps(a: &Assessment) -> Vec<Row> {
         y.priority
             .partial_cmp(&x.priority)
             .unwrap_or(std::cmp::Ordering::Equal)
-            // Python compares the ids as the ladder writes them.
+            // Python compares numbers as numbers, and stops on a number
+            // beside a text. Numbers come first here: the order stays total.
             .then_with(|| match (x.number, y.number) {
                 (Some(x), Some(y)) => x.cmp(&y),
-                _ => x.id.cmp(&y.id),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => x.id.cmp(&y.id),
             })
     });
     out
 }
 
 impl Row {
+    /// The id as a key that a task's text tag is compared with. Python keys
+    /// a number id by the number, so no text names it: a mark sets it apart.
+    pub fn tag_key(&self) -> String {
+        match self.number {
+            None => self.id.clone(),
+            Some(number) => number_key(number),
+        }
+    }
+
     /// The row as the oracle prints it (evidence by id).
     pub fn view(&self) -> Value {
         let mut map = Map::new();

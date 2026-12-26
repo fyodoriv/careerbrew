@@ -970,7 +970,7 @@ fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let assessment = assessment(args, ctx)?;
     let gaps: Vec<(String, f64)> = promo::gaps(&assessment)
         .iter()
-        .map(|g| (g.id.clone(), g.priority))
+        .map(|g| (g.tag_key(), g.priority))
         .collect();
     if gaps.iter().any(|(_, p)| !p.is_finite()) {
         return None;
