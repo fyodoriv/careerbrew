@@ -2427,7 +2427,43 @@ fn changes_rejects_invalid_text_fields() {
     }
 
     common::restore(&home);
+    let path = home.data.join("ladders/one.yaml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, original.replace("9: y", "label: y")).unwrap();
     common::assert_damage(&home, &["changes"], "error: ladders/one.yaml, line 10: invalid ladder field how_to_close (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(path, original).unwrap();
+    assert_eq!(
+        observe_current(&home, &["changes"], &Side::Native).code,
+        Some(0)
+    );
+}
+
+#[test]
+fn changes_prints_numeric_guidance_in_yaml_order_and_sorts_the_snapshot() {
+    strict(NOW);
+    for guidance in [
+        "{2027: x, 9: y}",
+        "{2.5: a, true: b, -3: c, false: d}",
+        "{true: first, 1.0: second, 1: last, 5: next}",
+        "[{9007199254740993: x, 9007199254740992.0: y}]",
+    ] {
+        let ladder = format!("{ONE_HEAD}  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    how_to_close: {guidance}\n");
+        let home = one_competency(ladder.leak());
+        assert_same(&home, &["changes"], true, guidance);
+        assert!(home.data.join("out/promo-one-one.md").is_file());
+    }
+}
+
+#[test]
+fn changes_compares_decimal_ids_and_dated_guidance_with_python() {
+    strict(NOW);
+    let home = one_competency(concat!(
+        "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n",
+        "  - {id: 10, name: Craft, weight: 1, signals: {}, expect: {one: 1}, how_to_close: 2026-01-01}\n",
+        "  - id: 2.5\n    name: Mentoring\n    weight: 1\n    signals: {}\n    expect: {one: 1}\n",
+        "    descriptions: {one: 2026-01-01 10:00:00}\n    examples: {one: {looks_like: [2026-01-02]}}\n",
+    ));
+    assert_same(&home, &["changes"], true, "decimal ids and dated guidance");
 }
 
 #[test]
@@ -2466,9 +2502,20 @@ fn changes_preserves_imported_competency_ids_and_guidance() {
         assert!(home.data.join("ladders/one.yaml").is_file());
         let before = common::data_tree(&home.data);
         let changes = observe_current(&home, &["changes"], &Side::Native);
-        assert_eq!(changes.code, Some(64), "{field}");
-        assert!(changes.stdout.is_empty());
-        assert_eq!(common::data_tree(&home.data), before, "{field}");
+        if field == "examples: {one: {looks_like: 2026-01-01}}" {
+            // Python iterates examples. A date alone is not iterable.
+            assert_eq!(changes.code, Some(2));
+            assert!(changes.stdout.is_empty());
+            assert_eq!(common::data_tree(&home.data), before);
+        } else {
+            assert_eq!(changes.code, Some(0), "{field}");
+            let doc = std::fs::read_to_string(home.data.join("out/promo-one-one.md")).unwrap();
+            if id == "craft" {
+                assert!(doc.contains("2026-01-01"), "{field}");
+            } else {
+                assert!(changes.stdout.contains("top gap now 1.5"));
+            }
+        }
     }
 }
 

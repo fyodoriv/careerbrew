@@ -209,6 +209,8 @@ fn a_rare_rules_file_with_a_value_json_cannot_hold_goes_to_python() {
     ] {
         if id == "rules-tab-indent" {
             let h = home(id, text);
+            let stop = oracle::native_stop(&h, &["day", "inbox"], id);
+            assert_eq!(stop.code, Some(1));
             restore(&h);
             assert_damage(
                 &h,

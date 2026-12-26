@@ -2879,6 +2879,11 @@ fn refused_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
             return Some(message);
         }
         ladder_ok(&data)?;
+        // A mixed-key map fails during snapshot sorting, before any pivot.
+        if input_hash(&data).is_none() {
+            let file = path.strip_prefix(&files.root).ok()?.to_str()?;
+            return ladder_damage(files, file, &data, None);
+        }
     }
     None
 }
@@ -3122,21 +3127,37 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
-/// Python's `str` of a ladder value. None where only Python may print it: a
-/// mapping of two or more keys with one that is no text, which it sorts its own
-/// way.
+/// The snapshot sorts numeric keys with Python comparisons. The document
+/// prints the same dict in insertion order, keeping the first key and last
+/// value for equal keys such as true, 1 and 1.0.
 fn printed(value: &Canon) -> Option<String> {
-    sorted_alike(value).then(|| super::rust19levels::py_str(value))
-}
-
-fn sorted_alike(value: &Canon) -> bool {
-    match value {
-        Canon::List(items) => items.iter().all(sorted_alike),
-        Canon::Map(pairs) => {
-            (pairs.len() <= 1 || pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_))))
-                && pairs.iter().all(|(_, value)| sorted_alike(value))
-        }
-        _ => true,
+    use careerbrew_career::py;
+    use careerbrew_purevec::hash::{typed, PyValue};
+    fn repr(value: &PyValue) -> Option<String> {
+        Some(match value {
+            PyValue::None => "None".into(),
+            PyValue::Bool(true) => "True".into(),
+            PyValue::Bool(false) => "False".into(),
+            PyValue::Int(n) => n.clone(),
+            PyValue::Float(n) => py::float_repr(*n),
+            PyValue::Str(s) => py::repr(s),
+            PyValue::Text(_) => return None,
+            PyValue::List(items) => {
+                let values = items.iter().map(repr).collect::<Option<Vec<_>>>()?;
+                format!("[{}]", values.join(", "))
+            }
+            PyValue::Map(pairs) => {
+                let entries = pairs
+                    .iter()
+                    .map(|(k, v)| Some(format!("{}: {}", repr(k)?, repr(v)?)))
+                    .collect::<Option<Vec<_>>>()?;
+                format!("{{{}}}", entries.join(", "))
+            }
+        })
+    }
+    match typed(&value.to_json()).ok()? {
+        PyValue::Str(text) | PyValue::Text(text) => Some(text),
+        other => repr(&other),
     }
 }
 
@@ -3159,13 +3180,6 @@ fn document_ladder(
     // JSON has no `.nan` or `.inf`, which Python computes with.
     if !finite(&record.data) {
         return Err(None);
-    }
-    // And an unquoted date prints in another form, or stops it.
-    if let Canon::Map(pairs) = &record.data {
-        let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
-        if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
-            return Err(None);
-        }
     }
     let mut data = from_canon(&record.data);
     if let Some(months) = data.get_mut("window_months") {
@@ -3191,7 +3205,16 @@ fn document_ladder(
     };
     for (comp, raw) in comps.iter_mut().zip(written) {
         let comp = comp.as_object_mut().ok_or(None)?;
-        // A whole number is an id to Python too.
+        // Keep the original numeric spelling in the document and gap action.
+        if let Some(Canon::Float(id)) = get(raw, "id") {
+            comp.insert("id".into(), json!(careerbrew_career::py::float_repr(*id)));
+        }
+        // Dates in guidance print as text. Other fields use typed operations.
+        for key in ["id", "name", "weight", "signals", "expect", "effort"] {
+            if get(raw, key).is_some_and(dated) {
+                return Err(None);
+            }
+        }
         if !comp
             .get("id")
             .is_some_and(|id| id.is_string() || id.is_i64())
@@ -3276,6 +3299,13 @@ fn document_ladder(
                 let shown = shown.as_object_mut().ok_or(Some("examples"))?;
                 shown.retain(|_, value| !falsy(value));
                 for key in ["looks_like", "doesnt_look_like"] {
+                    if matches!(
+                        raw.and_then(|entry| get(entry, key)),
+                        Some(Canon::Date(_) | Canon::DateTime(_))
+                    ) {
+                        // A bare date cannot be iterated as a list of examples.
+                        return Err(Some("examples"));
+                    }
                     match shown.get_mut(key) {
                         None | Some(Value::String(_)) => {}
                         Some(Value::Array(list)) => {
@@ -3299,9 +3329,13 @@ fn document_ladder(
     Ok(data)
 }
 
-fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> Option<String> {
+fn ladder_damage(
+    files: &Files,
+    file: &str,
+    data: &Canon,
+    target: Option<(&str, &str)>,
+) -> Option<String> {
     use careerbrew_vault::damaged::{line_of, message};
-    let file = &record.file;
     let bad = |path: &[&str], key: &str| {
         let text = files
             .vault
@@ -3326,13 +3360,15 @@ fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> O
             "restore it from a backup",
         )
     };
-    if ladder.split('/').any(|part| part == "..") {
-        return Some(bad(&["id"], "id"));
+    if let Some((ladder, level)) = target {
+        if ladder.split('/').any(|part| part == "..") {
+            return Some(bad(&["id"], "id"));
+        }
+        if level.split('/').any(|part| part == "..") {
+            return Some(bad(&["levels"], "levels"));
+        }
     }
-    if level.split('/').any(|part| part == "..") {
-        return Some(bad(&["levels"], "levels"));
-    }
-    let Canon::List(comps) = get(&record.data, "competencies")? else {
+    let Canon::List(comps) = get(data, "competencies")? else {
         return None;
     };
     for (index, comp) in comps.iter().enumerate() {
@@ -3350,9 +3386,7 @@ fn ladder_damage(files: &Files, record: &Ladder, ladder: &str, level: &str) -> O
             let Some(value) = get(comp, key) else {
                 continue;
             };
-            // The importer preserves decimal ids and dates. document_ladder
-            // hands those forms over before the replan writes anything.
-            if !finite(value) || !sorted_alike(value) {
+            if !finite(value) || (target.is_none() && input_hash(value).is_none()) {
                 return Some(bad(&["competencies", &index.to_string(), key], key));
             }
         }
@@ -3373,7 +3407,7 @@ fn prepare_replan(
     // Both names become part of the document's path. Python makes the folders
     // a `/` names, and stops on a part over 255 bytes after it asked the model.
     let document = format!("out/promo-{ladder}-{level}.md");
-    if let Some(message) = ladder_damage(files, record, ladder, level) {
+    if let Some(message) = ladder_damage(files, &record.file, &record.data, Some((ladder, level))) {
         return Some(LadderPivot::refuse(message));
     }
     if document.split('/').any(|part| part.len() > 255) {
@@ -3684,7 +3718,29 @@ fn assessed(
     }
     let data = document_ladder(record, level, evidence.is_empty()).ok()?;
     let at = super::rust18::py_now(ctx)?;
-    let assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
+    let mut assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
+    // Gaps use an integer sort key. For a ladder with decimal ids, rank
+    // numeric ids together without rounding large integers to f64. This
+    // assessment only feeds the report. Its displayed ids stay unchanged.
+    let Canon::List(comps) = get(&record.data, "competencies")? else {
+        return None;
+    };
+    if comps
+        .iter()
+        .any(|c| matches!(get(c, "id"), Some(Canon::Float(_))))
+    {
+        use careerbrew_purevec::hash::{compare, typed};
+        let mut ids = Vec::new();
+        for (i, comp) in comps.iter().enumerate() {
+            if let Some(id @ (Canon::Int(_) | Canon::Float(_))) = get(comp, "id") {
+                ids.push((i, typed(&id.to_json()).ok()?));
+            }
+        }
+        ids.sort_by(|a, b| compare(&a.1, &b.1).expect("finite numeric ids"));
+        for (rank, (i, _)) in ids.into_iter().enumerate() {
+            assessment.rows.get_mut(i)?.number = Some(rank as i64);
+        }
+    }
     if !assessment.overall.is_finite()
         || assessment.rows.iter().any(|row| {
             !row.priority.is_finite()
@@ -5011,6 +5067,9 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
         let message = refused_ladder(files, &plugins)?;
+        if message.starts_with("error: ") {
+            return Some(stopped(&message, terms));
+        }
         let error = super::rust13::cli_error(ctx, "changes", "laddererror", &message)?;
         return super::said(error, terms, super::Said::One);
     };

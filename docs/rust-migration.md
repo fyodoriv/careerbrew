@@ -14458,7 +14458,8 @@ The watcher logs a damaged planning record once per turn. `day watch status` che
 A damaged day record stops focus, grading or sending before calendar access or a write. The PM commands check the day log and the work steps before they prepare a message. Restore the named file from a backup and retry.
 
 Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
-The ladder importer preserves decimal competency IDs and dates in guidance. A replan with either form goes to Python before writing.
+The replan compares decimal competency IDs as numbers and prints dates in guidance, descriptions and lists of examples. Write a single date example in a list, such as `[2026-01-01]`.
+The snapshot sorts integer, decimal and Boolean keys by numeric value. The promotion document keeps their order in the YAML file. Equal keys keep the first key and the last value.
 Restore a damaged input from a backup and retry `careerbrew changes`.
 
 `changes` re-assesses the promotion case natively when an output file is a link, and treats the link as Python does.
@@ -14482,8 +14483,8 @@ The replan now stops with a repair step for each of these problems.
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
 - two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
 - a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
-- a ladder text field that is a mapping of two or more keys with one that is no text;
-- a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder mapping with keys Python cannot compare, such as a number and text;
+- a number that is not finite in a ladder;
 - a ladder or level name that holds a `..` part;
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
