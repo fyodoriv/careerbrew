@@ -28,10 +28,9 @@ pub fn now() -> DateTime<FixedOffset> {
     careerbrew_projects::now()
 }
 
+/// Python's `_stamp`: the offset of the local clock stays.
 pub fn stamp() -> String {
-    now()
-        .with_timezone(&Utc)
-        .to_rfc3339_opts(SecondsFormat::Secs, false)
+    now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
 pub fn stamp_at(at: DateTime<FixedOffset>) -> String {
@@ -131,4 +130,14 @@ pub fn one_line(value: &str) -> String {
 pub fn digest(text: &str) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    /// Python's `_stamp` keeps the local offset (#2262).
+    #[test]
+    fn a_stamp_keeps_the_local_offset() {
+        std::env::set_var("CAREERBREW_NOW", "2026-12-03T10:00:00-05:00");
+        assert_eq!(super::stamp(), "2026-12-03T10:00:00-05:00");
+    }
 }

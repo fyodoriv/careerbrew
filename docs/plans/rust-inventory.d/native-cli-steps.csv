@@ -30,5 +30,5 @@ crates/cbcli/src/steps/rust24.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/rust25.rs,keep-native,rust-00,native CLI handlers owned by step rust25
 crates/cbcli/src/steps/unowned.rs,keep-native,rust-00,native CLI handlers owned by step unowned
 crates/cbcli/tests/common/mod.rs,keep-native,rust-00,native CLI: shared parity harness (synthetic homes and per-side observations) for parity.rs and step tests
-crates/cbcli/tests/step_agent_grant_parity.rs,keep-native,rust-00,Live comparison of restricted and granted work records
+crates/cbcli/tests/step_agent_grant_parity.rs,keep-native,rust-00,Recorded Python comparison of restricted and granted work records
 crates/cbcli/tests/step_project_input_parity.rs,keep-native,rust-00,CLI parity for local document reads and unbound PM receipts

@@ -640,6 +640,7 @@ struct Builder {
     docs: Vec<Canon>,
     error: Option<String>,
     strict_documents: bool,
+    merge_keys: bool,
     editing_settings: bool,
     settings_allow_float: bool,
     line: usize,
@@ -679,7 +680,8 @@ impl Builder {
             Some(Frame::Seq(_, items)) => items.push(value),
             Some(Frame::Map(_, pairs, key)) => match key.take() {
                 None => {
-                    bad_key = collection;
+                    // Null stands for an unquoted `<<` while merges are read.
+                    bad_key = collection || (self.merge_keys && value == Canon::Null);
                     *key = Some(value);
                 }
                 Some(k) => insert(pairs, k, value),
@@ -718,9 +720,9 @@ impl MarkedEventReceiver for Builder {
         match event {
             Event::DocumentStart if self.strict_documents => self.anchors.clear(),
             Event::Scalar(text, TScalarStyle::Plain, _, None)
-                if self.strict_documents && text == "<<" =>
+                if (self.strict_documents || self.merge_keys) && text == "<<" =>
             {
-                // Strict documents allow only text keys. Reserve Null for an
+                // No other key may be null here. Reserve Null for an
                 // unquoted merge, keeping a quoted "<<" a normal text key.
                 if let Some(Frame::Map(_, pairs, key @ None)) = self.stack.last_mut() {
                     if pairs.iter().any(|(k, _)| *k == Canon::Null) {
@@ -764,7 +766,9 @@ impl MarkedEventReceiver for Builder {
                 _ => self.fail("unbalanced sequence"),
             },
             Event::MappingEnd => match self.stack.pop() {
-                Some(Frame::Map(anchor, pairs, None)) if self.strict_documents => {
+                Some(Frame::Map(anchor, pairs, None))
+                    if self.strict_documents || self.merge_keys =>
+                {
                     match merge_fields(pairs) {
                         Some(fields) => self.node(anchor, Canon::Map(fields)),
                         None => self.fail("invalid merge source"),
@@ -837,7 +841,19 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
-    single_document(text, false, false)
+    single_document(text, Builder::default())
+}
+
+/// `yaml_read` that also applies `<<` merge keys as PyYAML does, for a file a
+/// person writes (a plugin's team file). A null or a collection key is an error.
+pub fn yaml_read_merged(text: &str) -> Result<Canon, String> {
+    single_document(
+        text,
+        Builder {
+            merge_keys: true,
+            ..Builder::default()
+        },
+    )
 }
 
 /// True when a hand-written `text` means `value` to PyYAML too: the strict
@@ -848,6 +864,44 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
 pub fn plain_document(text: &str, value: &Canon) -> bool {
     !text.chars().any(unreadable)
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
+}
+
+/// Check the text before a settings rewrite. Reads keep the regular YAML rules.
+pub(crate) fn settings_rewrite_format(text: &str) -> Result<(), String> {
+    for (index, part) in unmarked(text).split_inclusive('\n').enumerate() {
+        let line = part
+            .strip_suffix("\r\n")
+            .or_else(|| part.strip_suffix('\n'))
+            .unwrap_or(part);
+        let body = line.trim_start_matches(char::is_whitespace);
+        let indentation = &line[..line.len() - body.len()];
+        let repair = if line.contains('\r') {
+            "has a carriage return without a line feed, so use LF or CRLF line endings."
+        } else if indentation.contains('\t') || tab_after_list_dash(body) {
+            "has a tab in its indentation, so replace the tab with spaces."
+        } else if line.chars().any(|c| c != '\t' && unreadable(c)) {
+            "has a raw control character, so remove it or use a YAML escape."
+        } else {
+            continue;
+        };
+        return Err(format!("settings.yaml line {} {repair}", index + 1));
+    }
+    Ok(())
+}
+
+/// A block list can nest on the same line, as in `- - item`.
+fn tab_after_list_dash(mut body: &str) -> bool {
+    while let Some(after_dash) = body.strip_prefix('-') {
+        let next = after_dash.trim_start_matches(' ');
+        if next.starts_with('\t') {
+            return true;
+        }
+        if next.len() == after_dash.len() {
+            return false;
+        }
+        body = next;
+    }
+    false
 }
 
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
@@ -867,7 +921,14 @@ fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return Err("ambiguous separator or byte order mark in settings".into());
     }
-    single_document(text, true, allow_float)
+    single_document(
+        text,
+        Builder {
+            editing_settings: true,
+            settings_allow_float: allow_float,
+            ..Builder::default()
+        },
+    )
 }
 
 /// A tab, or a character outside what PyYAML's reader takes. The line breaks
@@ -876,22 +937,13 @@ fn unreadable(c: char) -> bool {
     !matches!(c, '\n' | '\r' | ' '..='~' | '\u{85}' | '\u{a0}'..='\u{fffd}' | '\u{10000}'..)
 }
 
-fn single_document(
-    text: &str,
-    editing_settings: bool,
-    settings_allow_float: bool,
-) -> Result<Canon, String> {
+fn single_document(text: &str, mut builder: Builder) -> Result<Canon, String> {
     // With two marks, what PyYAML does depends on its loader and on the shape
     // of the text: it can stop, read the mark into the first key, or read the
     // file well. So no answer is safe to give here.
     if unmarked(text).starts_with('\u{feff}') {
         return Err("two byte order marks at the start".into());
     }
-    let mut builder = Builder {
-        editing_settings,
-        settings_allow_float,
-        ..Builder::default()
-    };
     Parser::new_from_str(unmarked(text))
         .load(&mut builder, true)
         .map_err(|_| "invalid YAML".to_owned())?;

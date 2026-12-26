@@ -61,8 +61,8 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
     });
     let events = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
     assert_eq!(events.matches("\"day.plan\"").count(), 1, "{events}");
-    // Another block name is Python's to refuse.
-    assert_eq!(send(&state, "GET", "/api/focus/forever", ""), None);
+    // Another block name gets a native 404.
+    assert_eq!(send(&state, "GET", "/api/focus/forever", ""), Some(404));
 
     for (target, body, want) in [
         (

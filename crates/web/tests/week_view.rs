@@ -311,7 +311,10 @@ fn cases() -> Vec<Case> {
                 "name: demo\nversion: '1'\nprovides: {ladders: [ladders]}\n",
             )
             .file("plugins/demo/ladders/generic-swe.yaml", ladder.replace("Delivery and execution", "Synthetic team delivery")),
-        case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
+        // `0` reads only the base knowledge set, as Python does (#2165). Any
+        // other value is still Python's.
+        case("extra-knowledge", Same).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
+        case("extra-knowledge-named", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "1"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
         case("missing-ladder", Same).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
@@ -337,9 +340,12 @@ fn cases() -> Vec<Case> {
         case("bare-skipped-pin", Python)
             .bare()
             .pin("2026-03-08T02:30"),
-        case("bare-extra-knowledge", Python)
+        case("bare-extra-knowledge", Same)
             .bare()
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
+        case("bare-extra-knowledge-named", Python)
+            .bare()
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", "1"),
         // `day/` is a link to nowhere: nothing is written first.
         case("bare-day-link", Python).bare().file(DAY_LINK, ""),
         // Right now: each thing `next_step` can say.

@@ -58,11 +58,41 @@ impl Rules {
         }
         chars.into_iter().collect()
     }
+
+    /// `redact` when no term order is safe: the matches of all terms on the
+    /// unchanged text, with overlapping ones merged, so no part of one stays.
+    pub fn redact_union(&self, text_in: &str, terms: &[String]) -> String {
+        if self.find_leaks(text_in, terms).is_empty() {
+            return text_in.to_owned();
+        }
+        let chars: Vec<char> = text::normalize(text_in).chars().collect();
+        let mut spans: Vec<(usize, usize)> = terms
+            .iter()
+            .flat_map(|t| self.match_spans(t, &chars))
+            .collect();
+        spans.sort_unstable();
+        let mut out = String::new();
+        let mut at = 0;
+        for (start, end) in spans {
+            if start >= at {
+                out.extend(&chars[at..start]);
+                out.push_str(REDACTED);
+            }
+            at = at.max(end);
+        }
+        out.extend(&chars[at..]);
+        out
+    }
 }
 
 /// `privacy.redact` with CPython's rules.
 pub fn redact(text_in: &str, terms: &[String]) -> String {
     Rules::python().redact(text_in, terms)
+}
+
+/// `Rules::redact_union` with CPython's rules.
+pub fn redact_union(text_in: &str, terms: &[String]) -> String {
+    Rules::python().redact_union(text_in, terms)
 }
 
 /// `re` `\w` in a str pattern: `isalnum` or `_`.

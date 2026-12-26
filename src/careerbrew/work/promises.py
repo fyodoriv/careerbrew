@@ -339,7 +339,7 @@ def close(name: str, how: str = "done") -> None:
         raise projects.ProjectError(f"a promise closes as {' or '.join(CLOSED)}")
     _get(name)
     projects.close_promise(name, how)
-    if how == "done":  # a fixed action id per branch: event fields are allow-listed short ids (test_projects.py)
+    if how == "done":  # a fixed action id per branch: event fields are allow-listed short ids (test_telemetry.py)
         events.emit("work.promise", status="ok", action="done", count=1)
     else:
         events.emit("work.promise", status="ok", action="dropped", count=1)

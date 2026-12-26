@@ -193,7 +193,7 @@
         "stdout": "no draft was shown for 2026-11-20: show the PM update first (Day log in the web app, or `careerbrew day send` without --yes)\n"
       },
       "served": true,
-      "start": "4a40ac4b2304670014f660de952cb49729985c6ab50005a353b4caba84eb6c76"
+      "start": "2755c2d22e0e3d306642041c830a797cb454f21883f5e8eae70eea0416271d19"
     },
     "interrupted_end_json_reports_running_loops#0": {
       "args": [

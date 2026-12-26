@@ -11,6 +11,7 @@ pub mod difflib;
 pub mod done_elsewhere;
 pub mod focus;
 pub mod handoff;
+mod impact;
 pub mod inbox;
 pub mod loader;
 pub mod log_build;
@@ -35,6 +36,7 @@ pub mod watch;
 
 use careerbrew_career::py;
 pub use careerbrew_feed::{FeedError as DayError, Result};
+use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime};
 use serde_json::Value;
 use std::path::Path;
@@ -54,6 +56,40 @@ pub fn py_str(value: &Value) -> Option<String> {
         Value::String(text) => Some(text.clone()),
         other => py_repr(other),
     }
+}
+
+/// `py_str` of a value that keeps its key order, so any object prints.
+pub fn py_str_ordered(value: &Canon) -> Option<String> {
+    match value {
+        Canon::Str(text) => Some(text.clone()),
+        other => py_repr_ordered(other),
+    }
+}
+
+fn py_repr_ordered(value: &Canon) -> Option<String> {
+    Some(match value {
+        Canon::List(items) => {
+            let items = items
+                .iter()
+                .map(py_repr_ordered)
+                .collect::<Option<Vec<_>>>()?;
+            format!("[{}]", items.join(", "))
+        }
+        Canon::Map(pairs) => {
+            let pairs = pairs
+                .iter()
+                .map(|(key, item)| {
+                    Some(format!(
+                        "{}: {}",
+                        py_repr_ordered(key)?,
+                        py_repr_ordered(item)?
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            format!("{{{}}}", pairs.join(", "))
+        }
+        other => py_repr(&careerbrew_setup::value::from_canon(other))?,
+    })
 }
 
 fn py_repr(value: &Value) -> Option<String> {

@@ -396,11 +396,32 @@ fn pm_checks_need_facts_and_each_edited_line_gets_a_rule() {
     let draft = lines(&h, &day(std::slice::from_ref(&row), &[], json!({})), "").join("\n");
     assert!(draft.contains("In draft"), "{draft}");
     let status = json!({"kind": "item", "title": "All tickets closed, no action needed"});
-    let kept =
-        json!({"kind": "item", "title": "Fixed recovery so no action is required from the owner"});
-    let draft = lines(&h, &day(&[status, kept], &[], json!({})), "").join("\n");
-    assert!(!draft.contains("no action needed"), "{draft}");
-    assert!(draft.to_lowercase().contains("fixed recovery"), "{draft}");
+    for (title, kept_fragment) in [
+        (
+            "Fixed recovery so no action is required from the owner",
+            "fixed recovery",
+        ),
+        (
+            "Fixed recovery: no action is required from the owner",
+            "no action",
+        ),
+        (
+            "fix: no action is required from the owner on restart",
+            "no action",
+        ),
+        (
+            "Status page: fixed recovery; no action required from the owner",
+            "fixed recovery",
+        ),
+    ] {
+        let kept = json!({"kind": "item", "title": title});
+        let draft = lines(&h, &day(&[status.clone(), kept], &[], json!({})), "").join("\n");
+        assert!(
+            !draft.to_lowercase().contains("no action needed"),
+            "{draft}"
+        );
+        assert!(draft.to_lowercase().contains(kept_fragment), "{draft}");
+    }
 
     let edit = |shown: &str, body: &str| {
         pm_learn::edit_rules(&[
@@ -419,6 +440,7 @@ fn pm_checks_need_facts_and_each_edited_line_gets_a_rule() {
         .iter()
         .any(|r| r["rule"].as_str().unwrap().contains("draft")));
     assert!(edit("Owner's unchanged line", "Owner's unchanged line").is_empty());
+    assert_eq!(pm_learn::MIN_TIMES, 2);
     let change = |shown: &str, body: &str| edit(shown, body)[0]["change"].clone();
     assert_eq!(change("a: keep\nb: remove", "a: keep"), "remove");
     assert_eq!(change("a: keep", "a: keep\nc: add"), "add");

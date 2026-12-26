@@ -1,3 +1,4 @@
 crates/day/src/pm_report.rs,port,rust-17,Write the PM update and its owner notes
 crates/day/tests/pm_report.rs,keep-native,rust-00,Compare the PM report with Python's recorded outputs
 crates/day/tests/fixtures/pm_report.json,keep-native,rust-00,Hold Python's recorded PM report answers
+crates/day/src/impact.rs,keep-native,rust-00,Read task impact records as Python prints them (#2274)

@@ -217,9 +217,7 @@ impl Gate {
                 &[
                     "-u",
                     "CAREERBREW_PUBLIC_CARDS",
-                    "uv",
-                    "run",
-                    "careerbrew",
+                    "scripts/native.sh",
                     "cards",
                     "public-check",
                 ],

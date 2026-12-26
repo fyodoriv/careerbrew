@@ -544,7 +544,16 @@ fn scaffold(
         return None;
     }
     let dest = PathBuf::from(&folder);
-    if !outside_root(&dest.join("careerbrew-plugin.yaml"), &ctx.root)? {
+    // Like Python: inside the data folder, only a folder it never encrypts.
+    let manifest = dest.join("careerbrew-plugin.yaml");
+    let never_sealed = ["logs", "out", ".edit", "plugins", "career-ops"];
+    let full = super::rust28c_policy::resolved(&manifest)?;
+    let plain_folder = ctx.root.canonicalize().ok().is_some_and(|root| {
+        never_sealed
+            .iter()
+            .any(|name| full.starts_with(root.join(name)))
+    });
+    if !outside_root(&manifest, &ctx.root)? && !plain_folder {
         return blame("plugin folder is inside the data folder");
     }
 
@@ -587,6 +596,9 @@ fn scaffold(
     let corporate = role == "corporate";
 
     // `settings.yaml`: `run_pages`, then the plugin's ladder default.
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let settings_path = ctx.root.join("settings.yaml");
     let scaffold_settings = || {
         let mut settings = match store

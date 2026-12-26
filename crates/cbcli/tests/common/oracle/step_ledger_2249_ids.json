@@ -1,0 +1,158 @@
+{
+  "cases": {
+    "day_inbox_lists_a_proposal_with_any_text_id#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "ids-words",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1944 26b7edc7bf091485",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 404 0bb92ba6bdffeff8"
+        ],
+        "stdout": "proposal agent-task-8a6a3463  agent-task  (accept or dismiss)\nproposal agent-task-80aa829a  agent-task  (accept or dismiss)\nproposal agent-task-8c65277f  agent-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "46e259b7d8e8a84d450162cfe3e4c6d1adcb3b1111596d5c3b7a1115e3069853"
+    },
+    "day_inbox_lists_a_proposal_with_any_text_id#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "ids-unicode",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1557 68d26a20de5a84ef",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 287 0072b2f2efc91da8"
+        ],
+        "stdout": "proposal agent-task-46d2899c  agent-task  (accept or dismiss)\nproposal agent-task-4ede5ade  agent-task  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "9388a16f5e703b20096067dba770d6d5d2b1677c86608472a5882e6a512dae7a"
+    },
+    "day_inbox_lists_a_proposal_with_any_text_id#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "ids-group",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1914 3125be4ed8b81dab",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 395 656bb3bf7778bf5b"
+        ],
+        "stdout": "group    grp-3bfc339156       agent-task  (3 alike: day accept-all or dismiss-all grp-3bfc339156 --yes --count 3)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "db0542d65192d6e82d48b3ce452524593b214893946082ad41ebc4f249ff268b"
+    },
+    "terminal/day_inbox_lists_a_proposal_with_any_text_id#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "ids-words"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1944 26b7edc7bf091485",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 404 0bb92ba6bdffeff8"
+          ],
+          "stdout": "proposal agent-task-8a6a3463  Plan old-7: Synthetic old task (added by agent: synthetic reason)  (accept or dismiss)\n         why: an agent added it: synthetic reason\n         from: an agent\n         accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.\n         dismiss: Sets the task to dismissed; it is never planned.\nproposal agent-task-80aa829a  Plan T9: Synthetic capital task (added by agent: another reason)  (accept or dismiss)\n         why: an agent added it: another reason\n         from: an agent\n         accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.\n         dismiss: Sets the task to dismissed; it is never planned.\nproposal agent-task-8c65277f  Plan t: Synthetic bare task (added by agent: third reason)  (accept or dismiss)\n         why: an agent added it: third reason\n         from: an agent\n         accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.\n         dismiss: Sets the task to dismissed; it is never planned.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "1be1ec4f07e405ffad062b17771cc66bb8c1681af276e0244dbf40e383f9544e"
+    },
+    "terminal/day_inbox_lists_a_proposal_with_any_text_id#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "ids-unicode"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1557 68d26a20de5a84ef",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 287 0072b2f2efc91da8"
+          ],
+          "stdout": "proposal agent-task-46d2899c  Plan t١: Synthetic digit task (added by agent: synthetic reason)  (accept or dismiss)\n         why: an agent added it: synthetic reason\n         from: an agent\n         accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.\n         dismiss: Sets the task to dismissed; it is never planned.\nproposal agent-task-4ede5ade  Plan план a: Synthetic spaced task (added by agent: another reason)  (accept or dismiss)\n         why: an agent added it: another reason\n         from: an agent\n         accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.\n         dismiss: Sets the task to dismissed; it is never planned.\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "b9e9048556380bc7df7f691c5743b4b56d27e1c06915f8e668aa40258d91c0d6"
+    },
+    "terminal/day_inbox_lists_a_proposal_with_any_text_id#5": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "inbox"
+          ],
+          "ids-group"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1914 3125be4ed8b81dab",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 395 656bb3bf7778bf5b"
+          ],
+          "stdout": "group    grp-3bfc339156       Plan 3 tasks an agent added  (3 alike: day accept-all or dismiss-all grp-3bfc339156 --yes --count 3)\n         why: an agent added them: one reason\n         from: an agent\n         accept all: Moves all 3 tasks from proposed to open, so they show in Week and the planner can schedule them.\n         dismiss all: Sets all 3 tasks to dismissed; they are never planned.\n         each: careerbrew day inbox --group grp-3bfc339156\nproposal goal-c0a5abd6        New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)  (accept or dismiss)\n         why: Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\n         from: careerbrew: your promotion gaps\n         accept: Adds it to your upcoming goals (Goals view), with 30 minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are.\n"
+        }
+      },
+      "start": "3712ffbcd4387ff78d78ec0465daf48cf2ab8d7b5796a7a380c5e4188b56ee7b"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

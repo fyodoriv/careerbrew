@@ -347,3 +347,94 @@ fn a_connector_the_plugin_policy_leaves_out_is_refused_before_any_token_read() {
     }
     assert!(!home.events().contains("secret.missing"));
 }
+
+/// A home whose connector checks read the recorded HTTP answers.
+fn jira_home() -> Home {
+    let mut home = Home::new(true);
+    let answers = repo().join("tests/fixtures/http");
+    home.env = vec![
+        ("CAREERBREW_HTTP_FIXTURES", answers.display().to_string()),
+        ("CB_JIRA", "synthetic-scoped-token".to_owned()),
+    ];
+    home
+}
+
+fn connect_jira(home: &Home, site: &str, more: &[&str]) -> Output {
+    let mut args = vec![
+        "connect",
+        "jira",
+        "--ref",
+        "env:CB_JIRA",
+        "--base-url",
+        site,
+    ];
+    args.extend(more);
+    home.run(&args)
+}
+
+#[test]
+fn a_scoped_token_switches_to_the_gateway() {
+    let home = jira_home();
+    let out = connect_jira(
+        &home,
+        "https://scoped.atlassian.example.com",
+        &["--email", "me@example.com"],
+    );
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        text.contains("id.atlassian.com/manage-profile/security/api-tokens"),
+        "{text}"
+    );
+    assert!(text.contains("through the API gateway"), "{text}");
+    let saved = fs::read_to_string(home.data().join(CONNECTORS)).unwrap();
+    assert!(
+        saved.contains("base_url: https://api.atlassian.com/ex/jira/synthetic-cloud-1\n"),
+        "{saved}"
+    );
+    assert!(saved.contains("email: me@example.com\n"), "{saved}");
+}
+
+#[test]
+fn a_token_that_fails_the_who_am_i_check_is_not_saved() {
+    let home = jira_home();
+    let out = connect_jira(
+        &home,
+        "https://bad.atlassian.example.com",
+        &["--email", "me@example.com"],
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        stdout(&out).contains("FAIL  jira rejected the token"),
+        "{out:?}"
+    );
+    assert!(!home.has(CONNECTORS));
+}
+
+#[test]
+fn a_missing_email_is_named_with_its_fix() {
+    let home = jira_home();
+    let out = connect_jira(&home, "https://jira.example.com", &[]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(stdout(&out).contains("missing --email"), "{out:?}");
+    assert!(!home.has(CONNECTORS));
+}
+
+/// `PATH` is a variable that is always set, so no test has to set one.
+#[test]
+fn the_status_of_an_unready_connector_gives_the_steps() {
+    let status = |cfg: Value| careerbrew_sources::connectors::status(&cfg).unwrap();
+    let unready = status(
+        json!({"kind": "jira", "token": "env:CB_SYNTHETIC_UNSET", "base_url": "https://x.example.com"}),
+    );
+    assert_eq!(unready["ready"], false, "{unready}");
+    assert_eq!(unready["missing"], json!(["email"]), "{unready}");
+    assert!(
+        unready["steps"][1]
+            .as_str()
+            .is_some_and(|step| step.contains("careerbrew connect jira")),
+        "{unready}"
+    );
+    let ready = status(json!({"kind": "github", "token": "env:PATH", "user": "me"}));
+    assert_eq!(ready["ready"], true, "{ready}");
+}

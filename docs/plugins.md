@@ -2,7 +2,7 @@
 
 A plugin layers company content on top of careerbrew without putting it in this repo. Name the repo `careerbrew-<org>` and keep it private.
 
-Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
+Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`. The folders careerbrew never encrypts (such as `plugins/` and `out/`) are not protected.
 
 A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds. Existing evidence files stay in their plugin. The native scaffold checks installed ladder IDs before writing. A conflicting or unsupported ladder declaration hands over to Python.
 
@@ -107,6 +107,9 @@ Each object's `event` contains the event name, allowlisted properties and a
 random install ID. The envelope includes the event time in epoch seconds,
 `host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
 `error_logs: true` includes the exception class of a failed web control.
+
+Use the native CLI for `plugin add` and `plugin refresh` with a company
+sink. The legacy Python CLI refuses `splunk-hec` and `off` (#2202).
 
 On a corporate machine, list the collector by its exact host in
 `allowed_hosts`, including loopback. The sender checks policy and consent before

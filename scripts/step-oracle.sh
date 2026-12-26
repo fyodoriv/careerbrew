@@ -204,16 +204,16 @@ stage_answers() {
     echo "changed=$changed" >> "${GITHUB_OUTPUT:?}"
 }
 
-# A test may construct a Python command inside an oracle callback. Reject
-# execution during replay, including absolute paths and ignored failures.
-without_python() {
+# Reject the Python interpreter and installed console during replay,
+# including absolute paths and ignored failures.
+without_live_cli() {
     local label=$1 trace="$scratch/exec" status=0
     shift
     if [[ $trace_replay == true ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
         [[ -s $trace ]] || return 1
-        if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
-            echo "$label: live Python during replay. Move that test to a separate file." >&2
+        if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?(python([0-9]+(\.[0-9]+)*)?|\.venv/bin/careerbrew)"' "$trace"; then
+            echo "$label: live Python or console during replay." >&2
             return 64
         else
             [[ $? == 1 ]] || return 1
@@ -243,14 +243,17 @@ replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     if [[ $trace_replay == true ]]; then
         # Prove the tracer sees an absolute path even if the parent ignores the result.
-        ln -s /bin/true "$scratch/python3.12"
-        control=0
-        without_python control bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
-        if [[ $control != 64 || $(<"$scratch/control.err") != 'control: live Python during replay.'* ]]; then
-            echo 'Live Python replay control failed' >&2
-            exit 1
-        fi
-        echo 'Replay control detected a Python child whose parent returned success'
+        mkdir -p "$scratch/.venv/bin"
+        for executable in python3.12 .venv/bin/careerbrew; do
+            ln -s /bin/true "$scratch/$executable"
+            control=0
+            without_live_cli control bash -c '"$1" || :; exit 0' _ "$scratch/$executable" 2>"$scratch/control.err" || control=$?
+            if [[ $control != 64 || $(<"$scratch/control.err") != 'control: live Python or console during replay.'* ]]; then
+                echo "Replay control failed for $executable" >&2
+                exit 1
+            fi
+            echo "Replay control detected $executable although its parent returned success"
+        done
     fi
     if [[ $mode == hosted ]]; then
         hosted_controls
@@ -272,7 +275,7 @@ replay|hosted)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! without_python "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        if ! without_live_cli "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2

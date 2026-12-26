@@ -1,0 +1,19 @@
+{
+  "cases": {
+    "encrypt-key": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 1;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 105"
+        ],
+        "stdout": "encrypted 1 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "start": "d87f17303fc208a6b3ec66b1caeec9120afe5c25dd2b4a9e1418d05a56a1a033"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

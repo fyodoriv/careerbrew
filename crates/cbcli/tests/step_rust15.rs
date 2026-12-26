@@ -1216,6 +1216,105 @@ fn day_update_matches_python() {
 }
 
 #[test]
+fn day_check_and_update_name_invalid_step_declarations() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "bad-step-declarations",
+        cli: &[],
+        files: PLAIN,
+    });
+    for (fields, message) in [
+        (
+            "    verify: 3\n",
+            "`verify` must be a command, such as `careerbrew feed check`",
+        ),
+        (
+            "    verify: ''\n",
+            "`verify` must be a command, such as `careerbrew feed check`",
+        ),
+        ("    verify: \"echo '\"\n", "`verify` has an unclosed quote"),
+        (
+            "    timeout: 0\n",
+            "`timeout` is whole minutes from 1 to 1440, for example `timeout: 30`",
+        ),
+        (
+            "    timeout: 30m\n",
+            "`timeout` is whole minutes from 1 to 1440, for example `timeout: 30`",
+        ),
+        (
+            "    longRunning: true\n    timeout: 30\n",
+            "a long-running step never ends, so it takes no `timeout`",
+        ),
+    ] {
+        plant(
+            &h,
+            "settings.yaml",
+            &format!("work_steps:\n  - step: /a\n{fields}"),
+        );
+        for (args, story) in [
+            (&["day", "check", "--json"][..], "US-100"),
+            (
+                &["day", "update", "/careerbrew", "--status", "running"][..],
+                "US-94",
+            ),
+        ] {
+            let got = observe(&h, args, &Side::Native);
+            assert_eq!(got.code, Some(2), "{fields} {args:?}");
+            assert_eq!(
+                got.stdout,
+                format!("error: work step /a from settings: {message} (breaks {story})\n")
+            );
+            assert!(!h.data.join("day/work-2026-11-20.json").exists());
+        }
+    }
+
+    // Argument validation comes before the plan, even while a bad step is configured.
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let got = cmd
+        .args([
+            "day",
+            "update",
+            "/careerbrew",
+            "--status",
+            "failed",
+            "--error-class",
+            "cosmic",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(got.status.code(), Some(2));
+    assert!(got.stdout.is_empty());
+    let error = String::from_utf8(got.stderr).unwrap();
+    assert!(error.ends_with(
+        "careerbrew day update: error: argument --error-class: invalid choice: 'cosmic' (choose from env, auth, network, conflict, tool)\n"
+    ), "{error}");
+}
+
+#[test]
+fn day_update_names_a_step_that_waits_for_itself() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "step-waits-for-itself",
+        cli: &[],
+        files: PLAIN,
+    });
+    plant(
+        &h,
+        "settings.yaml",
+        "work_steps:\n  - step: /a\n    after: /a\n",
+    );
+    let args = ["day", "update", "/careerbrew", "--status", "running"];
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(2));
+    assert!(
+        got.stdout.contains("wait for each other") && got.stdout.contains("breaks US-94"),
+        "{got:?}"
+    );
+    assert!(!h.data.join("day/work-2026-11-20.json").exists());
+}
+
+#[test]
 fn day_update_keeps_completed_durations_on_summary_edits() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -1493,6 +1592,31 @@ fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
             }
             assert_eq!(result.files, before.files);
         }
+    }
+}
+
+/// Python reads a day file from days ago that is not a map as empty (#2110).
+#[test]
+fn day_writers_read_an_old_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-old-damaged",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/work-2026-11-17.json", "[1]")],
+    });
+    for argv in [
+        &["day", "update", "/careerbrew", "--status", "done"][..],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "What next?",
+            "--recheck",
+            "https://example.com",
+        ][..],
+    ] {
+        assert_same(&home, argv, true, "an old day file that is not a map");
     }
 }
 
