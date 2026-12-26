@@ -14437,6 +14437,8 @@ A hand-over writes nothing (#2262):
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
 `day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
+`day run` and `day update` do the same for today's and yesterday's file (#2413); `day question add` still hands those two over.
+On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
 
 ## Stories run the native program (#2246)
 

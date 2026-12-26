@@ -1474,16 +1474,25 @@ fn pm_promise_ok(promise: &Canon) -> bool {
 }
 
 /// The day command reads today's file and carries from yesterday's. A damaged
-/// one gets another answer, or other words, from Python.
-pub(super) fn recent_day_files_ok(root: &Path) -> bool {
+/// one gets another answer, or other words, from Python. With `any_shape`, one
+/// that parses and is no map passes: Python reads it as empty (#2413).
+pub(super) fn recent_day_files_ok(root: &Path, any_shape: bool) -> bool {
     let today = careerbrew_workday::today();
     [Some(today), today.pred_opt()]
         .into_iter()
         .flatten()
         .all(|day| {
             let rel = format!("day/work-{day}.json");
-            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+            !root.join(&rel).exists()
+                || read_json(root, &rel)
+                    .is_some_and(|got| any_shape || matches!(got, Canon::Map(_)))
         })
+}
+
+/// Python never reads job-search state on a corporate machine, so a damaged
+/// file there stops nothing (#2411).
+fn unread_search(rel: &str) -> bool {
+    rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1879,6 +1888,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            empty_days: true,
             team: true,
             ..day_opts()
         },
@@ -1969,6 +1979,9 @@ pub(super) struct Opts {
     pub(super) kept_plans: bool,
     /// Check and update report invalid step declarations to the caller.
     pub(super) step_errors: bool,
+    /// A status file that is no map reads as empty on every day, as Python
+    /// reads it: `day run` and `day update` (#2413).
+    pub(super) empty_days: bool,
 }
 
 impl Opts {
@@ -2013,7 +2026,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && other_record(root, rel))
+            || (opts.records && (other_record(root, rel) || unread_search(rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -2030,7 +2043,7 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
-    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days) {
         return None;
     }
     if opts.records {
@@ -2083,8 +2096,8 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
             // Python reads an older file that is not a map as empty (#2110).
-            // Only `day update` and `day question add` rely on that.
-            let empty_day = opts.linked_day && n > 1 && !data.is_object();
+            // `day question add` takes that only before yesterday.
+            let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
             if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
@@ -2640,8 +2653,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
-            // Python reads an older record that is not a map as empty (#2110).
-            Ok(_) if offset > 1 => {}
+            // Python reads a record that is not a map as empty (#2110, #2413).
+            // The plan says which commands take one of today or yesterday.
+            Ok(_) => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
@@ -2709,6 +2723,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         team: true,
         linked_day: true,
         step_errors: true,
+        empty_days: true,
         ..day_opts()
     };
     let plan = match plan_result(ctx, opts)? {
