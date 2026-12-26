@@ -3,9 +3,6 @@
 //! tests assert. Synthetic fixtures only.
 mod common;
 #[allow(dead_code)]
-#[path = "common/oracle.rs"]
-mod oracle;
-
 use common::*;
 use serde_json::Value;
 use std::fs;
@@ -18,7 +15,8 @@ const RULES: &str = "rules:\n  - {name: family, when: {text: [dentist]}, persona
 
 fn home(sealed: bool, files: &[(&str, &str)]) -> Home {
     strict(NOW);
-    let mut h = oracle::prepare_setup(&Setup {
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let mut h = prepare_setup(&Setup {
         id: "map-72",
         cli: &[],
         files: &[],

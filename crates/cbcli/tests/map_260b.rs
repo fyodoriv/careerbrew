@@ -4,9 +4,6 @@
 //! remote.
 mod common;
 #[allow(dead_code)]
-#[path = "common/oracle.rs"]
-mod oracle;
-
 use common::*;
 use serde_json::{json, Value};
 use std::fs;
@@ -18,7 +15,8 @@ const CANARY: &str = "zebraquartz";
 
 fn home(id: &'static str, settings: &str) -> Home {
     strict(NOW);
-    let mut h = oracle::prepare_setup(&Setup {
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let mut h = prepare_setup(&Setup {
         id,
         cli: &[],
         files: &[],
