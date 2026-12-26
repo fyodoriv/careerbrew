@@ -152,7 +152,7 @@ These checks cannot prevent a same-account replacement between the check and the
 They do not serialize deployer reads.
 See `metadata_tests` in `crates/setup/src/plugins.rs`.
 
-Update-only checkout discovery shares a lookup only within that invocation and drops it before refresh. Update-only may reuse a successful refresh for 30 minutes after rediscovery and local Git checks. A skip never renews the stamp. Never reuse discovery results across refreshes or later runs (`test_issue_426.py`).
+Update-only checkout discovery shares a lookup only within that invocation and drops it before refresh. Update-only may reuse a successful refresh for 30 minutes after rediscovery and local Git checks. A skip never renews the stamp. Never reuse discovery results across refreshes or later runs (`crates/cbcli/tests/refresh_cache_proofs.rs`).
 
 The Rust inventory gate checks source assignments against the staged Git index; stage new source paths and their assignments together.
 It also checks embedded code lines (an interpreter with `-c` or `-e`, in shell or
