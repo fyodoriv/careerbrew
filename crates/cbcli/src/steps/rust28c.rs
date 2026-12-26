@@ -1492,11 +1492,12 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// The first lock file of the day that cannot be opened, as Python words it.
-/// Python stops on it, for three of them after a part of the end is written;
-/// native stops before the first write.
-pub(super) fn day_lock_error(root: &Path, day: &str) -> Option<String> {
-    [
+/// What Python says for the first lock file of the day that it may not open.
+/// It stops there, for three of them after a part of the end is written;
+/// native stops before the first write. None hands over: any other fault, such
+/// as a folder in the place of a lock, ends Python with a traceback.
+pub(super) fn day_lock_error(root: &Path, day: &str) -> Option<Option<String>> {
+    let failed = [
         format!("day/.work-{day}.json.lock"),
         format!("day/.handoff-{day}.json.lock"),
         "work/.sessions.json.lock".to_owned(),
@@ -1507,11 +1508,21 @@ pub(super) fn day_lock_error(root: &Path, day: &str) -> Option<String> {
     .find_map(|path| {
         std::fs::symlink_metadata(&path).ok()?;
         let error = std::fs::OpenOptions::new().append(true).open(&path).err()?;
-        let text = error.to_string();
-        let reason = text.split(" (os error").next().unwrap_or(&text);
-        let code = error.raw_os_error().unwrap_or_default();
-        Some(format!("[Errno {code}] {reason}: '{}'", path.display()))
-    })
+        Some((path, error))
+    });
+    let Some((path, error)) = failed else {
+        return Some(None);
+    };
+    if error.kind() != std::io::ErrorKind::PermissionDenied {
+        return None;
+    }
+    let text = error.to_string();
+    let reason = text.split(" (os error").next().unwrap_or(&text);
+    let code = error.raw_os_error().unwrap_or_default();
+    Some(Some(format!(
+        "[Errno {code}] {reason}: '{}'",
+        path.display()
+    )))
 }
 
 /// Checks that the data folder holds no career data other than

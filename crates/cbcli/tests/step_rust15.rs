@@ -3360,10 +3360,10 @@ fn the_plan_log_and_end_serve_the_used_home() {
     }
 }
 
-/// Python's log has no quarter line for a level that the ladder lacks, so
-/// such a home stays with it (#1995).
+/// A level that the ladder lacks gives a log with no quarter line, natively
+/// as in Python (#1995).
 #[test]
-fn the_day_log_leaves_an_unknown_level_to_python() {
+fn the_day_log_serves_an_unknown_level() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
     for used_home in [false, true] {
@@ -3382,7 +3382,7 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
         // A hand-over must add no event, so drop the rows of the setup.
         let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
         keep(&home);
-        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+        assert!(assert_same(&home, &["day", "log"], true, "unknown level"));
     }
 }
 
@@ -3390,7 +3390,7 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
 #[test]
 fn the_day_log_reads_the_level_that_the_team_names() {
     strict(NOW);
-    for (level, native) in [("staff", true), ("nope", false)] {
+    for level in ["staff", "nope"] {
         let teams = format!("sample-team:\n  target_level: {level}\n");
         let home = prepare_setup(&Setup {
             id: "team-level",
@@ -3413,8 +3413,8 @@ fn the_day_log_reads_the_level_that_the_team_names() {
             ],
         });
         plant(&home, "plugins/sample/teams.yaml", &teams);
-        let served = assert_same(&home, &["day", "log"], false, "team level");
-        assert_eq!(served, native, "team level {level}");
+        let served = assert_same(&home, &["day", "log"], true, "team level");
+        assert!(served, "team level {level}");
     }
 }
 
