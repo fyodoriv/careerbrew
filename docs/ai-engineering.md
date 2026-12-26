@@ -46,7 +46,7 @@ The text is our own. No guide is copied.
 ## The text is also read at work
 
 The course text does not talk about interviews or a job hunt.
-`tests/unit/test_ai_course.py` scans the cards, concepts, AI drills, their rubrics and the AI exercises.
+`crates/exercises/tests/wrong_answers.rs`, `crates/cbcli/tests/lesson_names.rs` scans the cards, concepts, AI drills, their rubrics and the AI exercises.
 The card heading `## In the interview` is the one exception: every deck shares it.
 A line that points past the card starts with "To go deeper". The older label "Follow-ups ask" is a blocked word in [`work-safe-words.yaml`](../config/work-safe-words.yaml), and the hosted story test `us-136` fails on a card that has it.
 
@@ -65,7 +65,7 @@ The hosted tests (`xtask/tests/mutate_exercises.rs`) run the same check on every
 When one passes, add a test.
 If the change answers like the reference, list it with one line of why in `scripts/mutate-exercises-equivalent.yaml`.
 
-`tests/unit/test_ai_course.py` also grades an empty answer and one that always returns the first expected value.
+`crates/exercises/tests/wrong_answers.rs`, `crates/cbcli/tests/lesson_names.rs` also grades an empty answer and one that always returns the first expected value.
 No exercise accepts either.
 
 ## How to start

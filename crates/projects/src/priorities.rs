@@ -147,8 +147,8 @@ pub fn migrate_link(task: &mut Value) {
         })
     {
         links.insert(0, json!({"label": "", "url": crate::chars(&old, 300)}));
+        task["links"] = Value::Array(links);
     }
-    task["links"] = Value::Array(links);
 }
 
 pub fn load(root: &Path) -> Result<Vec<Value>> {

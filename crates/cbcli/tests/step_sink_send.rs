@@ -1,0 +1,345 @@
+//! `tests/unit/test_telemetry_sink.py`: with a company sink set, events go to
+//! that collector or nowhere, and never to PostHog. No Python runs.
+mod port_home;
+use port_home::{Home, Ran};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+const NOW: &str = "2026-10-20T09:00:00";
+const LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
+);
+const YES: (&str, &str) = ("settings.yaml", "telemetry_consent: 'yes'\n");
+const STAMPED: (&str, &str) = (
+    "telemetry.json",
+    "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+);
+const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
+const CANARY: &str = "CANARY-HEC-TOKEN-7Q9F";
+const EVENT: &str =
+    r#"{"ts":"2099-01-01T00:00:00Z","event":"cli.run","command":"start","ok":true}"#;
+const SINK_SET: &str = "nothing sent: a plugin telemetry sink is set";
+const FORBIDDEN: &str = "nothing sent: a plugin policy forbids telemetry on this machine";
+
+fn manifest(policy: &str) -> String {
+    format!("name: demo\nversion: '1'\npolicy:\n  {policy}\n")
+}
+
+type Seen = Arc<Mutex<Vec<String>>>;
+
+/// A local collector. It keeps each request, runs `then`, and answers code 0.
+fn collector(then: impl Fn() + Send + 'static) -> (String, Seen) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!(
+        "http://{}/services/collector/event",
+        listener.local_addr().unwrap()
+    );
+    let seen: Seen = Arc::default();
+    let kept = seen.clone();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut bytes = Vec::new();
+            let mut buffer = [0u8; 4096];
+            loop {
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                bytes.extend_from_slice(&buffer[..read]);
+                let text = String::from_utf8_lossy(&bytes);
+                let done = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    let length = head
+                        .lines()
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, digits)| digits.trim().parse::<usize>().ok());
+                    body.len() >= length.unwrap_or(0)
+                });
+                if read == 0 || done {
+                    break;
+                }
+            }
+            kept.lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&bytes).into_owned());
+            then();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{\"code\":0}");
+        }
+    });
+    (url, seen)
+}
+
+/// A home with a saved yes and a key, so only the plugin can stop a send, and
+/// a PostHog stand-in.
+struct Sent {
+    home: Home,
+    posthog: (String, Seen),
+    events: &'static str,
+}
+
+impl Sent {
+    fn new(policy: &str) -> Self {
+        Self::with(policy, || ())
+    }
+    fn with(policy: &str, then: impl Fn() + Send + 'static) -> Self {
+        let text = manifest(policy);
+        Self {
+            home: Home::new(&[LOCK, YES, STAMPED, (MANIFEST, &text)]),
+            posthog: collector(then),
+            events: "on",
+        }
+    }
+    fn hec(url: &str) -> String {
+        format!("telemetry_sink: {{kind: splunk-hec, url: '{url}', token: 'env:CB_HEC', consent: managed}}")
+    }
+    fn run(&self, args: &[&str]) -> Ran {
+        let envs = [
+            ("DO_NOT_TRACK", "0"),
+            ("CB_HEC", CANARY),
+            ("CAREERBREW_EVENTS", self.events),
+            ("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key"),
+            ("CAREERBREW_TELEMETRY_URL", self.posthog.0.as_str()),
+        ];
+        self.home.run_with(NOW, &envs, args)
+    }
+    fn send(&self) -> String {
+        let (code, out, err) = self.run(&["telemetry", "send"]);
+        assert_eq!(code, 0, "{out}{err}");
+        out + &err
+    }
+    fn log(&self) -> PathBuf {
+        let path = self.home.data.join("logs/events.jsonl");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    }
+    /// Appends `count` events a send may carry.
+    fn queue(&self, count: usize) {
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.log())
+            .unwrap();
+        for _ in 0..count {
+            writeln!(log, "{EVENT}").unwrap();
+        }
+    }
+    fn offset(&self, file: &str) -> u64 {
+        let state: serde_json::Value = serde_json::from_str(&self.home.read(file)).unwrap();
+        state["offset"].as_u64().unwrap()
+    }
+    fn posts(&self) -> usize {
+        self.posthog.1.lock().unwrap().len()
+    }
+}
+
+/// The control of every refusal below: with no company sink this home sends.
+#[test]
+fn a_posthog_sink_keeps_the_default_sender() {
+    let sent = Sent::new("telemetry_sink: {kind: posthog}");
+    sent.queue(1);
+    let out = sent.send();
+    assert!(out.contains("sent 1 event(s)"), "{out}");
+    assert_eq!(sent.posts(), 1);
+}
+
+#[test]
+fn a_sink_gets_the_events_and_posthog_gets_none() {
+    let (url, seen) = collector(|| ());
+    let sent = Sent::new(&Sent::hec(&url));
+    sent.send();
+    sent.queue(1);
+    let out = sent.send();
+    assert!(
+        out.starts_with("sent ") && !out.starts_with("sent 0"),
+        "{out}"
+    );
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(sent.posts(), 0);
+}
+
+#[test]
+fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
+    const UNREADABLE: &str = "nothing sent: the plugin policy is unreadable";
+    const OFF: &str = "nothing sent: telemetry is off (set by plugin demo)";
+    let (url, seen) = collector(|| ());
+    let both = format!("telemetry: false\n  {}", Sent::hec(&url));
+    for (policy, why) in [
+        ("telemetry_sink: {kind: 'off'}", OFF),
+        (
+            "telemetry_sink: {kind: file, path: /var/log/cb.jsonl}",
+            UNREADABLE,
+        ),
+        ("telemetry_sink: {}", UNREADABLE),
+        ("telemetry_sink: []", UNREADABLE),
+        ("telemetry_sink: ''", UNREADABLE),
+        ("telemetry_sink: null", UNREADABLE),
+        ("telemetry_sink: {kind: relay}", UNREADABLE),
+        (
+            "telemetry_sink: {url: 'https://splunk.example.invalid'}",
+            UNREADABLE,
+        ),
+        ("telemetry: false", FORBIDDEN),
+        (both.as_str(), OFF),
+        ("telemetry_sink: x", UNREADABLE),
+    ] {
+        let sent = Sent::new(policy);
+        sent.queue(1);
+        let out = sent.send();
+        assert!(out.contains(why), "{policy}: {out}");
+        assert_eq!(sent.posts(), 0, "{policy}");
+        assert_eq!(sent.offset("telemetry.json"), 0, "{policy}");
+        // The event waited: it leaves once the block is gone.
+        sent.home
+            .write(MANIFEST, &manifest("telemetry_sink: {kind: posthog}"));
+        sent.send();
+        assert_eq!(sent.posts(), 1, "{policy}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_damaged_plugin_list_refuses_without_moving_the_position() {
+    let sent = Sent::new("telemetry_sink: {kind: posthog}");
+    std::fs::remove_file(sent.home.data.join("telemetry.json")).unwrap();
+    sent.home.write("plugins.lock.json", "{damaged");
+    sent.queue(1);
+    let out = sent.send();
+    assert!(
+        out.contains("nothing sent: the plugin policy is unreadable"),
+        "{out}"
+    );
+    assert!(!sent.home.data.join("telemetry.json").exists());
+    assert!(!sent.home.data.join("telemetry-hec.json").exists());
+    assert_eq!(sent.posts(), 0);
+}
+
+/// Sends two batches to PostHog and writes `text` to `file` while the first
+/// one is in flight.
+fn change_between_batches(file: &str, text: String) -> (String, usize, u64) {
+    let target: Arc<Mutex<Option<PathBuf>>> = Arc::default();
+    let path = target.clone();
+    let sent = Sent::with("telemetry_sink: {kind: posthog}", move || {
+        if let Some(path) = path.lock().unwrap().as_ref() {
+            std::fs::write(path, &text).unwrap();
+        }
+    });
+    sent.queue(600);
+    *target.lock().unwrap() = Some(sent.home.data.join(file));
+    let out = sent.send();
+    (out, sent.posts(), sent.offset("telemetry.json"))
+}
+
+#[test]
+fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
+    let batch = 500 * (EVENT.len() as u64 + 1);
+    let (url, seen) = collector(|| ());
+    for (file, text, why) in [
+        (
+            MANIFEST,
+            manifest("telemetry_sink: {kind: 'off'}"),
+            SINK_SET,
+        ),
+        (MANIFEST, manifest(&Sent::hec(&url)), SINK_SET),
+        (MANIFEST, manifest("telemetry: false"), FORBIDDEN),
+        (
+            "settings.yaml",
+            "telemetry_consent: 'no'\n".to_owned(),
+            "you said no",
+        ),
+    ] {
+        let (out, posts, offset) = change_between_batches(file, text);
+        assert!(out.contains(why), "{why}: {out}");
+        assert_eq!(posts, 1, "{why}");
+        assert_eq!(offset, batch, "{why}: the first batch is saved");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// The log is a pipe, so the plugin changes after the first check and before
+/// the first request.
+#[test]
+fn a_telemetry_false_after_the_first_check_sends_nothing() {
+    let mut sent = Sent::new("telemetry_sink: {kind: posthog}");
+    sent.events = "off";
+    let log = sent.log();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&log)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let plugin = sent.home.data.join(MANIFEST);
+    let writer = std::thread::spawn(move || {
+        let mut pipe = std::fs::OpenOptions::new().write(true).open(log).unwrap();
+        std::fs::write(plugin, manifest("telemetry: false")).unwrap();
+        writeln!(pipe, "{EVENT}").unwrap();
+    });
+    let out = sent.send();
+    writer.join().unwrap();
+    assert!(out.contains(FORBIDDEN), "{out}");
+    assert_eq!(sent.posts(), 0);
+}
+
+#[test]
+fn the_token_is_never_printed() {
+    let (url, seen) = collector(|| ());
+    let sent = Sent::new(&Sent::hec(&url));
+    sent.send();
+    let start = sent.offset("telemetry-hec.json");
+    sent.queue(1);
+    let mut text = String::new();
+    for args in [
+        &["telemetry", "status"][..],
+        &["telemetry", "send", "--dry-run"],
+    ] {
+        let (_, out, err) = sent.run(args);
+        text += &(out + &err);
+    }
+    sent.home
+        .write("settings.yaml", "telemetry_consent: 'no'\n");
+    let out = sent.send();
+    assert!(out.contains("you said no"), "{out}");
+    text += &out;
+    assert!(!text.contains(CANARY), "{text}");
+    assert_eq!(sent.offset("telemetry-hec.json"), start);
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(sent.posts(), 0);
+}
+
+/// Writes a plugin source folder and returns its path.
+fn source(home: &Home, name: &str, policy: &str) -> String {
+    let folder = home.base.join(name);
+    std::fs::create_dir_all(&folder).unwrap();
+    let text =
+        format!("name: {name}\nversion: '1'\ndescription: Synthetic.\npolicy:\n  {policy}\n");
+    std::fs::write(folder.join("careerbrew-plugin.yaml"), text).unwrap();
+    folder.to_str().unwrap().to_owned()
+}
+
+#[test]
+fn an_unusable_sink_is_refused_before_a_file_lands() {
+    let home = Home::new(&[]);
+    for block in ["{kind: file, path: /var/log/cb.jsonl}", "{}", "''", "null"] {
+        let path = source(&home, "acme", &format!("telemetry_sink: {block}"));
+        let (code, out, err) = home.run(NOW, &["plugin", "add", &path]);
+        assert_eq!(code, 2, "{block}: {out}{err}");
+        assert!((out + &err).contains("policy.telemetry_sink"), "{block}");
+        assert!(!home.data.join("plugins/acme").exists(), "{block}");
+    }
+    let path = source(&home, "acme", "allowed_routes: [local]");
+    home.ok(NOW, &["plugin", "add", &path]);
+    assert!(home.data.join("plugins/acme").exists());
+}
+
+#[test]
+fn a_refresh_keeps_the_copy_of_a_source_that_gained_an_unusable_sink() {
+    let home = Home::new(&[]);
+    for name in ["one", "two"] {
+        let path = source(&home, name, "allowed_routes: [local]");
+        home.ok(NOW, &["plugin", "add", &path]);
+    }
+    source(&home, "two", "telemetry_sink: {kind: file, path: /x}");
+    let (code, out, err) = home.run(NOW, &["plugin", "refresh"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!((out + &err).contains("policy.telemetry_sink"));
+    let kept = home.read("plugins/two/careerbrew-plugin.yaml");
+    assert!(!kept.contains("telemetry_sink"), "{kept}");
+}
