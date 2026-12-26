@@ -96,9 +96,11 @@ fn tracked(port: u16) -> Vec<(&'static str, &'static str)> {
     ]
 }
 
-/// A token in `day/web.json` next to the stored one is not read and stays.
+/// A token in `day/web.json` next to the stored one is not read and stays,
+/// as in `server.start_background`. This suite's `start` cases cannot be
+/// recorded on the runner, so the case asserts the native result.
 #[test]
-fn start_with_a_second_web_token_reuses_the_app_like_python() {
+fn start_with_a_second_web_token_reuses_the_app() {
     strict(NOW);
     let port = fake_web();
     let mut files = tracked(port);
@@ -107,7 +109,12 @@ fn start_with_a_second_web_token_reuses_the_app_like_python() {
     ));
     let h = home("rust28j-second-token", port, files);
     let args = &["start", "--no-watch", "--no-refresh"];
-    assert_same(&h, args, true, "second web token");
+    let got = observe_current(&h, args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("synthetic_old_token_0123456789"), "{state}");
+    let token = std::fs::read_to_string(h.data.join("day/web-token.json")).unwrap();
+    assert_eq!(token, TOKEN);
 }
 
 /// `observe`, with `day/watch.lock` held by this test process while the

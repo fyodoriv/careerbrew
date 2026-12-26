@@ -74,10 +74,10 @@ fn record(key: &str, value: Value) {
         json!({"revision": PIN, "cases": {}})
     };
     let cases = suite["cases"].as_object_mut().unwrap();
-    // Homes with one id and the same files record one setup more than once.
-    if let Some(old) = cases.insert(key.to_string(), value.clone()) {
-        assert_eq!(old, value, "duplicate case {key}");
-    }
+    assert!(
+        cases.insert(key.to_string(), value).is_none(),
+        "duplicate case {key}"
+    );
     fs::write(file(), serde_json::to_string_pretty(&suite).unwrap() + "\n").unwrap();
 }
 
