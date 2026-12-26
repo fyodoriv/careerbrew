@@ -559,6 +559,9 @@ fn split_plugin_evidence_counts_private_sources_and_connectors() {
 #[test]
 fn signed_terms_only_plugin_allows_replay_and_evidence_counts() {
     strict(NOW);
+    // The recording has the zone that `oracle::prepare_setup` sets. This home
+    // does not come from it, so a test run alone must set the zone itself.
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
     let mut h = signed_home::snapshot(true);
     fake_tools(&mut h, &[("git", "test \"$3\" = log")]);
     let repo = h.home.to_str().unwrap();
