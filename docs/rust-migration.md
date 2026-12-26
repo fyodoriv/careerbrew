@@ -295,6 +295,11 @@ five minutes on hosted Linux. One planted regression must fail the check.
 and reasons and count them until an offline test proves otherwise.
 **Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
 
+**What the last delete removes (#304, #2460).**
+It deletes only `.py` files, `pyproject.toml` and `uv.lock`.
+The other files under `tests/` stay where they are: the native program embeds `tests/fixtures`, and `tests/e2e` holds the shell stories.
+So product code must not embed a `.py` file; `xtask/tests/rust_layout.rs` fails on one.
+
 **Parallel port check (#1246).** A reduction should pass without a table
 edit. Run `cargo xtask python-need` and check the planted comparisons in
 the hosted CLI job. Expect one improvement to pass and a new refusal, a
@@ -4657,8 +4662,10 @@ A dismissed notice with an event name that is not text still hands over.
 
 `start` with `run_pages` off is native too.
 It writes no run page and no `report.write` event.
-It prints each step, the getting started line, the first five inbox items and the stale sources as text.
-It hands over before any write when it cannot read one of these lists, or when the watcher or the web app cannot start.
+It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
+It hands over before any write when it cannot read one of these lists.
+A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
+It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
@@ -7538,6 +7545,7 @@ receive the same error.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+The web replay (`xtask/tests/web_answers.rs`) counts as a proof: it names no Python, because `scripts/web-oracle.sh record` passes the recorder in `CB_WEB_PYTHON`.
 It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
 A native-only test may use the harness.
 In a file under `tests/`, one live test makes the check refuse every test of that file.
@@ -7766,13 +7774,12 @@ See [the prediction and commands](agent-hosts-development.md#repository-checkup-
 
 #### Python source checks (#303, 2026-12-19)
 
-The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
-and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
-file reader. They replace `scripts/tests_affected.py`,
-`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
-exercise seven Git histories, including invalid inputs and cancellation.
-The clock check counts the direct reads by function and reports any
-new read with its line number. The selected tests still run in Python.
+`xtask/tests/clock_reads.rs` reads the public Python sources with a Ruff
+parser. It replaces `test_clock_reads.py`, counts the direct clock reads by
+function and reports any new read with its line number. The affected-test
+selector that shared its reader is removed,
+because it only listed Python tests and tests run on hosted CI (#2463).
+See [the prediction and command](agent-commands.md#python-source-checks-in-rust-303-2026-12-19).
 
 #### Installer and doctor tests (#303, 2026-12-16)
 
@@ -13603,6 +13610,7 @@ Feed pull checks the proxy for the connector host before ingest. A promise due t
 Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
 A malformed later line hands over before the first row is written.
 Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
+A number as `id`, `at` or `title` is served when the line writes it as Python prints it (#2088): `42` and `1.5`, not `1.50`, `true` or a list. A time with fewer than six digits that is no ISO time is refused natively, when it is the first thing wrong in the line.
 
 #### Review cases for feed import (#1714)
 
@@ -14846,7 +14854,9 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `ops coverage --checkout <folder> --write-lock` is native (#2355): it writes `config/career-ops-features.txt` in one rename.
 
-`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
+`day inbox` reads `work/feed-rules.yaml` natively (#1835).
+A merge key, a key written twice and an alias read as PyYAML reads them.
+Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
@@ -15052,4 +15062,29 @@ A file that cannot be opened and is no folder, such as one with no read permissi
 - **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
 - **Pivot**: more than 40 net lines of product code; then keep the hand-over.
 - **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+### `metrics weekly` over an output link (#2592)
+
+Rust refused every output file that was a link, and the message did not name the link.
+Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
+The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
+
+- Hypothesis: with Python's rule, a link to a plain file is replaced and a link to a protected file is still refused.
+- Measurement: the hosted `step_map_b` suite, test `weekly_numbers_over_an_output_link`.
+- Success: 2 of 2 cases equal the recorded answers.
+- Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Recorded work input cases (#2247)
+
+`remaining_work_handover` compared 22 work input cases with live Python on each run.
+17 cases now replay recorded Python answers and start no Python.
+2 cases stay live in `remaining_work_live`: one reads the account's home under a random name, and one runs Python from a checkout that the test builds.
+3 lock race cases run the native binary only, on Linux, in `remaining_work_native`.
+
+- **Hypothesis**: the recorded answers keep the 22 behavior checks, and 17 of them replay with no Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="remaining_work_handover remaining_work_live remaining_work_native"`.
+- **Success**: 0 failures and 0 lost cases, by 8 January 2027.
+- **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
