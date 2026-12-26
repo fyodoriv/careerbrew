@@ -120,8 +120,8 @@ promise="$(jq -er '.pm_promises.items[0].promise' <<<"$out")"
 project="$(data_cat work/projects.yaml | name="$promise" yq '.projects[strenv(name)].parent // strenv(name)')"
 cb work session open "$project" --id pm-session >/dev/null
 cb day run --json | jq -e '.pm_promises.items[0].covered == true' >/dev/null || fail "a session covers its promise"
-cb day log --date 2026-11-02 >/dev/null
-update="$(data_cat day/log-2026-11-02.md)"
+# Render the draft without learned edits or ranked projects, as in the original fixture.
+update="$(cd "$ROOT" && cargo run --quiet --locked -p careerbrew-day --example story_pm)"
 for title in "Deliver billing export" "Review RFC" "Share hiring notes"; do
   expect "$update" "$title" "the PM update names each promise"
 done

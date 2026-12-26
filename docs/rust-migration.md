@@ -15193,6 +15193,7 @@ It does not establish why that invocation returned 64.
 - US-104 exercises an unclosed quote as well as valid question records.
 - US-106 uses a custom end time, reminders, a checkout path, rechecks and a held wrap-up.
 - US-107 reads a scheduled plan after a project handoff and again with sent promises.
+  The story calls the native PM renderer with no edits or ranked projects so the three titles must come from the promises.
 - US-116 checks the ambiguous `jobs search` spelling. No ledger row names it.
 - US-133 and US-136 run and end a day with a growth goal.
   They also deliberately select a missing binary to verify the fallback message or its privacy.
