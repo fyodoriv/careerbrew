@@ -2417,11 +2417,11 @@ mod connector_tests {
     }
 
     /// `check_servers` with a made-up launchd environment, as one text.
-    fn said(config: &str, toml: bool, env: &[(&str, &str)]) -> String {
+    fn said(host: &str, config: &str, toml: bool, env: &[(&str, &str)]) -> String {
         let home = tempfile::tempdir().unwrap();
         let servers = mcp_servers(config, toml).unwrap().unwrap();
         let rows = check_servers(
-            "claude",
+            host,
             &servers,
             home.path(),
             |key| {
@@ -2433,97 +2433,200 @@ mod connector_tests {
         lines(rows.unwrap().unwrap())
     }
 
+    /// One row, with its check, value, ok and safe text.
+    fn row(check: &str, value: &str, ok: bool, safe: &str) -> String {
+        lines(vec![mcp_row(check.into(), value.into(), ok, safe.into())])
+    }
+
+    fn resolved(host: &str) -> String {
+        let safe = "every MCP server resolves in the desktop app's launchd env";
+        row(&format!("mcp {host}"), "1 servers", true, safe)
+    }
+
+    fn unreadable(host: &str) -> String {
+        let safe = format!("repair the {host} MCP config syntax/readability, then retry; config values are not shown");
+        row(
+            &format!("mcp {host} config"),
+            "config unreadable or invalid",
+            false,
+            &safe,
+        )
+    }
+
+    fn empty_var(check: &str, names: &str, first: &str) -> String {
+        let safe = format!("the desktop app sees {names} empty: `launchctl setenv {first} <value>`, then restart the app");
+        row(check, "empty launchd var", false, &safe)
+    }
+
+    fn not_found(check: &str, command: &str) -> String {
+        let safe = format!("the desktop app cannot find `{command}`: use its full path in the config, or `launchctl setenv PATH ...`, then restart the app");
+        row(check, "command not on launchd PATH", false, &safe)
+    }
+
     #[test]
     fn each_server_is_checked_against_the_launchd_environment() {
         let header = r#"{"mcpServers": {"api": {"url": "https://api.example.com/mcp",
             "headers": {"Authorization": "Bearer ${SYNTH_TOKEN}"}}}}"#;
-        let empty = said(header, false, &[("SYNTH_TOKEN", "")]);
-        assert!(empty.contains("empty launchd var"), "{empty}");
-        assert!(
-            empty.contains("launchctl setenv SYNTH_TOKEN <value>"),
-            "{empty}"
+        assert_eq!(
+            said("claude", header, false, &[("SYNTH_TOKEN", "")]),
+            empty_var("mcp claude:api", "SYNTH_TOKEN", "SYNTH_TOKEN")
         );
+        // A set variable passes without its value. No launchd answer is not
+        // an empty variable.
         for env in [&[("SYNTH_TOKEN", "synthetic-secret")][..], &[]] {
-            let ok = said(header, false, env);
-            assert!(ok.contains("1 servers"), "{ok}");
-            assert!(!ok.contains("synthetic-secret"), "{ok}");
+            assert_eq!(said("claude", header, false, env), resolved("claude"));
         }
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         drop(listener);
         let local =
             format!(r#"{{"mcpServers": {{"ide": {{"url": "http://127.0.0.1:{port}/mcp"}}}}}}"#);
-        let closed = said(&local, false, &[]);
-        assert!(closed.contains(&format!("port {port} closed")), "{closed}");
+        let safe = format!("nothing answers on localhost:{port}: start the app that serves it (an IDE), or remove the server");
+        assert_eq!(
+            said("claude", &local, false, &[]),
+            row(
+                "mcp claude:ide",
+                &format!("port {port} closed"),
+                false,
+                &safe
+            )
+        );
         // Only the launchd PATH is searched, not the PATH of this process.
         let stdio = r#"{"mcpServers": {"tool": {"command": "sh"}}}"#;
-        let missing = said(stdio, false, &[("PATH", "/nonexistent")]);
-        assert!(
-            missing.contains("command not on launchd PATH") && missing.contains("`sh`"),
-            "{missing}"
+        assert_eq!(
+            said("claude", stdio, false, &[("PATH", "/nonexistent")]),
+            not_found("mcp claude:tool", "sh")
         );
-        assert!(said(stdio, false, &[("PATH", "/bin")]).contains("1 servers"));
+        assert_eq!(
+            said("claude", stdio, false, &[("PATH", "/bin")]),
+            resolved("claude")
+        );
         let refs = r#"{"mcpServers": {"native": {"url": "https://api.example.com/mcp",
             "bearer_token_env_var": "FIXTURE_BEARER",
             "env_http_headers": {"X-Token": "FIXTURE_HEADER"}}}}"#;
         let both = [("FIXTURE_BEARER", ""), ("FIXTURE_HEADER", "")];
-        let unset = said(refs, false, &both);
-        assert!(
-            unset.contains("FIXTURE_BEARER") && unset.contains("FIXTURE_HEADER"),
-            "{unset}"
+        let names = "FIXTURE_BEARER, FIXTURE_HEADER";
+        assert_eq!(
+            said("claude", refs, false, &both),
+            empty_var("mcp claude:native", names, "FIXTURE_BEARER")
         );
+        // Codex TOML: the header names are read and a disabled entry is not.
         let toml = "[mcp_servers.on]\ncommand=\"sh\"\n[mcp_servers.on.http_headers]\n\
                     X-Test=\"${SAFE_TEST_VAR}\"\n[mcp_servers.off]\nenabled=false\n\
                     command=\"synthetic-missing\"\n";
-        let on = said(toml, true, &[("SAFE_TEST_VAR", "")]);
-        assert!(on.contains("mcp claude:on"), "{on}");
-        assert!(on.contains("empty launchd var"), "{on}");
-        assert!(!on.contains("mcp claude:off"), "{on}");
+        assert_eq!(
+            said("codex", toml, true, &[("SAFE_TEST_VAR", "")]),
+            empty_var("mcp codex:on", "SAFE_TEST_VAR", "SAFE_TEST_VAR")
+        );
+    }
+
+    /// A JSON value as inline TOML.
+    fn inline_toml(value: &Value) -> String {
+        match value {
+            Value::Object(map) => {
+                let pairs: Vec<String> = map
+                    .iter()
+                    .map(|(k, v)| format!("{} = {}", Value::from(k.as_str()), inline_toml(v)))
+                    .collect();
+                format!("{{{}}}", pairs.join(", "))
+            }
+            Value::Array(items) => {
+                let items: Vec<String> = items.iter().map(inline_toml).collect();
+                format!("[{}]", items.join(", "))
+            }
+            other => other.to_string(),
+        }
+    }
+
+    /// The config text of one host with these server entries.
+    fn host_config(host: &str, entries: &Value) -> String {
+        if host == "codex" {
+            format!("mcp_servers = {}\n", inline_toml(entries))
+        } else {
+            serde_json::json!({ "mcpServers": entries }).to_string()
+        }
     }
 
     #[test]
     fn both_host_configs_are_read_and_a_bad_one_is_one_row() {
+        use serde_json::json;
         let home = tempfile::tempdir().unwrap();
-        std::fs::create_dir(home.path().join(".codex")).unwrap();
-        let rows = |claude: &str, codex: &str| {
-            std::fs::write(home.path().join(".claude.json"), claude).unwrap();
-            std::fs::write(home.path().join(".codex/config.toml"), codex).unwrap();
+        let claude = home.path().join("claude.json");
+        let codex = home.path().join("config.toml");
+        // Both paths are set, so no config of the developer is read.
+        std::env::set_var("CAREERBREW_CLAUDE_CONFIG", &claude);
+        std::env::set_var("CAREERBREW_CODEX_CONFIG", &codex);
+        let rows = |one: &str, two: &str| {
+            std::fs::write(&claude, one).unwrap();
+            std::fs::write(&codex, two).unwrap();
             lines(config_rows(home.path()).unwrap())
         };
-        let fine = r#"{"mcpServers": {"a": {"command": "synthetic-missing"}}}"#;
-        let toml = "[mcp_servers.a]\ncommand=\"synthetic-missing\"\n";
-        let both = rows(fine, toml);
-        assert!(both.contains("mcp claude:a"), "{both}");
-        assert!(both.contains("mcp codex:a"), "{both}");
-        let disabled = r#"{"mcpServers": {"a": {"enabled": false, "headers": ["CANARY"]}}}"#;
-        assert_eq!(rows(disabled, ""), "", "a disabled entry is not read");
-        let entry = |body: &str| format!(r#"{{"mcpServers": {{"a": {body}}}}}"#);
-        let bad = [
-            "{\"secret\":\"CANARY\"".to_owned(),
-            entry("\"CANARY\""),
-            entry(r#"{"command": "sh", "headers": ["CANARY"]}"#),
-            entry(r#"{"command": "sh", "http_headers": {"X": ["CANARY"]}}"#),
-            entry(r#"{"command": "sh", "env_http_headers": ["CANARY"]}"#),
-            entry(r#"{"url": "http://[CANARY"}"#),
-            entry(r#"{"url": "http://localhost:CANARY/mcp"}"#),
-            entry(r#"{"command": "sh", "enabled": "false"}"#),
-            entry(r#"{"command": "sh", "enabled": 0}"#),
-        ];
-        for config in &bad {
-            let got = rows(config, "");
-            assert!(got.contains("mcp claude config"), "{config}: {got}");
-            assert!(got.contains("config unreadable or invalid"), "{got}");
-            assert_eq!(got.lines().count(), 1, "{got}");
-            assert!(!got.contains("CANARY"), "{got}");
+        let entry = json!({"a": {"command": "synthetic-missing"}});
+        let fine = host_config("claude", &entry);
+        let toml = host_config("codex", &entry);
+        let claude_row = not_found("mcp claude:a", "synthetic-missing");
+        let codex_row = not_found("mcp codex:a", "synthetic-missing");
+        assert_eq!(rows(&fine, &toml), format!("{claude_row}{codex_row}"));
+        // A broken Claude config leaves the Codex rows working.
+        assert_eq!(
+            rows("{\"secret\":\"CANARY\"", &toml),
+            format!("{}{codex_row}", unreadable("claude"))
+        );
+        assert_eq!(
+            rows("{}", "[mcp_servers.a\nsecret=\"CANARY\""),
+            unreadable("codex")
+        );
+
+        let mut bad = vec![json!("CANARY")];
+        for field in ["headers", "http_headers", "env_http_headers"] {
+            bad.push(json!({"command": "sh", field: ["CANARY"]}));
+            bad.push(json!({"command": "sh", field: {"X-Test": ["CANARY"]}}));
         }
-        let got = rows("{}", "[mcp_servers.a\nsecret=\"CANARY\"");
-        assert!(got.contains("mcp codex config"), "{got}");
-        assert!(!got.contains("CANARY"), "{got}");
-        std::fs::remove_file(home.path().join(".claude.json")).unwrap();
-        std::fs::create_dir(home.path().join(".claude.json")).unwrap();
-        std::fs::write(home.path().join(".codex/config.toml"), "").unwrap();
-        let unreadable = lines(config_rows(home.path()).unwrap());
-        assert!(unreadable.contains("mcp claude config"), "{unreadable}");
+        bad.push(json!({"url": "http://[CANARY"}));
+        bad.push(json!({"url": "http://localhost:CANARY/mcp"}));
+        bad.push(json!({"command": "sh", "enabled": "false"}));
+        bad.push(json!({"command": "sh", "enabled": 0}));
+        assert_eq!(bad.len(), 11);
+        // The controls: one valid entry, and a disabled one that is bad.
+        let valid = json!({"fixture": {"url": "https://api.example.com/mcp", "enabled": true,
+            "headers": {"X-A": "literal"}, "http_headers": {"X-B": "${FIXTURE_TOKEN}"},
+            "env_http_headers": {"X-C": "FIXTURE_HEADER"}}});
+        let disabled = json!({"fixture": {"enabled": false, "headers": ["CANARY"],
+            "url": "http://[CANARY"}});
+        let env = [
+            ("FIXTURE_TOKEN", "synthetic-secret"),
+            ("FIXTURE_HEADER", "synthetic-secret"),
+        ];
+        for host in ["claude", "codex"] {
+            let alone = |text: &str| {
+                if host == "codex" {
+                    rows("{}", text)
+                } else {
+                    rows(text, "")
+                }
+            };
+            for server in &bad {
+                let config = host_config(host, &json!({ "fixture": server }));
+                assert_eq!(alone(&config), unreadable(host), "{config}");
+            }
+            assert_eq!(alone(&host_config(host, &disabled)), "", "{host}");
+            let good = host_config(host, &valid);
+            assert_eq!(said(host, &good, host == "codex", &env), resolved(host));
+        }
+        // A config that is present and cannot be read.
+        for (path, other, host, empty) in [
+            (&claude, &codex, "claude", ""),
+            (&codex, &claude, "codex", "{}"),
+        ] {
+            std::fs::remove_file(path).unwrap();
+            std::fs::create_dir(path).unwrap();
+            std::fs::write(other, if host == "claude" { "" } else { "{}" }).unwrap();
+            assert_eq!(lines(config_rows(home.path()).unwrap()), unreadable(host));
+            std::fs::remove_dir(path).unwrap();
+            std::fs::write(path, empty).unwrap();
+        }
+        std::env::remove_var("CAREERBREW_CLAUDE_CONFIG");
+        std::env::remove_var("CAREERBREW_CODEX_CONFIG");
     }
 
     // Run the fixture through the shell without creating an executable file.
