@@ -839,17 +839,18 @@
           ".metrics.jsonl.lock 0 cbf29ce484222325",
           ".plaintext 0 cbf29ce484222325",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/events.jsonl 536 1ce22f0acc3064de",
           "changes/snapshot.json 328 c443fbb7d8798e30",
           "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
           "ladders/synthetic.yaml 629 d1ed7adb94f2ff0c",
-          "metrics.jsonl 366 7b414b9d9bdf325a",
-          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376"
+          "metrics.jsonl 372 eb08953c2bf7f1db",
+          "out/promo-synthetic-ladder-two.md 628 b23bc9c0707db5d4",
+          "settings.yaml 43 484d5cb9d54d1cdf"
         ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
       },
       "served": true,
-      "start": "3bdadb1b62ef18afda478715836c90dd6dead493bd9a8e5924529be111848371"
+      "start": "996f6bcdf2d936c41afa969e4ae6138a7d33fcfdb5000f3ff5b06578d6fa02de"
     },
     "changes_replan_with_empty_ladder_forms_matches_python#1": {
       "args": [
@@ -859,11 +860,11 @@
       "python": {
         "code": 0,
         "events": [
-          "coverage\": 0.016;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "coverage\": 0.016;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
-          "coverage\": 0.016;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
           "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
           "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
           "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
@@ -872,19 +873,20 @@
           ".metrics.jsonl.lock 0 cbf29ce484222325",
           ".plaintext 0 cbf29ce484222325",
           "changes/.events.jsonl.lock 0 cbf29ce484222325",
-          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/events.jsonl 536 1d1c97ac7d4b1635",
           "changes/snapshot.json 328 c443fbb7d8798e30",
-          "day/plan-2026-11-20.json 441 c9e10f35feba465d",
+          "day/plan-2026-11-20.json 418 8670f33f345e82c6",
           "ladders/synthetic.yaml 629 d1ed7adb94f2ff0c",
-          "metrics.jsonl 372 937df946e2df3acd",
-          "out/promo-generic-swe-senior.md 2196 cc3f23c3c5054275",
+          "metrics.jsonl 378 4a1ef6d5bc13f41c",
+          "out/promo-synthetic-ladder-two.md 652 81ec22e96c6cd3a5",
+          "settings.yaml 43 484d5cb9d54d1cdf",
           "work/evidence.jsonl 101 abde2141c9a90813",
           "work/tasks.yaml 129 1176687220fb2515"
         ],
-        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now reach; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now reach; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now reach; today's plan rebuilt\n"
       },
       "served": true,
-      "start": "30b6d94baea6b0258bb343e332497ac365e09d3eb4adc067da042dfb8c5374d2"
+      "start": "c5a6450d6cd70b03769e01c9baaab2e57763c843ddaa68367b84a0691ab44996"
     },
     "data/day/plan-2026-11-20.json": {
       "answer": {
