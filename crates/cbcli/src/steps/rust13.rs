@@ -2026,6 +2026,8 @@ fn tool_sources(store: &Store, root: &Path) -> Result<usize, Stop> {
         }
         // Python iterates an empty text into no pairs.
         _ if value.as_str() == Some("") => Ok(0),
+        // It reads each key of a mapping as `glob=source`.
+        _ if value.is_object() => Err(Stop::HandOver),
         _ => damaged(
             file,
             "key feed_tool_sources is not a list of glob=source texts",
@@ -2038,41 +2040,33 @@ fn tool_source_count(root: &Path) -> Option<usize> {
     tool_sources(&context.store(), root).ok()
 }
 
-/// The roster. Python takes each value as `str(value or "")`.
-fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
-    let file = "work/team.yaml";
-    let data = load(store, root, file)?.unwrap_or_default();
+/// Whether this app reads the roster as Python does. Python reads it only
+/// when it stores an event, so an odd one is handed over, not named.
+fn team_reads(store: &Store, root: &Path) -> bool {
+    let Ok(data) = load(store, root, "work/team.yaml") else {
+        return false;
+    };
+    let data = data.unwrap_or_default();
     if filled(&data) && !data.is_object() {
-        return damaged(file, "does not hold a mapping");
+        return false;
     }
-    let team = data.get("team").filter(|team| filled(team));
-    let Some(team) = team else {
-        return Ok(());
+    let Some(team) = data.get("team").filter(|team| filled(team)) else {
+        return true;
     };
-    let Some(team) = team.as_array() else {
-        return damaged(file, "key team is not a list");
-    };
-    for (n, row) in team.iter().enumerate() {
-        for key in TEAM_KEYS {
-            let value = &row[key];
-            let number = value.as_i64().is_some_and(|number| number != 0);
-            if !(value.is_null() || value.is_string() || number) {
-                return damaged(file, format!("key team[{n}].{key} is not a text"));
-            }
-        }
-    }
-    Ok(())
+    team.as_array().is_some_and(|team| {
+        team.iter().all(|row| {
+            TEAM_KEYS.iter().all(|key| {
+                let value = &row[*key];
+                let number = value.as_i64().is_some_and(|number| number != 0);
+                value.is_null() || value.is_string() || number
+            })
+        })
+    })
 }
 
 /// The saved feed files `ready` will not take. It also refuses for other
 /// reasons: then nothing is found here and the command is handed over.
 fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
-    let settings = load(store, root, "settings.yaml")?.unwrap_or_default();
-    let days = settings.get("feed_keep_days");
-    if days.is_some_and(|days| !matches!(days.as_i64(), Some(1..=365))) {
-        let problem = "key feed_keep_days is not a whole number from 1 to 365";
-        return damaged("settings.yaml", problem);
-    }
     let relative = |path: std::path::PathBuf| {
         let path = path.strip_prefix(root).map_err(|_| Stop::HandOver)?;
         Ok::<_, Stop>(path.to_string_lossy().into_owned())
@@ -2089,11 +2083,7 @@ fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
     use careerbrew_feed::feed::{events_path, originals_path};
     for file in [events_path(root), originals_path(root)] {
         let file = relative(file)?;
-        for (line, row) in rows(store, root, &file)? {
-            if !(row["id"].is_string() && row["at"].is_string()) {
-                return damaged(&file, format!("line {line} needs a text id and at"));
-            }
-        }
+        rows(store, root, &file)?;
     }
     Ok(())
 }
@@ -2117,7 +2107,9 @@ fn read_feed_input(name: &str) -> Option<String> {
 /// The files `transcript.store` reads or locks, checked before the first
 /// write. `name` is the transcript as the person gave it.
 fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Result<(), Stop> {
-    team_stop(store, root)?;
+    if !team_reads(store, root) {
+        return Err(Stop::HandOver);
+    }
     // `_locked` opens the lock to append.
     let lock = root.join("work/feed/.lock");
     if !absent(&lock) {
@@ -2130,21 +2122,24 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
     let bytes = std::fs::read(session).map_err(|_| Stop::HandOver)?;
     let text = String::from_utf8_lossy(&bytes);
     for (number, line) in text.split('\n').enumerate() {
-        if !python_lines(line).all(python_reads_value) {
-            let problem = format!("line {} holds a value the app cannot read", number + 1);
-            return damaged(name, problem);
+        for piece in python_lines(line) {
+            match line_reads(piece) {
+                Some(true) => {}
+                Some(false) => {
+                    let problem = format!("line {} holds a value the app cannot read", number + 1);
+                    return damaged(name, problem);
+                }
+                None => return Err(Stop::HandOver),
+            }
         }
     }
     use careerbrew_feed::transcript;
     let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
-    match replies.iter().find(|(_, text)| !python_reads_reply(text)) {
-        Some((line, _)) => {
-            let problem = format!("line {line} holds a tool reply the app cannot read");
-            damaged(name, problem)
-        }
-        None => Ok(()),
+    if !replies.iter().all(|reply| reply_reads(reply)) {
+        return Err(Stop::HandOver);
     }
+    Ok(())
 }
 
 /// False for a text `str.splitlines` splits at more places than `lines`.
@@ -2157,24 +2152,74 @@ pub(super) fn python_splits_alike(text: &str) -> bool {
     })
 }
 
-/// One JSON value: a transcript line, or a whole reply. Python reads some
-/// texts serde rejects (`NaN`, `1e400`, a lone surrogate).
-fn python_reads_value(text: &str) -> bool {
-    match serde_json::from_str::<serde_json::Value>(text) {
-        Ok(value) => python_reads_row(&value),
-        Err(_) => matches!(python_json(text), PyJson::Rejects),
-    }
+/// A list or a map cannot be tested for membership of a Python set.
+fn unhashable(value: &serde_json::Value) -> bool {
+    value.is_array() || value.is_object()
 }
 
-/// `transcript._parse` and `_unwrap` of a reply or a saved-output file: one
-/// value, else one value for each line. A list of text blocks holds another
-/// such text.
-fn python_reads_reply(text: &str) -> bool {
+/// No number past `f64` or `time_t`, which `_at` cannot turn into a time.
+fn small(value: &serde_json::Value) -> bool {
+    !value.is_number() || value.as_f64().is_some_and(|n| n.abs() < 9.2e18)
+}
+
+/// One transcript line: Some(false) when `transcript.store` stops on it, None
+/// when Python may read it and this app cannot. Only the fields `_normalized`,
+/// `_blocks` and `_text` read are looked at.
+fn line_reads(text: &str) -> Option<bool> {
     use serde_json::Value;
+    let Ok(row) = serde_json::from_str::<Value>(text) else {
+        // Python reads `NaN` and a lone surrogate.
+        return matches!(python_json(text), PyJson::Rejects).then_some(true);
+    };
+    // `row.get("type") in {...}`, unless `message` is a map.
+    if row.is_object() && !row["message"].is_object() && unhashable(&row["type"]) {
+        return Some(false);
+    }
+    let payload = &row["payload"];
+    if row["type"] == "event_msg" && payload["type"] == "mcp_tool_call_end" {
+        // `(value or {}).get(...)`.
+        let result = &payload["result"];
+        let parts = [&payload["invocation"], result, &result["Ok"]];
+        if parts.iter().any(|part| filled(part) && !part.is_object()) {
+            return Some(false);
+        }
+    }
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let results = list(&row["message"]["content"])
+        .into_iter()
+        .filter(|block| block["type"] == "tool_result")
+        .map(|block| block["content"].clone());
+    let native = [
+        payload["output"].clone(),
+        payload["result"]["Ok"]["content"].clone(),
+    ];
+    let odd = results
+        .chain(native)
+        .any(|content| list(&content).iter().any(|block| unhashable(&block["type"])));
+    (!odd && small(&row["timestamp"])).then_some(true)
+}
+
+/// `transcript._parse` and `_unwrap` of a reply or a saved-output file: true
+/// when this app reads it as Python does. A list of text blocks holds another
+/// such text.
+fn reply_reads(text: &str) -> bool {
+    use serde_json::Value;
+    fn plain(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.values().all(plain),
+            Value::Array(items) => items
+                .iter()
+                .all(|item| !unhashable(&item["type"]) && plain(item)),
+            _ => small(value),
+        }
+    }
     let text = text.replace("\r\n", "\n");
     let Ok(value) = serde_json::from_str::<Value>(&text) else {
         return matches!(python_json(&text), PyJson::Rejects)
-            && python_lines(&text).all(python_reads_value);
+            && python_lines(&text).all(|line| match serde_json::from_str::<Value>(line) {
+                Ok(value) => plain(&value),
+                Err(_) => matches!(python_json(line), PyJson::Rejects),
+            });
     };
     let blocks = value.as_array().filter(|blocks| {
         !blocks.is_empty()
@@ -2182,79 +2227,14 @@ fn python_reads_reply(text: &str) -> bool {
                 .iter()
                 .all(|block| matches!(block["type"].as_str(), Some("text" | "input_text")))
     });
-    python_reads_row(&value)
+    plain(&value)
         && blocks.is_none_or(|blocks| {
             let joined: Vec<&str> = blocks
                 .iter()
                 .map(|block| block["text"].as_str().unwrap_or_default())
                 .collect();
-            python_reads_reply(&joined.join("\n"))
+            reply_reads(&joined.join("\n"))
         })
-}
-
-/// The keys `transcript._pick` reads an event's id, time and title from.
-const PICKED_KEYS: [&str; 16] = [
-    "at",
-    "timestamp",
-    "created_at",
-    "createdAt",
-    "created",
-    "time",
-    "date",
-    "ts",
-    "id",
-    "key",
-    "uuid",
-    "title",
-    "subject",
-    "summary",
-    "name",
-    "text",
-];
-
-/// Python tests a `type` value for set membership, which stops on a list or
-/// a map, and calls `.get` on a tool call's `invocation`, `result` and `Ok`.
-fn python_reads_row(row: &serde_json::Value) -> bool {
-    use serde_json::Value;
-    fn types_hash(value: &Value) -> bool {
-        match value {
-            Value::Object(map) => map.iter().all(|(key, item)| {
-                // `datetime.fromtimestamp` stops on a time past `time_t`, and
-                // a large float id or title prints in another form.
-                let large = PICKED_KEYS.contains(&key.as_str())
-                    && item.as_f64().is_some_and(|n| n.abs() >= 9.2e18);
-                !(key == "type" && (item.is_array() || item.is_object()))
-                    && !large
-                    && types_hash(item)
-            }),
-            Value::Array(items) => items.iter().all(types_hash),
-            // `1e400` is infinite in Python, and has no `f64` here.
-            Value::Number(number) => number.as_f64().is_some(),
-            _ => true,
-        }
-    }
-    fn map_or_empty(value: Option<&Value>) -> bool {
-        value.is_none_or(|value| match value {
-            Value::Object(_) => true,
-            Value::Null => true,
-            Value::Bool(flag) => !flag,
-            Value::Number(number) => number.as_f64() == Some(0.0),
-            Value::String(text) => text.is_empty(),
-            Value::Array(items) => items.is_empty(),
-        })
-    }
-    let payload = row.get("payload");
-    let call = payload.and_then(|value| value.get("type"))
-        == Some(&Value::String("mcp_tool_call_end".into()));
-    types_hash(row)
-        && (!call
-            || (map_or_empty(payload.and_then(|value| value.get("invocation")))
-                && map_or_empty(payload.and_then(|value| value.get("result")))
-                && map_or_empty(
-                    payload
-                        .and_then(|value| value.get("result"))
-                        .and_then(|value| value.get("Ok")),
-                )))
 }
 
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2284,6 +2264,11 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 
     let Some(allowed) = ready(ctx) else {
+        // Python reads the saved feed files only when it stores an event.
+        let pairs = transcript::tool_map(root).ok()?;
+        if !transcript::keeps_an_item(&path, &pairs).ok()? {
+            return None;
+        }
         return say_stop(ctx, "work.feed", saved_stop(&store, root).err()?, fix);
     };
     let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);

@@ -357,30 +357,36 @@ fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
 /// The texts `store` parses from the replies of mapped tools: each reply,
 /// or the saved-output file it points to. A caller checks them before the
 /// first write.
-pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(usize, String)>> {
+pub fn reply_texts(path: &Path, pairs: &[(String, String)]) -> Result<Vec<String>> {
     let found = replies_by_source(path, pairs)?;
-    Ok(found
-        .into_iter()
-        .map(|(_, text, line)| (line, text))
-        .collect())
+    Ok(found.into_iter().map(|(_, text)| text).collect())
 }
 
-fn replies_by_source(
-    path: &Path,
-    pairs: &[(String, String)],
-) -> Result<Vec<(String, String, usize)>> {
+/// Whether `store` would keep at least one event of this transcript, so that
+/// it reads the rules and the team roster. A reply with no items does not count.
+pub fn keeps_an_item(path: &Path, pairs: &[(String, String)]) -> Result<bool> {
+    for (source, text) in replies_by_source(path, pairs)? {
+        let data = unwrap(&parse(&text));
+        let keeps = match feed::raw_events(&data, &source)? {
+            Some((events, _, _)) => !events.is_empty(),
+            None => candidates(&data)
+                .iter()
+                .any(|object| matches!(event(object, &source), Ok(Some(_)))),
+        };
+        if keeps {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn replies_by_source(path: &Path, pairs: &[(String, String)]) -> Result<Vec<(String, String)>> {
     let path = expand(path);
     let folder = path.canonicalize()?.parent().unwrap_or(&path).to_path_buf();
     let bytes = std::fs::read(&path)?;
     let mut tools = BTreeMap::new();
     let mut texts = Vec::new();
-    let content = String::from_utf8_lossy(&bytes);
-    // The line number an editor shows, with each piece Python splits it into.
-    let lines = content
-        .split('\n')
-        .enumerate()
-        .flat_map(|(number, line)| python_lines(line).map(move |piece| (number + 1, piece)));
-    for (number, line) in lines {
+    for line in python_lines(&String::from_utf8_lossy(&bytes)) {
         let Some(raw) = read_row(line) else {
             continue;
         };
@@ -404,7 +410,7 @@ fn replies_by_source(
                 Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
                 _ => value,
             };
-            texts.push((source.clone(), value, number));
+            texts.push((source.clone(), value));
         }
     }
     Ok(texts)

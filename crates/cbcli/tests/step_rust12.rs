@@ -829,8 +829,6 @@ fn learn_list_names_what_is_wrong_in_a_project() {
         std::fs::write(path, bytes).unwrap();
     };
     let deck = "srs/decks/concepts.yaml";
-    let two_good = "{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n\
-                    {\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n";
     let cases: &[(&str, &[u8], &str)] = &[
         (deck, b"5\n", "does not hold a mapping"),
         (deck, b"- one\n", "does not hold a mapping"),
@@ -850,15 +848,9 @@ fn learn_list_names_what_is_wrong_in_a_project() {
         (
             deck,
             b"cards: [{id: one, topic: [a]}]\n",
-            "key cards[0].topic is missing",
+            "key cards[0].topic is not a text",
         ),
         (deck, b"cards: []\n# \xff\n", "is not UTF-8 text"),
-        (deck, b"cards: [\n", "is not YAML the app can read (line 2)"),
-        (
-            "srs/decks/more.yaml",
-            b"cards: []\n",
-            "is a second deck, and only concepts.yaml is read",
-        ),
         (
             "concepts.yaml",
             b"concepts: null\n",
@@ -866,13 +858,8 @@ fn learn_list_names_what_is_wrong_in_a_project() {
         ),
         (
             "concepts.yaml",
-            b"concepts: [{id: 1, section: a}]\n",
-            "key concepts[0].id is not a text",
-        ),
-        (
-            "concepts.yaml",
-            b"{\n",
-            "is not YAML the app can read (line 2)",
+            b"concepts: [{id: a}]\n",
+            "key concepts[0].section is missing",
         ),
         ("model.json", b"", "is not valid JSON (line 1)"),
         (
@@ -896,11 +883,6 @@ fn learn_list_names_what_is_wrong_in_a_project() {
             "line 1 needs confidence low, medium or high",
         ),
         (
-            "log.jsonl",
-            two_good.as_bytes(),
-            "line 1 needs a known level",
-        ),
-        (
             "manifest.json",
             b"{\"sources\": null}",
             "key sources is not a list",
@@ -920,16 +902,6 @@ fn learn_list_names_what_is_wrong_in_a_project() {
     assert_one_sentence(&home, args, &want, || {
         std::fs::create_dir_all(project.join(deck)).unwrap();
     });
-    let want = "error: learn/Other is not a project folder name (fix: rename it to learn/other)";
-    assert_one_sentence(&home, args, want, || {
-        std::fs::create_dir_all(home.data.join("learn/Other")).unwrap();
-        std::fs::write(home.data.join("learn/Other/manifest.json"), "{}").unwrap();
-    });
-    let want = "error: learn is a file, not a folder (fix: move the file aside)";
-    assert_one_sentence(&home, args, want, || {
-        std::fs::remove_dir_all(home.data.join("learn")).unwrap();
-        std::fs::write(home.data.join("learn"), "").unwrap();
-    });
     // A file the app cannot open is no damaged file: Python says it.
     assert_hands_over_damaged(&home, args, "no read permission", || {
         write(deck, b"cards: []\n");
@@ -939,6 +911,131 @@ fn learn_list_names_what_is_wrong_in_a_project() {
 }
 
 /// The control: decks Python reads are served with the same answer.
+/// Python reads this input, so native writes nothing and hands it over: the
+/// person sees the recorded Python answer.
+fn left_to_python(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    said: &str,
+    change: &dyn Fn(),
+) {
+    let want = oracle::answer(key, input, || {
+        restore(home);
+        change();
+        oracle::result(&observe_current(home, args, &Side::Python))
+    });
+    assert!(
+        want["stdout"].as_str().unwrap().contains(said),
+        "{key}: {want}"
+    );
+    assert_hands_over_damaged(home, args, key, change);
+}
+
+/// Each of these forms Python reads, so none gets a sentence (#2275).
+#[test]
+fn learn_list_leaves_what_python_reads_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "deck-odd",
+        cli: &[START_ALPHA],
+        files: &[],
+    });
+    let args = &["learn", "list"][..];
+    let put = |file: &str, text: &str| {
+        let path = home.data.join("learn").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let deck = "alpha/srs/decks/concepts.yaml";
+    let row = r#"{"concept":"a","mode":"quiz","result":"correct","confidence":"high"}"#;
+    let two_good = format!("{row}\n{row}\n");
+    let pretest = |concept: &str| {
+        format!("{{\"concept\":{concept},\"mode\":\"pretest\",\"result\":\"correct\"}}\n")
+    };
+    for (key, file, text) in [
+        (
+            "concept-number-id",
+            "alpha/concepts.yaml",
+            "concepts: [{id: 1, section: a}]\n".to_owned(),
+        ),
+        (
+            "concepts-empty-map",
+            "alpha/concepts.yaml",
+            "concepts: {}\n".to_owned(),
+        ),
+        (
+            "retest-number-kind",
+            "alpha/model.json",
+            r#"{"retest_log": [{"kind": 7}]}"#.to_owned(),
+        ),
+        (
+            "retest-log-empty-map",
+            "alpha/model.json",
+            r#"{"retest_log": {}}"#.to_owned(),
+        ),
+        ("cards-empty-map", deck, "cards: {}\n".to_owned()),
+        (
+            "card-decimal-id",
+            deck,
+            "cards: [{id: 1.5, topic: core}]\n".to_owned(),
+        ),
+        (
+            "yaml-merge-key",
+            deck,
+            "base: &b {topic: core}\ncards: [{<<: *b, id: one}]\n".to_owned(),
+        ),
+        (
+            "second-deck",
+            "alpha/srs/decks/more.yaml",
+            "cards: []\n".to_owned(),
+        ),
+        ("log-number-concept", "alpha/log.jsonl", pretest("7")),
+        ("log-null-concept", "alpha/log.jsonl", pretest("null")),
+        (
+            "log-nan",
+            "alpha/log.jsonl",
+            pretest("\"a\"").replace('}', ",\"n\":NaN}"),
+        ),
+        ("levels-never-read", "alpha/log.jsonl", two_good),
+        (
+            "sources-text",
+            "alpha/manifest.json",
+            r#"{"sources": "readme"}"#.to_owned(),
+        ),
+    ] {
+        let input = serde_json::json!([NOW, file, text]);
+        left_to_python(&home, args, key, input, "learn project(s)", &|| {
+            put(file, &text)
+        });
+    }
+    let input = serde_json::json!([NOW, "learn/Other"]);
+    left_to_python(
+        &home,
+        args,
+        "folder-not-a-slug",
+        input,
+        "learn project(s)",
+        &|| {
+            put("Other/manifest.json", r#"{"sources": []}"#);
+            put("other/manifest.json", r#"{"sources": []}"#);
+        },
+    );
+    let input = serde_json::json!([NOW, "learn is a file"]);
+    left_to_python(
+        &home,
+        args,
+        "learn-is-a-file",
+        input,
+        "0 learn project(s)",
+        &|| {
+            std::fs::remove_dir_all(home.data.join("learn")).unwrap();
+            std::fs::write(home.data.join("learn"), "").unwrap();
+        },
+    );
+}
+
 #[test]
 fn learn_list_reads_a_good_deck_as_python_does() {
     strict(NOW);
@@ -1016,9 +1113,7 @@ fn a_damaged_learn_or_feed_file_is_named() {
         ("cut-log", list, "learn/x/log.jsonl", "{\"a\": ", 1),
         ("text-concepts", list, "learn/x/concepts.yaml", "\"x\"", 1),
         ("list-settings", transcript, "settings.yaml", "[1]\n", 1),
-        ("list-team", transcript, "work/team.yaml", "[1]\n", 1),
         ("number-settings", transcript, "settings.yaml", "5\n", 1),
-        ("cut-concepts", list, "learn/x/concepts.yaml", "{", 1),
         ("number-concepts", list, "learn/x/concepts.yaml", "5", 1),
     ];
     for &(id, args, file, body, code) in cases {

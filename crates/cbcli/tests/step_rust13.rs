@@ -2999,32 +2999,11 @@ fn feed_transcript_names_what_is_wrong() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    let team = "work/team.yaml";
     let sources = "key feed_tool_sources is not a list of glob=source texts";
     for (file, text, problem) in [
-        (team, "team: 5\n", "key team is not a list"),
-        (team, "team: true\n", "key team is not a list"),
-        (
-            team,
-            "team: [{name: [a]}]\n",
-            "key team[0].name is not a text",
-        ),
-        (team, "team: [\n", "is not YAML the app can read"),
-        (team, "5\n", "does not hold a mapping"),
-        (team, "- one\n", "does not hold a mapping"),
         ("settings.yaml", "feed_tool_sources: null\n", sources),
         ("settings.yaml", "feed_tool_sources: a=b\n", sources),
         ("settings.yaml", "feed_tool_sources: [chat]\n", sources),
-        (
-            "settings.yaml",
-            "feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: '30'\n",
-            "key feed_keep_days is not a whole number from 1 to 365",
-        ),
-        (
-            "work/feed-rules.yaml",
-            "a: [\n",
-            "is not YAML the app can read",
-        ),
         (
             "work/memory-sync.json",
             "[1]",
@@ -3033,6 +3012,9 @@ fn feed_transcript_names_what_is_wrong() {
     ] {
         let want = format!("error: {file} {problem}");
         assert_one_sentence(&home, &args, &want, || put(file, text));
+    }
+    for text in ["team: 5\n", "team: [\n", "- one\n"] {
+        assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
     }
     let lock = home.data.join("work/feed/.lock");
     assert_hands_over_damaged(&home, &args, "lock folder", || {
@@ -3050,8 +3032,6 @@ fn feed_transcript_names_what_is_wrong() {
     });
     for line in [
         "{\"type\":[1]}\n",
-        "{\"n\":NaN}\n",
-        "{\"note\":\"\\ud800\"}\n",
         "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
@@ -3077,7 +3057,6 @@ fn feed_transcript_names_a_damaged_reply() {
         ]}});
         format!("{call}\n{row}\n")
     };
-    let want = format!("error: {session} line 2 holds a tool reply the app cannot read {BACKUP}");
     for content in [
         "[{\"type\":[1]}]",
         "{\"id\":\"a\",\"title\":\"b\",\"at\":1e400}",
@@ -3085,10 +3064,10 @@ fn feed_transcript_names_a_damaged_reply() {
         "{\"n\":1}\n{\"n\":NaN}",
         "{\"id\":\"\\ud800\"}",
     ] {
-        assert_one_sentence(&home, &args, &want, || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(file, reply(content)).unwrap();
         });
-        assert_one_sentence(&home, &args, &want, || {
+        assert_hands_over_damaged(&home, &args, content, || {
             std::fs::write(&saved, content).unwrap();
             let pointer = format!("Full output saved to: {}", saved.display());
             std::fs::write(file, reply(&pointer)).unwrap();
@@ -3150,6 +3129,7 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
             None,
             Some("feed_tool_sources: ''\n"),
         ),
+        ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
     ] {
         let run = |side: &Side| {
             restore(&home);
@@ -3170,6 +3150,99 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
         );
         assert_eq!(run(&Side::Native), want, "{key}");
     }
+}
+
+/// Python reads this input, so native writes nothing and hands it over: the
+/// person sees the recorded Python answer.
+fn left_to_python(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    said: &str,
+    change: &dyn Fn(),
+) {
+    let want = oracle::answer(key, input, || {
+        restore(home);
+        change();
+        oracle::result(&observe_current(home, args, &Side::Python))
+    });
+    assert!(
+        want["stdout"].as_str().unwrap().contains(said),
+        "{key}: {want}"
+    );
+    assert_hands_over_damaged(home, args, key, change);
+}
+
+/// A tool input with a JSON schema, and names and numbers Python never reads.
+const SCHEMA: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Write","input":{"type":["string","null"],"properties":{"type":{"type":"string"},"id":{},"name":{},"text":{}},"id":1e20,"name":1e400}}]}}"#;
+
+/// Each of these forms Python reads, so none gets a sentence (#2275).
+#[test]
+fn feed_transcript_leaves_what_python_reads_to_python() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-odd");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let file = std::path::Path::new(&session);
+    let put = |name: &str, text: &str| {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let block = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"none","content":[{"type":["a"]}]}]}}"#;
+    let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
+    for (key, line) in [
+        ("line-nan", r#"{"n":NaN}"#),
+        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
+        ("line-unmapped-block-type", block),
+        ("reply-large-number", big),
+    ] {
+        let text = format!("{CALL}{line}\n");
+        let input = serde_json::json!([NOW, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, &text).unwrap();
+        });
+    }
+    let map = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let days = |value: &str| format!("{map}feed_keep_days: {value}\n");
+    for (key, name, text) in [
+        ("team-map", "work/team.yaml", "team: {sam: 1}\n".to_owned()),
+        (
+            "teammate-decimal",
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+        ),
+        (
+            "teammate-bool",
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+        ),
+        ("keep-days-text", "settings.yaml", days("'30'")),
+        ("keep-days-large", "settings.yaml", days("400")),
+        (
+            "sources-map",
+            "settings.yaml",
+            "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
+        ),
+        (
+            "original-number-time",
+            "work/feed/originals.jsonl",
+            "{\"id\":\"x\",\"at\":5}\n".to_owned(),
+        ),
+    ] {
+        let input = serde_json::json!([NOW, name, text]);
+        left_to_python(&home, &args, key, input, "stored ", &|| {
+            std::fs::write(file, CALL).unwrap();
+            put(name, &text);
+        });
+    }
+    // Nothing to store: Python never reads the roster.
+    let call = CALL.lines().next().unwrap();
+    let input = serde_json::json!([NOW, "roster never read"]);
+    left_to_python(&home, &args, "roster-never-read", input, "stored ", &|| {
+        std::fs::write(file, format!("{call}\n")).unwrap();
+        put("work/team.yaml", "- one\n");
+    });
 }
 
 /// The control: good files are served with the same answer.

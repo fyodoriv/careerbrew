@@ -191,19 +191,28 @@ pub(super) fn load(
     let Some(text) = file_text(store, root, file)? else {
         return Ok(None);
     };
-    let value = if file.ends_with(".yaml") {
-        careerbrew_vault::json_yaml::yaml_read(&text)
-            .map(|value| careerbrew_setup::value::from_canon(&value))
-            .map_err(|_| {
-                let line = careerbrew_vault::json_yaml::yaml_error_line(&text)
-                    .map_or(String::new(), |line| format!(" (line {line})"));
-                format!("is not YAML the app can read{line}")
-            })
-    } else {
-        serde_json::from_str(&text)
-            .map_err(|error| format!("is not valid JSON (line {})", error.line()))
-    };
-    value.map(Some).or_else(|problem| damaged(file, problem))
+    // A YAML reader that is not this one may read the text, such as a merge key.
+    if file.ends_with(".yaml") {
+        return match careerbrew_vault::json_yaml::yaml_read(&text) {
+            Ok(value) => Ok(Some(careerbrew_setup::value::from_canon(&value))),
+            Err(_) => Err(Stop::HandOver),
+        };
+    }
+    match serde_json::from_str(&text) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => {
+            let problem = format!("is not valid JSON (line {})", error.line());
+            rejected(&text).and_then(|()| damaged(file, problem))
+        }
+    }
+}
+
+/// Ok when Python rejects the text too. It reads `NaN` and a lone surrogate.
+fn rejected(text: &str) -> Result<(), Stop> {
+    use super::rust13::{python_json, PyJson};
+    (text.trim().is_empty() || matches!(python_json(text), PyJson::Rejects))
+        .then_some(())
+        .ok_or(Stop::HandOver)
 }
 
 /// A JSON object on each line. Python skips blank lines and no other.
@@ -220,9 +229,14 @@ pub(super) fn rows(
                 continue;
             }
             match serde_json::from_str::<serde_json::Value>(piece) {
-                Ok(row) if row.is_object() => out.push((number + 1, row)),
-                _ => return damaged(file, format!("line {} is not a JSON object", number + 1)),
+                Ok(row) if row.is_object() => {
+                    out.push((number + 1, row));
+                    continue;
+                }
+                Ok(_) => {}
+                Err(_) => rejected(piece)?,
             }
+            return damaged(file, format!("line {} is not a JSON object", number + 1));
         }
     }
     Ok(out)
@@ -250,16 +264,26 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
         }
         Ok(value)
     };
+    // Each sentence is for a value Python itself stops on. Any other odd form
+    // is handed over: Python reads it.
+    let empty = |value: &serde_json::Value| {
+        value.as_object().is_some_and(serde_json::Map::is_empty) || value.as_str() == Some("")
+    };
     let mut ids = BTreeSet::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
         let Some(list) = list.as_array() else {
+            if empty(list) {
+                return Err(Stop::HandOver);
+            }
             return damaged(&file, "key concepts is not a list");
         };
         for (n, concept) in list.iter().enumerate() {
             for key in ["id", "section"] {
-                if !concept[key].is_string() {
-                    return damaged(&file, format!("key concepts[{n}].{key} is not a text"));
+                match concept.get(key) {
+                    None => return damaged(&file, format!("key concepts[{n}].{key} is missing")),
+                    Some(value) if !value.is_string() => return Err(Stop::HandOver),
+                    Some(_) => {}
                 }
             }
             ids.insert(concept["id"].as_str().unwrap_or_default().to_owned());
@@ -267,36 +291,55 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
     }
     let file = at("model.json");
     let model = object("model.json")?;
-    let kind = |row: &serde_json::Value| row["kind"].is_string();
+    // `status` reads `kind` of each row, and `due` of a row with no result.
+    let kinds = |rows: &[serde_json::Value]| {
+        rows.iter()
+            .all(|row| row["kind"].is_string())
+            .then_some(())
+            .ok_or(Stop::HandOver)
+    };
     if let Some(retests) = model.get("retests") {
         let Some(retests) = retests.as_object() else {
             return damaged(&file, "key retests is not a mapping");
         };
         for (id, list) in retests.iter().filter(|(id, _)| ids.contains(*id)) {
-            let good = list.as_array().is_some_and(|list| {
-                list.iter()
-                    .all(|row| kind(row) && (row.get("result").is_some() || row["due"].is_string()))
-            });
-            if !good {
+            if empty(list) {
+                return Err(Stop::HandOver);
+            }
+            let read = |row: &serde_json::Value| {
+                row.get("kind").is_some()
+                    && (row.get("result").is_some() || row["due"].is_string())
+            };
+            let Some(list) = list.as_array().filter(|list| list.iter().all(read)) else {
                 let problem =
                     format!("key retests.{id} is not a list of retests with kind and due");
                 return damaged(&file, problem);
-            }
+            };
+            kinds(list)?;
         }
     }
     if let Some(log) = model.get("retest_log") {
-        if !log.as_array().is_some_and(|list| list.iter().all(kind)) {
-            return damaged(&file, "key retest_log is not a list of rows with kind");
+        if empty(log) {
+            return Err(Stop::HandOver);
         }
+        let read = |row: &serde_json::Value| row.get("kind").is_some();
+        let Some(log) = log.as_array().filter(|list| list.iter().all(read)) else {
+            return damaged(&file, "key retest_log is not a list of rows with kind");
+        };
+        kinds(log)?;
     }
     let file = at("log.jsonl");
     let mut good = BTreeMap::<String, Vec<(usize, serde_json::Value)>>::new();
     for (line, row) in rows(store, root, &file)? {
         let text = |key: &str| row[key].as_str();
+        let missing = |key: &str| row.get(key).is_none();
+        if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result")) {
+            return damaged(&file, format!("line {line} needs concept, mode and result"));
+        }
         let (Some(concept), Some(mode), Some(result)) =
             (text("concept"), text("mode"), text("result"))
         else {
-            return damaged(&file, format!("line {line} needs concept, mode and result"));
+            return Err(Stop::HandOver);
         };
         if mode == "pretest" || result == "partial" {
             continue;
@@ -310,11 +353,11 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
             rows.push((line, row["level"].clone()));
         }
     }
-    // Python reads `level` only for a concept with two good answers.
-    for (line, level) in good.values().filter(|rows| rows.len() > 1).flatten() {
-        if !level.as_str().is_some_and(|level| BLOOM.contains(&level)) {
-            return damaged(&file, format!("line {line} needs a known level"));
-        }
+    // Python reads `level` of some of these rows only, so it says what is wrong.
+    let known = |level: &serde_json::Value| level.as_str().is_some_and(|l| BLOOM.contains(&l));
+    let mut levels = good.values().filter(|rows| rows.len() > 1).flatten();
+    if !levels.all(|(_, level)| known(level)) {
+        return Err(Stop::HandOver);
     }
     let file = at("manifest.json");
     let manifest = load(store, root, &file)?.unwrap_or_default();
@@ -324,34 +367,45 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
     {
         return damaged(&file, "does not describe a project");
     }
-    if manifest
-        .get("sources")
-        .is_some_and(|value| !value.is_array())
-    {
-        return damaged(&file, "key sources is not a list");
+    // Python takes `len` of `sources`.
+    match manifest.get("sources") {
+        None | Some(serde_json::Value::Array(_)) => {}
+        Some(serde_json::Value::String(_) | serde_json::Value::Object(_)) => {
+            return Err(Stop::HandOver)
+        }
+        Some(_) => return damaged(&file, "key sources is not a list"),
     }
+    // Python reads every deck; this app reads `concepts.yaml`.
     if let Ok(decks) = std::fs::read_dir(root.join(at("srs/decks"))) {
         for entry in decks {
             let other = entry.map_err(|_| Stop::HandOver)?.file_name();
             let other = other.to_string_lossy();
             if other.ends_with(".yaml") && other != "concepts.yaml" {
-                let problem = "is a second deck, and only concepts.yaml is read";
-                return damaged(&at(&format!("srs/decks/{other}")), problem);
+                return Err(Stop::HandOver);
             }
         }
     }
     let file = at("srs/decks/concepts.yaml");
     if let Some(cards) = object("srs/decks/concepts.yaml")?.get("cards") {
         let Some(cards) = cards.as_array() else {
+            if empty(cards) {
+                return Err(Stop::HandOver);
+            }
             return damaged(&file, "key cards is not a list");
         };
         for (n, card) in cards.iter().enumerate() {
-            if !(card["id"].is_string() || card["id"].is_i64()) {
+            if card.get("id").is_none() {
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             }
-            let topic = card.get("topic");
-            if !topic.is_some_and(|topic| !topic.is_array() && !topic.is_object()) {
-                return damaged(&file, format!("key cards[{n}].topic is missing"));
+            match card.get("topic") {
+                None => return damaged(&file, format!("key cards[{n}].topic is missing")),
+                Some(topic) if topic.is_array() || topic.is_object() => {
+                    return damaged(&file, format!("key cards[{n}].topic is not a text"))
+                }
+                Some(_) => {}
+            }
+            if !(card["id"].is_string() || card["id"].is_i64()) {
+                return Err(Stop::HandOver);
             }
         }
     }
@@ -627,11 +681,9 @@ fn say_damaged(
 fn list(ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let base = root.join("learn");
-    let refuse = |file: &str, problem: &str, fix: &str| {
-        say_damaged(ctx, "learn.list", "valueerror", file, problem, fix)
-    };
+    // Python lists no project then, and says so.
     if base.exists() && !base.is_dir() {
-        return refuse("learn", "is a file, not a folder", "move the file aside");
+        return None;
     }
     let mut names = Vec::new();
     if base.is_dir() {
@@ -641,11 +693,8 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 // Python reads `learn/<slug(name)>`: a folder whose name is
                 // not its own slug is another project's folder.
-                let slug = lp::slug(&name);
-                if slug != name {
-                    let fix = format!("rename it to learn/{slug}");
-                    let problem = "is not a project folder name";
-                    return refuse(&format!("learn/{name}"), problem, &fix);
+                if lp::slug(&name) != name {
+                    return None;
                 }
                 names.push(name);
             }

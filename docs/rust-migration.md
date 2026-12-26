@@ -14011,39 +14011,38 @@ A team file that only Python's YAML reader can read, or that neither reads, is s
 
 ### Damaged learn and feed files (#1995, #2275)
 
-`learn list` and `work feed transcript` answer a damaged file with one sentence on standard output, where Python prints its errors, exit 1, before any write.
+`learn list` and `work feed transcript` name a file only when Python itself stops on the value.
+The sentence goes to standard output, where Python prints its errors, exit 1, before any write.
 It names the file, the key or line number, what is wrong and the fix.
 `learn list` prints the healthy projects before the damaged one, as Python does.
 
-They serve what Python takes and a person or another tool can sensibly leave:
+They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
 
-- an extra key, or a missing optional key;
-- an empty file or `null` where Python reads `or {}`;
-- a number as a card id or a teammate name;
-- no `confidence` on a pretest or partial answer, and no `level` on a single good answer;
-- a transcript line that is not JSON, also after a U+2028 or form feed break, which is skipped;
-- an empty `feed_tool_sources` text, which maps no tool;
-- `null` or `0` as the whole of `feed-cycle.json` or `memory-sync.json`;
-- a large number on a transcript line outside an event's id, time and title;
-- a damaged `work/projects.yaml`, which a transcript does not need.
-
-Python read these forms; careerbrew now names them and does not read them:
+Python reads each of these forms and this app does not yet.
+They go to Python before any write (`port` rows, #2380):
 
 | Form | Example |
 |---|---|
 | A concept id or section that is a number | `concepts: [{id: 1, section: a}]` |
+| A log concept, mode or result that is a number or `null` | `{"concept": null, "mode": "pretest", "result": "correct"}` |
+| A retest kind that is a number | `{"retest_log": [{"kind": 7}]}` |
+| An empty mapping where a list is usual | `concepts: {}`, `cards: {}`, `{"retest_log": {}}` |
+| A card id that is a decimal number | `cards: [{id: 1.5, topic: core}]` |
+| A level this app does not know | a log row with no `level` |
 | A second card deck | `learn/x/srs/decks/more.yaml` |
-| `sources` that is not a list | `{"sources": "readme"}` |
+| `sources` as a text or a mapping | `{"sources": "readme"}` |
 | A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
+| `learn` as a file | |
 | YAML that only PyYAML reads | `deck: {<<: *base}` |
-| `NaN`, `1e400` or a lone surrogate on a log or transcript line or in a reply | `{"n": NaN}` |
-| An event id, time or title of 9.2e18 or more | `{"at": 1e20}` |
-| A teammate value that is a bool or a decimal | `- name: 1.5` |
-| `team` that is a mapping | `team: {sam: 1}` |
-| `feed_keep_days` outside 1 to 365 | `feed_keep_days: 400` |
+| `NaN`, `Infinity` or a lone surrogate | `{"n": NaN}`, a cut emoji |
+| A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
+| A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
+| A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
+| `feed_tool_sources` as a mapping | |
+| `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
+| A saved feed row whose `id` or `at` is not a text | `{"id": "x", "at": 5}` |
 
-The damaged-file comparison (`crates/cbcli/tests/broken_inputs.rs`) finds more forms of the same kinds, such as `concept: null` on a log line, and each gets the sentence.
-
+A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
 
