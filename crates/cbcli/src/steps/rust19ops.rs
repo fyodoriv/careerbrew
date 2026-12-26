@@ -1201,6 +1201,63 @@ mod tests {
     }
 
     #[test]
+    fn a_watch_turn_sends_the_scan_notice() {
+        // The install and `npm` come from the environment, so the test runs
+        // again in a child with a home of its own.
+        let Ok(dir) = std::env::var("NOTICE_TEST_HOME") else {
+            use std::os::unix::fs::PermissionsExt;
+            let home = tempfile::tempdir().unwrap();
+            let at = |rel: &str| home.path().join(rel);
+            for folder in ["records", "checkout", "bin"] {
+                std::fs::create_dir_all(at(folder)).unwrap();
+            }
+            std::fs::write(at("checkout/package.json"), "{}").unwrap();
+            let receipt = r#"{"version":"careerops.scan.receipt@1","scanned":4,"added":3}"#;
+            std::fs::write(at("bin/npm"), format!("#!/bin/sh\necho '{receipt}'\n")).unwrap();
+            let run = std::fs::Permissions::from_mode(0o700);
+            std::fs::set_permissions(at("bin/npm"), run).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
+                .env("NOTICE_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", at("records"))
+                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            let said = std::fs::read_to_string(at("said")).unwrap();
+            assert_eq!(said, super::scan_notice(Some(3)).unwrap());
+            return;
+        };
+        fn say(text: &str) -> Option<()> {
+            let dir = std::env::var_os("NOTICE_TEST_HOME")?;
+            std::fs::write(std::path::Path::new(&dir).join("said"), text).ok()
+        }
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.clone(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
+        watch_scan(&ctx, &store, say);
+    }
+
+    #[test]
     fn a_corporate_machine_owes_no_daily_scan() {
         // `scan_due` reads the machine role from this process's home, so the
         // test runs again in a child with a home of its own.

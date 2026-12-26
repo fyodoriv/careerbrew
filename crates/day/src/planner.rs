@@ -1548,6 +1548,7 @@ mod week_tests {
         let first = &week.days[0];
         assert_eq!((first.free, first.items[0].id.as_str()), (210, "t003"));
         assert!(first.items[0].carry_over);
+        assert!(first.items.iter().skip(1).all(|item| !item.carry_over));
         let today: Vec<(String, i64)> = planner
             .build(day(19), now)
             .schedule

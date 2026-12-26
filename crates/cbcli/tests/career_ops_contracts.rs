@@ -173,6 +173,11 @@ fn report_and_tracker_read_the_same_score_out_of_five() {
         ("4.2/5 (strong fit)", Some(4.2)),
         ("4.2/5.", Some(4.2)),
         ("４．２/5", Some(4.2)),
+        ("3,9 / 5", Some(3.9)),
+        ("2,5/5", Some(2.5)),
+        ("**4,6/5**", Some(4.6)),
+        ("4/5", Some(4.0)),
+        ("N/A", None),
     ] {
         fs::write(reports.join("004-x.md"), heading(value)).unwrap();
         let files = report_files(home.path()).unwrap();
