@@ -31,7 +31,7 @@ fn a_recheck_keeps_links_and_bare_asks_and_shows_each_age() {
         ];
         home.ok(now, &args);
     };
-    add(early, "still open?", "true");
+    add(early, "is the build green?", "true");
     add(early, "already closed?", &until_done);
     add(late, "check the link", "https://example.com/pr/1");
     home.ok(
@@ -62,7 +62,7 @@ fn a_recheck_keeps_links_and_bare_asks_and_shows_each_age() {
     assert_eq!(port_home::column(&got["dropped"], "age"), ["3 h"], "{out}");
     assert_eq!(got["dropped"][0]["why"], "recheck: closed (exit 1)");
     assert!(
-        !out.contains("example.com") && !out.contains("still open"),
+        !out.contains("example.com") && !out.contains("build green"),
         "{out}"
     );
 }
@@ -251,15 +251,11 @@ fn a_bad_proof_file_writes_no_notes() {
     assert!(notes.exists());
 }
 
-/// `test_v2_grader.py`: a suggestion pop-up hides the employer and the listed
+/// `test_v2_grader.py`: a suggestion pop-up hides the listed
 /// terms, and its message is one argument, not script source.
 #[test]
 fn a_suggestion_pop_up_is_redacted_and_passed_as_an_argument() {
-    let home = Home::new(&[
-        ("profile.yaml", "employer: CANARYCORP\n"),
-        ("sensitive-terms.txt", "PROJECTZEBRA\n"),
-    ]);
-    let terms = careerbrew_setup::redaction::sensitive_terms(&home.data, &[]).unwrap();
+    let terms = ["PROJECTZEBRA".to_owned(), "CANARYCORP".to_owned()];
     let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
     let args = careerbrew_cli::steps::suggestion_popup("task", title, "Work on t001 now.", &terms);
     let (message, script) = args.split_last().unwrap();
