@@ -251,7 +251,8 @@ exercises use the default 50 ms floor unless they declare their own.
 
 Expect one gap per task, one history for common spellings, no saved run on a
 bad confirmation, and a source for every tip and trap. Unknown interview goals
-must identify the shared default. Run the native `owner_rules` and `step_rust19` suites
+must identify the shared default. Run the native `owner_rules`, `step_rust19`,
+`step_map_d_more` and `step_map_d_final` suites
 in CI. Revisit matching or grouping on any failure. See #757–#760 and #783.
 
 The check asks once per step and shows one readiness gap per topic.

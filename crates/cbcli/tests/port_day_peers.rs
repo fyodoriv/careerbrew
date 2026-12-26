@@ -205,6 +205,7 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
             .split(';')
             .next()
             .unwrap();
+        home.ok(now, &["day", "inbox"]);
         let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
         let item = inbox["items"]
             .as_array()
@@ -212,6 +213,9 @@ fn an_agent_task_is_planned_only_after_the_owner_accepts_it() {
             .iter()
             .find(|row| row["id"] == id)
             .unwrap();
+        assert_eq!(item["kind"], "agent-task");
+        assert_eq!(item["status"], "open");
+        assert!(item["text"].as_str().unwrap().contains(task[2]));
         assert!(item["text"]
             .as_str()
             .unwrap()

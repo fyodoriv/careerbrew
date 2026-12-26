@@ -345,6 +345,8 @@ fn review_count_uses_reviews_submitted_today() {
     let rows = collect_reviews(&[(7, mine), (8, other)], "");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["id"], "github:reviews-2026-10-16");
+    let at = rows[0]["at"].as_str().unwrap();
+    assert_eq!(rows[0]["id"], format!("github:reviews-{}", &at[..10]));
     assert_eq!(rows[0]["title"], "Reviewed 1 pull requests");
 }
 

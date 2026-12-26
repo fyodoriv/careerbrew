@@ -130,8 +130,24 @@ impl Fixture {
 
     fn run_at(&self, now: &str, args: &[&str], env: &[(&str, &str)]) -> Output {
         let bin = self.root.join("bin");
-        Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .env_clear()
+        let native = env!("CARGO_BIN_EXE_careerbrew-native");
+        let mut cmd = Command::new(native);
+        #[cfg(target_os = "linux")]
+        if args == ["day", "run", "--json"] {
+            cmd = Command::new("/usr/bin/strace");
+            cmd.args([
+                "-f",
+                "-qq",
+                "-s",
+                "4096",
+                "-e",
+                "trace=execve,execveat,socket,connect,sendto,sendmsg",
+                "-o",
+            ])
+            .arg(self.root.join("plan.trace"))
+            .arg(native);
+        }
+        cmd.env_clear()
             .current_dir(&self.checkout)
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("HOME", self.root.join("home"))
@@ -407,6 +423,34 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
             ],
         );
         assert_eq!(out.status.code(), Some(0), "{out:?}");
+        #[cfg(target_os = "linux")]
+        {
+            let trace = fs::read_to_string(f.root.join("plan.trace")).unwrap();
+            let wrapper = f.root.join("bin/git");
+            let allowed = [
+                env!("CARGO_BIN_EXE_careerbrew-native"),
+                wrapper.to_str().unwrap(),
+                "/usr/bin/git",
+            ];
+            let mut executed = false;
+            for line in trace.lines() {
+                let call = line.split_whitespace().nth(1).unwrap_or_default();
+                assert!(
+                    !call.starts_with("execveat(")
+                        && !call.starts_with("socket(AF_INET")
+                        && !call.starts_with("connect(")
+                        && !call.starts_with("sendto(")
+                        && !call.starts_with("sendmsg("),
+                    "unexpected system call in day plan"
+                );
+                if let Some(path) = call.strip_prefix("execve(\"") {
+                    let path = path.split('"').next().unwrap();
+                    assert!(allowed.contains(&path), "unexpected program in day plan");
+                    executed |= path == "/usr/bin/git";
+                }
+            }
+            assert!(executed);
+        }
         let raw = String::from_utf8(out.stdout).unwrap();
         assert!(!raw.contains("synthetic-foreign-checkout"), "{raw}");
         assert!(!raw.contains("remote-canary"), "{raw}");
@@ -422,7 +466,15 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     let remote = "/synthetic-remote-canary-385.git";
     git(&outside, &["config", "remote.origin.url", remote]);
     fs::remove_file(f.root.join("git-calls")).unwrap();
+    tool(
+        &f.root,
+        "git",
+        r#"echo "$*" >>"$FIXTURE/git-calls"
+result=$(/usr/bin/git "$@") && [ -n "$result" ] || { touch "$FIXTURE/git-failed"; exit 1; }
+printf '%s\n' "$result""#,
+    );
     let after = plan();
+    assert!(!f.root.join("git-failed").exists());
     // Each folder's root is asked once in one plan.
     let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
     for line in calls.lines() {
@@ -454,14 +506,29 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     let asked = roots.len();
     roots.sort_unstable();
     roots.dedup();
-    assert_eq!((asked, asked <= 4), (roots.len(), true), "{calls}");
+    assert_eq!((asked, roots.len()), (3, 3), "{calls}");
+    let primary_lookup = format!("-C {} rev-parse --show-toplevel", primary.display());
+    assert!(roots.contains(&primary_lookup.as_str()), "{calls}");
     for (folder, expected) in [(&own_commands, primary), (&commands, outside.as_path())] {
         let root = git(folder, &["rev-parse", "--show-toplevel"]);
         assert_eq!(Path::new(&root), expected);
         let lookup = format!("-C {} rev-parse --show-toplevel", folder.display());
         assert!(roots.contains(&lookup.as_str()), "{calls}");
     }
-    assert!(calls.lines().count() <= 15, "{calls}");
+    for (folder, commits) in [(primary, 2), (outside.as_path(), 3)] {
+        for (args, count) in [
+            ("rev-parse --short=12 HEAD", commits),
+            ("config --get remote.origin.url", 1),
+        ] {
+            let lookup = format!("-C {} {args}", folder.display());
+            assert_eq!(
+                calls.lines().filter(|line| *line == lookup).count(),
+                count,
+                "{calls}"
+            );
+        }
+    }
+    assert_eq!(calls.lines().count(), 10, "{calls}");
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
     assert_eq!(checkouts.len(), 2, "{before}\n{after}");
     let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
@@ -476,16 +543,25 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     );
     assert!(existing.iter().all(|row| row["commit"] != *head));
     let steps = after["steps"].as_array().unwrap();
-    assert_eq!(steps.len(), 3);
-    let source = |name: &str| {
-        let step = steps.iter().find(|row| row["step"] == name).unwrap();
-        step["source"]["commit"].clone()
-    };
-    assert_eq!(source("/map-alpha"), *head);
-    assert_eq!(source("/map-beta"), *head);
-    // The built-in step carries the commit of the repo that holds it.
     let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
-    assert_eq!(source("/careerbrew"), own.as_str());
+    let ordered: Vec<_> = steps
+        .iter()
+        .map(|row| {
+            (
+                row["step"].as_str().unwrap(),
+                row["source"]["commit"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let foreign = head.as_str().unwrap();
+    assert_eq!(
+        ordered,
+        [
+            ("/careerbrew", own.as_str()),
+            ("/map-alpha", foreign),
+            ("/map-beta", foreign)
+        ]
+    );
     for name in ["/map-alpha", "/map-beta"] {
         let step = |plan: &Value| {
             plan["steps"]
