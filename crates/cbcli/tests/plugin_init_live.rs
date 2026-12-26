@@ -134,12 +134,9 @@ fn scaffold_prompts_and_stores_or_skips_a_connector_token() {
         let got = facts::check_run(
             &h,
             "the token prompt",
-            |side| {
+            || {
                 restore(&h);
-                match side {
-                    Side::Native => answered(&h, &args, response),
-                    _ => python_answered(&h, &args, response),
-                }
+                answered(&h, &args, response)
             },
             |_| {},
         );
@@ -203,51 +200,6 @@ fn answered(h: &Home, args: &[&str], response: &str) -> Observed {
             stderr: Vec::new(),
         },
     )
-}
-
-/// The same run in Python, only for the run that takes the facts.
-fn python_answered(h: &Home, args: &[&str], response: &str) -> Observed {
-    let pty = r#"
-import errno, os, pty, select, signal, sys, time
-pid, fd = pty.fork()
-if pid == 0:
-    os.execv(sys.argv[1], sys.argv[1:])
-out = b""
-sent = False
-deadline = time.monotonic() + 30
-while True:
-    if not select.select([fd], [], [], max(0, deadline - time.monotonic()))[0]:
-        os.kill(pid, signal.SIGKILL)
-        os.waitpid(pid, 0)
-        raise RuntimeError("plugin did not finish its terminal prompt")
-    try:
-        chunk = os.read(fd, 65536)
-    except OSError as e:
-        if e.errno != errno.EIO:
-            raise
-        break
-    if not chunk:
-        break
-    out += chunk
-    if not sent and b"token for samplekit (input hidden, Enter to skip): " in out:
-        time.sleep(0.1)
-        os.write(fd, os.environ["SYNTHETIC_RESPONSE"].encode() + b"\n")
-        sent = True
-_, status = os.waitpid(pid, 0)
-sys.stdout.buffer.write(out.replace(b"\r\n", b"\n"))
-sys.exit(os.waitstatus_to_exitcode(status))
-"#;
-    let py = common::repo().join(".venv/bin/python");
-    let mut cmd = std::process::Command::new(&py);
-    cmd.arg("-c")
-        .arg(pty)
-        .arg(&py)
-        .args(["-m", "careerbrew"])
-        .args(args);
-    common::base(&mut cmd, h);
-    cmd.env("CAREERBREW_NATIVE", "off")
-        .env("SYNTHETIC_RESPONSE", response);
-    common::observation(h, cmd.output().unwrap())
 }
 
 #[test]
@@ -364,7 +316,7 @@ fn another_transport_is_cloned_or_refused_like_python() {
     let out = facts::check_run(
         &h,
         "clone over git",
-        |side| common::observe(&h, &clone, side),
+        || common::observe(&h, &clone, &Side::Native),
         |got| {
             got.stdout = got
                 .stdout
@@ -398,7 +350,7 @@ fn a_renamed_git_source_is_refreshed_like_python() {
     let out = facts::check_run(
         &h,
         "a renamed source",
-        |side| common::observe(&h, &["plugin", "refresh"], side),
+        || common::observe(&h, &["plugin", "refresh"], &Side::Native),
         // The files of git itself change with its version and its clock.
         |got| {
             got.files.retain(|line| {
@@ -426,7 +378,7 @@ fn a_file_as_a_source_gets_the_clone_error() {
     let out = facts::check_run(
         &h,
         "a file as a source",
-        |side| common::observe(&h, &args, side),
+        || common::observe(&h, &args, &Side::Native),
         |got| {
             let first = got
                 .stdout

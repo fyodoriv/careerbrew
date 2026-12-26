@@ -406,10 +406,7 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
     let native = facts::check_run(
         &home,
         "the report on a terminal",
-        |side| match side {
-            Side::Native => native_terminal(&home, &args),
-            _ => observe_tty(&home, &args, side),
-        },
+        || native_terminal(&home, &args),
         |got| got.files.clear(),
     );
     assert_eq!(native.code, Some(0));
@@ -516,7 +513,13 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
         let out = facts::check_run(
             &home,
             status,
-            |side| observe(&home, &["day", "question", "recheck", "--json"], side),
+            || {
+                observe(
+                    &home,
+                    &["day", "question", "recheck", "--json"],
+                    &Side::Native,
+                )
+            },
             // The connector file names a random port.
             |got| {
                 for line in &mut got.files {
@@ -529,7 +532,7 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
         let _ = stop.send(());
         assert_eq!(
             server.join().unwrap(),
-            [(true, true); facts::RUNS],
+            [(true, true)],
             "{status}: only the original authenticated requests may reach the server"
         );
         assert!(
@@ -577,7 +580,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
     let proxy = std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(10);
         let mut count = 0;
-        while count < facts::RUNS && Instant::now() < end {
+        while count < 1 && Instant::now() < end {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     // An accepted socket can inherit the listener's nonblocking mode.
@@ -616,7 +619,7 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
     assert!(out
         .stdout
         .contains("review recheck: could not verify PR state"));
-    assert_eq!(proxy.join().unwrap(), facts::RUNS);
+    assert_eq!(proxy.join().unwrap(), 1);
 }
 
 #[test]

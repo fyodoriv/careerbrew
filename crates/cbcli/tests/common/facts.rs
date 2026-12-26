@@ -5,12 +5,6 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, process::Command};
 
-/// The temporary run that prints what Python gives.
-const TAKE: bool = true;
-/// The commands each `check` runs.
-#[allow(dead_code)]
-pub const RUNS: usize = if TAKE { 3 } else { 1 };
-
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 
 /// Names the folders that differ in each run, and makes a native hand-over fail.
@@ -102,7 +96,7 @@ fn steady(text: &str) -> String {
 pub fn check_run(
     home: &Home,
     label: &str,
-    run: impl Fn(&Side) -> Observed,
+    run: impl FnOnce() -> Observed,
     mask: fn(&mut Observed),
 ) -> Observed {
     let thread = std::thread::current();
@@ -112,18 +106,7 @@ pub fn check_run(
         env!("CARGO_CRATE_NAME"),
         thread.name().unwrap()
     );
-    if TAKE {
-        let first = shown(home, &run(&Side::Python), mask);
-        let second = shown(home, &run(&Side::Python), mask);
-        let got = run(&Side::Native);
-        let native = shown(home, &got, mask);
-        println!(
-            "FACT {}",
-            json!({"key": key, "label": label, "python": first, "again": second, "native": native})
-        );
-        return got;
-    }
-    let got = run(&Side::Native);
+    let got = run();
     let facts: Value = serde_json::from_str(include_str!("facts.json")).unwrap();
     let native = shown(home, &got, mask);
     assert_eq!(facts[&key], native, "{key} ({label}): not the saved fact");
@@ -135,7 +118,7 @@ pub fn check(home: &Home, args: &[&str], label: &str) -> Observed {
     check_run(
         home,
         label,
-        |side| common::observe(home, args, side),
+        || common::observe(home, args, &Side::Native),
         |_| {},
     )
 }
