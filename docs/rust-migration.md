@@ -162,6 +162,14 @@ Each test that signs the startup environment must call `strict(NOW)`
 before preparing its home. Nextest starts a fresh process for each test,
 so a clock set by another test is unavailable.
 
+### Saved project links and checkup output (#1835)
+
+- **Hypothesis**: Native checks can handle saved links and terminal encoding without repeating a request or write.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_project_link_rows` on hosted Linux against pinned Python answers.
+- **Success**: All 3 rows match output, exit codes and saved files with 0 late handovers.
+- **Pivot**: Revisit the parser or output boundary after 1 mismatch or 1 late handover.
+- **Anchor**: [Issue #1835](https://github.com/fyodoriv/careerbrew/issues/1835), 2026.
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
