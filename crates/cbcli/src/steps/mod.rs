@@ -821,3 +821,28 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
 pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
     format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
 }
+
+// A failed scutil is a machine fault. Once the helper has started, retry
+// once in transport and stop here before a request, without handing over.
+fn page_proxy_refusal(
+    problem: careerbrew_sources::transport::ProxyProblem,
+    command: &str,
+    terms: &[String],
+) -> Option<Outcome> {
+    use careerbrew_sources::transport::ProxyProblem;
+    let message = match problem {
+        ProxyProblem::SystemRead => {
+            "Could not read the macOS proxy settings after two attempts, so no request was sent."
+                .to_owned()
+        }
+        ProxyProblem::Stops(setting) => unusable_proxy(&setting, command),
+        _ if command == "jobs levels" => unusable_proxy("your proxy settings", command),
+        _ => return None,
+    };
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: say_text(&format!("error: {message}"), terms),
+        code: 2,
+        emit_event: false,
+    })
+}

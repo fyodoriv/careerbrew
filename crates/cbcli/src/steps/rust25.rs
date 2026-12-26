@@ -4844,12 +4844,8 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             emit_event: false,
         })
     };
-    match proxy_problem(&targets) {
-        None => {}
-        Some(careerbrew_sources::transport::ProxyProblem::Stops(setting)) => {
-            return say_stop(&super::unusable_proxy(&setting, "changes --fetch"));
-        }
-        Some(_) => return None,
+    if let Some(problem) = proxy_problem(&targets) {
+        return super::page_proxy_refusal(problem, "changes --fetch", terms);
     }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {

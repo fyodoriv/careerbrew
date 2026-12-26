@@ -11832,7 +11832,7 @@ with 0 differences from Python apart from the random id.
 ## Client hardening and `telemetry users` (#1281)
 
 The native HTTP client is stricter before commands use it.
-It honors `NO_PROXY`, names the proxy variable (never its value) and asks `scutil` once.
+It honors `NO_PROXY`, names the proxy variable (never its value) and retries `scutil` once on failure.
 It trusts the system's TLS roots, so a company certificate works.
 It refuses a URL with a backslash, space or control character,
 and a first request over plain HTTP outside loopback.
@@ -14383,7 +14383,7 @@ These are still handed over:
 - A saved file Python cannot use (not JSON, unreadable, no `at`, a value that cannot be printed): native names it in one sentence and exits 2. Python prints a traceback, some of them only after the request.
 - A proxy form this client cannot read, such as a port over 65535: native names the proxy settings and exits 2. Python fails on it at the request.
 - `https_proxy` or `no_proxy` with bytes that are not UTF-8, or a port in digits that are not ASCII: Python may use it, native refuses it.
-- When `scutil` fails or is slow, native takes no system proxy. Python does not call `scutil`, so it still uses one (#2354).
+- A failed or timed-out `scutil` is a machine fault. Rust retries once, then stops without a request or handover (#2354).
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
@@ -15171,6 +15171,6 @@ Other forms that the new reader refuses still go to Python.
 ### HTTPS page requests on macOS (#2354)
 
 When no proxy variable applies, Rust reads the system settings with `scutil`.
-If that read fails or times out, the page request stops with a proxy error.
+If both attempts fail or time out, `jobs levels` and `changes --fetch` stop with the same error before any request.
 A successful read with no configured proxy still permits a direct request.
 Python reads the settings through the macOS API.
