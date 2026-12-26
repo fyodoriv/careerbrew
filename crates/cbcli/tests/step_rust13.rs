@@ -1136,7 +1136,8 @@ fn day_inbox_asks_a_jira_connector_once() {
     common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
     let got = common::observe(&home, &["day", "inbox"], &common::Side::Native);
     assert_eq!(got.code, Some(0), "{}", got.stdout);
-    assert!(got.stdout.contains("ABC-7"), "{}", got.stdout);
+    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert!(saved.contains("ABC-7"), "{saved}");
     let asked = asked.lock().unwrap();
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(
