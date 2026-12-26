@@ -1154,6 +1154,8 @@ const START_KEYS: &[&str] = &[
     "feed_tool_sources",
     "project_priority",
     "notify_min_priority",
+    "stt_command",
+    "stt_model",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -1197,6 +1199,8 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             }
             // Python reads it when it sends a pop-up, which the watcher does.
             ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
+            // Only voice practice reads these, so a start takes any value.
+            ("stt_command" | "stt_model", _) => true,
             _ => false,
         };
         if !ok || !START_KEYS.contains(&name.as_str()) {

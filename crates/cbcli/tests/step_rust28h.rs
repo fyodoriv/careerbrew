@@ -86,6 +86,22 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
+/// The voice practice settings, which a start never reads.
+#[test]
+fn start_takes_the_voice_practice_settings_like_python() {
+    strict(NOW);
+    let h = home(
+        "rust28h-voice",
+        &[
+            &["init"],
+            &["config", "set", "stt_command", "synthetic-stt -f {audio}"],
+            &["config", "set", "stt_model", "~/synthetic-model.bin"],
+        ],
+        &[PLAIN],
+    );
+    assert_same(&h, ARGS, true, "start");
+}
+
 /// Python runs starts with edited examples or files that `init` does not write.
 #[test]
 fn start_refuses_what_it_cannot_match() {

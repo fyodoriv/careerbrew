@@ -14388,6 +14388,7 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 - the start page lists up to 3 stale sources and counts all of them.
 
 A start counts the open promises, as Python does.
+A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only voice practice reads them.
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 `checkup` and a refresh that reads sources take them too.
