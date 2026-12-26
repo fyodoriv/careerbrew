@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::{cell::Cell, process::Command};
 
 /// The temporary run that prints what Python gives.
-const TAKE: bool = false;
+const TAKE: bool = true;
 /// The commands each `check` runs.
 #[allow(dead_code)]
 pub const RUNS: usize = if TAKE { 3 } else { 1 };
@@ -56,22 +56,44 @@ fn shown(home: &Home, got: &Observed, mask: fn(&mut Observed)) -> Value {
             *line = format!("{rel} sealed");
         } else if rel.starts_with("logs/") {
             *line = rel;
+        } else if let Ok(text) = std::fs::read_to_string(home.data.join(&rel)) {
+            let text = name(&text);
+            let masked = steady(&text);
+            if masked != text {
+                *line = common::file_line(&rel, masked.as_bytes());
+            }
         }
     }
-    got.stdout = written(&name(&got.stdout));
-    got.events = got.events.iter().map(|row| name(row)).collect();
+    got.stdout = steady(&name(&got.stdout));
+    got.events = got.events.iter().map(|row| steady(&name(row))).collect();
     mask(&mut got);
     json!({"code": got.code, "stdout": got.stdout, "files": got.files, "events": got.events})
 }
 
-/// `updated_at` in an answer is the time a file was written, from the real clock.
-fn written(text: &str) -> String {
-    const KEY: &str = "\"updated_at\": \"";
-    let mut parts = text.split(KEY);
-    let mut out = parts.next().unwrap_or_default().to_owned();
+/// The two values that differ between hosted runs: a time from the real clock
+/// (every case pins its own day in the past) and the commit of the checkout.
+fn steady(text: &str) -> String {
+    static HEAD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let head = HEAD.get_or_init(|| {
+        let out = Command::new("/usr/bin/git")
+            .current_dir(common::repo())
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    });
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let mut parts = text
+        .replace(&head[..12], "<commit>")
+        .replace(&head[..8], "<commit>")
+        .split(&today)
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+        .into_iter();
+    let mut out = parts.next().unwrap_or_default();
     for part in parts {
-        let rest = &part[part.find('"').unwrap_or(0)..];
-        out = out + KEY + "<written>" + rest;
+        let time = |c: char| c.is_ascii_digit() || "T:.+Z-".contains(c);
+        out = out + "<written>" + part.trim_start_matches(time);
     }
     out
 }
@@ -90,7 +112,7 @@ pub fn check_run(
         env!("CARGO_CRATE_NAME"),
         thread.name().unwrap()
     );
-    if TAKE || key.contains("scaffold_prompts") {
+    if TAKE {
         let first = shown(home, &run(&Side::Python), mask);
         let second = shown(home, &run(&Side::Python), mask);
         let got = run(&Side::Native);
