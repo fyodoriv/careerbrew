@@ -517,6 +517,22 @@ fn a_start_that_turns_a_paused_watcher_on_is_like_python() {
     same(&h, &["start", "--no-web"], true, "used resumed");
 }
 
+/// The voice practice settings, which a start never reads.
+#[test]
+fn a_start_with_the_voice_practice_settings_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-voice",
+        &[
+            &["init"],
+            &["config", "set", "stt_command", "synthetic-stt -f {audio}"],
+            &["config", "set", "stt_model", "~/synthetic-model.bin"],
+        ],
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, true, "used voice settings");
+}
+
 /// Python reads an empty `day/watch.json` value as off, and starts.
 #[test]
 fn a_start_with_an_empty_watch_value_is_like_python() {
