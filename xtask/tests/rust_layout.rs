@@ -933,3 +933,35 @@ fn no_command_or_skill_names_a_fixed_checkout_path() {
         "use `careerbrew …` and `$(careerbrew where)` instead: {hits:?}"
     );
 }
+
+/// The files a product source embeds that end in `.py`. #304 deletes them,
+/// so such an embed stops the build. Test modules are not product code.
+fn embedded_python(source: &str) -> Vec<String> {
+    let product = source.split("#[cfg(test)]").next().unwrap_or_default();
+    Regex::new(r#"include(?:_str|_bytes)?!\s*\([^;]*?"([^"]*\.py)""#)
+        .unwrap()
+        .captures_iter(product)
+        .map(|found| found[1].to_owned())
+        .collect()
+}
+
+#[test]
+fn no_product_source_embeds_a_python_file() {
+    let planted = "const A: &str = include_str!(\n    \"../x.py\"\n);";
+    assert_eq!(embedded_python(planted), ["../x.py"]);
+    let in_a_test = format!("#[cfg(test)]\nmod t {{ {planted} }}");
+    assert!(embedded_python(&in_a_test).is_empty());
+    let root = root();
+    let mut sources = Vec::new();
+    for member in members(&root) {
+        walk(&root.join(member).join("src"), &mut sources);
+    }
+    assert!(!sources.is_empty());
+    let found: Vec<String> = sources
+        .iter()
+        .filter(|path| path.extension().is_some_and(|kind| kind == "rs"))
+        .filter(|path| !embedded_python(&fs::read_to_string(path).unwrap()).is_empty())
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(found, Vec::<String>::new());
+}

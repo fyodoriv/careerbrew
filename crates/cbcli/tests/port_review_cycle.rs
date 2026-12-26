@@ -50,7 +50,6 @@ fn pass(home: &Home) -> Vec<Value> {
 #[test]
 fn a_setting_with_the_retired_script_runs_the_rust_program() {
     let home = home("python3 /synthetic/scripts/review-github-inventory.py example/review-demo");
-    program(&home, "repo/venv/bin/stub", "exit 1");
     let seen = home.base.join("seen");
     let body = format!(
         "printf '%s\\n' \"$PWD\" \"$@\" > {}\necho '{{\"complete\": true, \"pull_requests\": []}}'",
@@ -59,7 +58,10 @@ fn a_setting_with_the_retired_script_runs_the_rust_program() {
     program(&home, "bin/cargo", &body);
     pass(&home);
     let seen = std::fs::read_to_string(seen).unwrap();
-    let repo = home.base.join("repo");
+    // No Python exists here (`pass` names a missing one), so the program runs
+    // in the checkout it was built from.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = repo.canonicalize().unwrap();
     let mut want = vec![repo.to_str().unwrap()];
     want.extend("run --quiet --locked --release -p careerbrew-cli".split(' '));
     want.extend("--bin review-github-inventory -- example/review-demo".split(' '));
