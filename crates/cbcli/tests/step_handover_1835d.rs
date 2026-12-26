@@ -541,5 +541,6 @@ fn a_dotted_link_goes_out_as_written_unless_the_api_host_is_odd() {
     assert!(request.lines().next().unwrap().contains(link), "{request}");
 
     jira("https://synthetic%2eexample.com");
-    common::assert_refused_unwritten(&h, &SINCE, "a host that urllib decodes");
+    let got = common::observe_configured(&h, &SINCE, &common::Side::Native, |_| {});
+    assert_eq!(got.code, Some(64), "a host that urllib decodes: {got:?}");
 }
