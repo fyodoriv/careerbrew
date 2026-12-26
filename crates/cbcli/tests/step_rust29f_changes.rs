@@ -2033,6 +2033,180 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
     }
 }
 
+const CONNECTOR: &str = "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n";
+const FOUND: &str = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
+/// The value of the planted secret: no file or event of a turn may hold it.
+const CANARY: &str = concat!("cb-canary", "-7q");
+
+/// A work home with one `github` connector, saved for `restore`.
+fn connected(id: &'static str, connectors: &str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CB_SYNTH_ITEM", CANARY);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/connectors.yaml", connectors),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    h
+}
+
+/// Recorded replies: every GitHub search answers `answer`.
+fn replies(h: &mut Home, answer: &str) {
+    let folder = h.home.join("replies");
+    std::fs::create_dir_all(folder.join("api.github.com")).unwrap();
+    std::fs::write(folder.join("api.github.com/search_issues.json"), answer).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The turn's answer matches Python's, `row` is in the events, the pull
+/// request is saved only for a good reply, and the secret is nowhere.
+fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    keep(h);
+    same_turn(h, label);
+    let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+    let events = read("logs/events.jsonl");
+    let saved = read("work/evidence.jsonl");
+    assert!(events.contains(row), "{label}: {events}");
+    assert_eq!(
+        saved.contains("Sample connector change"),
+        found,
+        "{label}: {saved}"
+    );
+    assert!(
+        !events.contains(CANARY) && !saved.contains(CANARY),
+        "{label}"
+    );
+}
+
+/// A configured connector runs in the watcher turn: beside a saved log or
+/// none, with a good reply, an expired sign-in, a reply that is no JSON, and
+/// inside the refresh window of the other sources.
+#[test]
+fn a_work_turn_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    for (id, answer, row, log, aged) in [
+        ("rust29f-connector", FOUND, "connector.run", true, true),
+        (
+            "rust29f-connector-new-day",
+            FOUND,
+            "connector.run",
+            false,
+            true,
+        ),
+        (
+            "rust29f-connector-window",
+            FOUND,
+            "connector.run",
+            true,
+            false,
+        ),
+        (
+            "rust29f-connector-expired",
+            "{\"__status\": 401}",
+            "work.collect.error",
+            true,
+            true,
+        ),
+        (
+            "rust29f-connector-bad-reply",
+            "not a reply",
+            "work.collect.error",
+            true,
+            true,
+        ),
+    ] {
+        let mut h = connected(id, CONNECTOR);
+        replies(&mut h, answer);
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        if aged {
+            age_cursors(&h);
+        }
+        connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A loopback server: it answers each request with `body`, or never.
+fn serve(port: u16, body: Option<&'static str>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            // No token, no answer: a turn that sends none fails its test.
+            let head = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            if !head.contains(&format!("authorization: bearer {CANARY}")) {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            let Some(body) = body else {
+                held.push(stream);
+                continue;
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+}
+
+/// The same turn with real requests: a good reply, and one past the time
+/// limit. The ports are fixed, as the address is part of the recorded home.
+#[test]
+fn a_work_turn_reads_a_live_connector_like_python() {
+    strict(NOW);
+    for (id, port, body, row) in [
+        (
+            "rust29f-connector-live",
+            47_613,
+            Some(FOUND),
+            "connector.run",
+        ),
+        ("rust29f-connector-slow", 47_614, None, "work.collect.error"),
+        (
+            "rust29f-connector-mark",
+            47_615,
+            Some(concat!("\u{feff}", r#"{"items": []}"#)),
+            "connector.run",
+        ),
+    ] {
+        serve(port, body);
+        let h = connected(id, &format!("{CONNECTOR}  api: http://127.0.0.1:{port}\n"));
+        age_cursors(&h);
+        connector_turn(&h, id, row, body == Some(FOUND));
+    }
+}
+
+/// A start with a refresh reads the connector too.
+#[test]
+fn a_start_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-start";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("Sample connector change"), "{saved}");
+}
+
 const HANDOFF: (&str, &str) = (
     "day/handoff-2026-11-27.json",
     "{\"day\": \"2026-11-27\", \"items\": [{\"id\": \"h-1\", \"section\": \"waiting\", \"text\": \"Synthetic review\"}, {\"id\": \"h-2\", \"section\": \"gotchas\", \"text\": \"Synthetic gotcha\"}]}",
@@ -2064,4 +2238,18 @@ fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
         });
         same(&h, ARGS, false, id);
     }
+}
+
+/// Two `github` connectors of your own run in one turn.
+#[test]
+fn a_work_turn_runs_two_connectors_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-two";
+    let mut h = connected(
+        id,
+        &format!("{CONNECTOR}- kind: github\n  user: other\n  token: env:CB_SYNTH_ITEM\n"),
+    );
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    connector_turn(&h, id, "connector.run", true);
 }
