@@ -523,6 +523,12 @@ fn applied_companies(root: &Path) -> Result<BTreeSet<String>> {
         .collect())
 }
 
+/// The application log is there but cannot be read, so `publish` does not
+/// check the questions against it.
+pub fn application_log_unreadable(root: &Path) -> bool {
+    applied_companies(root).is_err()
+}
+
 /// A question that names a company from the applications, case-sensitively
 /// and as whole words, so "Linear" never blocks "linear search".
 fn applied_hit(
@@ -577,7 +583,8 @@ pub fn publish(
     let mut new_private: Vec<(String, Value)> = Vec::new();
     let mut problems = Vec::new();
     let samples = sample_companies(&repo_root.join("knowledge/companies"))?;
-    let applied = applied_companies(root)?;
+    // Python warns and goes on without this check; the caller prints it.
+    let applied = applied_companies(root).unwrap_or_default();
     let mut skipped_count = 0;
     for (index, row) in rows.iter().enumerate() {
         let source = text(field(row, "source_id"));
