@@ -470,10 +470,7 @@ fn send_rates_the_saved_level_without_project_priority() {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: Box::leak(Box::new([
-                (".plaintext", ""),
-                ("settings.yaml", settings),
-            ])),
+            files: Box::leak(Box::new([(".plaintext", ""), ("settings.yaml", settings)])),
         });
         let args = ["day", "send", "--via", "email"];
         assert!(assert_same(&home, &args, true, id));

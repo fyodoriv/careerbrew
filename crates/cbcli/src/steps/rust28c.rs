@@ -218,11 +218,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(inputs::Unread::Python) => return None,
         None => {}
     }
-    let cfg = if focus_or_grade {
+    let mut cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
         planner_settings(ctx, &store, true)?
     };
+    if sender {
+        // Python rates the gaps for the saved ladder and level.
+        cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
+    }
 
     let via = match args.text("via") {
         None => cfg.via,
