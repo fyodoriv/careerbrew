@@ -45,6 +45,7 @@ struct Read {
 }
 
 /// One writer call of `research.refresh`.
+#[derive(Clone)]
 enum Change {
     /// `projects.mark_unreadable`.
     Unread {
@@ -57,6 +58,8 @@ enum Change {
         project: String,
         reference: String,
         status: Option<String>,
+        /// The memory synchronizer reads this source.
+        synced: bool,
     },
     /// `projects.add_proposals` for one found source.
     Propose {
@@ -252,12 +255,12 @@ fn prepare(
 }
 
 /// The requests of one job: the notes, or the reason Python records.
-fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String>> {
+fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
     let notes = |notes| Read {
         notes,
         ..Read::default()
     };
-    Some(match job {
+    match job {
         Job::Done(found) => Ok(notes(found)),
         Job::Synced => Ok(Read {
             synced: true,
@@ -276,7 +279,10 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
                     .into_iter()
                     .filter(|pull| since.is_none_or(|since| updated(pull).as_str() > since))
                     .collect::<Vec<_>>();
-                Ok(notes(absorb::pull_notes(&fresh)?))
+                // A pull request of another shape is Python's `KeyError`.
+                absorb::pull_notes(&fresh)
+                    .map(notes)
+                    .ok_or_else(|| format!("{kind} could not be read (KeyError)"))
             }
             Err(reason) => Err(reason),
         },
@@ -299,7 +305,40 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
             }),
             None => Err(format!("{kind} could not be read (KeyError)")),
         },
-    })
+    }
+}
+
+/// Every refusal that saved input alone decides about saving the answers:
+/// a hand-over after the first request would send them again.
+fn savable(
+    ctx: &Ctx,
+    every: &Records,
+    jobs: &[(Stale, Option<String>, Result<Job, String>)],
+) -> Option<()> {
+    let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
+    let mut writes = false;
+    for (stale, since, job) in jobs {
+        let Ok(job) = job else { continue };
+        if matches!(job, Job::Done(found) if found.is_empty()) {
+            continue;
+        }
+        since.as_deref().map_or(Some(""), |s| s.get(..10))?;
+        let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
+        if !matches!(get(record, "proposed"), None | Some(Canon::List(_))) {
+            return None;
+        }
+        // The synchronizer writes, with or without a notes path.
+        writes |= matches!(job, Job::Synced);
+        let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
+        if !path.is_empty() {
+            absorb::usable_notes(ctx, &path, None)?;
+            writes = true;
+        }
+    }
+    if writes {
+        super::super::rust16::keeping_clock(|| super::super::rust16::pin_clock(&ctx.root))?;
+    }
+    Some(())
 }
 
 /// Stamp every source saved as `reference`; how many there were.
@@ -410,6 +449,7 @@ pub(super) fn plan(
         }
         jobs.push((stale, since, job));
     }
+    savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
     let mut synced = false;
     let mut changes = Vec::new();
@@ -423,7 +463,7 @@ pub(super) fn plan(
             continue;
         }
         let got = match job {
-            Ok(job) => send(job, &stale.kind, since)?,
+            Ok(job) => send(job, &stale.kind, since),
             Err(reason) => Err(reason),
         };
         let got = match got {
@@ -463,6 +503,7 @@ pub(super) fn plan(
             reference: stale.reference.clone(),
             // A synced file's status comes from its own `status:` line.
             status: (!got.synced).then(|| format!("refreshed: {} note(s)", got.notes.len())),
+            synced: got.synced,
         });
         for item in got.proposed {
             let is_known = known
@@ -496,6 +537,95 @@ pub(super) fn plan(
     })
 }
 
+/// The `checked_at` of the memory source saved as `reference`.
+fn memory_stamp<'a>(every: &'a Records, project: &str, reference: &str) -> Option<&'a Canon> {
+    let record = plain_map(&every.iter().find(|(n, _)| n == project)?.1)?;
+    let Canon::List(sources) = get(record, "sources")? else {
+        return None;
+    };
+    let source = sources
+        .iter()
+        .find(|s| absorb::kind_ref(s) == Some(("memory", reference)))?;
+    get(plain_map(source)?, "checked_at")
+}
+
+fn tracks(every: &Records, project: &str, kind: &str, reference: &str) -> bool {
+    let sources = every
+        .iter()
+        .find(|(n, _)| n == project)
+        .and_then(|(_, record)| get(plain_map(record)?, "sources"));
+    matches!(sources, Some(Canon::List(list)) if list.iter().any(|s| absorb::kind_ref(s) == Some((kind, reference))))
+}
+
+/// The changes of the plan once the first synced read has run, and the
+/// refreshed and proposed counts. Python reads that file first, so a later
+/// memory source it stamped is skipped, and a source it added is not
+/// proposed. A failed read marks each synced source and keeps the rest.
+fn after_sync(
+    changes: &[Change],
+    before: &Records,
+    after: Result<&Records, String>,
+    mut refreshed: usize,
+    mut proposed: usize,
+) -> (Vec<Change>, usize, usize) {
+    let mut kept = Vec::new();
+    let mut synced = false;
+    // The sources whose read came after the sync.
+    let mut later = Vec::new();
+    for change in changes {
+        match change {
+            Change::Check {
+                project,
+                reference,
+                synced: true,
+                ..
+            } => {
+                match &after {
+                    Err(reason) => {
+                        refreshed -= 1;
+                        kept.push(Change::Unread {
+                            project: project.clone(),
+                            reference: reference.clone(),
+                            reason: reason.clone(),
+                        });
+                        continue;
+                    }
+                    Ok(after)
+                        if synced
+                            && memory_stamp(after, project, reference)
+                                != memory_stamp(before, project, reference) =>
+                    {
+                        refreshed -= 1;
+                        continue;
+                    }
+                    Ok(_) => (),
+                }
+                synced = true;
+                later.push((project.clone(), reference.clone()));
+            }
+            Change::Check {
+                project, reference, ..
+            } if synced => later.push((project.clone(), reference.clone())),
+            Change::Propose {
+                project,
+                found,
+                parent,
+            } => {
+                let tracked = after
+                    .as_ref()
+                    .is_ok_and(|after| tracks(after, project, &found.0, &found.1));
+                if tracked && later.iter().any(|(p, r)| p == project && r == parent) {
+                    proposed -= 1;
+                    continue;
+                }
+            }
+            _ => (),
+        }
+        kept.push(change.clone());
+    }
+    (kept, refreshed, proposed)
+}
+
 /// Make each change on `every`; how many sources each check stamped. A
 /// project or source that another run removed during the reads is left out.
 fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Vec<usize>> {
@@ -521,6 +651,7 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 project,
                 reference,
                 status,
+                ..
             } => {
                 let hits = stamp_sources(every, project, reference, |source| {
                     put(source, "checked_at", Canon::Str(stamp.to_owned()));
@@ -581,9 +712,10 @@ fn whole(every: Records) -> Canon {
 }
 
 impl Refresh {
-    /// The saved records, or None when they could not be saved. The memory
-    /// lock comes first, as in the memory synchronizer.
-    pub(super) fn apply(&self, ctx: &Ctx) -> Option<Records> {
+    /// The saved records with the refreshed and proposed counts, or None when
+    /// they could not be saved. The memory lock comes first, as in the memory
+    /// synchronizer.
+    pub(super) fn apply(&self, ctx: &Ctx) -> Option<(Records, usize, usize)> {
         use careerbrew_memory::memory_sync::{append_locked, with_lock};
         let vault = super::super::rust24::vault_context()?;
         let store = vault.store();
@@ -591,10 +723,21 @@ impl Refresh {
         let load = || load_projects(&store, &ctx.root).ok_or_else(failed);
         // Python reads a synced memory file before it stamps the source. The
         // synchronizer takes its own locks, so it runs before these.
-        let order = whole(load().ok()?);
+        let before = load().ok()?;
+        let order = whole(before.clone());
+        let (mut refreshed, mut proposed) = (self.refreshed, self.proposed);
+        let mut changes = self.changes.clone();
         if self.synced {
-            let read = careerbrew_memory::memory_sync::sync_in(&ctx.root).ok()?;
-            super::super::rust24::emit_memory_in(ctx, &read);
+            let after = match careerbrew_memory::memory_sync::sync_in(&ctx.root) {
+                Ok(read) => {
+                    super::super::rust24::emit_memory_in(ctx, &read);
+                    Ok(load().ok()?)
+                }
+                Err(error) => Err(format!("memory could not be read ({})", error.class)),
+            };
+            let after = after.as_ref().map_err(String::clone);
+            (changes, refreshed, proposed) =
+                after_sync(&changes, &before, after, refreshed, proposed);
         }
         let write = || {
             careerbrew_projects::projects::with_lock(&ctx.root, || {
@@ -618,8 +761,7 @@ impl Refresh {
                     })
                     .collect::<Result<Records, _>>()?;
                 absorb::normalize_for_add(&mut every, true).ok_or_else(failed)?;
-                let checks =
-                    change_all(&mut every, &self.changes, &self.stamp).ok_or_else(failed)?;
+                let checks = change_all(&mut every, &changes, &self.stamp).ok_or_else(failed)?;
                 let after = save_yaml(&every).ok_or_else(failed)?;
                 if after != before {
                     store
@@ -649,7 +791,7 @@ impl Refresh {
         for hits in &checks {
             event("check", *hits);
         }
-        event("refresh", self.refreshed);
-        Some(every)
+        event("refresh", refreshed);
+        Some((every, refreshed, proposed))
     }
 }

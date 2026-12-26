@@ -452,6 +452,15 @@ fn done(lines: &[String], code: i32) -> Option<Outcome> {
     })
 }
 
+/// The answer of a practice command on a machine with no Python 3.
+fn no_python() -> Option<Outcome> {
+    let line = format!(
+        "error: {}",
+        careerbrew_exercises::runner::NO_PRACTICE_PYTHON
+    );
+    done(&[line], 1)
+}
+
 /// `validate(e)`: the fields, then the reference solution's own run.
 fn problems_of(
     language: &careerbrew_exercises::runner::Language,
@@ -475,9 +484,10 @@ fn check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             other => vec![other],
         };
     }
-    let language = careerbrew_web::teach_view::practice_runner(&checkout()?)?
-        .language()
-        .ok()?;
+    let Some(runner) = careerbrew_web::teach_view::practice_runner(&checkout()?) else {
+        return no_python();
+    };
+    let language = runner.language().ok()?;
     let mut problems = Vec::new();
     if file.is_some() {
         for row in &rows {
@@ -682,6 +692,9 @@ fn submit(
     }
     let repo = checkout()?;
     let public = repo.join("knowledge/cards");
+    if careerbrew_web::teach_view::practice_runner(&repo).is_none() {
+        return no_python();
+    }
     let teacher = careerbrew_web::teach_view::practice_ctx(vault, repo, public)?;
     let seconds = args.int("seconds");
     match practice(&teacher, id, &code, seconds) {

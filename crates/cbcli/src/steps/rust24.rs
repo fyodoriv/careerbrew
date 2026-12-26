@@ -1242,7 +1242,8 @@ fn sendable(
         && !authority.contains(['@', '?', '#'])
         && query
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?".contains(&b))
+            // What both clients send as it is.
+            .all(|b| b.is_ascii_alphanumeric() || b"._~-=&%/?+,:;!$()*@".contains(&b))
         && !transport.urllib_refuses(scheme, &authority.to_ascii_lowercase())
 }
 
@@ -5116,8 +5117,12 @@ fn proven_item(row: &Canon) -> bool {
         }
 }
 
-/// Python also splits lines at these, and reads `\r\n` as `\n` outside the
-/// data root, so its line digests and rewrites would differ.
+fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Python also splits lines at these, so its line digests and rewrites would
+/// differ. Inside the data root `\r` is one too: the file is read as it is.
 fn plain_line_breaks(text: &str) -> bool {
     !text.contains([
         '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
@@ -5182,6 +5187,11 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
             };
             let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
             let file = ctx.root.join(expanded);
+            // Not written yet: the synchronizer skips it.
+            if absent(&file) {
+                has_memory = true;
+                continue;
+            }
             if !file.is_file() {
                 return None;
             }
@@ -5195,7 +5205,8 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
                 }
                 store.read_text_nofollow(&file, false).ok()?
             } else {
-                std::fs::read_to_string(&file).ok()?
+                // Python reads it in text mode, as the engine does.
+                universal_newlines(&std::fs::read_to_string(&file).ok()?)
             };
             if !plain_line_breaks(&text) {
                 return None;

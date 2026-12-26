@@ -533,6 +533,22 @@ fn sent_from_feed(
     Ok((best.0 >= SENT_LIKE).then_some(best.1))
 }
 
+/// `pm_learn.retained_sent_days`: the days of retained own Slack originals.
+pub fn retained_sent_days(root: &Path) -> Result<BTreeSet<String>> {
+    let originals = careerbrew_feed::feed::originals(root)?;
+    Ok(careerbrew_feed::feed::load(root)?
+        .iter()
+        .filter(|event| {
+            originals.contains_key(&text(field(event, "id")))
+                && text(field(event, "actor")) == "me"
+                && !truthy(field(event, "personal"))
+                && text(field(event, "source")) == "slack"
+        })
+        .filter_map(|event| local_day(&text(field(event, "at"))))
+        .map(|day| day.format("%Y-%m-%d").to_string())
+        .collect())
+}
+
 pub fn learn_sent(root: &Path, day: &str, promises: &dyn PromiseRecorder) -> Result<bool> {
     with_sent_lock(root, day, || learn_sent_locked(root, day, promises))
 }

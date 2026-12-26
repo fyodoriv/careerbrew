@@ -27,6 +27,10 @@ on:
         description: run only these careerbrew-cli test programs (empty runs all)
         type: string
         default: ""
+      stories:
+        description: run only these story files of tests/e2e (empty runs the whole share)
+        type: string
+        default: ""
       shard:
         description: the e2e share (E2E_SHARD) or CLI test share (NATIVE_SHARD) i/n, empty for a whole part
         type: string
@@ -95,6 +99,12 @@ jobs:
         env:
           SUITES: ${{ inputs.suites }}
         run: scripts/native-suites.sh check "$SUITES"
+
+      - name: Check the story names
+        if: inputs.stories != ''
+        env:
+          STORIES: ${{ inputs.stories }}
+        run: scripts/e2e.sh check "$STORIES"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -312,6 +322,7 @@ jobs:
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
           NATIVE_SUITES: ${{ inputs.suites }}
           E2E_SHARD: ${{ inputs.shard }}
+          E2E_STORIES: ${{ inputs.stories }}
           NATIVE_SHARD: ${{ inputs.rust_group == 'cli-nextest' && inputs.shard || '' }}
           # xtask/tests/resources.rs appends its calibration lines here (docs/rust-migration.md).
           CAREERBREW_RESOURCES_RECORD: ${{ runner.temp }}/resources-calibration.txt

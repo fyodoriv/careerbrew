@@ -1,5 +1,5 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && inputs.suites != '' && inputs.suites != 'all' && format('short native-cli: {0}', inputs.suites) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && inputs.suites != '' && inputs.suites != 'all' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -34,7 +34,7 @@ on:
         options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
-        description: Space-separated Cargo test names for record-steps or a short native-cli run (e.g. step_one_reader)
+        description: Space-separated test names for record-steps or a short native-cli run (e.g. step_one_reader), or story names for a short e2e run (e.g. us-62-notifications)
         type: string
         default: ""
       cold:
@@ -115,7 +115,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: step-answers
-          path: ${{ runner.temp }}/step-answers/step_*.json
+          path: ${{ runner.temp }}/step-answers/*.json
           if-no-files-found: error
           retention-days: 7
 
@@ -197,7 +197,12 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
-      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name) }}
+      # A short e2e run is one job: the first share runs the named stories.
+      selected: >-
+        ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
+        (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+      # Only a one-part e2e run can be short, so no run that reports local-gate skips a story.
+      stories: ${{ inputs.part == 'e2e' && inputs.suites != 'all' && inputs.suites || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       unit_jobs: ${{ matrix.part.unit_jobs || 2 }}

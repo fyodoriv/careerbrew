@@ -89,9 +89,9 @@ fn read(root: &Path, path: &Path) -> Result<Option<String>> {
     if inside(root, path) {
         return read_text(path);
     }
-    Ok(Some(
-        String::from_utf8_lossy(&std::fs::read(path)?).into_owned(),
-    ))
+    // Python's text mode: `\r\n` and `\r` read as `\n`.
+    let text = String::from_utf8_lossy(&std::fs::read(path)?).into_owned();
+    Ok(Some(text.replace("\r\n", "\n").replace('\r', "\n")))
 }
 
 fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<()> {

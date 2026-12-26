@@ -1070,6 +1070,8 @@ pub(super) fn linkedin(args: &Parsed, _ctx: &Ctx) -> Option<Outcome> {
     if !since.is_ascii() || valid_day(since) {
         return None;
     }
+    // A bad date stops the command before these are used (#1846).
+    args.accept(&["role", "max", "show", "pack"]);
     said(
         "--since takes a date as YYYY-MM-DD, such as 2026-09-01\n".to_owned(),
         2,

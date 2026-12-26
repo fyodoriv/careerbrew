@@ -306,7 +306,7 @@ fn checkup_filing_and_permissions() {
         head,
         &[
             "file each problem found",
-            "Bash(uv run careerbrew privacy scan:*)",
+            "Bash(careerbrew privacy scan:*)",
             "Bash(gh issue list:*)",
             "Bash(gh pr list:*)",
         ],
@@ -338,7 +338,7 @@ fn checkup_filing_and_permissions() {
     for action in ["gh issue create", "agentbrew report"] {
         for first in [
             "Search for a duplicate first",
-            "uv run careerbrew privacy scan --file <draft>.title --file <draft>.md",
+            "careerbrew privacy scan --file <draft>.title --file <draft>.md",
         ] {
             assert!(ordered(last, &[first, action]));
         }

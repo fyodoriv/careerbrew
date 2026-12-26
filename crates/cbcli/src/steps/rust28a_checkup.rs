@@ -504,21 +504,24 @@ struct Planned {
     refresh: refresh::Refresh,
     reading: careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
-    found: String,
+}
+
+fn refresh_note(refreshed: usize, proposed: usize) -> String {
+    format!("; refreshed {refreshed}, proposed {proposed} new source(s)")
 }
 
 impl Planned {
     /// Write the refresh. The row comes from the records it saved: they hold
     /// what the notes import added. None when they could not be saved.
     fn apply(&self, ctx: &Ctx) -> Option<CheckRow> {
-        let every = self.refresh.apply(ctx)?;
+        let (every, refreshed, proposed) = self.refresh.apply(ctx)?;
         project_row(
             ctx,
             &self.reading,
             self.now,
             &every,
             true,
-            self.found.clone(),
+            refresh_note(refreshed, proposed),
         )
     }
 }
@@ -547,11 +550,10 @@ fn projects_step(
         if store.encryption_enabled() && !sealed(&ctx.root.join("work").join("projects.yaml"))? {
             return None;
         }
+        // The row reads these records again after the requests.
+        project_row(ctx, &reading, now, &every, false, String::new())?;
         let planned = refresh::plan(ctx, vault, &reading, now, read_allowed, every)?;
-        found = format!(
-            "; refreshed {}, proposed {} new source(s)",
-            planned.refreshed, planned.proposed
-        );
+        found = refresh_note(planned.refreshed, planned.proposed);
         every = planned.every.clone();
         done = Some(planned);
     }
@@ -560,7 +562,6 @@ fn projects_step(
         refresh,
         reading,
         now,
-        found,
     });
     Some((expected, planned))
 }
@@ -769,7 +770,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    // The refresh sends requests, so these rows and their hand-overs come first.
     let repo = repo_root()?;
     let (pull_only, cloud, ready) = if corporate {
         (
@@ -792,7 +792,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         )
     };
-    let (projects, planned) = projects_step(ctx, &context, offline)?;
     if !absent(&ctx.root.join("goals.yaml")) {
         super::super::rust21::goals_readable(&context)?;
         let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
@@ -878,6 +877,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((whole(overall * 100.0)?, delta))
     };
     let (mut pct, mut delta) = change(asm.overall)?;
+    if collecting {
+        super::super::rust28b2_collect::collect_ready(ctx)?;
+    }
+    // The refresh sends requests, and Python would send them again after a
+    // hand-over. So this step comes after every check above.
+    let (projects, planned) = projects_step(ctx, &context, offline)?;
 
     let mut rows = vec![
         projects,

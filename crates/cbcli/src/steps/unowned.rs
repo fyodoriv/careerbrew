@@ -106,6 +106,8 @@ fn plain_path(path: &str) -> bool {
         || path == ".")
 }
 
+pub(super) use careerbrew_teacher::interview::extra_knowledge_named as knowledge_changed;
+
 /// True when Python's stdout encodes UTF-8: no `PYTHONIOENCODING`, and a
 /// UTF-8 or C/POSIX (coerced to UTF-8) locale, or UTF-8 mode on.
 pub(super) fn utf8_stdout() -> bool {
@@ -668,6 +670,15 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The vault resolves the target before checking its visibility.
     let context = vault_context(ctx)?;
+    // Python reads a YAML file with a second byte-order mark.
+    let yaml = [".yaml", ".yml"].iter().any(|end| name.ends_with(end));
+    let saved = yaml.then(|| context.store().read_text(&ctx.root.join(name), None, false));
+    if saved
+        .and_then(|read| read.ok().flatten())
+        .is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text))
+    {
+        return None;
+    }
     match careerbrew_vault::cli::cmd_data_show(
         &context.store(),
         file,

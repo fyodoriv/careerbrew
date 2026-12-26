@@ -38,6 +38,47 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Record rust-04, rust-18 and rust-28f (#2247)
+
+The three suites replay recorded answers. Terminal cases use
+`common/terminal.rs`; its `observe_typed` answers prompts through a Rust
+terminal, so replay needs no Python. The terminal `secret set` case moved to
+`secret_terminal.rs`, because the recorder takes no platform branch. It now
+checks the native binary only: its event row, its file list, and that no file
+holds the typed value.
+
+**Hypothesis.** Recorded answers keep the proof that native and Python agree,
+with no Python in the test.
+
+**Measurement.** `part=record-steps` for `step_rust04 step_rust18 step_rust28f`,
+then the hosted `native-cli-replay` job.
+
+**Success.** 3 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
+### Record six more live suites (#2247)
+
+`ai_track`, `handover_review_parity`, `step_checkup_records`,
+`step_day_plan_tasks`, `step_feed_handover` and `step_feed_mark` replay
+recorded answers. The recorder takes any test program that declares
+`mod oracle;`, not only `step_` names. The host-policy checkup case writes its
+synthetic plugin as installed files, so no Python command installs it.
+
+**Hypothesis.** The recorder keeps the same proof for test programs outside
+`step_*.rs`.
+
+**Measurement.** `part=record-steps` for the six suites, then the hosted
+`native-cli-replay` job.
+
+**Success.** 6 more suites replay with 0 live Python starts.
+
+**Pivot.** Keep a suite live on 1 mismatch or unstable recording.
+
+**Anchor.** Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### Startup flags in isolation (#303)
 
 **Hypothesis.** Setting the same clock in the startup flag test as in
@@ -72,7 +113,7 @@ gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps
 ```
 
 Supply one to five space-separated test names without `.rs`. Each name must
-match `^step_[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
+match `^[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
 start without a JSON file. A blank list fails. See the
 [download and review steps](ci.md#record-step-answers-on-linux).
 
@@ -255,6 +296,14 @@ and focus (#2166), and `start` with the watcher (#2167).
 stamp may end in `Z`, and a saved standup dates the row review. `work focus`
 stays open in #2166.
 
+**The `day` commands in that home (#2165).** Four things sent them to Python.
+Notification and speech settings: only the watcher, `notify` and voice practice read them.
+The saved standup: only `work live` and `checkup` read it.
+The connector list: it is now read as the source list is, and an Outlook entry in either still hands over where no calendar is fetched.
+`CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
+`day inbox` still needs Python there until it reads a day with saved results (PR #2156).
+`day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
+
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
 `learn list` hands over a card deck that Python cannot count. `work feed
@@ -304,11 +353,18 @@ a free port and a fake browser, and fails unless each one really starts:
 a refusal to start would count as native too (#1952).
 
 **Checkup with a stale source.** The online `checkup` refreshes stale project
-sources first. In a terminal, or with any plugin, that reads each source
-and stays in Python. In any other run Python reads nothing: it marks each
-source as not read. Rust does the same, after every other input is checked. A
-ref that the refresh would repair still hands over. So does a home with
-encryption on and a plaintext `work/projects.yaml`, which Python seals first.
+sources first. In a terminal, or with any plugin, it reads each source. In any
+other run it reads nothing and marks each source as not read. The refresh runs
+after every other check, the saved inputs of the evidence collection included.
+It also checks what the answers are saved into before it sends the first
+request: the notes path, the `proposed` list and the clock. So these hand-overs
+send no request. A pull request answer of another shape is recorded as the
+reason on its source. Two hand-overs can still follow a request: the evidence
+collection can refuse while it reads its own sources (`gh`, `git` or a
+connector), and so can the second pin of the clock on a day whose UTC offset
+changes. A ref that the refresh would repair still hands over, before any
+request. So does a home with encryption on and a plaintext
+`work/projects.yaml`, which Python seals first.
 
 **Indie day with a `~/…` bet path.** Python does not expand `~` in a saved bet
 path, so it lists that bet as gone. Rust does the same for a `~/…` path when no
@@ -4227,7 +4283,7 @@ cases.
 Any turn:
 
 - a project file (`work/projects.yaml`), or a configured connector;
-- a sent update or its receipt of today or yesterday (`day/pm-sent-*`);
+- a broken PM record beside a sent update: a saved text, shown draft, edit history or reset date;
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
 - any file the native day log or `day next` does not serve;
@@ -12645,11 +12701,17 @@ machine.
   lists those sentences. A direct refusal prints them on standard error
   as `refused:` lines before `native: unsupported <command>` (#2148),
   under "possible causes; it may be none of these". A read request that no
-  Python can answer adds them to its error; a write adds none. The
-  hand-over paths and exit code 64 are unchanged.
-  `crates/web/src/refusal.rs` picks the sentences. A hand-over reason that
-  a `*` row names prints those rows alone. Otherwise every row of the
-  command prints, because a refusal does not yet say which one it met.
+  Python can answer adds them to its error. In a checkout without Python, a
+  refused write adds none: it has its own sentence, which says that nothing
+  was saved. The hand-over paths and exit code 64 are unchanged.
+  A `.` step in `HOME`, `CAREERBREW_HOME` or `CAREERBREW_KEY_FILE` is not
+  refused: the program reads such a path as Python's `pathlib` does.
+  `crates/web/src/refusal.rs` picks the sentences. A refusal site can name
+  its row with `blame` (`crates/cbcli/src/handover.rs`), and that sentence
+  prints alone. Use it only where no caller recovers from the `None`, and
+  give a part of the sentence that no other row holds. Else a hand-over
+  reason that a `*` row names prints those rows alone, and any other
+  refusal prints every row of the command.
 - For each port, `issue` names its work package under #1236. Keep the
   row when the native route handles the input and hosted parity checks
   pass. Change its decision to `done` and replace its work package number
@@ -13068,7 +13130,12 @@ A failed read is recorded as Python records it, with or without an HTTP status.
 Every read happens before the first write; the writes then load the records again under the locks, so a change made during the reads is kept.
 It also reads a web page that is no GitHub item, a memory source while project memory sync is on, and a connector over plain HTTP, through a proxy, or with a query in its `api` (#2194).
 `work project absorb` and `work project since` share the connector readers, so they serve those connectors too.
-A proxy setting that the native client cannot use as `urllib` does still goes to Python.
+One read of a synced memory file parses every changed file, so a later memory source it stamped is skipped and a source it added is not proposed, as in Python.
+A memory file that is not written yet, CRLF text outside the data folder, and a query with `+ , : ; ! $ ( ) * @` are served.
+A failed sync marks each synced source unreadable and keeps the other answers.
+The evidence collect uses no proxy, so `checkup` with a connector and a proxy hands over before the first request.
+The other shapes that still go to Python have `port` rows (#2327).
+The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
@@ -13900,7 +13967,8 @@ A link with non-ASCII text, a control character (tab, newline) or a bracketed ho
 A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
-So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE`, also to `0`.
+So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE` to a value other than `0`.
+The web day plan reads that variable the same way.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers and files.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_2171"`.
@@ -13939,3 +14007,64 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
+
+## A watcher turn learns the sent updates (#1835)
+
+A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.
+A start in a home with a `day/pm-*` file still hands over: its day log check does not accept these files.
+The native cycle now learns too: from yesterday, today and the days of the own Slack messages the feed keeps.
+It serves the `pm_slack` setting, which says where to find the sent message.
+A promise in a message that the turn finds can make `work/projects.yaml`. The same turn then plans beside it.
+A record that Python cannot read still hands over before the first write.
+
+- Hypothesis: a home with a sent PM update needs no Python for a watcher turn.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 4 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A watcher turn keeps new evidence (#1835)
+
+A watcher turn with a marked feed event to keep, or with evidence of today that the results did not hold, handed over.
+The native cycle now runs the evidence source in a home with tasks, goals or results, as `watch._src_evidence` does.
+It adds the marked events to `work/evidence.jsonl` and today's evidence to today's results.
+The inbox is planned again after that, so it reads the new rows.
+The writes read the feed events and the evidence again, so a mark taken back while the turn plans is not saved.
+A note saved while the turn plans is found by that read, and the turn then rebuilds the day log and the inbox.
+A home with no work and saved evidence, a feed, or a marked event of today still hands over.
+
+- Hypothesis: new evidence needs no Python in a watcher turn of a home with work.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Two byte-order marks in a saved YAML file (#2175)
+
+One mark at the start changes no answer, as in PyYAML.
+With two marks, the shared vault reader (`yaml_read`) refuses the file.
+A command then hands over to Python (exit 64) before its first write, and a web view reports the file as unreadable.
+`day next` after work hours does the same: it prints no hours line over such a file.
+Not changed for this rare case: the web `acts`, `profession`, work and tutor views, the live feed, `machine.rs` of the setup crate and the agentbrew state reader of `rust28b_fix.rs` report the file as unreadable; some optional readers skip it or use a default.
+`crates/cbcli/tests/step_byte_order_mark.rs` holds the cases.
+
+## Start after an earlier handoff (#2232)
+
+A `start` in a home with a handoff of an earlier day runs in Rust.
+The run page names the newest non-empty handoff of an earlier day first, as Python does.
+It uses the same reader as `day handoff` (`rust16::handoff_latest_before`), so a handoff file of another shape still hands over to Python.
+A home with `run_pages: false`, where Python prints the handoff as a text line, also still hands over.
+The `rust29f-handoff` cases of `crates/cbcli/tests/step_rust29f_used.rs` compare both.
+
+- **Hypothesis**: A bare `start` with an earlier handoff can run natively with Python's page. Before this change it exits 64.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_used"` runs the recorded cases.
+- **Success**: native exit 0 and the handoff as the first item under Done on the run page, with the recorded Python page, files and events.
+- **Pivot**: more than 200 new lines.
+- **Anchor**: issue #210, `handoff.latest_before` in `src/careerbrew/day/handoff.py`.
+
+### The own Slack source in `GET /api/daylog` (#2243)
+
+The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
+It reads them on every request.
+The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
+`crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.

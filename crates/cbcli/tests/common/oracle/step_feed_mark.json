@@ -1,0 +1,244 @@
+{
+  "cases": {
+    "ask_marks_and_owner_override_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "ask"
+      ],
+      "label": "ask",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"ask\";event\": \"work.feed.mark\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 165 209c5aa62cb8bc5a"
+        ],
+        "stdout": "slack:[REDACTED]:123.456: an open ask again\n"
+      },
+      "served": true,
+      "start": "eafd05714575dd1ee978cb94ef83876a3f3be1b6d0e9b81c01bcb22701e42591"
+    },
+    "ask_marks_and_owner_override_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "done"
+      ],
+      "label": "done",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"done\";event\": \"work.feed.mark\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 226 148d82088cdcf854"
+        ],
+        "stdout": "slack:[REDACTED]:123.456: done elsewhere: it leaves your open asks (undo: careerbrew work feed mark slack:[REDACTED]:123.456 ask)\n"
+      },
+      "served": true,
+      "start": "3968df5f4a34261b0ac6b981c41fe03bc2db8ad93f0493eb732505bc072909b6"
+    },
+    "ask_marks_and_owner_override_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "not-ask"
+      ],
+      "label": "not-ask",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"not-ask\";event\": \"work.feed.mark\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 229 71d9044efab78aaf"
+        ],
+        "stdout": "slack:[REDACTED]:123.456: not an ask: it leaves your open asks (undo: careerbrew work feed mark slack:[REDACTED]:123.456 ask)\n"
+      },
+      "served": true,
+      "start": "5a437b46bfdffa28c4fc85c49ed4b2c6c80ac1553837452bf023d841818c5a4c"
+    },
+    "ask_marks_and_owner_override_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "work"
+      ],
+      "label": "work",
+      "python": {
+        "code": 0,
+        "events": [
+          "dropped\": 0;event\": \"work.feed.mark\";personal\": false;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 304 65b8c7cc7a418fb6"
+        ],
+        "stdout": "slack:[REDACTED]:123.456: work: counts as work again\n"
+      },
+      "served": true,
+      "start": "1ddc27bf5890d749a0069a5be72e1c06eced8d943148f5981f1a103fbbd9b730"
+    },
+    "ask_marks_and_owner_override_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "missing",
+        "done"
+      ],
+      "label": "done",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 210 e5dc622838a48f62"
+        ],
+        "stdout": "error: no feed event missing (see: careerbrew work feed show --show)\n"
+      },
+      "served": true,
+      "start": "4d35da090fba191acc6ee011b88cb34367562ab09d1a477b96ced3d688bae697"
+    },
+    "ask_marks_and_owner_override_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "missing",
+        "personal"
+      ],
+      "label": "personal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 7 e3b1e36a3b490857",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 210 e5dc622838a48f62"
+        ],
+        "stdout": "error: no feed event missing (see: careerbrew work feed show --show)\n"
+      },
+      "served": true,
+      "start": "07f790d3911f4902316f8d8d4ffd109fc0f4abe6b47f28a4e628d6a13150cd9b"
+    },
+    "personal_drops_the_alias_but_keeps_other_evidence#0": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "personal"
+      ],
+      "label": "personal",
+      "python": {
+        "code": 0,
+        "events": [
+          "dropped\": 2;event\": \"work.feed.mark\";personal\": true;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 16 deb6b27c5f77e0c8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 303 f57547808c0f1ecb"
+        ],
+        "stdout": "slack:sample:123.456: personal: kept out of evidence, the day log, project memory, and the PM update; 2 evidence row(s) removed\n"
+      },
+      "served": true,
+      "start": "a02e4d6925f17efdca547d7908d2f43eaba1a785bd67d4fe1425dfdb36cbcd60"
+    },
+    "personal_forgets_a_missing_note_without_counting_a_removed_line#0": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "personal"
+      ],
+      "label": "missing note",
+      "python": {
+        "code": 0,
+        "events": [
+          "dropped\": 0;event\": \"work.feed.mark\";personal\": true;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 27 449f31b80a37d5ff",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 303 f57547808c0f1ecb",
+          "work/memory-sync.json 79 b85427dff24b2906"
+        ],
+        "stdout": "slack:sample:123.456: personal: kept out of evidence, the day log, project memory, and the PM update\n"
+      },
+      "served": true,
+      "start": "1e4d5fbe67e9bc2013c0284e48cd6e7cfdbe823aaccc5adc8dcae4fd47f0c27b"
+    },
+    "personal_forgets_only_the_recorded_note#0": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "slack:sample:123.456",
+        "personal"
+      ],
+      "label": "forget note",
+      "python": {
+        "code": 0,
+        "events": [
+          "dropped\": 1;event\": \"work.memory.forget\";status\": \"ok\";v\": \"0.1.0\";",
+          "dropped\": 0;event\": \"work.feed.mark\";personal\": true;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes.md 9 85162e685a38927d",
+          "settings.yaml 27 449f31b80a37d5ff",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 303 f57547808c0f1ecb",
+          "work/memory-sync.json 79 63258e997980c234"
+        ],
+        "stdout": "slack:sample:123.456: personal: kept out of evidence, the day log, project memory, and the PM update; 1 project memory note(s) removed\n"
+      },
+      "served": true,
+      "start": "4ba21b55a48002c49fb0cd79231f25ad5a9b6165ffe1f7f8157a97067d80fdea"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

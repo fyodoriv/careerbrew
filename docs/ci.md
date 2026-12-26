@@ -73,7 +73,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its three jobs); `native-cli` takes [`suites`](#run-only-some-suites) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its three jobs); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -111,7 +111,8 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a
 - The gate part runs only the named programs. It skips doc tests and library
   tests. The YAML emitter comparison runs only with `pyyaml_emitter`.
 - A wrong name fails before setup and lists the near names.
-- An empty value or `all` runs the whole part. Every other part ignores `suites`.
+- An empty value or `all` runs the whole part. Every part but `native-cli` and
+  [`e2e`](#run-only-some-stories) ignores `suites`.
 - A short run reports no `local-gate`. The whole gate still runs for a ready
   pull request and for each train.
 
@@ -129,6 +130,27 @@ the whole gate.
 - **Success**: The median short run takes 12 minutes or less in the first 20 runs, and at most 1 of 10 trains turns red in a suite that a short run of a member skipped.
 - **Pivot**: Split the part by package if the median is over 15 minutes after 10 runs, or 2 of 10 trains turn red for a skipped suite.
 - **Anchor**: [nextest filtersets](https://nexte.st/docs/filtersets/).
+
+### Run only some stories
+
+A whole `e2e` part runs every story file in two shares. `suites` can name story
+files of `tests/e2e/` without `.sh`, separated by spaces:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-62-notifications"
+```
+
+- A short run is one job, `e2e-1`. It builds once and runs only the named files.
+- A wrong name fails before setup and the build. A name must match
+  `^us-[0-9a-z-]+$` and be a file.
+- An empty value or `all` runs both shares.
+- A short run reports no `local-gate`. A pull request never takes the choice.
+
+- **Hypothesis**: With one named story, a fix is proven before the full gate starts.
+- **Measurement**: `gh run view <run> --json jobs --jq '[.jobs[]|{name,startedAt,completedAt}]'`.
+- **Success**: A one-story run ends in 8 minutes or less, and a wrong name fails in under 1 minute.
+- **Pivot**: If the release build alone takes more than 8 minutes, reuse the binary of the branch's last run, or drop the option.
+- **Anchor**: [keep the build fast](https://martinfowler.com/articles/continuousIntegration.html#KeepTheBuildFast).
 
 **A draft cannot pass the required check.** GitHub counts a skipped required
 check as passed, so on a draft and on a one-part run the summary job is skipped
@@ -1354,6 +1376,28 @@ smoke job per ready pull request and the full macOS matrix on every push to
 `main` (baseline run `48939121131` used four macOS jobs; it also split the
 Linux Rust tests into the package groups that stay). #911 took macOS off
 pull requests; #880 takes it off pushes too.
+
+## Dev build folder size (#2272)
+
+The dev and test profiles keep line tables only for the workspace crates (`debug = "line-tables-only"` in `Cargo.toml`).
+A panic and a backtrace still name the file and the line.
+A debugger shows no variables or types.
+For one debug session, build with `CARGO_PROFILE_DEV_DEBUG=2`.
+Registry crates keep no debug info, as before.
+
+Measured on macOS on 2026-12-25, after `cargo build --locked -p careerbrew-cli --bins --tests` (KiB; no test ran):
+
+| Setting | `target` | against full debug | programs | `incremental` | clean build | rebuild after `touch src/lib.rs` |
+|---|---:|---:|---:|---:|---:|---:|
+| full debug info | 8,365,872 | 0% | 3,409,284 | 3,724,140 | 165 s | 47 s |
+| line tables (now) | 7,380,160 | -12% | 3,262,740 | 3,120,640 | 148 s | 48 s |
+| line tables, `CARGO_INCREMENTAL=0` | 4,845,984 | -42% | 3,208,168 | 0 | 136 s | 86 s |
+| no debug info | 6,458,508 | -23% | 3,031,444 | 2,600,008 | 183 s | 49 s |
+
+The goal of a 40% smaller folder was missed with line tables alone (12%), and is reached (42%) with incremental compilation off.
+The repository keeps incremental compilation on, because without it the rebuild after one edit was 80% slower.
+In a checkout that builds once and is then thrown away, export `CARGO_INCREMENTAL=0`.
+The machine was loaded (load average 60 to 128), so read the times as rough.
 
 ## Runner minutes per PR (#1028)
 
