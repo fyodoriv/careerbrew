@@ -389,18 +389,29 @@ pub fn read_url(url: &str) -> Result<String> {
     let allowed = allowed_hosts()?;
     let bytes = transport
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
-        .map_err(|error| {
-            let reason = match (error.class, error.status) {
-                ("HTTPError", Some(status)) => format!("url answered {status}"),
-                (class @ ("URLError" | "TimeoutError" | "OSError" | "FileNotFoundError"), _) => {
-                    format!("url could not be read ({class})")
-                }
-                _ => error.message,
-            };
-            crate::error("ReadError", reason)
-        })?;
+        .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
     Ok(summary_of(&String::from_utf8_lossy(bytes), url))
+}
+
+fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {
+    let reason = match (error.class, error.status) {
+        ("HTTPError", Some(status)) => format!("url answered {status}"),
+        (
+            class @ ("URLError" | "TimeoutError" | "OSError" | "FileNotFoundError"
+            | "BadStatusLine"),
+            _,
+        ) => format!("url could not be read ({class})"),
+        _ => error.message,
+    };
+    crate::error("ReadError", reason)
+}
+
+#[test]
+fn a_malformed_page_status_has_a_safe_reason() {
+    let source = careerbrew_sources::SourceError::new("BadStatusLine", "synthetic raw reply");
+    let error = page_read_error(source);
+    assert_eq!(error.message, "url could not be read (BadStatusLine)");
 }
 
 fn references(root: &Path) -> Result<BTreeSet<String>> {

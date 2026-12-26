@@ -1842,6 +1842,12 @@ fn request(
                 if deadline.is_some_and(|end| Instant::now() >= end) {
                     return Err(timed_out());
                 }
+                if public.is_some() && error.kind() == ureq::ErrorKind::BadStatus {
+                    return Err(SourceError::new(
+                        "BadStatusLine",
+                        "malformed HTTP status line",
+                    ));
+                }
                 // A stream caller prints the cause by the name `urllib` gives it.
                 let why = if keep_partial {
                     urllib_reason(&error).to_owned()
@@ -2122,7 +2128,7 @@ pub fn outlook_device_poll(
     allowed: Option<&[String]>,
 ) -> Result<OutlookTokens> {
     let url = outlook_form_url(tenant, "token");
-    poll_token(transport, &url, client, flow, allowed)
+    poll_token(transport, &url, client, flow, allowed, std::thread::sleep)
 }
 
 /// Python's `OSError`: what `urllib` raises for the network and for a status.
@@ -2150,6 +2156,7 @@ fn poll_token(
     client: &str,
     flow: OutlookDevice,
     allowed: Option<&[String]>,
+    mut sleep: impl FnMut(Duration),
 ) -> Result<OutlookTokens> {
     let deadline = Instant::now() + flow.expires;
     let mut interval = flow.interval;
@@ -2191,7 +2198,7 @@ fn poll_token(
         if Instant::now() + interval > deadline {
             return Err(SourceError::connector("outlook: sign-in did not finish: the code expired (fix: run `careerbrew connect outlook` again)"));
         }
-        std::thread::sleep(interval);
+        sleep(interval);
     }
 }
 
@@ -2284,13 +2291,29 @@ fn refreshed(
     }
     let url = outlook_form_url(&tenant, "token");
     let refresh = secret(reference)?;
+    refresh_grant(transport, &url, &client, &refresh, allowed, |new| {
+        if let Some(service) = reference.strip_prefix("keychain:") {
+            // A locked Keychain can keep the old token; this read goes on.
+            let _ = store_keychain(service, new);
+        }
+    })
+}
+
+fn refresh_grant(
+    transport: &Transport,
+    url: &str,
+    client: &str,
+    refresh: &str,
+    allowed: Option<&[String]>,
+    store_rotated: impl FnOnce(&str),
+) -> Result<(String, f64)> {
     let answer = transport
         .post_form(
-            &url,
+            url,
             &[
                 ("grant_type", "refresh_token"),
-                ("client_id", &client),
-                ("refresh_token", &refresh),
+                ("client_id", client),
+                ("refresh_token", refresh),
                 ("scope", SCOPES),
             ],
             allowed,
@@ -2306,12 +2329,8 @@ fn refreshed(
     }
     let token = crate::text(crate::field(&answer, "access_token"));
     let new = crate::text(crate::field(&answer, "refresh_token"));
-    if let Some(service) = reference.strip_prefix("keychain:") {
-        if !new.is_empty() {
-            // Microsoft rotates it. With a locked Keychain the old one still
-            // works, so this read goes on.
-            let _ = store_keychain(service, &new);
-        }
+    if !new.is_empty() {
+        store_rotated(&new);
     }
     let seconds = crate::field(&answer, "expires_in")
         .and_then(Value::as_f64)
@@ -2481,6 +2500,17 @@ mod tests {
             .public_page(&url, None, 6, link_fixture_addresses)
             .unwrap_err();
         assert_eq!(error.message, "fixture target is private");
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_public_page_with_a_malformed_status_names_the_protocol_error() {
+        let (base, server) = serve(vec!["invalid status\r\n\r\n".to_owned()]);
+        let url = base.replace("127.0.0.1", "live-link.example.invalid");
+        let error = NET
+            .public_page(&url, None, 100, link_fixture_addresses)
+            .unwrap_err();
+        assert_eq!(error.class, "BadStatusLine");
         assert_eq!(server.join().unwrap().len(), 1);
     }
 
@@ -2900,26 +2930,52 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_in_keeps_waiting_through_an_http_error() {
-        let (base, server) = serve(vec![
-            answer("503 Service Unavailable", "", ""),
-            answer("429 Too Many Requests", "", ""),
-            answer(
-                "200 OK",
-                "",
-                r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+    fn sign_in_records_each_delay_before_the_next_poll() {
+        for (first, second, expected) in [
+            (
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                answer("400 Bad Request", "", r#"{"error":"slow_down"}"#),
+                [5, 10],
             ),
-        ]);
-        let flow = OutlookDevice {
-            device_code: "synthetic-device-code".to_owned(),
-            user_code: "SYNTH000".to_owned(),
-            verification_uri: String::new(),
-            expires: Duration::from_secs(30),
-            interval: Duration::from_millis(10),
-        };
-        let tokens = poll_token(&NET, &base, "synthetic-client", flow, None).unwrap();
-        assert_eq!(tokens.access, "synthetic-access");
-        assert_eq!(server.join().unwrap().len(), 3);
+            (
+                answer("503 Service Unavailable", "", ""),
+                answer(
+                    "400 Bad Request",
+                    "",
+                    r#"{"error":"authorization_pending"}"#,
+                ),
+                [5, 5],
+            ),
+        ] {
+            let (base, server) = serve(vec![
+                first,
+                second,
+                answer(
+                    "200 OK",
+                    "",
+                    r#"{"access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}"#,
+                ),
+            ]);
+            let flow = OutlookDevice {
+                device_code: "synthetic-device-code".to_owned(),
+                user_code: "SYNTH000".to_owned(),
+                verification_uri: String::new(),
+                expires: Duration::from_secs(30),
+                interval: Duration::from_secs(5),
+            };
+            let mut delays = Vec::new();
+            let tokens = poll_token(&NET, &base, "synthetic-client", flow, None, |delay| {
+                delays.push(delay);
+            })
+            .unwrap();
+            assert_eq!(tokens.refresh, "synthetic-refresh");
+            assert_eq!(delays, expected.map(Duration::from_secs));
+            assert_eq!(server.join().unwrap().len(), 3);
+        }
     }
 
     #[test]
@@ -2936,6 +2992,74 @@ mod tests {
         }
         let kept = sign_in_unreachable(SourceError::connector("synthetic refusal"));
         assert_eq!(kept.message, "synthetic refusal");
+    }
+
+    #[test]
+    fn two_graph_reads_share_one_refresh_and_keep_the_rotated_token() {
+        let meeting = |title: &str| {
+            serde_json::json!({"value": [{
+                "subject": title,
+                "start": {"dateTime": "2026-10-19T09:00:00Z"},
+                "end": {"dateTime": "2026-10-19T10:00:00Z"}
+            }]})
+            .to_string()
+        };
+        let (base, server) = serve(vec![
+            answer(
+                "200 OK",
+                "",
+                r#"{"access_token":"synthetic-access","refresh_token":"synthetic-rotated"}"#,
+            ),
+            answer("200 OK", "", &meeting("Focus time")),
+            answer("200 OK", "", &meeting("Design review")),
+        ]);
+        let mut rotated = Vec::new();
+        let mut fetch = |url: &str| {
+            let bearer = kept_for_process(
+                &NET,
+                "keychain:synthetic-two-graph-reads",
+                || {
+                    refresh_grant(
+                        &NET,
+                        &format!("{base}/token"),
+                        "synthetic-client",
+                        "synthetic-old",
+                        None,
+                        |new| rotated.push(new.to_owned()),
+                    )
+                },
+                || Ok(()),
+            )?;
+            NET.get_json(url, &[("Authorization", format!("Bearer {bearer}"))], None)
+        };
+        for title in ["Focus time", "Design review"] {
+            let events = crate::calendar::graph_calendar(
+                chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap(),
+                crate::calendar::zone("UTC").unwrap(),
+                &base,
+                &mut fetch,
+            )
+            .unwrap();
+            let titles: Vec<_> = events.iter().map(|event| event.title.as_str()).collect();
+            assert_eq!(titles, [title]);
+        }
+        assert_eq!(rotated, ["synthetic-rotated"]);
+        let requests = server.join().unwrap();
+        assert!(requests[0].starts_with("post /token "), "{requests:?}");
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|head| head.starts_with("post "))
+                .count(),
+            1
+        );
+        for request in &requests[1..] {
+            assert!(request.starts_with("get /me/calendarview?"), "{request}");
+            assert!(
+                request.contains("authorization: bearer synthetic-access"),
+                "{request}"
+            );
+        }
     }
 
     #[test]

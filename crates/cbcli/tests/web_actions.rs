@@ -234,6 +234,26 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
 }
 
 #[test]
+fn a_failing_action_keeps_its_warning_and_error() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let body = json!({"values": {
+        "title": "Synthetic task",
+        "link": ["synthetic-link"],
+        "due": "notadate"
+    }, "confirm": true});
+    let (code, output) = ran(&server, "work.task", body);
+    assert_eq!(code, 2, "{output}");
+    let (warning, error) = output.split_once('\n').unwrap();
+    assert!(
+        warning.starts_with("warning: --link 'synthetic-link'"),
+        "{output}"
+    );
+    assert!(error.contains("due must be a date like"), "{output}");
+    assert!(!home.data.join("work/tasks.yaml").exists());
+}
+
+#[test]
 fn a_confirmed_action_writes_and_a_terminal_only_one_does_not_run() {
     let home = action_home("");
     let server = serve(&home, NOW);
@@ -324,7 +344,7 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
         assert!(!output.contains("Synthetic task"), "{output}");
         let (code, output) = slow.join().unwrap();
         assert_eq!(code, 0, "{output}");
-        assert!(!output.contains("saved to settings.yaml"), "{output}");
+        assert_eq!(output, "added t001\n");
     });
 }
 
