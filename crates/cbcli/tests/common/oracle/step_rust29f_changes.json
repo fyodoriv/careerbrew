@@ -5076,7 +5076,7 @@
           "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/2026-11-30.jsonl 926 0e2a54274be208d3",
-          "day/calendars.yaml 622 fa457ec36c0b182c",
+          "day/calendars.yaml 618 03889a00325851dc",
           "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
           "day/inbox.json 1032 ade8a4c5cc8ee59e",
           "day/inbox.lock 0 cbf29ce484222325",
@@ -5101,7 +5101,7 @@
         ],
         "stdout": ""
       },
-      "start": "b14585367d7d696239b02da182c6b4ce8f0e4515ce37f7ae36e0d8a7e5cbf285"
+      "start": "d3a72fbed069aa58b9e1e4c57c3fe67ce08ac44aa745eb0b3ec55fdb96ed0397"
     },
     "turn/rust29f-work-gh-draft": {
       "answer": {
