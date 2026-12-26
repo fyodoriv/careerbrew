@@ -477,6 +477,14 @@ fn follow_ups_and_spent_marks() {
         let open = center(&home, NOW)["openings"]["rows"][0].clone();
         assert_eq!(open["spent"], spent, "{at}");
     }
+    // `test_d3_…`: an imported loop with no date never blocks its company.
+    for at in ["screen", "offer"] {
+        let row = json!({"company": "Example Shop", "tier": "history", "stage": at,
+            "at": "", "origin": "notion"});
+        home.write("jobs/applications.jsonl", &format!("{row}\n"));
+        let open = center(&home, NOW)["openings"]["rows"][0].clone();
+        assert_eq!(open["spent"], false, "{at}");
+    }
 }
 
 fn files(home: &Home) -> Vec<(std::path::PathBuf, Vec<u8>)> {

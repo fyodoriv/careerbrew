@@ -5,8 +5,7 @@
 //! - `policy-vectors <set> <vectors-file>` prints the set's answer line, in
 //!   the oracle's shape and `json.dumps` form.
 //! - `policy-vectors --all <vectors-file>` runs every set of the file in one
-//!   process and prints a summary line (sets, case count, Unicode version);
-//!   `migration measure` times it against the oracle's `--all`.
+//!   process and prints a summary line (sets, case count, Unicode version).
 //!
 //! Exit 2 on a usage error, an unknown set or an unreadable file; exit 3
 //! when an output holds term text (the message names the case only).

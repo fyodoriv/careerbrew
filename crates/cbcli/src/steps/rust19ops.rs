@@ -103,7 +103,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         if !points_here() {
             // Writing through a link or into a folder stays with Python.
             if marker.symlink_metadata().is_ok_and(|m| !m.is_file()) {
-                return None;
+                return blame("marker in the career-ops checkout is a link");
             }
             if fs::write(&marker, format!("{}\n", data.display())).is_err() {
                 return Some(false);
@@ -275,7 +275,18 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         "ops.status" => {
             // Python stops on a time zone it does not know.
-            zone_file_name(ctx)?;
+            if zone_file_name(ctx).is_none() {
+                // A damaged file, `TZ` or `/etc/localtime` can fail here too.
+                let set = peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|s| {
+                    s.get("timezone")
+                        .and_then(|zone| zone.as_str())
+                        .is_some_and(|zone| !zone.is_empty())
+                });
+                if set {
+                    return blame("timezone setting is not a known zone");
+                }
+                return None;
+            }
             let daily = match daily_scan(ctx, &data)? {
                 Ok(daily) => daily,
                 Err(stop) => return Some(stop),
