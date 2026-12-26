@@ -260,10 +260,7 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
             },
         );
         let direct = run(&h, START, &Side::Native, false);
-        // Recorded before the port: the hand-over is accepted once.
-        if direct.code != Some(64) {
-            assert_eq!(oracle::result(&direct), want["python"], "{id}");
-            assert_eq!(end(), want["end"], "{id}");
-        }
+        assert_eq!(oracle::result(&direct), want["python"], "{id}");
+        assert_eq!(end(), want["end"], "{id}");
     }
 }

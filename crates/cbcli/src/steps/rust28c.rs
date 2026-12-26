@@ -2702,9 +2702,12 @@ fn walk(
             continue;
         }
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
-        if replan && meta.is_symlink() {
+        if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            if super::rust16::linked_output(rel) {
+            // `changes` and `prep` hold no day input, so a bare start reads a
+            // linked one as Python does: a replan writes through it.
+            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if folder || (replan && super::rust16::linked_output(rel)) {
                 meta = std::fs::metadata(&path).ok()?;
             }
         }

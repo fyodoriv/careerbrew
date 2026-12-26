@@ -15087,3 +15087,15 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A replanning start with a linked folder (#1835)
+
+`start` handed over when its refresh replanned a promotion and `changes` or `prep` was a link to another folder.
+Now it is native: the start reads through the link and writes into the linked folder, and the link stays.
+The other commands that share this folder walk read such a link too.
+
+- Hypothesis: this start needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_start_day_records"`.
+- Success: the output, the events, the files and the link equal Python's recorded answers in 2 homes.
+- Pivot: 1 difference; then that folder keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
