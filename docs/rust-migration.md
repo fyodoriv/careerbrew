@@ -15470,3 +15470,5 @@ With a saved plan and a usable end hour, an interval turn can still suggest
 a task despite a malformed start hour. Python handles that turn before any
 native collection. The web watcher checks that the source and connector
 files are readable and their collections are lists before starting.
+If the watcher cannot open a sealed record, restore the matching backup
+key. The watcher keeps the sealed file and retries on the next turn.

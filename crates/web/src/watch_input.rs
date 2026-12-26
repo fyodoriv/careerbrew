@@ -33,6 +33,7 @@ impl<'a> Record<'a> {
         }
         let (raw, sealed) = match path.is_file().then(|| store.read_record(&path, false)) {
             Some(Ok(Some((bytes, sealed)))) => (String::from_utf8(bytes).ok(), sealed),
+            Some(Err(careerbrew_vault::atomic::StoreError::Vault)) => (None, true),
             _ => (None, false),
         };
         Some(Self { file, raw, sealed })
@@ -71,6 +72,14 @@ impl<'a> Record<'a> {
             || format!("item {}, key {key}", index + 1),
             |n| format!("line {n}"),
         );
+        if self.sealed && self.raw.is_none() {
+            return message(
+                self.file,
+                &place,
+                "cannot open the sealed record",
+                "restore the matching backup key",
+            );
+        }
         message(self.file, &place, wrong, fix)
     }
 }
