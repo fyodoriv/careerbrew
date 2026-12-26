@@ -15173,3 +15173,14 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+## Story helpers for US-104 through US-138 (#2246)
+
+The inventory at cd9d6dcf3 lists 16 command pairs across seven stories.
+US-135 shares the growth helpers with two of them.
+The first pass checks behavior. The second measures which product commands still need Python.
+
+- **Hypothesis**: Replacing the helper processes in seven listed stories and the shared lesson story will preserve all eight outcomes without starting Python for fixture setup or assertions.
+- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-late-stories -f part=e2e -f no_python=true -f suites="us-104-question-records us-106-end-of-day us-107-project-sessions us-116-job-search-measure us-133-corporate-growth us-135-ai-lesson-lane us-136-growth-privacy us-138-work-check"`
+- **Success**: 8 stories pass the standard run and 0 helper calls require Python. Count product handovers separately in the second pass.
+- **Pivot**: If 2 or more stories fail, revisit the shared helpers before converting more stories.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
