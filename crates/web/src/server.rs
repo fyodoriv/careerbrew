@@ -1138,9 +1138,18 @@ impl State {
         let parsed: serde_json::Value = if body.is_empty() {
             serde_json::Value::Object(Default::default())
         } else {
+            let body = if task_request {
+                body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body)
+            } else {
+                body
+            };
             match serde_json::from_slice(body) {
                 Ok(parsed) => parsed,
-                Err(error) => return refuse_task(format!("bad request: {error}")),
+                Err(_) => {
+                    return refuse_task(
+                        "The request body must contain valid JSON within the nesting limit.".into(),
+                    );
+                }
             }
         };
         if task_request && !parsed.is_object() {
