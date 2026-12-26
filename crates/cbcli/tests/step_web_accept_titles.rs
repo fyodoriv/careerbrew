@@ -27,20 +27,21 @@ except server.ApiError as exc:
 sys.stdout.write(body)
 ";
 
-/// The case, the title of the proposed task and its saved links.
+/// The case, the title of the proposed task and its saved links, both in the
+/// YAML form that the app writes.
 const CASES: &[(&str, &str, &str)] = &[
-    ("digit", "cut the build time by 3 steps", "[]"),
-    ("ticket", "fix PROJ-123 login timeout", "[]"),
+    ("digit", "cut the build time by 3 steps", " []"),
+    ("ticket", "fix PROJ-123 login timeout", " []"),
     (
         "link",
         "read https://example.com/notes/42 for the cache",
-        "[]",
+        " []",
     ),
-    ("emoji", "ship the new page \u{1f680}", "[]"),
+    ("emoji", "ship the new page \u{1f680}", " []"),
     (
         "saved-links",
         "move the billing job",
-        "['https://jira.example.com/browse/PROJ-9']",
+        "\n  - https://jira.example.com/browse/PROJ-9",
     ),
 ];
 
@@ -53,20 +54,24 @@ fn home(case: &str, title: &str, links: &str) -> Home {
   urgency: 3
   estimate_h: 1.0
   competencies: []
+  due: null
   status: open
   source: user
+  added_at: '2026-11-20T10:00:00+00:00'
+  why: ''
   links: []
 - id: t002
-  title: '{title}'
+  title: {title}
   impact: 4
   urgency: 4
   estimate_h: 1.0
   competencies: []
+  due: null
   status: proposed
   source: agent
   added_at: '2026-11-20T10:00:00+00:00'
   why: synthetic follow up
-  links: {links}
+  links:{links}
 "
     );
     let proposal = |id: &str| {
