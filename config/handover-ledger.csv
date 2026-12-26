@@ -170,6 +170,7 @@ day.watch;POST /api/watch/on,"A watcher turn on an edited settings file: empty, 
 day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn reads yet,crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with pop-ups about single events turned on (notify_events),crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with your own github connector whose settings are text,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with signal resets,crates/day/src/inbox.rs::signal_resets,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work feed could make an inbox proposal, even one Python would not make (a rule you have, a personal or answered ask), or whose inbox holds one",crates/cbcli/src/steps/rust13_watch.rs::feed_rules,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
@@ -900,6 +901,7 @@ day.run;day.update,"Python read a day status file that is no mapping as empty, a
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
+start,A start with a refresh in a used home with your own github connector whose settings are text,crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2261
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,

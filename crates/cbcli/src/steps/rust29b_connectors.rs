@@ -93,6 +93,9 @@ pub(super) struct Conn {
     /// Whether the macOS system settings name a proxy (read once).
     system_proxy: Option<bool>,
     pub(super) events: Vec<Ev>,
+    /// A watcher turn: it has written when the source runs, so a real
+    /// request is read as `urllib` reads it and nothing hands over.
+    pub(super) turn: bool,
 }
 
 impl Conn {
@@ -120,6 +123,7 @@ impl Conn {
             fixtures,
             system_proxy: None,
             events: Vec::new(),
+            turn: false,
         })
     }
 
@@ -262,6 +266,9 @@ impl Conn {
                 Some(slot) => slot.1 = value.clone(),
                 None => all.push((name, value.clone())),
             }
+        }
+        if self.turn {
+            return as_urllib(url, &all);
         }
         match net::get(url, &all, std::time::Duration::from_secs(TIMEOUT_SECONDS)) {
             Got::Body(body) => serde_json::from_slice(&body).map_err(|_| Fail::Refuse),
@@ -983,6 +990,40 @@ fn check_allowed_host(url: &str) -> R<()> {
         .host;
     careerbrew_sources::http::check_host(&host, Some(&allowed))
         .map_err(|error| Fail::Reason(error.message))
+}
+
+/// One GET of a watcher turn: `urllib`'s redirects, under the host policy and
+/// with no token on another origin. A refusal, a transport error or a time
+/// limit is a failed source, as in Python.
+fn as_urllib(url: &str, headers: &[(&str, String)]) -> R<Value> {
+    let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+    let body = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(TIMEOUT_SECONDS))
+        .get_as_urllib(url, headers, allowed.as_deref())
+        .map_err(|error| Fail::Reason(error.message))?;
+    serde_json::from_slice(&body).map_err(|_| Fail::Refuse)
+}
+
+/// True for a connector a watcher turn runs: the person's own `github` one,
+/// with settings read here as Python reads them, so no setting stops the turn
+/// after its first write.
+pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
+    let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
+    let local = ["http://127.0.0.1", "http://localhost"];
+    let api = match get(cfg, "api") {
+        None => true,
+        Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {
+            parts.scheme == "https"
+                || (parts.scheme == "http" && local.iter().any(|head| api.starts_with(head)))
+        }),
+        Some(_) => false,
+    };
+    origin == "user"
+        && matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "github")
+        && text("token")
+        && text("user")
+        && api
+        && days(cfg, "days", 365).is_ok()
 }
 
 /// `_fixture_path`'s file name: the path without its outer slashes, each run

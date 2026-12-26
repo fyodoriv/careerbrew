@@ -523,8 +523,12 @@ pub(super) fn plan_work(
 ) -> Option<Refresh> {
     let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
-    // As `_rebuild`: a missing log, or a row the cycle adds.
-    if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
+    // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
+    // rows are not known yet, so its turn gets these checks too.
+    if cycle.added > 0
+        || cycle.evidence.connectors()
+        || absent(&ctx.root.join(format!("day/log-{day}.md")))
+    {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
         // The log is written for the plan's day; midnight between refuses.
         let logged = chrono::DateTime::from_timestamp_micros(wall)?;
@@ -1141,16 +1145,21 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
-                    emit_fields(
-                        root,
-                        "work.collect",
-                        &[
-                            ("errors", canon_int(self.evidence.failed())),
-                            ("new", canon_int(new)),
-                            ("status", key("ok")),
-                        ],
-                    );
+                    if self.evidence.connectors() {
+                        // The step logs its own rows.
+                        crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
+                    } else {
+                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        emit_fields(
+                            root,
+                            "work.collect",
+                            &[
+                                ("errors", canon_int(self.evidence.failed())),
+                                ("new", canon_int(new)),
+                                ("status", key("ok")),
+                            ],
+                        );
+                    }
                     added += self
                         .evidence
                         .append(ctx, store, &self.day)
