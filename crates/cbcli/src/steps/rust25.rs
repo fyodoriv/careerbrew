@@ -4933,8 +4933,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
         let trees: &[(String, String)] = &trees;
         ready_to_fetch(ctx, files, &prev, &ladders, &companies, trees, &targets)?
     };
-    if let Some(stop) = prepared.as_ref().and_then(|pivot| pivot.stop.as_deref()) {
-        return say_stop(stop);
+    if let Some((code, stop)) = prepared.as_ref().and_then(|pivot| pivot.stop.as_ref()) {
+        return say_stop(stop).map(|said| Outcome {
+            code: *code,
+            ..said
+        });
     }
     let pages = fetch_pages(ctx, &targets)?;
     let now: [(&str, &[(String, String)]); 4] = [
