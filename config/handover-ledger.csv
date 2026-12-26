@@ -776,6 +776,8 @@ day.run,"A work step holds a bad field, or steps wait for each other or for one 
 day.check;day.update,"Read a valid cycle, watch, review_ask_cycle or operatorTurn field, or both spellings of an aliased field, in settings work steps.",crates/cbcli/src/steps/rust15.rs::work_step_ok,normal,port,#2346
 day.check;day.update,"A settings work step has an unknown key, a missing or non-text step name, or a field with the wrong type, so check work_steps in settings.yaml.",crates/cbcli/src/steps/rust15.rs::work_step_ok,rare,refuse,
 day.check;day.update,"An installed plugin has an invalid work step, so correct its manifest or reinstall the plugin with the repaired declaration.",crates/cbcli/src/steps/rust15.rs::plan_result,state,refuse,
+day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2440
+day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2440
 day.update,"The --handled value ends with a line break, so pass it without the line break.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
 day.update,"A --handled value is not checkout:<path> or pr:<repo>#<number> with no spaces.",crates/cbcli/src/steps/rust15.rs::day_update,normal,done,#2440
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
