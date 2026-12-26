@@ -1136,7 +1136,13 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
-    let stream = stdin_input(args);
+    let names = stdin_names(args);
+    // Two names share one input and the first read spends it, so Python takes
+    // the call before any read.
+    if streams < 2 && names.len() > 1 {
+        return None;
+    }
+    let stream = stdin_input(args, &names);
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1209,22 +1215,34 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
-/// The one input that is standard input: `-`, or else a path that names a file
-/// redirected to it. Such a file is read once, as `-` is, so a hand-over gets
-/// the same bytes (macOS shares its offset, #2529). A pipe named by a path
-/// stays unread, for Python.
-fn stdin_input(args: &Parsed) -> Option<&'static str> {
-    const KEYS: [&str; 4] = ["rows", "talk", "extra", "proof"];
-    const PATHS: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
-    if let Some(key) = KEYS.into_iter().find(|key| args.text(key) == Some("-")) {
-        return Some(key);
-    }
-    let mut named = KEYS
+/// The paths that name standard input. Only Linux has `/proc`: elsewhere
+/// Python reports a missing file for it.
+#[cfg(target_os = "linux")]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+#[cfg(not(target_os = "linux"))]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
+
+/// The inputs that name standard input, as `-` or as a path.
+fn stdin_names(args: &Parsed) -> Vec<&'static str> {
+    ["rows", "talk", "extra", "proof"]
         .into_iter()
-        .filter(|key| args.text(key).is_some_and(|name| PATHS.contains(&name)));
-    let key = named.next()?;
-    let file = std::fs::metadata(args.text(key)?).is_ok_and(|file| file.is_file());
-    (file && named.next().is_none()).then_some(key)
+        .filter(|key| {
+            args.text(key)
+                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
+        })
+        .collect()
+}
+
+/// The one input to read from standard input: `-`, or else a path that names a
+/// file redirected to it. Such a file is read once, as `-` is, so a hand-over
+/// gets the same bytes (macOS shares its offset, #2529). A pipe named by a path
+/// stays unread, for Python.
+fn stdin_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
+    let &[key, ..] = names else {
+        return None;
+    };
+    let name = args.text(key)?;
+    (name == "-" || std::fs::metadata(name).is_ok_and(|file| file.is_file())).then_some(key)
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It

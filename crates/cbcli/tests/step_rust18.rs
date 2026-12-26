@@ -1642,6 +1642,7 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
 /// byte. Python would read nothing from a shared, spent offset (#2529).
 #[test]
 fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+    use std::io::{Read, Seek, Write};
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
@@ -1649,14 +1650,15 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::write(data.join(".plaintext"), "").unwrap();
     std::fs::write(data.join("work/standup.json"), r#"{"rows":[]}"#).unwrap();
     let note = dir.path().join("note.json");
-    std::fs::write(&note, "{\"not\": \"a list\"}\n").unwrap();
     // Stands for Python: it shows the arguments and what it can still read.
-    let python = dir.path().join("python");
+    // The replay guard rejects a program named `python`, hence this name.
+    let python = dir.path().join("stand-in");
     std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
-    for path in ["/dev/stdin", "/dev/fd/0"] {
-        let output = std::process::Command::new(BIN)
-            .args(["work", "standup", "--extra", path])
+    let run = |args: &[&str], stdin: std::process::Stdio| {
+        std::process::Command::new(BIN)
+            .args(["work", "standup"])
+            .args(args)
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", dir.path())
@@ -1666,14 +1668,44 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .env("CAREERBREW_LLM", "off")
             .env("CAREERBREW_NOTIFY", "off")
             .env("DO_NOT_TRACK", "1")
-            .stdin(std::fs::File::open(&note).unwrap())
+            .stdin(stdin)
             .output()
-            .unwrap();
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            "-m\ncareerbrew\nwork\nstandup\n--extra=-\n{\"not\": \"a list\"}\n",
-            "{path}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+            .unwrap()
+    };
+    for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
+        std::fs::write(&note, bytes).unwrap();
+        for path in ["/dev/stdin", "/dev/fd/0"] {
+            let file = std::fs::File::open(&note).unwrap();
+            let output = run(&["--extra", path], file.into());
+            let mut expected = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
+            expected.extend_from_slice(bytes);
+            assert_eq!(
+                output.stdout,
+                expected,
+                "{path}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
     }
+    // Native hands over before any read: a pipe named by a path, and two names
+    // for one redirected file.
+    let (mut reader, mut writer) = std::io::pipe().unwrap();
+    writer.write_all(b"[]\n").unwrap();
+    drop(writer);
+    let output = run(
+        &["--extra", "/dev/stdin"],
+        reader.try_clone().unwrap().into(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    let mut left = Vec::new();
+    reader.read_to_end(&mut left).unwrap();
+    assert_eq!(left, b"[]\n");
+    std::fs::write(&note, "[]\n").unwrap();
+    let mut file = std::fs::File::open(&note).unwrap();
+    let output = run(
+        &["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+        file.try_clone().unwrap().into(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    assert_eq!(file.stream_position().unwrap(), 0);
 }
