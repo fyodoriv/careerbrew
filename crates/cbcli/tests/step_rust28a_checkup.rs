@@ -479,11 +479,12 @@ const ODD_TEXT: (&str, &str) = (
     r#"projects:
   "Проект café":
     sources:
-      - {kind: url, ref: 'https://example.com/café', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: url, ref: 'https://example.com/page', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: doc, ref: "https://example.com/a\tb", checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: "заметки", ref: synthetic}
       - {kind: memory, ref: "two\nlines", checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: doc, ref: "bell\a"}
+      - {kind: doc, ref: 'https://example.com/café'}
   naïve:
     stale_after_days: 1
     sources:
