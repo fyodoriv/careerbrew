@@ -1461,14 +1461,16 @@ pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
 
 /// `evidence.collect()` as `checkup` runs it: the counts `(new, errors)`,
 /// with no memory sync, run page or `cli.run` row. None refuses before any
-/// write; Some(None) is a failure after a write or a used sign-in.
+/// write; Some(None) is a failure after a write or a used sign-in. `sent`
+/// says the caller has sent a request: then it never refuses.
 pub(super) fn collect_step(
     ctx: &Ctx,
+    sent: bool,
     before_writes: &mut dyn FnMut(),
 ) -> Option<Option<(i64, i64)>> {
-    let mut refreshed = false;
+    let mut refreshed = sent;
     let mut counts = None;
-    let run = Run::Collect;
+    let run = if sent { Run::Sent } else { Run::Collect };
     match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, run) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
@@ -1493,6 +1495,8 @@ pub(super) fn collect_turn(ctx: &Ctx) -> Option<()> {
 enum Run {
     Checks,
     Collect,
+    /// `Collect` after a request: a source that fails is one source error.
+    Sent,
     Turn,
 }
 
@@ -1592,6 +1596,15 @@ fn collect(
         {
             return None;
         }
+        // Asked before the caller's first request: this run would refuse
+        // such an address.
+        if run == Run::Checks
+            && wanted.iter().any(|want| {
+                matches!(want, Want::Connector(kind, cfg) if super::rust29b_connectors::odd_address(kind, cfg))
+            })
+        {
+            return None;
+        }
         Some(super::rust29b_connectors::Conn::new()?)
     } else {
         None
@@ -1678,15 +1691,16 @@ fn collect(
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
     let mut ran = Vec::new();
+    // These runs have written or sent: a failed source never hands over.
+    let records = matches!(run, Run::Turn | Run::Sent);
     for n in order {
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
             Want::Gh(src) => (
                 "gh",
-                match collect_gh(src, run == Run::Turn) {
+                match collect_gh(src, records) {
                     Some(result) => result,
-                    // A turn has written already: one failed source.
-                    None if run == Run::Turn => Err("unreadable answer".to_owned()),
+                    None if records => Err("unreadable answer".to_owned()),
                     None => return None,
                 },
             ),
@@ -1698,7 +1712,7 @@ fn collect(
                 // `work collect` shows Python's own decode error text, which
                 // this does not spell. A watcher turn has written by now and
                 // only counts the error, as Python does.
-                if run != Run::Turn && matches!(&result, Err(text) if text == NOT_UTF8) {
+                if !records && matches!(&result, Err(text) if text == NOT_UTF8) {
                     return None;
                 }
                 ("git", result)
@@ -1717,8 +1731,8 @@ fn collect(
                             Ok(rows) => Ok(rows),
                             Err(fail) => Err(match fail.text() {
                                 Some(text) => text,
-                                // A turn keeps only the count and the event.
-                                None if run == Run::Turn => "unreadable answer".to_owned(),
+                                // Only the count and the event are kept.
+                                None if records => "unreadable answer".to_owned(),
                                 None => return None,
                             }),
                         },

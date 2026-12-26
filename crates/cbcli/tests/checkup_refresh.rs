@@ -868,7 +868,7 @@ fn an_address_is_read_as_urllib_reads_it() {
             "http://pages.example.net/plan#part",
             "http",
             "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            Some("GET http://pages.example.net/plan#part HTTP/1.1"),
         ),
         (
             "http://pages.example.net/plan/\u{e9}",
@@ -885,8 +885,8 @@ fn an_address_is_read_as_urllib_reads_it() {
         (
             "http://pages.example.net/plan#caf\u{e9}",
             "http",
-            "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            failed("UnicodeEncodeError"),
+            None,
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
@@ -951,6 +951,20 @@ fn an_address_ureq_would_change_is_sent_as_it_is() {
     assert!(
         asked.lock().unwrap()[0]
             .starts_with("get http://pages.example.net/a/../{x}#part http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
+
+    // `urllib` cuts the fragment at the last `#` and sends the others.
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/p#q#r"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    assert!(
+        asked.lock().unwrap()[0].starts_with("get /p#q http/1.1\n"),
         "{:?}",
         asked.lock().unwrap()
     );
@@ -1461,16 +1475,26 @@ fn a_look_alike_host_is_not_the_allowed_one() {
 }
 
 /// An entry with other characters allows that host, as in Python: the link
-/// is stale, and a reading refresh of it still goes to Python.
+/// is stale.
 #[test]
 fn an_allowed_entry_with_other_characters_allows_its_host() {
     let home = one_host("a~b.example.org", "https://a~b.example.org/x");
-    let saved = home.read(LEDGER);
     let out = checkup(&home, &["checkup", "--offline"]);
     assert!(out.contains("(1 stale;"), "{out}");
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+}
+
+/// The reading refresh of such a host sends the page request.
+#[test]
+fn a_marked_host_over_a_plain_proxy_is_read_as_python_does() {
+    let (address, asked) = proxy(|_| PAGE);
+    let home = one_host("a~b.example.org", "http://a~b.example.org/x");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}{err}");
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "GET http://a~b.example.org/x HTTP/1.1"
+    );
 }
 
 /// A reading refresh of a host outside ASCII goes to Python before any
