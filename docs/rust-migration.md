@@ -14820,6 +14820,9 @@ With a `jira` source, the inbox rebuild of the turn asks for the open tickets as
 The first Jira source of `evidence.sources_list()` is asked once, after the writes; its token and policy checks run before them.
 If those checks fail, the turn goes to Python, which skips the tickets.
 
+A plugin that adds only evidence sources (and redaction terms) no longer sends the turn to Python.
+The turn right after a ladder, plugin or company change still goes to Python when a connector is configured: the new assessment needs the connector's rows.
+
 What Python's turn does with a connector, and where it is now:
 
 | Behavior | Native |

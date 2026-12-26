@@ -901,6 +901,11 @@ fn plan_as(
     } else {
         evidence::Evidence::default()
     };
+    // A change re-assesses the promotion case from the saved evidence, and a
+    // connector's rows are not saved yet.
+    if pivots.is_some() && evidence.connectors() {
+        return None;
+    }
     let mut notice = None;
     let mut added = evidence.added;
     if !meetings.0.is_empty() {

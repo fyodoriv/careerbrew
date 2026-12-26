@@ -504,9 +504,13 @@ impl Inbox {
             _ => super::DEFAULT_QUESTIONS_PER_DAY,
         };
         let mut items = merge_fresh(stored, fresh, resets, &created, at.to_utc(), budget)?;
-        // Only a plan proposal is an ask here, so no other item is checked.
+        // Only a plan proposal and an assigned ticket are asks here.
         let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
-        let (expired, maybe) = if off || self.proposed.is_empty() {
+        let asks = !self.proposed.is_empty()
+            || items
+                .iter()
+                .any(|item| cstr(item, "kind") == Some("new-task"));
+        let (expired, maybe) = if off || !asks {
             (0, 0)
         } else {
             let signals = signals(ctx, store)?;

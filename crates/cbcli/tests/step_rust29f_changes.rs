@@ -2315,7 +2315,7 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
         no_hand_over(&mut h);
         plant(&h, &DEMO_PLUGIN);
         replies(&mut h, FOUND);
-        age_cursors(&h);
+        // No cursor is aged: the plugin itself is not a change to note yet.
         if id.ends_with("-collect") {
             keep(&h);
             same(&h, &["work", "collect"], false, id);
