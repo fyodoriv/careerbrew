@@ -3338,6 +3338,17 @@ fn prepare_replan(
         ]
         .iter()
         .all(|path| file_or_new(&files.root.join(path)))
+        // Python reads back what it wrote, so two outputs that are one file
+        // stop it after its first writes.
+        || shared_target(
+            &files.root,
+            &[
+                document.as_str(),
+                "metrics.jsonl",
+                "work/evidence.jsonl",
+                "goals.yaml",
+            ],
+        )
     {
         return None;
     }
@@ -4159,6 +4170,23 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
 
 /// A file Python can write: one `output_ok` takes, or a link to a file not
 /// there yet in a folder that is. Python reads that link as no file.
+fn shared_target(root: &Path, outputs: &[&str]) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    !outputs.iter().all(|rel| {
+        let path = root.join(rel);
+        // Where a write lands: through one link, in the real folder.
+        let end = match std::fs::read_link(&path) {
+            Ok(target) => path.parent().unwrap_or(root).join(target),
+            Err(_) => path,
+        };
+        let real = end.canonicalize().ok().or_else(|| {
+            let folder = end.parent()?.canonicalize().ok()?;
+            Some(folder.join(end.file_name()?))
+        });
+        real.is_none_or(|real| seen.insert(real))
+    })
+}
+
 fn file_or_new(path: &Path) -> bool {
     output_ok(path, false) || links_to_new_file(path)
 }

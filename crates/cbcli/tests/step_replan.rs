@@ -542,5 +542,50 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
         std::fs::remove_dir_all(&logs).unwrap();
     }
     std::os::unix::fs::symlink("../kept/logs", logs).unwrap();
-    assert_refused_unwritten(&home, &["changes"], "a broken logs link");
+    let args: &[&str] = &["changes"];
+    let want = oracle::answer("a broken logs link", oracle::start(&home, args), || {
+        let seen = oracle::result(&observe(&home, args, &Side::Python));
+        serde_json::json!({"seen": seen, "made": made(&home, "kept/logs")})
+    });
+    assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
+    assert_refused_unwritten(&home, args, "a broken logs link");
+    assert!(!made(&home, "kept/logs"), "native made the link target");
+    let link = home.data.join("logs");
+    assert!(link.symlink_metadata().unwrap().is_symlink());
+}
+
+/// Whether the run left something at `rel`, a path beside the data folder.
+fn made(home: &Home, rel: &str) -> bool {
+    home.data.parent().unwrap().join(rel).exists()
+}
+
+/// The promotion document and the metrics file link to one missing file.
+/// Python writes the document, adds a metrics row and then stops.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let snap = home._dir.path().join("snap");
+    std::fs::create_dir_all(snap.join("kept")).unwrap();
+    std::fs::create_dir_all(snap.join("data/out")).unwrap();
+    for (link, target) in [
+        ("data/out/promo-synthetic-ladder-two.md", "../../kept/one"),
+        ("data/metrics.jsonl", "../kept/one"),
+    ] {
+        std::os::unix::fs::symlink(target, snap.join(link)).unwrap();
+    }
+    let args: &[&str] = &["changes"];
+    let want = oracle::answer(
+        "one target for two outputs",
+        oracle::start(&home, args),
+        || {
+            let seen = oracle::result(&observe(&home, args, &Side::Python));
+            serde_json::json!({"seen": seen, "target": end(&home, "kept/one")})
+        },
+    );
+    assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
+    assert_refused_unwritten(&home, args, "one target for two outputs");
+    assert!(!made(&home, "kept/one"), "native wrote the shared target");
 }
