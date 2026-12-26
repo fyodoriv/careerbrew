@@ -7,6 +7,8 @@ mod common;
 #[allow(dead_code)]
 mod oracle;
 
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::pyyaml_read::{read, NoValue};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -266,9 +268,71 @@ fn recorded() -> Vec<Value> {
     answers.as_array().expect("a list of answers").clone()
 }
 
+/// Texts that both loaders read the same way and the reader still refuses.
+/// A refusal is safe: the caller does not decide for PyYAML.
+const REFUSED: &[&str] = &[
+    "two nan keys",
+    "unclosed bracket",
+    "bare carriage return",
+    "next line character",
+    "line separator",
+    "closing bracket alone",
+    // A tab that is not quoted or block text.
+    "tab indentation",
+    "tab only line",
+    "tab after a dash",
+    "tab dash behind a question mark",
+    "tab dash behind a colon",
+    "tab after a nested dash",
+    "tab after a dash and a space",
+    "tab after a question mark",
+    "tab after a dash in a map",
+    "tab before a dash",
+    "tab alone before a value",
+];
+
+/// Where the two loaders differ, or PyYAML gives a type with no native form,
+/// only a refusal agrees. A refusal of anything else must be listed.
+fn agrees(name: &str, got: &Result<Canon, NoValue>, answer: &Value) -> bool {
+    let refused = matches!(got, Err(NoValue::Refused(_)));
+    let (pure, c) = (&answer["pure"], &answer["c"]);
+    if pure != c || !pure["other"].is_null() {
+        return refused && !REFUSED.contains(&name);
+    }
+    if REFUSED.contains(&name) {
+        return refused;
+    }
+    // The sign of a NaN differs between processors.
+    let nan = |value: &Value| {
+        value
+            .to_string()
+            .replace("fff8000000000000", "7ff8000000000000")
+    };
+    match got {
+        Ok(value) => pure["error"].is_null() && nan(&value.to_json()) == nan(&pure["value"]),
+        Err(NoValue::Error) => !pure["error"].is_null(),
+        Err(NoValue::Refused(_)) => false,
+    }
+}
+
 #[test]
-fn the_table_has_an_answer_for_each_text() {
+fn the_reader_agrees_with_pyyaml_on_each_text() {
     let answers = recorded();
     assert!(CASES.len() >= 60);
     assert_eq!(answers.len(), CASES.len());
+    let wrong: Vec<String> = CASES
+        .iter()
+        .zip(&answers)
+        .filter_map(|((name, text), answer)| {
+            let got = read(text);
+            (!agrees(name, &got, answer))
+                .then(|| format!("{name}: {text:?}\n  reader {got:?}\n  PyYAML {answer}"))
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
