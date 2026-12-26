@@ -367,7 +367,8 @@ fn tool_calls_keep_a_human_pace() {
         "second call took {second:?}, expected the remaining 2 s"
     );
     std::thread::sleep(Duration::from_secs(3));
-    assert!(ask(3) < Duration::from_secs(3));
+    let third = ask(3);
+    assert!(third < Duration::from_secs(1), "third call took {third:?}");
     drop(input);
     assert_eq!(ended(child).status.code(), Some(0));
 }
@@ -378,6 +379,7 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     std::fs::write(home.path("data/machine.yaml"), "role: corporate\n").unwrap();
     let lines = [
         request(1, "initialize"),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
         request(2, "tools/list"),
         call(3, "search_jobs"),
         request(4, "ping"),
@@ -385,6 +387,7 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     let output = home.serve(&lines, &[]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let replies = replies(&output);
+    assert_eq!(replies.len(), 4, "{replies:?}");
     let hello = &by_id(&replies, 1)["result"];
     assert_eq!(hello["protocolVersion"], "2025-06-18");
     assert_eq!(hello["capabilities"], json!({"tools": {}}));
@@ -398,6 +401,8 @@ fn a_corporate_machine_gets_no_tools_and_no_upstream() {
     for mode in ["login", "status"] {
         let output = home.command(mode, &[]).output().unwrap();
         assert_eq!(output.status.code(), Some(3), "{mode}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("personal-only"), "{mode}: {stderr}");
     }
     assert!(!home.path("fake.log").exists());
     assert!(!home.path("xdg").exists());

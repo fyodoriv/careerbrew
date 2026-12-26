@@ -2505,7 +2505,7 @@ fn readable_project(project: &Canon) -> Option<()> {
 
 /// The names in `work/projects.yaml`, in file order, when every project has
 /// a shape Python reads.
-fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
+pub(super) fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String>> {
     use careerbrew_day::inbox::truthy;
     let saved = store
         .read_yaml(&root.join("work/projects.yaml"), Canon::Null, false)
@@ -2588,7 +2588,7 @@ type ProjectSources = (
 
 /// The proposed sources of each project, in file order, the refs of every
 /// project source, and whether a project is saved.
-fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectSources> {
+pub(super) fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectSources> {
     let names = project_names(store, root)?;
     let mut proposed = Vec::new();
     let mut refs = std::collections::BTreeSet::new();
@@ -2613,7 +2613,7 @@ fn project_sources(store: &Store<'_>, root: &Path) -> Option<ProjectSources> {
 
 /// The notes question of each project tree with no memory file. None refuses
 /// a shape Python stops on.
-fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
+pub(super) fn memory_questions(store: &Store<'_>, root: &Path) -> Option<Vec<(String, Pairs)>> {
     // Python asks in file order, which the loaded value does not keep.
     let names = project_names(store, root)?;
     if names.is_empty() {
@@ -3052,7 +3052,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         });
     let signals = if expire && checks {
         Some(careerbrew_day::done_elsewhere::Signals::load(
-            &evidence, &feed,
+            &evidence,
+            &feed,
+            careerbrew_projects::zone::local_zone(root),
         )?)
     } else {
         None

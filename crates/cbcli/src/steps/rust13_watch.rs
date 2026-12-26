@@ -42,6 +42,7 @@ fn signals(ctx: &Ctx, store: &Store<'_>) -> Option<careerbrew_day::done_elsewher
     careerbrew_day::done_elsewhere::Signals::load(
         &rows_of(store, &root.join("work/evidence.jsonl"))?,
         &rows_of(store, &careerbrew_feed::feed::events_path(root))?,
+        careerbrew_projects::zone::local_zone(root),
     )
 }
 
@@ -255,6 +256,18 @@ pub(super) fn passed_why(why: &str) -> Option<String> {
     Some(format!("{gap}your last goal's date has passed"))
 }
 
+/// The question for a ticket that no project has.
+fn project_question(reference: &str) -> Option<(String, Pairs)> {
+    let id = item_id("project", reference)?;
+    let text = format!("Which project is {reference} part of? (answer with a project name)");
+    let data = Canon::Map(vec![
+        (ctext("kind"), ctext("tracker")),
+        (ctext("ref"), ctext(reference)),
+    ]);
+    let fields = item(id.clone(), ("question", "project"), text, None, data);
+    Some((id, fields))
+}
+
 /// `inbox.candidates` in this home, merged once to refuse before any write.
 /// `keys`: every key `settings.yaml` may hold.
 pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Option<Inbox> {
@@ -361,6 +374,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     }
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root, &events)?);
+    let (proposals, saved_refs, has_projects) = super::project_sources(store, root)?;
+    let refs = has_projects.then_some(&saved_refs);
+    fresh.extend(proposals);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
         if let Some(gap) = top_gap(ctx, &at, keys, None)? {
             let mut when = day;
@@ -376,11 +392,25 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         }
     }
     let noted = noted(ctx, store)?;
+    let ticket = regex::Regex::new(r"\b[A-Z][A-Z0-9]+-\d+\b").ok()?;
+    let mut asked = BTreeSet::new();
     for (row, kind, title, source) in &results {
-        if !["pr", "github", "jira"].contains(kind)
+        if !SHIPPED.contains(kind) {
+            continue;
+        }
+        // The project of each ticket the row names, after its impact.
+        let unknown = ticket
+            .find_iter(title)
+            .map(|found| found.as_str())
+            .filter(|key| refs.is_some_and(|refs| !refs.contains(*key)))
+            .filter(|key| asked.insert(key.to_string()))
+            .map(project_question)
+            .collect::<Option<Vec<_>>>()?;
+        if *kind == "commit"
             || noted.contains(&title.chars().take(40).collect::<String>())
             || recorded.answers(source, title)?
         {
+            fresh.extend(unknown);
             continue;
         }
         let id = item_id("impact", row)?;
@@ -397,8 +427,10 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
         ]);
         let item = item(id.clone(), ("question", "impact"), text, None, data);
         fresh.push((id, item));
+        fresh.extend(unknown);
     }
     fresh.extend(competency_questions(ctx, &unmapped)?);
+    fresh.extend(super::memory_questions(store, root)?);
     let inbox = Inbox {
         lock,
         path,

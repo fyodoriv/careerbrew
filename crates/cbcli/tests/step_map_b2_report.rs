@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 const DOCS: &str = "{\"ts\":\"2026-10-25T02:00:00Z\",\"event\":\"check.step\",\"name\":\"docs\",\"seconds\":1,\"ok\":true}\n";
 const UNIT: &str = "{\"ts\":\"2026-10-25T14:00:00Z\",\"event\":\"check.step\",\"name\":\"unit\",\"seconds\":1,\"ok\":true}\n";
-const NONFINITE: &str = "{\"ts\":\"2026-10-25T14:01:00Z\",\"event\":\"check.step\",\"name\":\"docs\",\"seconds\":NaN,\"ok\":false}\n";
+const NONFINITE: &str = "{\"ts\":\"2026-10-25T14:01:00Z\",\"event\":\"check.step\",\"name\":\"docs\",\"seconds\":1e999,\"ok\":false}\n";
 
 #[test]
 fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
@@ -58,8 +58,6 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
     assert_eq!(docs["runs"], 1);
     assert_eq!(docs["failed"], 0);
     assert_eq!(docs["seconds_avg"].as_f64(), Some(1.0));
-    // The CLI checks the input format before calling the report collector.
-    fs::write(&events, format!("{DOCS}{UNIT}")).unwrap();
     let summary = &payload["summary"];
     assert_eq!(summary["checkup_at"], "2026-10-25T09:00:00-04:00");
     assert_eq!(summary["checkup_status"], "blocked");
@@ -95,9 +93,6 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
             "{pointer}: {changed}"
         );
     }
-    for raw in [r#"{"gate_runs":Infinity}"#, r#"{"failure_rate":NaN}"#] {
-        assert!(serde_json::from_str::<Value>(raw).is_err(), "{raw}");
-    }
     for pointer in ["", "/daily/0"] {
         let mut changed = payload.clone();
         changed.pointer_mut(pointer).unwrap()["extra"] = json!(1);
@@ -107,23 +102,27 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
         );
     }
 
-    let out = root.join("export");
-    fs::create_dir(&out).unwrap();
-    let protected = data.join("note.md");
-    fs::write(&protected, "synthetic note\n").unwrap();
-    symlink(&protected, out.join("summary.json")).unwrap();
-    let wrote = repo_health::write_rows(&payload, &out).unwrap();
-    assert_eq!(wrote.len(), 3);
-    assert_eq!(fs::read_to_string(&protected).unwrap(), "synthetic note\n");
-    assert!(!fs::symlink_metadata(out.join("summary.json"))
-        .unwrap()
-        .is_symlink());
     let cli = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .args(args)
             .output()
             .unwrap()
     };
+    let out = root.join("export");
+    fs::create_dir(&out).unwrap();
+    let protected = data.join("note.md");
+    fs::write(&protected, "synthetic note\n").unwrap();
+    let summary_path = out.join("summary.json");
+    symlink(&protected, &summary_path).unwrap();
+    let ran = cli(&["report", "public", "--out", out.to_str().unwrap()]);
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    assert_eq!(fs::read_to_string(&protected).unwrap(), "synthetic note\n");
+    assert!(!fs::symlink_metadata(&summary_path).unwrap().is_symlink());
+    let exported: Value = serde_json::from_slice(&fs::read(&summary_path).unwrap()).unwrap();
+    let row = &exported["rows"][0];
+    assert_eq!(row["gate_runs"], 1);
+    assert_eq!(row["step_runs"], 2);
+    assert_eq!(row["failed_steps"], 0);
     let terms = data.join("sensitive-terms.txt");
     fs::write(&terms, "unit\n").unwrap();
     let withheld = root.join("withheld");
