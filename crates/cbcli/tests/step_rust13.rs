@@ -1023,12 +1023,13 @@ const OTHER_TICKET: (&str, &str) = (
 fn day_inbox_reads_jira_and_github_connectors() {
     strict(NOW);
     const CONNECTORS: (&str, &str) = ("work/connectors.yaml", JIRA_CONNECTOR);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 10] = [
         (
             "inbox-connector-tickets",
             vec![PLAIN, CONNECTORS, CONNECTOR_TICKET],
         ),
-        // Nothing listens: a Jira connector that is down gives no ticket.
+        // No recorded answer for the address: a Jira connector that is down
+        // gives no ticket.
         (
             "inbox-connector-down",
             vec![
@@ -1037,6 +1038,54 @@ fn day_inbox_reads_jira_and_github_connectors() {
                     "work/connectors.yaml",
                     "connectors:\n- {kind: jira, base_url: 'http://127.0.0.1:1', token: 'env:SYNTH_JIRA'}\n",
                 ),
+            ],
+        ),
+        // Python gets no ticket and carries on: no address, no token, or a
+        // token that does not resolve.
+        (
+            "inbox-jira",
+            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
+        ),
+        (
+            "inbox-connector-no-base",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, token: 'env:SYNTH_JIRA'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-connector-no-token",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid'}\n",
+                ),
+            ],
+        ),
+        (
+            "inbox-connector-secret-missing",
+            vec![
+                PLAIN,
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:CB_SYNTH_ABSENT'}\n",
+                ),
+                CONNECTOR_TICKET,
+            ],
+        ),
+        (
+            "inbox-source-secret-missing",
+            vec![
+                PLAIN,
+                (
+                    "work/sources.yaml",
+                    "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:CB_SYNTH_ABSENT'}\n",
+                ),
+                CONNECTOR_TICKET,
             ],
         ),
         // The source is asked, not the connector.
@@ -1111,6 +1160,7 @@ fn day_inbox_asks_a_jira_connector_once() {
             }
             let head = String::from_utf8_lossy(&head);
             let line = head.lines().next().unwrap_or_default().to_owned();
+            assert!(head.contains("Basic NzpzeW50aGV0aWM="), "{head}");
             seen.lock().unwrap().push(line);
             let body =
                 r#"{"issues": [{"key": "ABC-7", "fields": {"summary": "Synthetic ticket"}}]}"#;
@@ -1123,7 +1173,7 @@ fn day_inbox_asks_a_jira_connector_once() {
         }
     });
     let connector: &'static str = Box::leak(
-        format!("connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'env:SYNTH_JIRA'}}\n")
+        format!("connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', email: 7, token: 'env:SYNTH_JIRA'}}\n")
             .into_boxed_str(),
     );
     let files: &'static [(&'static str, &'static str)] =
@@ -1515,7 +1565,7 @@ fn day_inbox_expires_done_asks_as_the_setting_says() {
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
         // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
@@ -1534,11 +1584,6 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
                 PLAIN,
                 ("goals.yaml", "queue:\n- {id: g, date: 2026-01-05}\n"),
             ],
-        ),
-        // A home Jira source gives assigned tickets.
-        (
-            "inbox-jira",
-            vec![PLAIN, ("work/sources.yaml", "sources:\n- {kind: jira}\n")],
         ),
         // An unknown level raises `LadderError` in Python.
         (

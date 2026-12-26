@@ -14694,6 +14694,7 @@ Without a business-read grant the list prints no such ID.
 - Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
 - Pivot: 1 difference remains: keep the hand-over for that ID form.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
 ## Four hand-overs of a normal day (#1835, #2330)
 
 These four no longer hand over to Python:
@@ -14831,6 +14832,8 @@ The `python_need` census still seeds with Python, so its homes do not change.
 The first Jira source of `work/sources.yaml` is asked for assigned tickets, then the first Jira connector, then a plugin source, as Python orders them.
 The inbox view already read that file for ticket and repo links.
 An entry with no text `kind`, or a file of another shape, still goes to Python.
+A Jira entry with no text `base_url` or `token`, or a token that does not resolve, gives no ticket, as in Python.
+A missing secret writes `secret.missing`, and no hand-over follows the password tool.
 
 - Hypothesis: the connector row holds the fields that the served Jira source holds, so the same reader can take it.
 - Measurement: the hosted `step_rust13` suite, with a fake Jira server.

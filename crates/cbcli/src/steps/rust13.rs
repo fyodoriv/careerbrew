@@ -3090,11 +3090,17 @@ struct TicketSearch {
 }
 
 impl TicketSearch {
-    /// Every check of the source that can hand over to Python. It reads the
-    /// token, which may run a password tool, and sends nothing.
-    fn check(config: &Canon) -> Option<TicketSearch> {
+    /// Every check of the source that can hand over to Python, then the token,
+    /// which may run a password tool. It sends nothing. `Some(None)` is a
+    /// source Python gets no ticket from: no hand-over may follow the tool.
+    fn check(ctx: &Ctx, config: &Canon) -> Option<Option<TicketSearch>> {
         use careerbrew_sources::{allowed_hosts, connectors, http, transport};
 
+        // Python stops on these before it asks for the token.
+        let (Some(base), Some(reference)) = (cstr(config, "base_url"), cstr(config, "token"))
+        else {
+            return Some(None);
+        };
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
         if !policy["allowed_connectors"].is_null()
             && !policy["allowed_connectors"]
@@ -3108,19 +3114,35 @@ impl TicketSearch {
         if transport.requires_proxy_handoff() {
             return None;
         }
-        let base = cstr(config, "base_url")?.trim_end_matches('/');
+        let base = base.trim_end_matches('/');
         let url = format!("{base}/rest/api/3/search/jql?jql=assignee%20=%20currentUser()%20AND%20statusCategory%20!=%20Done&fields=summary&maxResults=50");
         let allowed = allowed_hosts().ok()?;
         http::check_host(&url, allowed.as_deref()).ok()?;
-        let email = cstr(config, "email").unwrap_or_default();
-        let token = transport::secret(cstr(config, "token")?).ok()?;
-        let headers = [("Authorization", connectors::jira_auth(email, &token))];
-        Some(TicketSearch {
+        // Python puts `str(email)` in the header when the value is truthy.
+        let email = match super::rust14::get(config, "email") {
+            Some(value) if careerbrew_day::inbox::truthy(value) => {
+                careerbrew_day::py_str_ordered(value)?
+            }
+            _ => String::new(),
+        };
+        let token = match transport::secret(reference) {
+            Ok(token) => token,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    if let Ok(kind) = careerbrew_vault::secrets::backend_of(reference) {
+                        emit(ctx, "secret.missing", &[("source_kind", Field::Id(kind))]);
+                    }
+                }
+                return Some(None);
+            }
+        };
+        let headers = [("Authorization", connectors::jira_auth(&email, &token))];
+        Some(Some(TicketSearch {
             transport,
             url,
             headers,
             allowed,
-        })
+        }))
     }
 
     /// The first installed Jira source provides assignments before inbox
@@ -3503,9 +3525,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let mut checked = merge(stored.clone(), &dry)?;
     if let Some(config) = &jira {
-        let search = TicketSearch::check(config)?;
-        // From this request on, nothing goes to Python.
-        let Some(assigned) = search.send(&tracked.join(" ")) else {
+        let search = TicketSearch::check(ctx, config)?;
+        // From the token on, nothing goes to Python.
+        let assigned = match search {
+            Some(search) => search.send(&tracked.join(" ")),
+            None => Some(Vec::new()),
+        };
+        let Some(assigned) = assigned else {
             return failed();
         };
         fresh.splice(tickets_at..tickets_at, assigned);
