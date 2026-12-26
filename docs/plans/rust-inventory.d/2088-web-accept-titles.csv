@@ -1,0 +1,2 @@
+crates/web/src/setting_values.rs,keep-native,rust-00,Settings validators that the web and CLI share (#1838)
+crates/cbcli/tests/step_web_accept_titles.rs,keep-native,rust-00,Recorded comparison of web accept answers for titles with Python (#2088)
