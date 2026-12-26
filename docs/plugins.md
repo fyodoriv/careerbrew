@@ -293,6 +293,18 @@ A plugin command reads and records its last checkup with the program that `scrip
 "$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
 ```
 
+When migrating a plugin, change both calls together. Keep the same name,
+repository arguments and state folder so the first native lookup sees the last
+result. Run the lookup before the checks. Record the final result once, even
+when a check fails. This example runs from the plugin checkout.
+
+```sh
+history_bin="$(careerbrew where)/target/release/checkup-runs"
+"$history_bin" last demo .
+# Run the checks and set result to green, degraded or blocked.
+"$history_bin" record demo "$result" .
+```
+
 It works from any folder and needs neither Python nor cargo to run.
 A repo left out means the folder the command runs in.
 Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.

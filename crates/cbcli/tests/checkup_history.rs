@@ -280,7 +280,10 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         let last = invoke(&["last", "demo", ".", "nested"]);
         assert!(last.contains(&format!("({result})")), "{last}");
         for (name, sha) in [("plugin", &now), ("nested", &inner)] {
-            assert!(last.contains(&format!("{name} at {sha}: 0 commit(s) since")), "{last}");
+            assert!(
+                last.contains(&format!("{name} at {sha}: 0 commit(s) since")),
+                "{last}"
+            );
         }
     }
 
