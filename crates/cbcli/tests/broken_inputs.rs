@@ -227,6 +227,19 @@ const CASES: &[Case] = &[
         files: &[],
         only: "",
     },
+    // The forms of `start` and of the watcher that end (#2694).
+    Case {
+        name: "start",
+        args: &["start", "--no-refresh", "--no-web", "--no-watch"],
+        files: &[],
+        only: "",
+    },
+    Case {
+        name: "day.watch.once",
+        args: &["day", "watch", "once"],
+        files: &[],
+        only: "",
+    },
 ];
 
 const GOALS: &str = "long_term: []\nqueue:\n- {id: g, kind: interview, title: Synthetic loop, date: '2026-12-10'}\nhistory: []\n";
@@ -551,6 +564,8 @@ commands! {
     day_start: "day.start",
     day_end: "day.end",
     indie_run: "indie.run",
+    start_that_ends: "start",
+    day_watch_once: "day.watch.once",
     day_check_goal_date: "day.check goal date",
     changes: "changes",
     day_watch: "day.watch",

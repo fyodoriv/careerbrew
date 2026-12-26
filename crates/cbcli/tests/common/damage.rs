@@ -175,7 +175,25 @@ fn masked(text: &str) -> String {
         Regex::new(r#"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[0-9]{9}\.[0-9]+)\b|"card_id": ?1[0-9]{12}\b"#)
             .unwrap()
     });
-    ID.replace_all(text, "<id>").into_owned()
+    // A watcher turn saves and prints its own CPU time and peak memory. A
+    // float stays apart from an integer.
+    static USAGE: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
+        [
+            (
+                r"\d+ ms CPU, [0-9.]+ MB peak memory",
+                "<usage> ms CPU, <usage> MB peak memory",
+            ),
+            (r#""(cpu_ms|rss_mb)": ?\d+\.\d+"#, r#""$1": *.*"#),
+            (r#""(cpu_ms|rss_mb)": ?\d+"#, r#""$1": *"#),
+            (r#""cpu_history": ?\[[^\]]*\]"#, r#""cpu_history": [*]"#),
+        ]
+        .map(|(find, put)| (Regex::new(find).unwrap(), put))
+    });
+    let mut text = ID.replace_all(text, "<id>").into_owned();
+    for (find, put) in USAGE.iter() {
+        text = find.replace_all(&text, *put).into_owned();
+    }
+    text
 }
 
 fn sealed(raw: &[u8]) -> bool {
@@ -335,7 +353,7 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         reset(home);
         apply(home, &live(home).join(rel), &Damage::NoRead, false);
         let got = common::observe_current(home, &words(&argv), &Side::Native);
-        (got.code, got.stdout) != (good.code, good.stdout.clone())
+        (got.code, masked(&got.stdout)) != (good.code, masked(&good.stdout))
     }));
     out.sort();
     out
@@ -786,11 +804,20 @@ fn source(home: &Home, path: &Path) -> (Option<String>, bool) {
 }
 
 /// `day.pm-grade` and `day.send` share the code and the files of `work.focus`,
-/// which takes every copy. They take 1 copy in 8.
+/// which takes every copy. They take 1 copy in 8, and so do the commands that
+/// read most of the home.
 fn thinned(command: &str, file: &str, damage: &str) -> bool {
     matches!(
         command,
-        "day.pm-grade" | "day.send" | "day.next" | "day.log" | "day.run" | "day.start" | "day.end"
+        "day.pm-grade"
+            | "day.send"
+            | "day.next"
+            | "day.log"
+            | "day.run"
+            | "day.start"
+            | "day.end"
+            | "start"
+            | "day.watch.once"
     ) && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
 }
 
