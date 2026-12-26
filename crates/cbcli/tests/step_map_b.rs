@@ -118,6 +118,18 @@ fn hex_id(word: &str) -> bool {
 }
 
 /// Folder names become marks, and random ids become `<idN>` in order.
+/// FSRS names a card state by the wall clock in milliseconds.
+fn without_card_clock(text: &str) -> String {
+    let mut parts = text.split("\"card_id\": ");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        let shown = if rest.len() < part.len() { "<ms>" } else { "" };
+        out = out + "\"card_id\": " + shown + rest;
+    }
+    out
+}
+
 fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
     let root = home._dir.path().to_str().unwrap();
     let text = text
@@ -126,6 +138,7 @@ fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
         .replace(common::repo().to_str().unwrap(), "<repo>")
         // The made-up path that the LinkedIn scrub case types into a note.
         .replace(concat!("/", "Users/me/x"), "<typed path>");
+    let text = without_card_clock(&text);
     let mut out = String::new();
     for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
         let end = part
@@ -1617,6 +1630,23 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     let page = http("GET", &format!("/api/library/{id}"), String::new()).1;
     let markdown = page["markdown"].as_str().unwrap();
     assert!(markdown.starts_with("**Short answer.**"), "{page}");
+
+    // The owner's card of a personal question gets the private explanation.
+    cli(&[
+        "cards",
+        "add",
+        question,
+        "x",
+        "--tags",
+        "Behavioural",
+        "--deck",
+        "notion",
+    ]);
+    let shown = studied();
+    let own = shown.as_array().unwrap().iter().find(|card| {
+        card["question"] == question && card["id"].as_str().unwrap().starts_with("notion-")
+    });
+    explained(own.unwrap_or_else(|| panic!("{shown}")));
 }
 
 #[test]
@@ -2353,6 +2383,18 @@ fn the_session_page_escapes_cells_and_keeps_text_out_of_the_summary() {
         &json!({"sessions": [], "bad": WATCHED}).to_string(),
     );
     assert!(code == Some(2) && out.contains("unknown key"), "{out}");
+}
+
+#[test]
+fn a_host_only_session_is_working_when_running_else_soon() {
+    let home = made_up_home();
+    assert_eq!(day_page(&home, &[], &usual_host()).0, Some(0));
+    let report: Value = serde_json::from_str(&latest(&home, "json")).unwrap();
+    assert_eq!(report["counts"]["soon"], 1);
+    assert_eq!(report["counts"]["working"], 1);
+    // The session that waits (beta) is above the one that runs.
+    let page = latest(&home, "html");
+    assert!(page.find("beta").unwrap() < page.find("feat/a").unwrap());
 }
 
 #[test]
