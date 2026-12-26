@@ -592,6 +592,43 @@ const STALE: (&str, &str) = (
     "{\"stripe\": {\"company\": \"Stripe\", \"reason\": \"loop changed\", \"at\": \"2026-11-01\"}}",
 );
 
+#[test]
+fn prep_reuses_saved_answers_after_the_reread_is_confirmed() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "prep-reread-replay",
+        cli: &[],
+        files: &[
+            PLAINTEXT,
+            (
+                "prep/stale.json",
+                r#"{"synthetic":{"company":"Synthetic","reason":"loop changed","at":"2026-11-01"}}"#,
+            ),
+        ],
+    });
+    let run = |args: &[&str]| {
+        let got = observe_current(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        serde_json::from_str::<serde_json::Value>(&got.stdout).unwrap()
+    };
+    let present = |report: &serde_json::Value, id: &str| {
+        report["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|gap| gap["id"] == id)
+    };
+    let base = ["prep", "check", "Synthetic", "--json"];
+    let first = run(&base);
+    assert!(present(&first, "company:changed"), "{first}");
+    assert!(present(&first, "logistics"), "{first}");
+    run(&[&base[..], &["--yes", "company:changed,logistics"]].concat());
+    let replay = run(&base);
+    for id in ["company:changed", "logistics"] {
+        assert!(!present(&replay, id), "{replay}");
+    }
+}
+
 const ANSWERS: (&str, &str) = (
     "answers.json",
     "{\"logistics\": true, \"environment\": 1, \"questions\": false}",

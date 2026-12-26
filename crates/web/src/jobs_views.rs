@@ -73,15 +73,23 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 /// `GET /api/jobs/search`; None forwards.
 pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        let knowledge = repo(dist).map(|repo| repo.join("knowledge"));
+        let knowledge = repo(dist)?.join("knowledge");
         center_j(&careerbrew_career::center::build(
             ctx,
-            knowledge.as_deref(),
+            Some(&knowledge),
+            &public_cards(&knowledge),
             check_measurement,
         )?)
     }))
     .ok()
     .flatten()
+}
+
+/// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
+fn public_cards(knowledge: &Path) -> PathBuf {
+    std::env::var_os("CAREERBREW_PUBLIC_CARDS")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| knowledge.join("cards"), PathBuf::from)
 }
 
 fn check_measurement(command: &str) -> Option<Option<&'static str>> {

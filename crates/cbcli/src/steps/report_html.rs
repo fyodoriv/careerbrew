@@ -988,7 +988,7 @@ fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String>
 
 /// `enabled`, or `html <title> <log file|section dir> <out.html> [<exit code>]`.
 /// `home`: `main` set the data root. Without it, or without `HOME` (the page
-/// then could not shorten home paths), only Python can tell: exit 64.
+/// then could not shorten home paths), return 64 before writing anything.
 pub fn main(args: &[String], home: bool) -> i32 {
     let known = home && std::env::var_os("HOME").is_some_and(|dir| !dir.is_empty());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1012,7 +1012,7 @@ pub fn main(args: &[String], home: bool) -> i32 {
         return 1;
     };
     if !known {
-        // Before any write: the script runs the Python renderer.
+        // The caller may retry with a known home or another native build.
         return 64;
     }
     match page(title, Path::new(source), Path::new(out), code) {

@@ -367,18 +367,18 @@ fn own_gaps(tree: &Tree) -> Option<usize> {
             .get("LICENSE")
             .is_none_or(|b| String::from_utf8_lossy(&b.bytes).trim().is_empty()),
     );
-    if tree.files.contains_key("pyproject.toml") {
-        let manifest = toml(tree, "pyproject.toml")?;
-        gaps += usize::from(
-            manifest
-                .get("project")
-                .and_then(|p| p.get("license"))
-                .is_none(),
-        );
-    }
     if tree.files.contains_key("Cargo.toml") {
         let manifest = toml(tree, "Cargo.toml")?;
         let workspace = manifest.get("workspace");
+        let metadata = workspace
+            .and_then(|w| w.get("metadata"))
+            .and_then(|m| m.get("careerbrew"));
+        gaps += usize::from(
+            metadata
+                .and_then(|m| m.get("license"))
+                .and_then(Toml::as_str)
+                .is_none_or(|v| v.trim().is_empty()),
+        );
         let shared = workspace
             .and_then(|w| w.get("package"))
             .and_then(|p| p.get("license"))
@@ -435,7 +435,9 @@ pub(super) fn check(tree: &Tree) -> Finding {
     let missing = LOCKS
         .iter()
         .filter(|(_, manifest, lock)| {
-            tree.files.contains_key(*manifest) && !tree.files.contains_key(*lock)
+            *lock != "uv.lock"
+                && tree.files.contains_key(*manifest)
+                && !tree.files.contains_key(*lock)
         })
         .count();
     if missing != 0 {
@@ -448,6 +450,9 @@ pub(super) fn check(tree: &Tree) -> Finding {
             .into_iter()
             .zip([python as fn(&Tree) -> Option<Licences>, rust, web])
     {
+        if lock == "uv.lock" && !tree.files.contains_key(lock) {
+            continue;
+        }
         let licences = if tree.files.contains_key(lock) {
             let Some(licences) = read(tree) else {
                 return ("error", 0, "a lock file cannot be read".into());
@@ -481,7 +486,9 @@ pub(super) fn check(tree: &Tree) -> Finding {
                 "an allow line has no licence or no reason".into(),
             );
         };
-        allowed.insert(key, licence);
+        if !key.starts_with("python:") || tree.files.contains_key("uv.lock") {
+            allowed.insert(key, licence);
+        }
     }
     let (mut unknown, mut denied, mut unfetched, mut waived, mut used) = (0, 0, 0, 0, 0);
     for (key, licence) in found {

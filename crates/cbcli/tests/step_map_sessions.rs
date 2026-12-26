@@ -107,7 +107,7 @@ fn a_second_add_updates_the_open_question_and_keeps_its_age() {
     assert!(created.starts_with("2026-10-28T07:00"), "{created}");
 }
 
-/// `test_issue_356.py`: each folded style and each plain description.
+/// Each folded style and each plain description.
 #[test]
 fn a_step_description_reads_every_front_matter_style() {
     let scratch = tempfile::tempdir().unwrap();
@@ -154,7 +154,7 @@ fn a_step_description_reads_every_front_matter_style() {
     }
 }
 
-/// `test_issue_356.py`: without the grant, `day run --json` shows the words of
+/// Without the grant, `day run --json` shows the words of
 /// built-in steps only.
 #[test]
 fn a_restricted_day_run_hides_the_words_of_your_own_steps() {
@@ -181,17 +181,112 @@ fn a_restricted_day_run_hides_the_words_of_your_own_steps() {
         .iter()
         .find(|step| step["step"] == "/careerbrew")
         .unwrap();
-    assert_ne!(builtin["about"], "", "{builtin}");
+    assert!(
+        builtin["about"].as_str().is_some_and(|s| !s.is_empty()),
+        "{builtin}"
+    );
     add(&format!(
         "{manifest}policy:\n  agent_may_read_business: true\n"
     ));
     let allowed = home.ok(now, &["day", "run", "--json"]);
-    for canary in ["CANARY-SETTING-7Q", "CANARY-PLUGIN-3X"] {
-        assert!(allowed.contains(canary), "{canary}: {allowed}");
+    let plan: Value = serde_json::from_str(&allowed).unwrap();
+    for (name, canary) in [
+        ("/settings-step", "CANARY-SETTING-7Q"),
+        ("/plugin-step", "CANARY-PLUGIN-3X"),
+    ] {
+        let step = plan["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == name)
+            .unwrap();
+        assert_eq!(step["about"], canary);
     }
 }
 
-/// `test_issue_356.py`: a `/careerbrew` file that is not a declared workflow of
+#[test]
+fn a_fallback_command_description_is_visible_only_with_the_grant() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    let home = Home::new(&[("settings.yaml", "work_checkouts: []\n")]);
+    let now = "2026-10-28T09:00:00+00:00";
+    home.ok(now, &["init"]);
+    // The resolver finds its checkout from the binary. Leave out the built-in.
+    let repo = home.base.join("checkout");
+    for dir in [
+        "target/release",
+        "commands",
+        "skills",
+        "private/plugins/synthetic/commands",
+    ] {
+        fs::create_dir_all(repo.join(dir)).unwrap();
+    }
+    fs::write(repo.join("Cargo.toml"), "").unwrap();
+    symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config"),
+        repo.join("config"),
+    )
+    .unwrap();
+    let bin = repo.join("target/release/careerbrew-native");
+    fs::copy(port_home::BIN, &bin).unwrap();
+    let commands = home.base.join(".agents/commands");
+    fs::create_dir_all(&commands).unwrap();
+    let fallback = commands.join("careerbrew.md");
+    let plugin = home.base.join("grant");
+    fs::create_dir(&plugin).unwrap();
+    let run = |expected: &str| {
+        let result = std::process::Command::new(&bin)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &home.base)
+            .env("CAREERBREW_HOME", &home.data)
+            .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
+            .env("CAREERBREW_NOW", now)
+            .env("DO_NOT_TRACK", "1")
+            .args(["day", "run", "--json"])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let plan: Value = serde_json::from_slice(&result.stdout).unwrap();
+        let step = plan["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == "/careerbrew")
+            .unwrap();
+        assert_eq!(step["from"], "careerbrew");
+        assert_eq!(step["about"], expected);
+        if expected.is_empty() {
+            assert!(!plan.to_string().contains("CANARY-FALLBACK"));
+        }
+    };
+    for (path, text) in [
+        (&fallback, "CANARY-FALLBACK-9Z."),
+        (
+            &repo.join("private/plugins/synthetic/commands/careerbrew.md"),
+            "CANARY-FALLBACK-2Y.",
+        ),
+    ] {
+        if path != &fallback {
+            fs::remove_file(&fallback).unwrap();
+            symlink(path, &fallback).unwrap();
+        }
+        fs::write(path, format!("---\ndescription: >-\n  {text}\n---\n")).unwrap();
+        for grant in [false, true] {
+            fs::write(
+                plugin.join("careerbrew-plugin.yaml"),
+                format!(
+                    "name: grant\nversion: 1.0.0\npolicy:\n  agent_may_read_business: {grant}\n"
+                ),
+            )
+            .unwrap();
+            home.ok(now, &["plugin", "add", plugin.to_str().unwrap()]);
+            run(if grant { text } else { "" });
+        }
+    }
+}
+
+/// A `/careerbrew` file that is not a declared workflow of
 /// the repository is never public, inside the repository or out of it.
 #[test]
 fn only_a_declared_workflow_of_the_repository_is_public() {
@@ -260,7 +355,7 @@ fn a_bad_proof_file_writes_no_notes() {
             proof,
             no_rows,
         ),
-        ("--rows", "", no_rows, proof),
+        ("--rows", r#"{"rows": 5}"#, no_rows, proof),
     ] {
         std::fs::write(&file, bad).unwrap();
         let saved = home.read("work/standup.json");

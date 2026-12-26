@@ -1678,6 +1678,64 @@ fn attention(row: &J) -> Option<(&'static str, String)> {
     ))
 }
 
+fn preflight_lines(rows: &[J]) -> impl Iterator<Item = String> + '_ {
+    rows.iter()
+        .filter_map(attention)
+        .map(|(label, text)| format!("  {label}  {text}"))
+}
+
+fn start_json(record: &J) -> String {
+    let mut out = String::new();
+    dump(record, &mut out);
+    out.push('\n');
+    out
+}
+
+#[test]
+fn legacy_preflight_rows_keep_their_guidance_and_json() {
+    let row = |name, value, ok, safe, status: Option<&str>| {
+        let mut fields = vec![
+            ("check", s(name)),
+            ("value", s(value)),
+            ("ok", J::B(ok)),
+            ("safe", s(safe)),
+        ];
+        if let Some(status) = status {
+            fields.push(("status", s(status)));
+        }
+        J::M(fields)
+    };
+    let rows = vec![
+        row("shell", "zsh", true, "use an array", Some("warn")),
+        row("legacy", "old", false, "legacy guidance", None),
+        row("mcp synthetic", "failed", false, "repair", None),
+        row("normal", "ok", true, "none", None),
+    ];
+    assert_eq!(
+        rows.iter().filter(|row| attention(row).is_some()).count(),
+        3
+    );
+    assert_eq!(
+        preflight_lines(&rows).collect::<Vec<_>>(),
+        [
+            "  warn  shell zsh: use an array",
+            "  trap  legacy old: legacy guidance",
+            "  trap  mcp synthetic failed: repair",
+        ]
+    );
+    let output = start_json(&J::M(vec![("preflight", J::L(rows))]));
+    let report: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(
+        report["preflight"],
+        serde_json::json!([
+            {"check":"shell","value":"zsh","ok":true,"safe":"use an array","status":"warn"},
+            {"check":"legacy","value":"old","ok":false,"safe":"legacy guidance"},
+            {"check":"mcp synthetic","value":"failed","ok":false,"safe":"repair"},
+            {"check":"normal","value":"ok","ok":true,"safe":"none"},
+        ])
+    );
+}
+
 /// `start.SIGNIN_ASK`.
 const SIGNIN_ASK: &str = "Sign in once in the shared browser for today's sign-in steps ({steps}), then run `careerbrew day start` again. Until then they run after every other step.";
 
@@ -2139,8 +2197,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
     let mut stdout = String::new();
     if json {
-        dump(&got, &mut stdout);
-        stdout.push('\n');
+        stdout = start_json(&got);
     } else {
         // Match cmd_day_start's say calls. A value can itself contain a newline.
         let mut say = |text: &str| stdout.push_str(&crate::steps::say_text(text, &terms));
@@ -2181,10 +2238,8 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         if plugin_moved {
             say("  a plugin's folder moved: careerbrew plugin refresh installs the new version");
         }
-        for row in jl(&got, "preflight") {
-            if let Some((label, text)) = attention(row) {
-                say(&format!("  {label}  {text}"));
-            }
+        for line in preflight_lines(jl(&got, "preflight")) {
+            say(&line);
         }
         let trap_file =
             careerbrew_setup::resolved(&repo).join("skills/careerbrew-work-day/shell-traps.md");

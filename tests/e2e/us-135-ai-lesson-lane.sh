@@ -11,7 +11,7 @@ expect "$out" '"state": "open"' "nothing studied yet"
 expect "$out" '"finish": "careerbrew teach complete <step-id>"' "the lane names how a lesson ends"
 
 # one lesson through the CLI, then the next step, with the minutes logged
-left() { growth | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["lane"]["minutes_left"])'; }
+left() { growth | jq -r .lane.minutes_left; }
 step_id() { sed -n 's/.*"id": "\([^"]*\)".*/\1/p' <<<"$1" | tail -1; }
 before="$(left)"
 out="$(cb teach next --json)"

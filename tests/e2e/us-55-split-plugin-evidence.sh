@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # US-55: the owner of an older company plugin moves its per-person sources and connectors into private files, as they are (issue #102).
 source "$(dirname "$0")/lib.sh"
-PY="$ROOT/.venv/bin/python"
 # Synthetic names made at runtime: a fixed name in a tracked file would trip the repo-term check.
-org="Zq$("$PY" -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase) for _ in range(8)))')"
+org="Zq$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n' | tr 0-9 g-p)"  # 8 random letters
 owner_email="owner-$org@example.com"
 export CAREERBREW_HOME="$SCRATCH/owner"
 cb machine set corporate >/dev/null

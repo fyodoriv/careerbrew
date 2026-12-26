@@ -3,6 +3,8 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[path = "common/update_checkout.rs"]
+mod update_checkout;
 use common::*;
 use oracle::{assert_same, prepare_setup};
 
@@ -72,6 +74,7 @@ fn home(id: &'static str, mode: &str, launcher: &str) -> Home {
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(&mut h, "FAKE_MODE", mode);
     with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    update_checkout::linked_checkout(&mut h, &repo(), true);
     h
 }
 
@@ -116,6 +119,9 @@ esac"#,
     with_env(&mut h, "NATIVE", BIN);
     let out = observe(&h, UPDATE, &Side::Native);
     assert_eq!(out.code, Some(0), "{out:?}");
+    // Without this, a run that starts no child passes too.
+    let child = std::fs::read_to_string(h.home.join("child")).unwrap_or_default();
+    assert!(child.contains("not installed"), "{child:?}");
 }
 
 #[test]

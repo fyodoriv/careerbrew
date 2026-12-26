@@ -1,4 +1,4 @@
-//! `tests/unit/test_issue_339.py`: late passes, the movable wrap-up and fresh
+//! Day-clock tests for late passes, the movable wrap-up and fresh
 //! session handoffs. The library calls are the ones the commands make.
 //! Lifecycle: `CAREERBREW_HOME` and `CAREERBREW_NOW` are process-wide, so
 //! every test holds one lock while it uses them.
@@ -93,8 +93,17 @@ fn not_due(root: &Path) -> String {
 fn a_held_wrap_never_ends_by_clock_and_the_owner_still_ends_the_day() {
     let home = Home::new();
     let root = home.root();
+    clock("17:00:00");
+    let start = end::times(root, now()).unwrap().0;
+    assert!(end::save_wrap(root, now(), start, None).unwrap());
+    let wrap = home.day()["wrapup"].clone();
     end::control(root, "", true).unwrap();
+    // A saved wrap must not let the clock claim an end despite the hold.
+    let mut held = home.day();
+    held["wrapup"] = wrap;
+    home.save(DAY, held);
     clock("18:00:00");
+    assert!(!end::claim_clock_end(root, now()).unwrap());
     let tick = end::tick(root, now(), true).unwrap();
     assert_eq!(
         (&tick["phase"], &tick["ended"]),
@@ -172,17 +181,29 @@ fn a_move_made_before_a_clock_claim_wins() {
     let root = home.root();
     clock("17:00:00");
     let read_before_the_move = end::times(root, now()).unwrap().0;
+    assert_eq!(end::tick(root, now(), true).unwrap_err().class, "NotPorted");
     end::control(root, "18:15", false).unwrap();
     assert!(!end::save_wrap(root, now(), read_before_the_move, None).unwrap());
+    let phase = end::tick(root, now(), true).unwrap();
+    assert_eq!(
+        (&phase["phase"], &phase["started"]),
+        (&json!("work"), &json!(false))
+    );
     assert!(home.day().get("wrapup").is_none());
     // A wrap already saved: the move drops it, so the clock does not end.
     end::control(root, "17:00", false).unwrap();
     let start = end::times(root, now()).unwrap().0;
     assert!(end::save_wrap(root, now(), start, None).unwrap());
+    clock("17:30:00");
+    assert_eq!(end::tick(root, now(), true).unwrap_err().class, "NotPorted");
     end::control(root, "18:15", false).unwrap();
     assert!(home.day().get("wrapup").is_none());
-    clock("17:30:00");
     assert!(!end::claim_clock_end(root, now()).unwrap());
+    let phase = end::tick(root, now(), true).unwrap();
+    assert_eq!(
+        (&phase["phase"], &phase["ended"]),
+        (&json!("work"), &json!(false))
+    );
     assert!(home.day().get("end").is_none());
     // Moved back and saved again, the same claim ends the day.
     end::control(root, "17:00", false).unwrap();
@@ -214,8 +235,24 @@ fn a_skipped_catch_up_can_run_again_and_a_new_due_time_runs() {
     home.late("2026-11-02T08:50:00+00:00");
     assert_eq!(ran(home.root(), "skipped"), "skipped");
     assert_eq!(ran(home.root(), "ok"), "ran");
-    home.late("2026-11-02T08:51:00+00:00");
-    assert_eq!(ran(home.root(), "ok"), "ran");
+    let before = watch::load(home.root()).unwrap()["catchup"].clone();
+    assert_eq!(before["status"], "done");
+    watch::changing(home.root(), |state| {
+        state["next_at"] = json!("2026-11-02T08:51:00+00:00");
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(watch::load(home.root()).unwrap()["catchup"], before);
+    let mut runs = 0;
+    let claim = watch::catch_up_with(home.root(), || {
+        runs += 1;
+        Ok(json!({"status":"ok"}))
+    })
+    .unwrap();
+    assert_eq!(claim["status"], "ran");
+    assert_eq!(claim["due"], "loop:2026-11-02T08:51:00+00:00");
+    assert_eq!(runs, 1);
+    assert_eq!(not_due(home.root()), "current");
 }
 
 #[test]

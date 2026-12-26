@@ -1,0 +1,1 @@
+crates/cbcli/tests/common/update_checkout.rs,keep-native,rust-00,A checkout for the update tests that does not depend on pyproject.toml (#2630)

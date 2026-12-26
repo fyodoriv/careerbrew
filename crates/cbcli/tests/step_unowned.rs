@@ -18,6 +18,13 @@ use std::process::Command;
 const NOW: &str = "2026-11-20T09:00:00";
 const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
 
+fn assert_recorded_python(home: &Home, args: &[&str], native: &Observed) {
+    let want = oracle::answer(&oracle::next_case(), oracle::start(home, args), || {
+        oracle::result(&observe(home, args, &Side::Python))
+    });
+    assert_eq!(oracle::result(native), want, "{args:?}");
+}
+
 const REVIEW: (&str, &str) = (
     "out/reports/review-20261119-080000.json",
     "{\"run\": \"review\", \"title\": \"Review\", \"status\": \"ok\", \"at\": \"2026-11-19T08:00:00\", \"seq\": 1, \"headline\": \"\", \"counts\": {\"metrics\": 3, \"ratio\": 0.25}, \"done\": [{\"label\": \"Read the metrics\", \"evidence\": \"3 rows\"}, {\"label\": \"Wrote the dashboard\"}], \"blockers\": [], \"next\": [{\"label\": \"Open the page\", \"command\": \"careerbrew open --report latest\"}], \"commands\": []}\n",
@@ -393,9 +400,7 @@ fn data_show_applies_the_target_policy_to_path_aliases() {
         assert_eq!(got.code, Some(code), "{got:?}");
         assert!(!got.stdout.contains("synthetic business note"));
         assert!(!got.stdout.contains("synthetic outside note"));
-        if common::repo().join(".venv/bin/python").is_file() {
-            assert_eq!(got, observe(&h, &args, &Side::Python));
-        }
+        assert_recorded_python(&h, &args, &got);
     }
 }
 
@@ -942,9 +947,7 @@ fn data_set_preserves_structured_profile_fields_and_unicode() {
     assert_eq!(native.code, Some(0));
     let saved = std::fs::read_to_string(home.data.join("profile.yaml")).unwrap();
     assert_eq!(saved, "# keep\nname: \"René Example\" # keep too\nlinks:\n  homepage: https://example.com\nskills: [Rust, Python]\n");
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(native, observe(&home, &args, &Side::Python));
-    }
+    assert_recorded_python(&home, &args, &native);
 }
 
 #[test]
@@ -968,9 +971,7 @@ fn data_set_replaces_a_field_in_a_single_line_flow_profile() {
         std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
         "{name: \"Future Name\", skills: [Rust, Python]}\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&home, &args, &Side::Python));
-    }
+    assert_recorded_python(&home, &args, &got);
 }
 
 #[test]
@@ -994,9 +995,7 @@ fn data_set_keeps_an_indented_profile_and_document_markers() {
         std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
         "---\n  name: \"Future Name\" # keep\n  skills: [Rust]\n...\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&home, &args, &Side::Python));
-    }
+    assert_recorded_python(&home, &args, &got);
 }
 
 #[test]
@@ -1020,9 +1019,7 @@ fn data_set_updates_a_single_line_field_in_a_multiline_flow_profile() {
         std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
         "{\n  skills: [Rust, Python],\n  name: \"Future Name\"\n}\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&home, &args, &Side::Python));
-    }
+    assert_recorded_python(&home, &args, &got);
 }
 
 #[test]
@@ -1046,9 +1043,7 @@ fn data_set_preserves_profile_crlf_line_endings() {
         std::fs::read(home.data.join("profile.yaml")).unwrap(),
         b"name: \"Future Name\" # keep\r\nskills: [Rust]\r\n"
     );
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, observe(&home, &args, &Side::Python));
-    }
+    assert_recorded_python(&home, &args, &got);
 }
 
 // ---------- review ----------
@@ -1327,10 +1322,14 @@ fn wrong_data_key_stops_encryption_changes() {
     assert!(decrypted
         .stdout
         .contains("is missing but data files are encrypted"));
-    // Replay has no Python. The normal hosted suite compares the same restored home.
-    if common::repo().join(".venv/bin/python").is_file() {
-        let python = run(&args, &Side::Python);
-        assert_eq!(decrypted.code, python.code);
-        assert_eq!(decrypted.stdout, python.stdout);
-    }
+    // The key is missing and the sealed marker is planted after each restore.
+    let want = oracle::answer(
+        "decrypt-mixed-missing-key",
+        serde_json::json!([oracle::start(&home, &args), "sealed", sealed.len()]),
+        || {
+            let python = run(&args, &Side::Python);
+            serde_json::json!([python.code, python.stdout])
+        },
+    );
+    assert_eq!(serde_json::json!([decrypted.code, decrypted.stdout]), want);
 }

@@ -137,22 +137,29 @@ fn an_unreadable_record_stays_intact() {
                 assert_eq!(rows[1]["command"], "data.set");
                 assert_eq!(rows[1]["status"], "fail");
                 assert!(!h.data.join(".profile-set.lock").exists());
-                // The replay runs without a virtual environment. The normal
-                // gate also compares the same restored snapshot with Python.
-                if common::repo().join(".venv/bin/python").is_file() {
-                    let mut want = common::observe(&h, &args, &common::Side::Python);
-                    assert_eq!(fs::read(&path).unwrap(), before);
-                    assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
-                    // Python creates an empty lock before it reads the profile.
-                    // Rust can reject this input before creating the lock.
-                    let lock = common::file_line(".profile-set.lock", b"");
-                    let lock_index = want.files.iter().position(|file| *file == lock).unwrap();
-                    want.files.remove(lock_index);
-                    assert_eq!(got.code, want.code, "{args:?}");
-                    assert_eq!(got.stdout, want.stdout, "{args:?}");
-                    assert_eq!(got.files, want.files, "{args:?}");
-                    assert_eq!(got.events, want.events, "{args:?}");
-                }
+                let start = oracle::start_with(&h, &args, |name, text| {
+                    if name == "profile.yaml" {
+                        // The wrong key and nonce change on each run.
+                        format!("unreadable profile record ({})", text.len())
+                    } else {
+                        text
+                    }
+                });
+                let want = oracle::answer(
+                    &format!("unreadable-profile-{missing}"),
+                    serde_json::json!([start, missing]),
+                    || {
+                        let mut want = common::observe(&h, &args, &common::Side::Python);
+                        assert_eq!(fs::read(&path).unwrap(), before);
+                        assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+                        // Python creates the lock before reading the profile.
+                        let lock = common::file_line(".profile-set.lock", b"");
+                        let lock_index = want.files.iter().position(|file| *file == lock).unwrap();
+                        want.files.remove(lock_index);
+                        oracle::result(&want)
+                    },
+                );
+                assert_eq!(oracle::result(&got), want, "{args:?}");
             } else if args[0] == "review" {
                 assert_eq!(got.code, Some(1), "{args:?}");
                 assert!(

@@ -343,3 +343,135 @@ fn a_refresh_keeps_the_copy_of_a_source_that_gained_an_unusable_sink() {
     let kept = home.read("plugins/two/careerbrew-plugin.yaml");
     assert!(!kept.contains("telemetry_sink"), "{kept}");
 }
+
+#[test]
+fn a_failed_cursor_save_or_shorter_log_does_not_replay_accepted_rows() {
+    for fail_save in [true, false] {
+        let target: Arc<Mutex<Option<PathBuf>>> = Arc::default();
+        let fault = target.clone();
+        let (url, seen) = collector(move || {
+            if let Some(path) = fault.lock().unwrap().take() {
+                std::fs::rename(&path, path.with_extension("saved")).unwrap();
+                std::fs::create_dir(path).unwrap();
+            }
+        });
+        let mut sent = Sent::new(&Sent::hec(&url));
+        sent.events = "off";
+        sent.send();
+        sent.queue(3);
+        if fail_save {
+            let path = sent.home.data.join("telemetry-hec.json");
+            *target.lock().unwrap() = Some(path.clone());
+            let (code, out, _) = sent.run(&["telemetry", "send"]);
+            assert_eq!(code, 1, "{out}");
+            assert!(out.contains("cursor could not be saved"), "{out}");
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::rename(path.with_extension("saved"), path).unwrap();
+        } else {
+            sent.send();
+            std::fs::write(sent.log(), format!("{EVENT}\n")).unwrap();
+        }
+        if fail_save {
+            sent.queue(1);
+        }
+        let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+        writeln!(
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(sent.log())
+                .unwrap(),
+            "{fresh}"
+        )
+        .unwrap();
+        sent.send();
+        sent.send();
+        let requests = seen.lock().unwrap();
+        let rows: Vec<_> = requests
+            .iter()
+            .flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines())
+            .collect();
+        let identical = if fail_save { 4 } else { 3 };
+        assert_eq!(rows.len(), identical + 1);
+        assert_eq!(rows.iter().filter(|r| **r == rows[0]).count(), identical);
+        assert_ne!(rows[0], rows[identical]);
+        assert_eq!(sent.posts(), 0);
+    }
+}
+
+#[test]
+fn a_rewritten_log_keeps_the_retained_occurrence_across_batches() {
+    let target: Arc<Mutex<Option<PathBuf>>> = Arc::default();
+    let fault = target.clone();
+    let (url, seen) = collector(move || {
+        if let Some(path) = fault.lock().unwrap().take() {
+            std::fs::rename(&path, path.with_extension("saved")).unwrap();
+            std::fs::create_dir(path).unwrap();
+        }
+    });
+    let mut sent = Sent::new(&Sent::hec(&url));
+    sent.events = "off";
+    sent.send();
+    // Leave the cursor past the end of the replacement log.
+    std::fs::write(
+        sent.log(),
+        format!("{EVENT}\n{}", "\n".repeat(503 * (EVENT.len() + 1))),
+    )
+    .unwrap();
+    sent.send();
+    let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+    let batch = format!("{fresh}\n").repeat(500);
+    std::fs::write(sent.log(), format!("{batch}{EVENT}\n{fresh}\n{EVENT}\n")).unwrap();
+    let path = sent.home.data.join("telemetry-hec.json");
+    *target.lock().unwrap() = Some(path.clone());
+    let (code, out, _) = sent.run(&["telemetry", "send"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("sent 500 event(s)") && out.contains("cursor could not be saved"),
+        "{out}"
+    );
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(path.with_extension("saved"), path).unwrap();
+    sent.send();
+    sent.send();
+    let requests = seen.lock().unwrap();
+    let rows: Vec<_> = requests
+        .iter()
+        .flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines())
+        .collect();
+    assert_eq!(rows.len(), 503);
+    assert_ne!(rows[0], rows[1]);
+    assert!(rows[1..502].iter().all(|row| *row == rows[1]));
+    assert_eq!(rows[502], rows[0]);
+    assert_eq!(sent.posts(), 0);
+}
+
+#[test]
+fn a_rewrite_keeps_rows_from_the_consent_second_before_the_boundary_private() {
+    let (url, seen) = collector(|| ());
+    let mut sent = Sent::new(&Sent::hec(&url));
+    sent.events = "off";
+    sent.queue(1);
+    sent.send();
+    let state: serde_json::Value =
+        serde_json::from_str(&sent.home.read("telemetry-hec.json")).unwrap();
+    let old = EVENT.replace("2099-01-01T00:00:00Z", state["since"].as_str().unwrap());
+    assert_eq!(old.len() + 1, state["offset"].as_u64().unwrap() as usize);
+    std::fs::write(sent.log(), format!("{old}\n{EVENT}\n")).unwrap();
+    sent.send();
+    let fresh = EVENT.replace("2099-01-01", "2099-01-02");
+    // A longer rewrite must not restart, even for a post-consent timestamp.
+    std::fs::write(sent.log(), format!("{old}\n{fresh}\n{fresh}\n\n\n")).unwrap();
+    sent.send();
+    // A shorter rewrite forces a rescan. The old row has moved past byte zero.
+    let later = EVENT.replace("2099-01-01", "2099-01-03");
+    let padding = "\n".repeat(old.len() + 1);
+    std::fs::write(sent.log(), format!("{padding}{old}\n{later}\n")).unwrap();
+    sent.send();
+    let requests = seen.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    for request in requests.iter() {
+        let body = request.split_once("\r\n\r\n").unwrap().1;
+        assert_eq!(body.lines().count(), 1);
+    }
+    assert_eq!(sent.posts(), 0);
+}

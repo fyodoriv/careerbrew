@@ -1,0 +1,2 @@
+crates/sources/src/odd_host.rs,keep-native,rust-00,A host with a %xx code or a letter outside ASCII as urllib sends it
+crates/cbcli/tests/checkup_odd_host_live.rs,keep-native,rust-00,"checkup and the running Python send the same request to an odd host; deleted with Python (#304)"

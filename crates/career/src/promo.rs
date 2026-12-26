@@ -152,16 +152,26 @@ pub fn keyword_pattern(keyword: &str) -> Re {
     }
 }
 
+/// Python iterates a map by key and a string by Unicode character.
+fn tag_set(tags: &Value) -> BTreeSet<String> {
+    match tags {
+        Value::Object(map) => map.keys().cloned().collect(),
+        Value::String(text) => text.chars().map(|c| c.to_string()).collect(),
+        _ => strings(Some(tags)).into_iter().collect(),
+    }
+}
+
 /// `_matches(item, comp)`.
 pub fn matches(item: &Value, comp: &Value) -> bool {
     let sig = &comp["signals"];
-    let tags = strings(item.get("tags"));
     let dim = format!("dim:{}", key_text(comp.get("id")));
-    if tags.contains(&dim) {
+    // The dimension check uses substring membership for text before set conversion.
+    let evidence = &item["tags"];
+    if evidence.as_str().is_some_and(|text| text.contains(&dim)) {
         return true;
     }
-    let wanted = strings(sig.get("tags"));
-    if tags.iter().any(|t| wanted.contains(t)) {
+    let tags = tag_set(evidence);
+    if tags.contains(&dim) || !tags.is_disjoint(&tag_set(&sig["tags"])) {
         return true;
     }
     let title = py::lower(&crate::text_of(item.get("title")));

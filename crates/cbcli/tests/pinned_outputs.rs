@@ -557,13 +557,19 @@ fn a_noted_company_change_is_dated_at_the_pinned_time() {
     // The watcher reads the company data again an hour of real time later, so
     // the record of its last read goes.
     fs::remove_file(home.data.join("day/cursors.json")).unwrap();
-    home.now = "2026-01-05T11:00:00".to_owned();
+    home.now = "2026-01-05T11:00:00+00:00".to_owned();
     let out = watch(&home);
-    let results = texts(&home.data.join("day"));
-    assert!(
-        results.contains("2026-01-05T11:00") && results.contains("pivot:company:"),
-        "{out} {results}"
-    );
+    let results = home.read("day/2026-01-05.jsonl");
+    let pivot = results
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| {
+            row["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("pivot:company:"))
+        })
+        .unwrap_or_else(|| panic!("missing company pivot: {out} {results}"));
+    assert_eq!(pivot["at"], "2026-01-05T11:00:00+00:00", "{pivot}");
     let marks: Value = serde_json::from_str(&home.read("prep/stale.json")).unwrap();
     let mark = marks.as_object().unwrap().values().next().unwrap();
     assert_eq!(mark["reason"], "company changed");
@@ -767,6 +773,7 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
         "metrics.jsonl",
         "{\"metric\": \"estimate_ratio\", \"value\": NaN, \"at\": \"2026-10-18T10:00:00+00:00\"}\n",
     );
+    home.ok(&["work", "plan"]);
     // Both sides plan each such task with the usual hour and a ratio of 1.0.
     let out = home.ok(&["day", "plan"]);
     assert!(out.contains("estimates x1.0"), "{out}");

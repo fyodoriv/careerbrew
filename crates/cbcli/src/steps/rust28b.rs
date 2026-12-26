@@ -61,6 +61,9 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fix::fix(args, ctx);
     }
     if !args.flag("fix") && !args.flag("update_only") {
+        // `--yes` confirms the repair of `--fix`. The web app sends it with every
+        // confirmed action, so the plain run takes it and does nothing with it.
+        args.accept(&["yes"]);
         return ctx
             .refused_plugin("day.start")
             .or_else(|| day::day_start(args, ctx));
