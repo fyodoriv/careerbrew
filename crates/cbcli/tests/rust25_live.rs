@@ -1,7 +1,7 @@
-//! `rust-25` cases that start `git` or listen on a random port, so no
+//! `rust-25` cases that start `git`, read this checkout or listen on a random port, so no
 //! recording can hold them and they still compare with live Python (#2247).
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Home, Setup, Side};
+use common::{assert_same, compare_live, observe, prepare_setup, strict, Home, Setup, Side};
 use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -432,4 +432,175 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
             .contains("failing pull requests were not checked"),
         "{noted:?}"
     );
+}
+
+/// A hand-written plugin: company files under both names Python reads, and
+/// terms that `checklist` and `peer status` print.
+const DEMO_PLUGIN: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+    ),
+    (
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nsensitive_terms: terms.txt\nprovides:\n  knowledge: ['companies/*.yaml', 'company-*.yaml']\n",
+    ),
+    ("plugins/demo/terms.txt", "watcher\nfounder\n"),
+    (
+        "plugins/demo/companies/synthfolder.yaml",
+        "loop:\n  - {step: screen}\nremote_policy: {kind: remote}\n",
+    ),
+    (
+        "plugins/demo/company-synth.yaml",
+        "id: SynthNamed\nloop:\n  - {step: onsite}\n",
+    ),
+];
+
+/// Two open trials that ran long enough: one tries a peer lesson.
+const RAN: (&str, &str) = (
+    "peer/experiments.jsonl",
+    "{\"baseline\": 1.5, \"change\": \"batch the merges\", \"closed\": \"\", \"id\": \"x-indie-1\", \"lesson\": \"L-work-1\", \"metric\": \"outcomes_per_week\", \"side\": \"indie\", \"started\": \"2026-11-01T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n{\"baseline\": 0.5, \"change\": \"check the gate first, tri\u{e9}\", \"closed\": \"\", \"id\": \"x-work-1\", \"lesson\": \"\", \"metric\": \"step_fail_rate\", \"side\": \"work\", \"started\": \"2026-11-10T09:00:00+00:00\", \"value\": null, \"verdict\": \"\"}\n",
+);
+
+/// Four step runs, one failed, one blocked.
+const STEPS: (&str, &str) = (
+    "day/work-history.json",
+    "{\"days\": {\"2026-11-19\": {\"a\": {\"status\": \"done\", \"seconds\": 90}, \"b\": {\"status\": \"failed\"}}, \"2026-11-12\": {\"a\": {\"status\": \"done\", \"seconds\": 200}, \"b\": {\"status\": \"blocked\"}}}}",
+);
+
+#[test]
+fn peer_trials_start_and_close_as_python_does() {
+    strict(NOW);
+    let zone = ("settings.yaml", "timezone: Etc/UTC\n");
+    let start = |side: &'static str, metric: &'static str, change: &'static str| {
+        [
+            "peer",
+            "experiment",
+            "--side",
+            side,
+            "--metric",
+            metric,
+            "--start",
+            change,
+        ]
+    };
+    for (id, plain) in [("peer-start", true), ("peer-start-sealed", false)] {
+        let mut files = vec![zone, STEPS];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for (side, metric) in [
+            ("work", "step_fail_rate"),
+            ("work", "step_blocked_rate"),
+            ("work", "step_minutes"),
+            ("indie", "hours_per_outcome"),
+            ("indie", "outcomes_per_week"),
+        ] {
+            let args = start(side, metric, "  try the   batch order ");
+            assert_same(&home, &args, true, id);
+            let mut json = args.to_vec();
+            json.extend(["--lesson", "L-nobody-1", "--json"]);
+            assert_same(&home, &json, true, id);
+        }
+        for lesson in ["L-indie-1", "L-indie-1] more", "L-indie 1", "L-indie-"] {
+            let mut args = start("work", "step_minutes", "try the batch order").to_vec();
+            args.extend(["--lesson", lesson, "--json"]);
+            assert_same(&home, &args, true, id);
+        }
+    }
+    for (id, plain) in [("peer-close", true), ("peer-close-sealed", false)] {
+        let mut files = vec![zone, STEPS, RAN];
+        if plain {
+            files.push((".plaintext", ""));
+        }
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(files.into_boxed_slice()),
+        });
+        for side in ["indie", "work"] {
+            let args = ["peer", "experiment", "--side", side, "--close"];
+            assert_same(&home, &args, true, id);
+            let json = ["peer", "experiment", "--side", side, "--close", "--json"];
+            assert_same(&home, &json, true, id);
+        }
+    }
+}
+
+#[test]
+fn plugin_company_files_and_printed_terms_match_python() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "plugin-demo",
+        cli: &[],
+        files: DEMO_PLUGIN,
+    });
+    assert_same(&h, &["changes"], true, "plugin company files");
+    let snapshot = std::fs::read_to_string(h.data.join("changes/snapshot.json")).unwrap();
+    for id in ["synthfolder", "synthnamed"] {
+        assert!(snapshot.contains(id), "{id} is not hashed: {snapshot}");
+    }
+    for (args, term) in [
+        (&["checklist"][..], "watcher"),
+        (&["peer", "status"][..], "founder"),
+    ] {
+        let (python, _) = compare_live(&h, args, true, "a printed plugin term");
+        assert!(!python.stdout.contains(term), "{term}: {}", python.stdout);
+    }
+}
+
+#[test]
+fn plugin_reads_and_a_changed_plugin_match() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "indie-changes-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    for args in [
+        &["indie", "goal"][..],
+        &["indie", "income"],
+        &["indie", "bets"],
+        &["peer", "experiment"],
+        &["peer", "status"],
+        &["peer", "status", "--json"],
+        &["changes"],
+    ] {
+        assert_same(&h, args, true, "indie, peer and changes with a plugin");
+    }
+    // A term that the peer text prints: both sides must hide it.
+    let snap = h._dir.path().join("snap/data");
+    std::fs::write(snap.join("sensitive-terms.txt"), "founder\n").unwrap();
+    assert_same(
+        &h,
+        &["peer", "status"],
+        true,
+        "peer text with a hidden word",
+    );
+
+    let changed = prepare_setup(&Setup {
+        id: "changes-plugin-changed",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-acme"],
+            &["changes"],
+        ],
+        files: &[PLAIN],
+    });
+    assert_same(&changed, &["changes"], true, "unchanged plugin snapshot");
+    // Another stored hash for the plugin's ladder: a change. No model is
+    // reachable, so both sides write the fixed summary.
+    let path = changed._dir.path().join("snap/data/changes/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for hash in snapshot["ladders"].as_object_mut().unwrap().values_mut() {
+        *hash = "0000000000000000".into();
+    }
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    assert_same(&changed, &["changes"], true, "change with a plugin");
 }
