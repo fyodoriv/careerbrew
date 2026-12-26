@@ -292,6 +292,7 @@ To start the built native program instead:
 3. The way back, in one command: `scripts/install-launcher.sh --python`.
 
 A run with no flag, as the daily refresh does it, keeps the mode.
+The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: switch back and report it.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
