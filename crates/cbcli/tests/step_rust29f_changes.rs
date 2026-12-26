@@ -2525,6 +2525,12 @@ fn a_second_turn_after_a_pop_up_is_like_python() {
             &h,
             &[("work/feed/events.jsonl", &format!("{}{}", page(1), page(2)))],
         );
+        // The first turn left the process of its run, which differs each time.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
         age_cursors(&h);
         keep(&h);
         same_turn(&h, again);
