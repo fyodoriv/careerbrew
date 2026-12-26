@@ -736,6 +736,19 @@ fn ready_row(ctx: &Ctx) -> Option<CheckRow> {
     ))
 }
 
+/// The place of the encryption row among the first rows of [`run`].
+const ENCRYPTION_ROW: usize = 8;
+
+fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
+    let plaintext = status.files - status.sealed;
+    let bad = status.enabled && plaintext > 0;
+    row(
+        &format!("data encryption ({plaintext} file(s) not sealed by data encryption)"),
+        !bad,
+        if bad { "careerbrew data encrypt" } else { "" },
+    )
+}
+
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
@@ -865,8 +878,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let status = careerbrew_vault::bulk::status(&store).ok()?;
-    let plaintext = status.files - status.sealed;
-    let sealed_bad = status.enabled && plaintext > 0;
     let mut asm = rust18::coverage_assessment(args, ctx)?;
     let state = ctx.root.join("checkup.json");
     let last = match store.read_json(&state, Canon::Map(Vec::new()), true).ok()? {
@@ -913,15 +924,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         ready,
         row("privacy scan 0 finding(s)", true, ""),
-        row(
-            &format!("data encryption ({plaintext} file(s) not sealed by data encryption)"),
-            !sealed_bad,
-            if sealed_bad {
-                "careerbrew data encrypt"
-            } else {
-                ""
-            },
-        ),
+        encryption_row(&status),
     ];
     // Python catches errors per step. Once collection starts a hand-over
     // would repeat the event or the write.
@@ -930,9 +933,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut marked = None;
     // The error `coverage_step` would raise on a row this run collected.
     let mut raised = None;
+    // Python counts the files after its refresh and before the collect.
+    let mut after_refresh = None;
     let mut mark = || {
         if let Some(planned) = planned.as_ref().filter(|_| marked.is_none()) {
             marked = Some(planned.apply(ctx));
+            after_refresh = careerbrew_vault::bulk::status(&store).ok();
         }
     };
     if offline {
@@ -996,6 +1002,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The first row is the projects one.
         Some(Some(saved)) => rows[0] = saved,
         None => (),
+    }
+    if let Some(status) = after_refresh {
+        rows[ENCRYPTION_ROW] = encryption_row(&status);
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     // A step that raised saves nothing: the old coverage stays.
