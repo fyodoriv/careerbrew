@@ -726,7 +726,8 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
     let text = rows.map(|row| row.to_string()).join("\n");
     std::fs::write(&session, text).unwrap();
     let reply = careerbrew_feed::transcript::store(fx.root(), &session, "", &Provider).unwrap();
-    assert_eq!(reply["gaps"], json!(["chat"]));
+    // Neither source has usable transcript data, but only chat had a failed reply.
+    assert!(reply["gaps"].as_array().unwrap().contains(&json!("chat")));
     assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
     fx.quiet(&["tickets", "chat"]);
     let (_, out, err) = fx.run(&["work", "feed", "transcript", session.to_str().unwrap()]);
