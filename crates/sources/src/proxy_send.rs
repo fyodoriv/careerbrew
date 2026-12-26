@@ -226,6 +226,158 @@ fn exchange(
     read(&mut BufReader::new(stream), false)
 }
 
+/// The parts of an address, as `urllib.parse.urlparse` cuts them.
+struct Parts {
+    scheme: String,
+    netloc: String,
+    path: String,
+    params: String,
+    query: String,
+    fragment: String,
+}
+
+fn parts(url: &str) -> Parts {
+    let url = url
+        .trim_start_matches(|c| c <= ' ')
+        .replace(['\t', '\r', '\n'], "");
+    let mut rest = url.as_str();
+    let mut scheme = String::new();
+    if let Some((name, after)) = rest.split_once(':') {
+        if name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+        {
+            scheme = name.to_ascii_lowercase();
+            rest = after;
+        }
+    }
+    let mut netloc = "";
+    if let Some(after) = rest.strip_prefix("//") {
+        let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        (netloc, rest) = after.split_at(end);
+    }
+    let (rest, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+    let (mut path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    // Only the last segment has parameters.
+    let last = path.rfind('/').unwrap_or(0);
+    let mut params = "";
+    if let Some(at) = path[last..].find(';') {
+        (path, params) = (&path[..last + at], &path[last + at + 1..]);
+    }
+    Parts {
+        scheme,
+        netloc: netloc.to_owned(),
+        path: path.to_owned(),
+        params: params.to_owned(),
+        query: query.to_owned(),
+        fragment: fragment.to_owned(),
+    }
+}
+
+/// `urllib.parse.urlunparse`: an empty query or fragment is left out.
+fn unparse(of: &Parts) -> String {
+    let mut url = of.path.clone();
+    if !of.params.is_empty() {
+        url = format!("{url};{}", of.params);
+    }
+    if !of.netloc.is_empty() || (!of.scheme.is_empty() && !url.starts_with("//")) {
+        if !url.is_empty() && !url.starts_with('/') {
+            url.insert(0, '/');
+        }
+        url = format!("//{}{url}", of.netloc);
+    }
+    if !of.scheme.is_empty() {
+        url = format!("{}:{url}", of.scheme);
+    }
+    for (mark, text) in [('?', &of.query), ('#', &of.fragment)] {
+        if !text.is_empty() {
+            url.push(mark);
+            url.push_str(text);
+        }
+    }
+    url
+}
+
+/// `urllib.parse.urljoin`.
+fn join(base: &str, url: &str) -> String {
+    if url.is_empty() {
+        return base.to_owned();
+    }
+    let from = parts(base);
+    let mut to = parts(url);
+    if to.scheme.is_empty() {
+        to.scheme.clone_from(&from.scheme);
+    }
+    if to.scheme != from.scheme || !matches!(to.scheme.as_str(), "http" | "https" | "ftp") {
+        return url.to_owned();
+    }
+    if !to.netloc.is_empty() {
+        return unparse(&to);
+    }
+    to.netloc = from.netloc;
+    if to.path.is_empty() && to.params.is_empty() {
+        to.path = from.path;
+        to.params = from.params;
+        if to.query.is_empty() {
+            to.query = from.query;
+        }
+        return unparse(&to);
+    }
+    let mut segments: Vec<&str> = Vec::new();
+    if !to.path.starts_with('/') {
+        segments = from.path.split('/').collect();
+        if segments.last() != Some(&"") {
+            segments.pop();
+        }
+    }
+    segments.extend(to.path.split('/'));
+    let end = segments.len() - 1;
+    let mut resolved = Vec::new();
+    for (at, segment) in segments.iter().enumerate() {
+        match *segment {
+            // Empty segments inside the path are dropped.
+            "" if at > 0 && at < end => {}
+            ".." => {
+                resolved.pop();
+            }
+            "." => {}
+            other => resolved.push(other),
+        }
+    }
+    if matches!(segments[end], "." | "..") {
+        resolved.push("");
+    }
+    let path = resolved.join("/");
+    to.path = if path.is_empty() { "/".into() } else { path };
+    unparse(&to)
+}
+
+/// The address a redirect to `location` leads to, as `urllib`'s redirect
+/// handler builds it. None for a scheme that it does not follow.
+/// `location` holds one character for each byte of the header.
+pub(crate) fn redirected(base: &str, location: &str) -> Option<String> {
+    let mut to = parts(location);
+    if !matches!(to.scheme.as_str(), "http" | "https" | "ftp" | "") {
+        return None;
+    }
+    if to.path.is_empty() && !to.netloc.is_empty() {
+        to.path = "/".into();
+    }
+    // `quote` with every punctuation mark safe.
+    let quoted: String = unparse(&to)
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c.is_ascii_punctuation() {
+                c.to_string()
+            } else {
+                format!("%{:02X}", u32::from(c))
+            }
+        })
+        .collect();
+    Some(join(base, &quoted))
+}
+
 fn send(stream: &mut Box<dyn Stream>, text: &str) -> Result<()> {
     stream.write_all(text.as_bytes()).map_err(unreached)?;
     stream.flush().map_err(unreached)
@@ -241,9 +393,10 @@ fn line(from: &mut impl BufRead) -> Result<String> {
     if bytes.is_empty() || bytes.len() > 65_536 {
         return Err(unreached("no HTTP answer"));
     }
-    Ok(String::from_utf8_lossy(&bytes)
-        .trim_end_matches(['\r', '\n'])
-        .to_owned())
+    while matches!(bytes.last(), Some(b'\r' | b'\n')) {
+        bytes.pop();
+    }
+    Ok(bytes.into_iter().map(char::from).collect())
 }
 
 fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
@@ -266,7 +419,8 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
                 return Err(unreached("too many headers"));
             }
             if let Some((name, value)) = field.split_once(':') {
-                fields.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+                let value = value.trim_matches([' ', '\t']);
+                fields.push((name.to_ascii_lowercase(), value.to_owned()));
             }
         }
         if code != 100 {
@@ -351,6 +505,56 @@ mod tests {
             .unwrap();
         assert!(error.message.contains("the server "), "{}", error.message);
         assert!(!error.message.contains("proxy"), "{}", error.message);
+    }
+
+    /// The answers of Python 3.12, recorded on hosted run 51940550086.
+    #[test]
+    fn a_redirect_leads_where_urllib_goes() {
+        let deep = "http://h.example/a/b/c?q=1#f";
+        let bare = "http://h.example";
+        for (location, from_deep, from_bare) in [
+            ("/{next}", "http://h.example/{next}", "/{next}"),
+            ("{n}", "http://h.example/a/b/{n}", "/{n}"),
+            ("../x/./y", "http://h.example/a/x/y", "/x/y"),
+            ("/a/../b/.", "http://h.example/b/", "/b/"),
+            ("a//b//", "http://h.example/a/b/a/b/", "/a/b/"),
+            ("//other.example/{x}", "http://other.example/{x}", ""),
+            ("http://other.example?z=1", "http://other.example/?z=1", ""),
+            (
+                "HTTP://Other.example/a/../{y} z",
+                "http://Other.example/a/../{y}%20z",
+                "",
+            ),
+            ("?z={1}", "http://h.example/a/b/c?z={1}", "?z={1}"),
+            ("?", deep, bare),
+            ("#frag", "http://h.example/a/b/c?q=1#frag", "#frag"),
+            ("", deep, bare),
+            ("..", "http://h.example/a/", "/"),
+            ("../../../../z", "http://h.example/z", "/z"),
+            (";p", "http://h.example/a/b/;p", "/;p"),
+            ("x;p?q=2#g", "http://h.example/a/b/x;p?q=2#g", "/x;p?q=2#g"),
+            ("/x?#", "http://h.example/x", "/x"),
+            ("/\u{c3}\u{a9}", "http://h.example/%C3%A9", "/%C3%A9"),
+            ("\\back", "http://h.example/a/b/\\back", "/\\back"),
+            (
+                "%2e%2e/%7B",
+                "http://h.example/a/b/%2e%2e/%7B",
+                "/%2e%2e/%7B",
+            ),
+            ("http:rel", "http://h.example/rel", "/rel"),
+            ("https:/x", "https:///x", ""),
+            ("/a\tb", "http://h.example/ab", "/ab"),
+        ] {
+            assert_eq!(redirected(deep, location).unwrap(), from_deep, "{location}");
+            // An empty third column: the same answer from both addresses.
+            let want = match from_bare {
+                "" => from_deep.to_owned(),
+                full if full.starts_with("http") => full.to_owned(),
+                tail => format!("{bare}{tail}"),
+            };
+            assert_eq!(redirected(bare, location).unwrap(), want, "{location}");
+        }
+        assert_eq!(redirected(deep, "x:y"), None);
     }
 
     #[test]

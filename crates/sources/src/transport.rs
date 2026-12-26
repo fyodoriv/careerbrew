@@ -291,13 +291,18 @@ impl Transport {
         if (200..300).contains(&answer.code) {
             return Ok(answer.body);
         }
-        let next = answer
+        let location = answer
             .location
-            .filter(|_| matches!(answer.code, 301..=303 | 307 | 308))
-            .and_then(|location| ::url::Url::parse(url).ok()?.join(&location).ok())
-            .map(String::from);
-        let Some(next) = next else {
+            .filter(|_| matches!(answer.code, 301..=303 | 307 | 308));
+        let Some(location) = location else {
             return Err(status_error(answer.code, &answer.reason));
+        };
+        let Some(next) = proxy_send::redirected(url, &location) else {
+            let why = format!(
+                "{} - Redirection to url '{location}' is not allowed",
+                answer.reason
+            );
+            return Err(status_error(answer.code, &why));
         };
         if hops >= http::MAX_REDIRECTS {
             return Err(SourceError::connector("too many redirects"));

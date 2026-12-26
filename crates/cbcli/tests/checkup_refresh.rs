@@ -1017,7 +1017,10 @@ fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
 /// A changed address whose host `urllib` would decode stays with Python.
 #[test]
 fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
-    for address in ["http://%70ages.example.net/{plan}", "http://b\u{fc}cher.example.net/{plan}"] {
+    for address in [
+        "http://%70ages.example.net/{plan}",
+        "http://b\u{fc}cher.example.net/{plan}",
+    ] {
         let (server, asked) = proxy(|_| PAGE);
         let home = with_saved("url", "http://pages.example.net/added", address);
         let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
@@ -1036,6 +1039,26 @@ fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
     let asked = asked.lock().unwrap();
     assert!(
         asked[0].starts_with("get /{site}/rest/api/3/myself http/1.1\n"),
+        "{asked:?}"
+    );
+}
+
+/// The next address of a redirect is sent as `urllib` writes it.
+#[test]
+fn a_redirect_target_is_not_encoded_again() {
+    let (server, asked) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: /{next} page\r\nContent-Length: 0\r\n\r\n",
+        HELLO,
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/{{plan}}"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked[1].starts_with("get /{next}%20page http/1.1\n"),
         "{asked:?}"
     );
 }
