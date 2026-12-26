@@ -602,6 +602,44 @@ pub fn unread_edit(root: &Path, memory: &str) -> Result<bool> {
     Ok(recorded != Some(digest(&text).as_str()))
 }
 
+/// Import one file's unread edit into `every`.
+fn preview_one(
+    root: &Path,
+    state: &Value,
+    key: &str,
+    path: &Path,
+    users: &[(String, String)],
+    every: &mut Value,
+) -> Result<()> {
+    let Ok(Some(content)) = read(root, path) else {
+        return Ok(());
+    };
+    let rec = state["files"]
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
+        let own = own(&rec, &content);
+        import(every, users, &content, &own, "")?;
+    }
+    Ok(())
+}
+
+/// [`preview_in`] for the one memory file `memory`, so a damaged file of
+/// another project changes nothing here.
+pub fn preview_of(root: &Path, memory: &str) -> Result<Value> {
+    let mut every = projects::load(root)?;
+    if !enabled(root)? {
+        return Ok(every);
+    }
+    let state = read_state(root)?;
+    let wanted = key(root, memory);
+    if let Some((path, users)) = files(root)?.get(&wanted) {
+        preview_one(root, &state, &wanted, path, users, &mut every)?;
+    }
+    Ok(every)
+}
+
 /// The projects as [`sync_in`] would save them. It writes nothing. A damaged
 /// record imports nothing, as there.
 pub fn preview_in(root: &Path) -> Result<Value> {
@@ -613,17 +651,7 @@ pub fn preview_in(root: &Path) -> Result<Value> {
         return Ok(every);
     };
     for (key, (path, users)) in files(root)? {
-        let Ok(Some(content)) = read(root, &path) else {
-            continue;
-        };
-        let rec = state["files"]
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
-            let own = own(&rec, &content);
-            import(&mut every, &users, &content, &own, "")?;
-        }
+        preview_one(root, &state, &key, &path, &users, &mut every)?;
     }
     Ok(every)
 }
