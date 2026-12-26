@@ -4,6 +4,7 @@
 # A test over its limit is stopped and fails.
 
 [profile.default]
+fail-fast = false
 # 5 minutes.
 slow-timeout = { period = "60s", terminate-after = 5 }
 
