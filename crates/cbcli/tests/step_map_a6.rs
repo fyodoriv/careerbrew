@@ -460,8 +460,8 @@ fn a_notion_bundle_lands_in_each_feature() {
     assert!(check.stdout.contains("flashcards 0/4"), "{}", check.stdout);
 }
 
-/// Python refuses a manifest whose counts differ; native leaves it to the
-/// ledger's `refuse` row.
+/// Native stops on a manifest whose counts differ, as Python does
+/// (`step_notion_damaged.rs` compares the whole answer).
 #[test]
 fn a_notion_manifest_with_other_counts_imports_nothing() {
     strict("2025-01-01T09:00:00+00:00");
@@ -475,7 +475,7 @@ fn a_notion_manifest_with_other_counts_imports_nothing() {
     let mut command = std::process::Command::new(BIN);
     base(command.args(["import", "notion"]), &h);
     let got = command.output().unwrap();
-    let said = String::from_utf8_lossy(&got.stderr);
+    let said = String::from_utf8_lossy(&got.stdout);
     assert_eq!(got.status.code(), Some(2), "{said}");
     assert!(said.contains("jobs: manifest says 99, file has "), "{said}");
     assert_eq!(fs::read(h.data.join("profile.yaml")).unwrap(), profile);
