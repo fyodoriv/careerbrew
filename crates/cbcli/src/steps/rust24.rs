@@ -1893,8 +1893,8 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         Ok(targets) => targets,
         Err(message) => return project_error(ctx, &message),
     };
-    // Every source is decided before the first request, so a hand-over
-    // never sends a request twice.
+    // Every source is decided before the first request, so a link that only
+    // Python reads hands over unsent. An odd reply still hands over later.
     let mut found = Vec::new();
     for index in targets {
         let row = plain_map(&sources[index])?;

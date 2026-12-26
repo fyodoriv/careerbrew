@@ -14219,11 +14219,13 @@ These forms of a saved link still go to Python, before any request:
 - A tracker, doc or repo link whose sent part holds `/.`, `%2e`, a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
 - Any link with a character outside printable ASCII.
+- Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
 
 Python drops the `#fragment` before it sends, and so does native.
 A space before the `#` is refused unsent, as Python does.
 Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
-Every source is decided before the first request, so a hand-over never sends a request twice.
+Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
+A reply of an unexpected shape still hands over after its request, and Python then sends it again.
 Known difference on the wire: the `User-Agent` is `careerbrew`, not the `urllib` one.
 
 - **Hypothesis**: these 4 inputs need no Python and get the same answers, files and events. Before this change each exits 64.

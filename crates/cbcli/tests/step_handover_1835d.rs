@@ -6,6 +6,10 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+use std::io::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use oracle::{assert_same, compare_live, prepare_setup};
 
 use common::{strict, synthetic_index, with_env, Home, Setup};
@@ -272,6 +276,47 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         assert!(read.stdout.contains(line), "{line}: {read:?}");
     }
 
+    // A served link before a handed-over one: every source is checked before
+    // the first request. The recorded answer is a pipe, so a read of it shows.
+    let pipes = tempfile::tempdir().unwrap();
+    std::fs::create_dir(pipes.path().join("slack.com")).unwrap();
+    let pipe = pipes.path().join("slack.com/api_search.messages.json");
+    let made = std::process::Command::new("/usr/bin/mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    const CHAT: &str = "      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    const DOTTED: &str = "      - {kind: doc, ref: 'https://example.com/a/./b', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    // The first run is the control: the served link alone does read the pipe.
+    for (sources, sent) in [(CHAT.to_owned(), true), (format!("{CHAT}{DOTTED}"), false)] {
+        std::fs::write(
+            answered.data.join("work/projects.yaml"),
+            format!("projects:\n  alpha:\n    sources:\n{sources}"),
+        )
+        .unwrap();
+        let requested = Arc::new(AtomicBool::new(false));
+        let (seen, answer) = (requested.clone(), pipe.clone());
+        let service = std::thread::spawn(move || {
+            let mut pipe = std::fs::OpenOptions::new()
+                .write(true)
+                .open(answer)
+                .unwrap();
+            seen.store(true, Ordering::SeqCst);
+            // The test releases an unread pipe, so a failed write is fine.
+            let _ = pipe.write_all(br#"{"ok": true, "messages": {"matches": []}}"#);
+        });
+        let got = common::observe_configured(&answered, &SINCE, &common::Side::Native, |native| {
+            native.env("CAREERBREW_HTTP_FIXTURES", pipes.path());
+        });
+        assert_eq!(requested.load(Ordering::SeqCst), sent, "{got:?}");
+        assert_eq!(got.code, Some(if sent { 0 } else { 64 }), "{got:?}");
+        if !sent {
+            std::io::read_to_string(std::fs::File::open(&pipe).unwrap()).unwrap();
+        }
+        service.join().unwrap();
+    }
+
     // `http.client` refuses the space before it sends, so this stays offline.
     const SPACED: (&str, &str) = (
         "work/projects.yaml",
@@ -325,7 +370,7 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
 fn a_link_that_native_serves_goes_out_as_python_sends_it() {
     use careerbrew_sources::connectors::quote;
     use careerbrew_sources::http::rewritten;
-    use std::io::{Read, Write};
+    use std::io::Read;
 
     let send = |target: &str| {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
