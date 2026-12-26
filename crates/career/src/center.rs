@@ -11,6 +11,7 @@ use crate::stored::py_round;
 use crate::strategy;
 use crate::when;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::pyyaml_read::NoValue;
 use careerbrew_vault::transfer::Context;
 use std::path::Path;
 use std::time::SystemTime;
@@ -940,14 +941,11 @@ fn pipeline(source: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipe
 }
 
 /// `_plain_number(value)`: the number in range, else Python's message.
-/// None for text outside ASCII.
 fn plain_number(value: &Canon, name: &str, low: f64, high: f64) -> Option<Result<f64, String>> {
     let number = match value {
         Canon::Int(n) => search::int_f64(n)?,
         Canon::Float(x) => *x,
-        // `float()` also reads digits outside ASCII, which this port does not.
-        Canon::Str(text) if !text.is_ascii() => return None,
-        Canon::Str(text) => match py_float(text) {
+        Canon::Str(text) => match py_float(&careerbrew_policy::text::ascii_digits(text)) {
             Some(x) => x,
             None => return Some(Err(format!("{name} must be a number"))),
         },
@@ -994,12 +992,6 @@ fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
     })
 }
 
-/// One `key: [` line and no more: PyYAML cannot read that either.
-fn opens_a_flow_and_ends(text: &str) -> bool {
-    let text = text.trim();
-    (text.ends_with(": [") || text.ends_with(": {")) && !text.contains(['\n', '"', '\'', '#'])
-}
-
 /// `income_per_hour()`: the ratio, or why there is none. The messages name
 /// keys, never values. None where the file cannot be read here.
 pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
@@ -1011,13 +1003,17 @@ pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
         )));
     }
     let text = source.store().read_text(&path, None, true).ok()?;
-    let unread = |text: &String| careerbrew_vault::json_yaml::yaml_error_line(text).is_some();
-    if let Some(text) = text.filter(unread) {
-        // PyYAML reads some files this reader does not: those stay with Python.
-        return opens_a_flow_and_ends(&text)
-            .then(|| Err(format!("income-per-hour: {PREFERENCES} is not valid YAML")));
-    }
-    let prefs = source.store().read_yaml(&path, Canon::Null, true).ok()?;
+    let prefs = match text.as_deref().map(careerbrew_vault::pyyaml_read::read) {
+        None => Canon::Null,
+        Some(Ok(value)) => value,
+        Some(Err(NoValue::Error)) => {
+            return Some(Err(format!(
+                "income-per-hour: {PREFERENCES} is not valid YAML"
+            )))
+        }
+        // PyYAML may read this text: it stays with Python.
+        Some(Err(NoValue::Refused(_))) => return None,
+    };
     let set = "set current_pay_cad_year and current_hours_week there";
     let prefs = match prefs {
         Canon::Null => {
@@ -1030,8 +1026,8 @@ pub fn income_per_hour(source: &Io) -> Option<Result<f64, String>> {
                 "income-per-hour: {why} (careerbrew data edit {PREFERENCES})"
             )));
         }
-        Canon::Map(pairs) if unique(&pairs) => pairs,
-        Canon::Map(_) => return None,
+        // The reader keeps one value for a repeated key, as PyYAML does.
+        Canon::Map(pairs) => pairs,
         _ => {
             return Some(Err(format!(
                 "income-per-hour: {PREFERENCES} must hold keys and values"
