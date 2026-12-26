@@ -14625,7 +14625,6 @@ Every check that could hand the run over comes before the first prompt, so Pytho
 - **Pivot**: If the prompts need another terminal library, refuse with the next step instead.
 - **Anchor**: `src/careerbrew/cli.py::cmd_connect` (2026).
 
-
 ### The own Slack source in `GET /api/daylog` (#2243)
 
 The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
@@ -14769,7 +14768,6 @@ The web token is random, so its file is compared with the answer by name only.
 Native must also leave the stored token as it was.
 For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.
 
-
 ## A watcher turn builds a missing plan (#1835)
 
 A home with no work that had today's log but no saved plan handed each watcher turn to Python.
@@ -14827,7 +14825,6 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
 
-
 ## Old due dates, one ladder assessment and job news markup (#1995, #2379)
 
 `GET /api/week`, `GET /api/today` and the planner blocks keep an older task whose `due` text is no date.
@@ -14844,3 +14841,22 @@ and named and numeric character references are decoded.
 - Success: 0 differences from the recorded Python answers.
 - Pivot: 1 difference remains: keep the hand-over for that input.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+## One reader for saved YAML (#2381)
+
+`careerbrew_vault::pyyaml_read::read` gives the value `yaml.load` with a safe loader gives.
+It parses with `libyaml-safer` 0.3.0 (MIT), a safe Rust port of the `libyaml` parser that PyYAML's C loader uses.
+It reads merge keys, explicit tags, anchors and aliases, and compares keys as Python does.
+It returns `Error` where PyYAML raises.
+It returns `Refused` where PyYAML might answer differently, or where a value has no native form (a set, an ordered map, bytes, a value that holds itself).
+The plugin team file, the two machine role checks and `ladder import` use it or the strict reader's merge rule.
+The settings rewrite check of #2296 asks it first, so a tab line inside block text no longer stops a write.
+A tab that opens the block text still does, as the C loader raises on it.
+
+**Measurement.** `crates/cbcli/tests/step_yaml_reader.rs` holds made-up texts and the pinned PyYAML's answer for each, from both loaders.
+Add a text to the table, then record it with `part=record-steps` and `suites=step_yaml_reader`.
+The same suite replays a fixed sample of 1,000 small texts built from 23 YAML parts.
+
+**Machine search.** A one-time hosted run tried every text of up to 5 parts and 2,000,000 texts of 6 parts (8,728,903 texts) against both loaders.
+On `yaml-rust2` the reader gave 68,673 wrong answers.
+On the port with the refusal rules it gave 0.
