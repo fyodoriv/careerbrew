@@ -715,7 +715,7 @@ fn suggest(
         .chars()
         .take(180)
         .collect();
-    pop_up(&said)
+    pop_up(root, &said)
 }
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
@@ -829,9 +829,10 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
         ],
     );
     update_state(store, root, vec![("last_plan_day", key(today))])?;
-    pop_up(&format!(
+    let ready = format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
-    ))
+    );
+    pop_up(root, &ready)
 }
 
 /// The stamp and row count of the last cycle.
@@ -1256,6 +1257,7 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
     update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
     let _ = pop_up(
+        root,
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
 }

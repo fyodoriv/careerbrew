@@ -620,6 +620,12 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
 
     let stamp = stamp(&ready)?;
+    // Python redacts every field of the summary and every line it says.
+    let terms = if own_terms {
+        ctx.say_terms()?
+    } else {
+        Vec::new()
+    };
     let mut run = Run {
         at: stamp.at.clone(),
         id: stamp.id.clone(),
@@ -636,14 +642,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
-        // A start whose redaction changes a text was handed over above.
-        terms: Vec::new(),
+        terms: terms.clone(),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
-    // Python redacts each of these texts with the owner's terms. A start
-    // whose texts it would change stays with Python.
+    // A start whose listed texts redaction would change stays with Python.
     if own_terms {
-        let terms = ctx.say_terms()?;
         let items = run.done.iter().chain(&run.blockers).chain(&run.next);
         let fields =
             items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
