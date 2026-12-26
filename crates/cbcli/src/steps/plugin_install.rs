@@ -1106,6 +1106,9 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(message) = source_refusal(&store, &source, None, &installed.plugins) {
         return ctx.python_error("plugin.add", "pluginerror", &message);
     }
+    if let Err(message) = add_settings_preflight(ctx, &store, &source)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let mut prepared = prepare_source(
         ctx,
         &store,
@@ -1151,6 +1154,40 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::unowned::ok(text, 0)
 }
 
+/// Installations with defaults or a company sink may rewrite saved settings.
+pub(super) fn add_settings_preflight(
+    ctx: &Ctx,
+    store: &Store,
+    source: &Path,
+) -> Option<Result<(), String>> {
+    let manifest = store
+        .read_yaml(&source.join(plugins::MANIFEST), Canon::Null, false)
+        .ok()?;
+    let manifest = value::from_canon(&manifest);
+    let company_sink = matches!(
+        manifest["policy"]["telemetry_sink"]["kind"].as_str(),
+        Some("splunk-hec" | "off")
+    );
+    let defaults = (manifest.get("team_settings").is_none() || company_sink)
+        && manifest["settings_defaults"]
+            .as_object()
+            .is_some_and(|items| !items.is_empty());
+    if defaults
+        || (company_sink
+            && matches!(
+                super::rust24::get(
+                    &super::rust05::editable_settings(&ctx.root, store)?,
+                    "telemetry_consent",
+                ),
+                Some(Canon::Str(answer)) if answer == "yes"
+            ))
+    {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, store)
+    } else {
+        Some(Ok(()))
+    }
+}
+
 /// The lock, old tree and clock have already been checked by `rust07`.
 pub(super) fn serve_refresh(
     ctx: &Ctx,
@@ -1167,7 +1204,20 @@ pub(super) fn serve_refresh(
     if !Path::new(source).is_dir() {
         return ctx.python_error("plugin.refresh", "pluginerror", &moved_source(name));
     }
-    let installed = read_installed(&ctx.root, store)?;
+    let Some(installed) = read_installed(&ctx.root, store) else {
+        // A command that left the installed copy cannot prove the old copy.
+        // Python names a fault of the source first, and another fault of
+        // the installed copy in its own words.
+        if !owned.is_empty()
+            && source_refusal(store, Path::new(source), None, &[]).is_none()
+            && manifest_name(store, Path::new(source)).is_some_and(|found| found == name)
+            && plugins::check_legacy_commands(name)
+                .is_err_and(|failed| failed.message == LEGACY_EDITED)
+        {
+            return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
+        }
+        return None;
+    };
     if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
         return ctx.python_error("plugin.refresh", "pluginerror", &message);
     }

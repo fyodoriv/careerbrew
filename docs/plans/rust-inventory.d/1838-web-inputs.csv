@@ -1,5 +1,5 @@
 crates/web/src/setting_values.rs,keep-native,rust-00,Settings validators that the web and CLI share (#1838)
-crates/cbcli/tests/web_config_inputs.rs,keep-native,rust-00,Live comparison of web setting values with Python (#1838)
-crates/cbcli/tests/peer_inputs.rs,keep-native,rust-00,Live comparison of peer lesson transfer with Python (#1838)
-crates/cbcli/tests/web_view_inputs.rs,keep-native,rust-00,Live comparison of populated web views with Python (#1838)
+crates/cbcli/tests/step_web_config_inputs.rs,keep-native,rust-00,Recorded comparison of web setting values with Python (#1838)
+crates/cbcli/tests/peer_inputs.rs,keep-native,rust-00,Recorded comparison of peer lesson transfer with Python (#1838)
+crates/cbcli/tests/step_web_view_inputs.rs,keep-native,rust-00,Recorded comparison of populated web views with Python (#1838)
 web/src/search.test.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27

@@ -2,6 +2,7 @@
 //! marked feed events join the saved evidence, and today's evidence joins
 //! today's results.
 use super::{absent, key};
+use crate::steps::rust28b2_collect::GitRead;
 use crate::steps::Ctx;
 use careerbrew_day::results::{self, VERSION_FIELDS};
 use careerbrew_vault::canon::Canon;
@@ -17,6 +18,8 @@ pub(super) struct Evidence {
     pub(super) runs: bool,
     /// The rows today's results do not hold in this version yet.
     pub(super) added: usize,
+    /// The local git repositories of `work/sources.yaml`.
+    git: GitRead,
 }
 
 /// The same id and no other version of it.
@@ -37,7 +40,7 @@ fn rows(store: &Store<'_>, root: &Path, rel: &str) -> Option<Vec<Canon>> {
 }
 
 /// `feed.evidence_items`, each row with its `collected_at`.
-fn found(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Canon>> {
+fn found(ctx: &Ctx, store: &Store<'_>, git: &[Canon]) -> Option<Vec<Canon>> {
     let events = rows(store, &ctx.root, "work/feed/events.jsonl")?
         .into_iter()
         .map(|row| match crate::steps::rust14::get(&row, "id") {
@@ -45,7 +48,8 @@ fn found(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Canon>> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let mut found = crate::steps::rust28b2_collect::feed_evidence(&events)?;
+    let mut found = git.to_vec();
+    found.extend(crate::steps::rust28b2_collect::feed_evidence(&events)?);
     // `now_utc().isoformat(timespec="seconds")`.
     let at = crate::steps::rust18::py_now(ctx)?
         .to_utc()
@@ -72,7 +76,8 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 /// None for a saved event or evidence row Python would read another way.
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
     let mut saved = saved(ctx, store)?;
-    for item in found(ctx, store)? {
+    let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store)?;
+    for item in found(ctx, store, &git.rows)? {
         let item = careerbrew_setup::value::from_canon(&item);
         match saved.iter_mut().find(|held| held["id"] == item["id"]) {
             None => saved.push(item),
@@ -85,10 +90,19 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
         .iter()
         .filter(|row| !held.iter().any(|held| same(held, row)))
         .count();
-    Some(Evidence { runs: true, added })
+    Some(Evidence {
+        runs: true,
+        added,
+        git,
+    })
 }
 
 impl Evidence {
+    /// The git sources that failed, for the `work.collect` row.
+    pub(super) fn failed(&self) -> usize {
+        self.git.failed
+    }
+
     /// `evidence.collect`: the new evidence rows.
     pub(super) fn collect(&self, ctx: &Ctx, store: &Store<'_>) -> Option<usize> {
         let path = ctx.root.join("work/evidence.jsonl");
@@ -97,7 +111,8 @@ impl Evidence {
         if !self.runs {
             return Some(0);
         }
-        let found = found(ctx, store)?;
+        crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        let found = found(ctx, store, &self.git.rows)?;
         if found.is_empty() {
             return Some(0);
         }

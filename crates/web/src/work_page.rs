@@ -170,6 +170,11 @@ fn evidence(ctx: &Context) -> Option<Vec<Canon>> {
             // A time with no offset raises in Python.
             Some(Canon::Str(at))
                 if matches!(when::parse(&at.replace('Z', "+00:00")), Ok((_, Some(_)))) => {}
+            Some(Canon::Str(at))
+                if matches!(when::parse(&at.replace('Z', "+00:00")), Ok((_, None))) =>
+            {
+                return crate::blame::blame("evidence timestamp has no offset");
+            }
             _ => return None,
         }
         if !matches!(views::get(pairs, "title"), None | Some(Canon::Str(_))) {
@@ -271,9 +276,16 @@ fn view(ctx: &Context) -> Option<J> {
     let now = crate::token::local_now(ctx);
     let settings = read_stored(ctx, "settings.yaml", true)?;
     let settings = mapping(&settings)?;
-    let defaults =
-        careerbrew_setup::team_settings::layers(ctx, views::get(settings, "selected_team"), false)
-            .ok()?;
+    let team = views::get(settings, "selected_team");
+    let Ok(defaults) = careerbrew_setup::team_settings::layers(ctx, team, false) else {
+        // Named only when the layers read with no saved team.
+        if matches!(team, Some(Canon::Int(_)))
+            && careerbrew_setup::team_settings::layers(ctx, None, false).is_ok()
+        {
+            return crate::blame::blame("selected team is saved as a number");
+        }
+        return None;
+    };
     let setting =
         |key: &str| views::get(settings, key).or_else(|| defaults.get(key).map(|(value, _)| value));
     let text_setting = |key: &str, default: &str| match setting(key) {
@@ -288,6 +300,7 @@ fn view(ctx: &Context) -> Option<J> {
             project_priority::entries_from(&from_canon(value))
         }
         other if !views::truthy(other) => Vec::new(),
+        Some(Canon::Str(_)) => return crate::blame::blame("Project priority is saved as text"),
         _ => return None,
     };
 
@@ -338,7 +351,7 @@ fn view(ctx: &Context) -> Option<J> {
                     ),
                     ("at", json::s(&assessment.at)),
                 ]);
-                let priorities = gaps.iter().map(|g| (g.id.clone(), g.priority)).collect();
+                let priorities = gaps.iter().map(|g| (g.tag_key(), g.priority)).collect();
                 (promo, rows(&gaps)?, priorities)
             }
         }

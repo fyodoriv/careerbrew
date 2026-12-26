@@ -936,6 +936,9 @@ fn pro_data_link(ctx: &Ctx, io: &Io) -> Option<String> {
 
 fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let raw = args.text("company")?;
+    let level = args.int("level");
+    let show = args.flag("show");
+    let with_sources = !args.flag("no_sources");
     if raw.chars().any(char::is_control) {
         return blame("company name holds a control character");
     }
@@ -943,9 +946,7 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if company.is_empty() {
         return Some(value_error(ctx, "interview", NO_COMPANY));
     }
-    let level = args.int("level")?;
-    let show = args.flag("show");
-    let with_sources = !args.flag("no_sources");
+    let level = level?;
     // A set `pro_data_url` adds one link line (issue #306).
     let pro_url = pro_data_link(ctx, io)?;
     let cs = companies(io)?;

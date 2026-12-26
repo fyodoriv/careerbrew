@@ -801,36 +801,54 @@ fn start_server(
 
 /// `server.stop_untracked(port)`: stops the careerbrew servers of this user on
 /// `port` that nothing tracks, and the `tracked` one that no longer answers
-/// (0 for none). Err says why the port stays taken.
-fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
+/// (0 for none). Err names a program there that is not one of them.
+fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     let own = i64::from(std::process::id());
     let holders: Vec<i64> = listening_pids(port)
         .into_iter()
         .filter(|pid| *pid != own)
         .collect();
-    if !holders.is_empty() {
-        let answers = answers_as_careerbrew(port);
-        // SAFETY: getuid has no preconditions.
-        let user = unsafe { libc::getuid() }.to_string();
-        let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
-        let (ours, others): (Vec<i64>, Vec<i64>) = holders.into_iter().partition(|pid| {
-            (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid)
-        });
-        if !others.is_empty() {
-            let pids: Vec<String> = others.iter().map(i64::to_string).collect();
-            return Err(format!(
-                "the web app cannot start on port {port}: pid {} uses it and is not a careerbrew server (fix: careerbrew config set serve_port <free port>, or stop that program)",
-                pids.join(", ")
-            ));
-        }
-        stop_servers(ctx, &ours, port);
+    if holders.is_empty() {
+        return Ok(());
     }
+    let answers = answers_as_careerbrew(port);
+    // SAFETY: getuid has no preconditions.
+    let user = unsafe { libc::getuid() }.to_string();
+    let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+    let (ours, others): (Vec<i64>, Vec<i64>) = holders
+        .into_iter()
+        .partition(|pid| (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid));
+    if !others.is_empty() {
+        let pids: Vec<String> = others.iter().map(i64::to_string).collect();
+        return Err(format!(
+            "the web app cannot start on port {port}: pid {} uses it and is not a careerbrew server (fix: careerbrew config set serve_port <free port>, or stop that program)",
+            pids.join(", ")
+        ));
+    }
+    stop_servers(ctx, &ours, port);
+    Ok(())
+}
+
+/// `server._free_port_for_start`: returns once `port` is free. Err says why the
+/// port stays taken.
+fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
+    stop_untracked(ctx, port, tracked)?;
     // `lsof` may be missing from PATH, or the holder another user's. The
     // server's own socket options: a closed connection of the stopped server
     // does not hold the port.
-    server::bind(port)
-        .map(drop)
-        .map_err(|_| startup_message(i64::from(port)))
+    // As Python, try for 3 more seconds: one lookup can fail or time out, and
+    // then the old server still holds the port (#2323).
+    let end = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        if server::bind(port).map(drop).is_ok() {
+            return Ok(());
+        }
+        if std::time::Instant::now() >= end {
+            return Err(startup_message(i64::from(port)));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        stop_untracked(ctx, port, tracked)?;
+    }
 }
 
 /// Stops these careerbrew servers and writes Python's `web.untracked` row.
@@ -851,11 +869,11 @@ fn runs_serve(pid: i64) -> bool {
     let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
         // macOS has no `/proc`.
-        Err(_) => Command::new("/bin/ps")
-            .args(["-o", "command=", "-p", &pid.to_string()])
-            .output()
-            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-            .unwrap_or_default(),
+        Err(_) => {
+            let mut ps = Command::new("/bin/ps");
+            ps.args(["-o", "command=", "-p", &pid.to_string()]);
+            bounded_output(ps).unwrap_or_default()
+        }
     };
     let words: Vec<_> = command.split_whitespace().collect();
     words.windows(2).any(|pair| {
@@ -895,17 +913,12 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str]) -> Vec<i64> {
-    let Ok(out) = Command::new("lsof")
-        .args(["-nP", "-t"])
-        .args(select)
-        .arg("-sTCP:LISTEN")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-    else {
+    let mut command = Command::new("lsof");
+    command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
+    let Some(out) = bounded_output(command) else {
         return Vec::new();
     };
-    let mut pids: Vec<i64> = String::from_utf8_lossy(&out.stdout)
+    let mut pids: Vec<i64> = out
         .split_whitespace()
         .filter(|x| x.bytes().all(|b| b.is_ascii_digit()))
         .filter_map(|x| x.parse().ok())
@@ -913,6 +926,12 @@ fn lsof_pids(select: &[&str]) -> Vec<i64> {
     pids.sort_unstable();
     pids.dedup();
     pids
+}
+
+/// The stdout of a lookup, whatever its exit status, within Python's 10 s: a
+/// lookup that hangs must not hang `open` (#2323).
+fn bounded_output(command: Command) -> Option<String> {
+    careerbrew_sources::transport::tool_output(command, Duration::from_secs(10))
 }
 
 fn field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {

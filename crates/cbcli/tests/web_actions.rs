@@ -1,0 +1,416 @@
+//! `POST /api/actions/*` asked of a running `careerbrew serve` (#2088): what an
+//! action writes, shows and refuses. No Python runs. Synthetic data only.
+
+mod common;
+#[path = "common/web.rs"]
+mod web;
+
+use common::{repo, with_env, Home};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use web::*;
+
+/// An owner proof is judged by the wall clock too, so the stored synthetic
+/// token must not age out.
+const FRESH: &str = "web_token_max_days: 36500\n";
+
+/// A home whose checkout is this repository, where actions read their files.
+/// The web page comes from the fake build folder.
+fn action_home(extra: &str) -> Home {
+    let mut home = home(&format!("{FRESH}{extra}"));
+    let dist = home.home.join("checkout/web/dist");
+    with_env(&mut home, "CAREERBREW_WEB_DIST", dist.to_str().unwrap());
+    let repo = repo();
+    with_env(&mut home, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
+    home
+}
+
+fn run(server: &Server, name: &str, body: Value) -> Reply {
+    let path = format!("/api/actions/{name}");
+    ask(server, "POST", &path, &[token(TOKEN)], &body.to_string())
+}
+
+/// The exit code and output of an action that ran.
+fn ran(server: &Server, name: &str, body: Value) -> (i64, String) {
+    let reply = run(server, name, body);
+    assert_eq!(reply.status, 200, "{name}: {}", reply.body);
+    let done = reply.json();
+    (
+        done["exit"].as_i64().unwrap(),
+        done["output"].as_str().unwrap().to_owned(),
+    )
+}
+
+fn registry() -> Value {
+    let text = std::fs::read_to_string(repo().join("crates/cbcli/registry/registry.json")).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+fn rows(registry: &Value) -> &Vec<Value> {
+    registry["rows"].as_array().unwrap()
+}
+
+fn names<'a>(rows: impl IntoIterator<Item = &'a Value>) -> BTreeSet<String> {
+    rows.into_iter()
+        .map(|row| row["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// `actions --json` for agents is the web app's catalog, and `/careerbrew`
+/// points agents at it.
+#[test]
+fn agents_get_the_catalog_the_web_app_shows() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let cli = |args: &[&str]| -> Vec<Value> {
+        let out = command(&home, NOW, args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let page = ask(&server, "GET", "/api/actions", &[token(TOKEN)], "").json();
+    let page = page["actions"].as_array().unwrap();
+    let agent = cli(&["actions", "--json"]);
+    assert_eq!(names(&agent), names(page));
+    let guide = std::fs::read_to_string(repo().join("commands/careerbrew.md")).unwrap();
+    assert!(guide.contains("careerbrew actions"));
+    let shown = agent.iter().find(|a| a["name"] == "config.show").unwrap();
+    assert_eq!(
+        shown["help"],
+        "every setting, its value, and where it comes from"
+    );
+
+    // The agent shortlist leaves out web-only rows, and keeps the rest whole.
+    let short = cli(&["actions", "@agent", "--json"]);
+    let kept = names(&short);
+    let left: Vec<&Value> = agent
+        .iter()
+        .filter(|a| !kept.contains(a["name"].as_str().unwrap()))
+        .collect();
+    assert_eq!(left.len(), 20);
+    assert!(left
+        .iter()
+        .all(|a| a["ui"] == true && !a["terminal_only"].is_string()));
+    let whole: Vec<Value> = agent
+        .iter()
+        .filter(|a| kept.contains(a["name"].as_str().unwrap()))
+        .cloned()
+        .collect();
+    assert_eq!(short, whole);
+    for name in [
+        "backup.verify",
+        "backup.restore",
+        "sync.export",
+        "sync.import",
+        "plugin.verify",
+        "data.status",
+        "notify.check",
+    ] {
+        assert!(kept.contains(name), "{name}");
+    }
+    assert!(!kept.contains("config.show"));
+    let one = cli(&["actions", "config.show", "--json"]);
+    assert_eq!(one, std::slice::from_ref(shown));
+}
+
+/// The web app's confirm stands for `--yes`, and the hard-to-undo actions
+/// keep asking for it.
+#[test]
+fn the_registry_keeps_its_confirm_and_list_rules() {
+    let registry = registry();
+    let with_yes: BTreeSet<String> = names(rows(&registry).iter().filter(|row| {
+        row["confirm"].is_string()
+            && row.get("route").is_none()
+            && row["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["name"] == "yes" && a["flag"] == "--yes" && a["kind"] == "flag")
+    }));
+    assert_eq!(with_yes.len(), 14, "{with_yes:?}");
+    for name in ["indie.bet", "indie.goal", "indie.income", "indie.measure"] {
+        assert!(with_yes.contains(name), "{name}");
+    }
+    let noted: BTreeSet<String> = registry["notes"]["yes_from_confirm"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(with_yes, noted);
+
+    // These lists may grow, never shrink.
+    let confirmed = names(rows(&registry).iter().filter(|r| r["confirm"].is_string()));
+    for name in [
+        "plugin.add",
+        "plugin.remove",
+        "data.decrypt",
+        "data.encrypt",
+        "backup.restore",
+        "sync.export",
+        "sync.import",
+        "machine.set",
+        "day.send",
+        "approvals.decide",
+        "exercises.submit",
+        "research.page",
+    ] {
+        assert!(confirmed.contains(name), "{name}");
+    }
+    let repeatable = [
+        ("jobs.levels", "company"),
+        ("jobs.profession", "meaning"),
+        ("jobs.profession", "set"),
+        ("learn.start", "repo"),
+        ("learn.start", "doc"),
+        ("learn.start", "web"),
+        ("learn.start", "context"),
+        ("learn.start", "file"),
+        ("exercises.sync", "solved"),
+        ("work.project.add", "link"),
+        ("work.project.set", "link"),
+        ("work.project.set", "unlink"),
+        ("work.project.gate", "refs"),
+        ("work.priority.set", "match"),
+        ("work.session.ask", "option"),
+        ("work.review-ask", "reviewer"),
+        ("work.check.done", "pending"),
+        ("work.impact", "evidence"),
+        ("work.task", "link"),
+        ("privacy.scan", "files"),
+        ("day.update", "handled"),
+        ("day.question.add", "option"),
+        ("indie.end", "hours"),
+        ("ops.run", "args"),
+    ];
+    for (name, arg) in repeatable {
+        let row = rows(&registry).iter().find(|r| r["name"] == name).unwrap();
+        let many = row["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["name"] == arg && a["many"] == true);
+        assert!(many, "{name} {arg} takes one value only");
+    }
+}
+
+#[test]
+fn decrypt_needs_a_confirm_and_then_opens_the_files() {
+    let home = action_home("");
+    std::fs::write(home.data.join("profile.yaml"), "name: Synthetic test\n").unwrap();
+    let sealed = command(&home, NOW, &["data", "encrypt"]).output().unwrap();
+    assert!(sealed.status.success(), "{sealed:?}");
+    let profile = || std::fs::read(home.data.join("profile.yaml")).unwrap();
+    assert!(profile().starts_with(careerbrew_vault::MAGIC));
+    let server = serve(&home, NOW);
+
+    let refused = run(&server, "data.decrypt", json!({"values": {}}));
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("confirm"), "{}", refused.body);
+    assert!(profile().starts_with(careerbrew_vault::MAGIC));
+
+    let body = json!({"values": {}, "confirm": true});
+    let (code, output) = ran(&server, "data.decrypt", body);
+    assert_eq!(code, 0, "{output}");
+    let opened = String::from_utf8(profile()).unwrap();
+    assert!(opened.contains("Synthetic test"), "{opened}");
+}
+
+#[test]
+fn a_bad_value_or_folder_fails_in_the_action_output() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let body = json!({"values": {"name": "demo", "slot": "0"}, "confirm": true});
+    assert_eq!(
+        ran(&server, "work.project.prd", body),
+        (
+            2,
+            "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got 0)\n"
+                .to_owned()
+        )
+    );
+    let body = json!({"values": {"active": true, "all": true}});
+    let (code, output) = ran(&server, "work.project.list", body);
+    assert_eq!(code, 2, "{output}");
+    assert_eq!(output.matches("usage:").count(), 1, "{output}");
+    assert!(output.contains("error:"), "{output}");
+    assert!(!output.lines().any(|line| line == "2"), "{output}");
+
+    let folder = home.data.join("ladder-dir");
+    std::fs::create_dir_all(&folder).unwrap();
+    let body = json!({"values": {"file": folder.to_str().unwrap()}});
+    let (code, output) = ran(&server, "ladder.import", body);
+    assert_ne!(code, 0, "{output}");
+    assert!(output.contains("that is a folder"), "{output}");
+    let logged = events(&home).iter().any(|row| {
+        row["event"] == "cli.error"
+            && row["command"] == "ladder.import"
+            && row["error"] == "isadirectoryerror"
+            && row["via"] == "ui"
+    });
+    assert!(logged, "{:?}", events(&home));
+}
+
+#[test]
+fn a_confirmed_action_writes_and_a_terminal_only_one_does_not_run() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let refused = run(&server, "secret.set", json!({"values": {"service": "x"}}));
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("terminal only"), "{}", refused.body);
+
+    let reply = run(
+        &server,
+        "config.set",
+        json!({"values": {"key": "work_end", "value": "18:00"}}),
+    )
+    .json();
+    assert_eq!(reply["exit"], 0, "{reply}");
+    assert_eq!(
+        reply["argv"],
+        json!(["careerbrew", "config", "set", "--", "work_end", "18:00"])
+    );
+    let output = reply["output"].as_str().unwrap();
+    assert!(output.contains("saved to settings.yaml"), "{output}");
+
+    let body = json!({"values": {"role": "corporate"}, "confirm": true});
+    let (code, output) = ran(&server, "machine.set", body);
+    assert_eq!(code, 0, "{output}");
+}
+
+#[test]
+fn the_owners_web_app_shows_titles_a_piped_command_does_not() {
+    let home = action_home("");
+    std::fs::create_dir_all(home.data.join("work")).unwrap();
+    std::fs::write(
+        home.data.join("work/tasks.yaml"),
+        "tasks:\n- {id: t001, title: Ship the invoice export, impact: 4, urgency: 4, estimate_h: 1, status: open}\n",
+    )
+    .unwrap();
+    let server = serve(&home, NOW);
+    let (code, output) = ran(&server, "work.focus", json!({"values": {}}));
+    assert_eq!(code, 0, "{output}");
+    assert!(output.contains("Ship the invoice export"), "{output}");
+    let piped = command(&home, NOW, &["work", "focus"]).output().unwrap();
+    assert!(piped.status.success(), "{piped:?}");
+    let said = String::from_utf8_lossy(&piped.stdout);
+    assert!(!said.contains("Ship the invoice export"), "{said}");
+}
+
+/// True when a child of `parent` has `word` in its command line.
+fn runs_child(parent: u32, word: &str) -> bool {
+    let out = std::process::Command::new("ps")
+        .args(["-A", "-ww", "-o", "ppid=,args="])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).lines().any(|line| {
+        line.trim_start()
+            .split_once(' ')
+            .is_some_and(|(ppid, args)| ppid == parent.to_string() && args.contains(word))
+    })
+}
+
+/// One action that waits for the task lock holds up no other request, and
+/// each answer has only its own output.
+#[test]
+fn a_waiting_action_does_not_block_or_mix_with_another() {
+    let home = action_home("");
+    std::fs::create_dir_all(home.data.join("work")).unwrap();
+    std::fs::write(home.data.join("work/tasks.yaml"), "tasks: []\n").unwrap();
+    let server = serve(&home, NOW);
+    let path = careerbrew_vault::lock::lock_path(&home.data.join("work/tasks.yaml"));
+    let held = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    std::thread::scope(|scope| {
+        let slow = scope.spawn(|| {
+            let body = json!({"values": {"title": "Synthetic task"}, "confirm": true});
+            ran(&server, "work.task", body)
+        });
+        // The slow action must be running before the fast one is sent, or a
+        // server that runs one action at a time would pass too.
+        let started = (0..300).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            runs_child(server.0.id(), "Synthetic task")
+        });
+        assert!(started, "the slow action never started");
+        let fast = json!({"values": {"key": "work_end", "value": "18:00"}});
+        let (code, output) = ran(&server, "config.set", fast);
+        assert!(!slow.is_finished(), "the lock did not hold the slow action");
+        drop(held);
+        assert_eq!(code, 0, "{output}");
+        assert!(output.contains("saved to settings.yaml"), "{output}");
+        assert!(!output.contains("Synthetic task"), "{output}");
+        let (code, output) = slow.join().unwrap();
+        assert_eq!(code, 0, "{output}");
+        assert!(!output.contains("saved to settings.yaml"), "{output}");
+    });
+}
+
+/// Each action that needs no value and no confirm, in a fresh home, ends with
+/// an exit code and no crash. A hand-over to Python fails here.
+#[test]
+fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
+    let registry = registry();
+    let free: Vec<&str> = rows(&registry)
+        .iter()
+        .filter(|row| {
+            row["ui"] == true
+                && row["confirm"].is_null()
+                && row.get("route").is_none()
+                && !row["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|a| a["required"] == true)
+        })
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert!(free.len() >= 121, "{}", free.len());
+    let mut failed = Vec::new();
+    for name in free {
+        // As in Python, the home has no settings of its own: the day actions
+        // hand over for keys outside their shape. The token is dated today.
+        let home = action_home("");
+        let zone = "timezone: Etc/UTC\n";
+        let quiet = "start_watch: false\nstart_web: false\n";
+        let settings = if name == "start" {
+            format!("{zone}{quiet}{FRESH}")
+        } else {
+            zone.to_owned()
+        };
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
+        let fixtures = repo().join("tests/fixtures/http");
+        let commands = home.home.join("commands");
+        let envs = [
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+            ("CAREERBREW_NOTIFY", "off"),
+            ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+            ("BROWSER", "/bin/false"),
+        ];
+        // Python pins a time with no offset; the planner reads no other pin.
+        let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
+        // A read past its time limit panics; the other actions still run.
+        let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // `exercises.check` runs every reference solution.
+            let seconds = if name == "exercises.check" { 240 } else { 60 };
+            let path = format!("/api/actions/{name}");
+            let body = json!({"values": {}}).to_string();
+            ask_within(&server, seconds, "POST", &path, &[token(TOKEN)], &body)
+        }));
+        if name == "work.live.start" {
+            let _ = command(&home, NOW, &["work", "live", "stop"]).output();
+        }
+        let Ok(reply) = asked else {
+            failed.push(format!("{name}: no answer"));
+            continue;
+        };
+        let done: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+        let ended = reply.status == 200
+            && done["exit"].is_i64()
+            && !done["output"].as_str().unwrap_or("").contains("panicked");
+        if !ended {
+            failed.push(format!("{name}: {} {}", reply.status, reply.body));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}

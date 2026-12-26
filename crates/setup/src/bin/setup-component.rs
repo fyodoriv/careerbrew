@@ -152,6 +152,10 @@ fn main() -> ExitCode {
             ExitCode::from(code.clamp(0, 255) as u8)
         }
         Err(error) if error.class == "UsageError" => usage(),
+        Err(error) if error.class == "SettingsRewriteError" => {
+            eprintln!("{}", error.message);
+            ExitCode::from(2)
+        }
         Err(error) => {
             eprintln!("{}", error.class);
             ExitCode::FAILURE

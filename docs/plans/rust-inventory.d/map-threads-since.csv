@@ -1,0 +1,2 @@
+crates/cbcli/tests/port_project_since.rs,keep-native,rust-00,Ported cases of test_project_since.py
+crates/cbcli/tests/port_slack_threads.rs,keep-native,rust-00,Ported cases of test_issue_180_threads.py

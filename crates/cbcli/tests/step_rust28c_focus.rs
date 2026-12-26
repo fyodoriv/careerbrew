@@ -1,7 +1,7 @@
 //! The focus build of `careerbrew_day::focus` (#1073), through the commands
 //! that print it: `work focus` names each horizon's first id, and the day log
 //! that `day pm-grade` and `day send` keep holds the focus advice. One home per
-//! input group, then homes with all of them. All cases live in one test:
+//! input group, then homes with all of them. The build cases live in one test:
 //! `strict` sets the clock for the whole test binary.
 mod common;
 #[path = "python_need/home.rs"]
@@ -9,7 +9,7 @@ mod home;
 #[path = "common/oracle.rs"]
 mod oracle;
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
-use common::{strict, Setup};
+use common::{strict, strict_here, Setup};
 use oracle::{assert_same, prepare_setup};
 
 const FOCUS: &[&[&str]] = &[&["work", "focus"]];
@@ -69,6 +69,87 @@ const TEXT_IMPACT: (&str, &str) = (
   estimate_h: 5
 ",
 );
+/// An impact that is a list, a mapping, a bool or a decimal number: `float`
+/// reads the last two, and each reason prints the value as Python does. The
+/// mapping keeps its order and its number key.
+const ODD_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: [2, \"it's one\", 4.5]
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: {b: 1, a: true, 2: null, c: []}
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  impact: true
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4.5
+  estimate_h: 1
+- id: t005
+  title: Read the synthetic runbook
+  impact: false
+  estimate_h: 1
+",
+);
+/// One hour each, so every reason is printed: both bools, a nested mapping,
+/// decimals in a list and text that is not ASCII.
+const PRINTED_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: true
+  estimate_h: 1
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: false
+  estimate_h: 1
+- id: t003
+  title: Review the synthetic change
+  impact: {outer: {inner: [1.5, \"naïve café\"], 3: {}}}
+  estimate_h: 1
+- id: t004
+  title: Migrate the synthetic queue
+  impact: [0.1, 2.0, \"日本\", [true, null]]
+  estimate_h: 1
+",
+);
+/// Python joins these mapping keys, so the whole home stays with it.
+#[test]
+fn an_impact_mapping_with_joined_keys_is_handed_over() {
+    strict("2026-11-30T10:00:00");
+    for (id, value) in [
+        ("focus-key-bool-int", "{1: a, true: b}"),
+        ("focus-key-int-float", "{1: a, 1.0: b}"),
+        ("focus-key-nan", "{.nan: a, .nan: b}"),
+        ("focus-key-nested", "[{x: {0: a, false: b}}]"),
+    ] {
+        let tasks = format!(
+            "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: {value}\n"
+        );
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            PLAIN,
+            SETTINGS,
+            ("work/tasks.yaml", &*tasks.leak()),
+        ]));
+        for args in [&["work", "focus"][..], &["day", "plan"]] {
+            let home = common::prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files,
+            });
+            common::assert_refused_unwritten(&home, args, id);
+        }
+    }
+}
+
 const RATIOS: (&str, &str) = (
     "metrics.jsonl",
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
@@ -200,6 +281,39 @@ fn an_impact_python_prints_otherwise_is_handed_over() {
     }
 }
 
+/// A ref can hold a line break inside a private term, and inside the host of
+/// a sign-in link, which Python then reads as a reference.
+const SPLIT_TERM: &[(&str, &str)] = &[
+    PLAIN,
+    SETTINGS,
+    TASKS,
+    ("profile.yaml", "sensitive: [zorblequix]\n"),
+    (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    tasks: []\n    sources:\n    - {kind: memory, ref: \"notes/zorble\\nquix.md\"}\n    - {kind: url, ref: \"https://sla\\nck.com/x\"}\n",
+    ),
+];
+
+#[test]
+fn a_term_split_by_a_line_break_stays_hidden() {
+    strict_here("2026-11-30T10:00:00");
+    for args in [&["day", "next"][..], &["work", "focus"][..]] {
+        let fresh = || {
+            prepare_setup(&Setup {
+                id: "focus-stale-split-term",
+                cli: &[],
+                files: SPLIT_TERM,
+            })
+        };
+        assert_same(&fresh(), args, true, "a split term in a stale note");
+        let out = common::observe(&fresh(), args, &common::Side::Native).stdout;
+        assert!(out.contains("stale: alpha memory"), "{out}");
+        for part in ["zorble", "quix", "ck.com"] {
+            assert!(!out.contains(part), "{out}");
+        }
+    }
+}
+
 #[test]
 fn the_focus_build_matches_python() {
     strict("2026-11-30T10:00:00");
@@ -285,6 +399,17 @@ fn the_focus_build_matches_python() {
         FOCUS,
     );
     serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
+    serve("odd-impact", &[PLAIN, SETTINGS, ODD_IMPACT], ALL);
+    serve(
+        "printed-impact",
+        &[PLAIN, SETTINGS, PRINTED_IMPACT],
+        &[&["day", "plan"], &["day", "next"]],
+    );
+    serve(
+        "odd-impact-plan",
+        &[PLAIN, SETTINGS, ODD_IMPACT],
+        &[&["day", "plan"], &["day", "next"]],
+    );
 }
 
 /// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`

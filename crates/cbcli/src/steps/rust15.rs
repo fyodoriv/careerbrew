@@ -15,8 +15,8 @@
 //! encrypted home. Issue #289 adds an id already saved in a carried day: an open
 //! record updates in place and keeps its first `createdAt`, a closed one of
 //! today with the same text stays closed, and a closed one of an earlier day
-//! opens again today. A command recheck, a quiet project and a day with two
-//! records of one id stay with Python.
+//! opens again today. A saved quiet date refuses until its day. A command
+//! recheck and a day with two records of one id stay with Python.
 //!
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
@@ -671,8 +671,12 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 /// needs escapes.
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
-    let shown = plain_repr(&shown)?;
-    Some(format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+    Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The text of `sessions._must` around the target's `repr`.
+pub(super) fn no_session_text(shown: &str) -> String {
+    format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)")
 }
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
@@ -705,9 +709,10 @@ pub(super) fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
     Some(sessions.to_vec())
 }
 
-/// `projects.quiet(project)` is False: the project's record exists, is a
-/// mapping, and has no quiet date. Anything else stays with Python.
-fn not_quiet(root: &Path, project: &str) -> Option<()> {
+/// `projects.quiet(project)` on the local day `today`: a saved quiet date
+/// holds until that day. None, and Python runs it: no readable record, or a
+/// saved value that `date.fromisoformat` refuses.
+fn quiet(root: &Path, project: &str, today: &str) -> Option<bool> {
     let file = read_yaml(root, "work/projects.yaml")?;
     let Some(Canon::Map(pairs)) = get(&file, "projects") else {
         return None;
@@ -720,8 +725,9 @@ fn not_quiet(root: &Path, project: &str) -> Option<()> {
         return None;
     }
     match get(record, "quiet_until") {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(()),
-        Some(Canon::Str(text)) if text.is_empty() => Some(()),
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(false),
+        Some(Canon::Str(text)) if text.is_empty() => Some(false),
+        Some(Canon::Str(text)) => Some(today < super::rust16::iso_date(text)?.as_str()),
         Some(_) => None,
     }
 }
@@ -935,7 +941,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
         );
     }
-    not_quiet(root, string(session, "project")?)?;
+    if quiet(root, string(session, "project")?, &today)? {
+        return session_error(
+            root,
+            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
+        );
+    }
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
     let (text, opts, pick) = match ask_record(raw, options, pick) {
@@ -1168,7 +1179,8 @@ fn plan_file_ok(rel: &str) -> bool {
             | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
-    ) {
+    ) || rel.starts_with("day/work-history.json.unreadable-")
+    {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {
@@ -1462,16 +1474,25 @@ fn pm_promise_ok(promise: &Canon) -> bool {
 }
 
 /// The day command reads today's file and carries from yesterday's. A damaged
-/// one gets another answer, or other words, from Python.
-pub(super) fn recent_day_files_ok(root: &Path) -> bool {
+/// one gets another answer, or other words, from Python. With `any_shape`, one
+/// that parses and is no map passes: Python reads it as empty (#2413).
+pub(super) fn recent_day_files_ok(root: &Path, any_shape: bool) -> bool {
     let today = careerbrew_workday::today();
     [Some(today), today.pred_opt()]
         .into_iter()
         .flatten()
         .all(|day| {
             let rel = format!("day/work-{day}.json");
-            !root.join(&rel).exists() || matches!(read_json(root, &rel), Some(Canon::Map(_)))
+            !root.join(&rel).exists()
+                || read_json(root, &rel)
+                    .is_some_and(|got| any_shape || matches!(got, Canon::Map(_)))
         })
+}
+
+/// Python never reads job-search state on a corporate machine, so a damaged
+/// file there stops nothing (#2411).
+fn unread_search(rel: &str) -> bool {
+    rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
 fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
@@ -1617,8 +1638,9 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
+            "verify" | "timeout" if opts.step_errors || value.is_null() => true,
             "verify" => value.as_str().is_some_and(|verify| {
-                verify.is_empty() || super::rust28b::day::rest::probe_ok(verify).is_some()
+                verify.is_empty() || careerbrew_vault::cli::editor_argv(verify).is_ok()
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
@@ -1645,6 +1667,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
         }
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
+        // `workexec::timing` flags a slow step with it.
+        "work_slow_percent" => value.as_i64().is_some_and(|n| (110..=1000).contains(&n)),
         "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" if opts.records => {
             value.is_string()
         }
@@ -1864,6 +1888,7 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
+            empty_days: true,
             team: true,
             ..day_opts()
         },
@@ -1952,6 +1977,11 @@ pub(super) struct Opts {
     pub(super) growth: bool,
     /// The dated plan files the day's first end saved: a repeated end reads none.
     pub(super) kept_plans: bool,
+    /// Check and update report invalid step declarations to the caller.
+    pub(super) step_errors: bool,
+    /// A status file that is no map reads as empty on every day, as Python
+    /// reads it: `day run` and `day update` (#2413).
+    pub(super) empty_days: bool,
 }
 
 impl Opts {
@@ -1968,6 +1998,10 @@ fn plan_store_ok(root: &Path) -> Option<bool> {
 
 /// `plan`, with the extra records `opts` names.
 pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
+    plan_result(ctx, opts)?.ok()
+}
+
+fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan>> {
     let root = ctx.root.as_path();
     if !opts.started && !plan_store_ok(root)? {
         return None;
@@ -1992,7 +2026,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
-            || (opts.records && other_record(root, rel))
+            || (opts.records && (other_record(root, rel) || unread_search(rel)))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
             || (opts.growth
@@ -2009,7 +2043,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || plugin_file(rel)
     })?;
     // A home in daily use holds these; a broken one stops Python.
-    if (opts.used || opts.records) && !recent_day_files_ok(root) {
+    if (opts.used || opts.records) && !recent_day_files_ok(root, opts.empty_days) {
         return None;
     }
     if opts.records {
@@ -2061,7 +2095,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         if root.join(&rel).exists() {
             let empty = Value::Object(Default::default());
             let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            if !day_file_shape_ok(&data, opts) {
+            // Python reads an older file that is not a map as empty (#2110).
+            // `day question add` takes that only before yesterday.
+            let empty_day = (opts.empty_days || opts.linked_day && n > 1) && !data.is_object();
+            if !empty_day && !day_file_shape_ok(&data, opts) {
                 return None;
             }
         }
@@ -2072,8 +2109,12 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let history = "day/work-history.json";
     if !opts.names_only && root.join(history).exists() {
         let empty = Value::Object(Default::default());
-        let data = careerbrew_workday::read_json(root, history, empty).ok()?;
-        if !history_ok(&data) {
+        // As Python: a history nobody can read counts as empty, and the next
+        // finished step moves it aside. It stops on one it cannot open, so
+        // hand that over before any write.
+        std::fs::read(root.join(history)).ok()?;
+        if careerbrew_workday::read_json(root, history, empty).is_ok_and(|data| !history_ok(&data))
+        {
             return None;
         }
     }
@@ -2086,7 +2127,32 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .and_then(Value::as_i64)
         .unwrap_or(30);
     let sets = plugin_steps(&installed);
-    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    let found = match careerbrew_workday::steps::declared(root, &configured, &sets, timeout) {
+        Ok(found) => found,
+        // Python validates an installed plugin's manifest before reading its
+        // steps, and words a manifest error differently from a settings error.
+        Err(error)
+            if opts.step_errors
+                && careerbrew_workday::steps::validate(&configured, "settings")
+                    .err()
+                    .as_ref()
+                    == Some(&error) =>
+        {
+            return Some(Err(error));
+        }
+        Err(_) => return None,
+    };
+    if opts.step_errors
+        && !plan_settings_ok(
+            &settings,
+            Opts {
+                step_errors: false,
+                ..opts
+            },
+        )
+    {
+        return None;
+    }
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if opts.after_start() && signin_failed(root, day)? {
@@ -2103,7 +2169,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             }
         }
     }
-    let (steps, stages) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    let (steps, stages) = match careerbrew_workday::stages::build(&found, &late) {
+        Ok(plan) => plan,
+        Err(error) => return Some(Err(error)),
+    };
     let stages = stages.len();
     let names = steps
         .iter()
@@ -2112,14 +2181,41 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
         work_days.contains(&weekday(date))
     });
-    Some(Plan {
+    Some(Ok(Plan {
         steps,
         stages,
         names,
         prior: prior.to_string(),
         work_days,
         installed,
-    })
+    }))
+}
+
+/// Python's message when the configured steps cannot make a plan: a bad
+/// field, or steps that wait for each other or for one that never ends.
+fn staging_fault(ctx: &Ctx) -> Option<String> {
+    let installed = plan_plugins(ctx)?;
+    let settings = pin_clock(&ctx.root)?;
+    let configured = settings.get("work_steps").cloned();
+    let configured = configured.unwrap_or_else(|| Value::Array(Vec::new()));
+    let timeout = settings.get("work_step_timeout").and_then(Value::as_i64);
+    let sets = plugin_steps(&installed);
+    // A bad step of a plugin is a fault of its manifest: Python words that one.
+    if sets
+        .iter()
+        .any(|(origin, raw)| careerbrew_workday::steps::validate(raw, origin).is_err())
+    {
+        return None;
+    }
+    let own = careerbrew_workday::steps::validate(&configured, "settings").err();
+    let found =
+        careerbrew_workday::steps::declared(&ctx.root, &configured, &sets, timeout.unwrap_or(30));
+    found
+        .map_or(own, |found| {
+            careerbrew_workday::stages::build(&found, &Default::default()).err()
+        })
+        .filter(|error| error.class == "StepError")
+        .map(|error| error.message.to_string())
 }
 
 /// Each plugin's `work_steps`, under the origin Python gives them.
@@ -2186,6 +2282,7 @@ pub(super) fn step_source(
     root: &Path,
     step: &Value,
     installed: &[Installed],
+    lookup: &mut super::rust28b::start::CheckoutLookup,
 ) -> Option<Option<String>> {
     let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
     if let Some(name) = origin.strip_prefix("plugin:") {
@@ -2196,7 +2293,7 @@ pub(super) fn step_source(
         return Some(if source.is_empty() {
             None
         } else {
-            super::rust28b::start::toplevel(Path::new(source))
+            super::rust28b::start::toplevel_in(Path::new(source), lookup)
         });
     }
     let Some(path) = step.get("path").and_then(Value::as_str) else {
@@ -2218,9 +2315,7 @@ pub(super) fn step_source(
         Ok(_) => return None,
         Err(_) => repo.join(".claude/commands"),
     };
-    // `plugins.plugins_dir()` makes its folder.
     let plugins = root.join("plugins");
-    std::fs::create_dir_all(&plugins).ok()?;
     let copies = [
         careerbrew_setup::resolved(&plugins),
         careerbrew_setup::resolved(&commands),
@@ -2228,7 +2323,21 @@ pub(super) fn step_source(
     if copies.iter().any(|c| real.starts_with(c)) {
         return Some(None);
     }
-    Some(super::rust28b::start::toplevel(&real))
+    Some(super::rust28b::start::toplevel_in(&real, lookup))
+}
+
+/// `plugins.plugins_dir()` makes its folder when `start._copies` reads it
+/// for a step's file. Call this only past the last hand-over: a command that
+/// hands over writes nothing.
+pub(super) fn make_copies_dir(root: &Path, steps: &[Value]) -> Option<()> {
+    let asked = steps.iter().any(|step| {
+        let from = step.get("from").and_then(Value::as_str).unwrap_or("");
+        !from.starts_with("plugin:") && step.get("path").and_then(Value::as_str).is_some()
+    });
+    if asked {
+        std::fs::create_dir_all(root.join("plugins")).ok()?;
+    }
+    Some(())
 }
 
 /// `machine.role()` is `personal`: no file, no `role` key, or that word.
@@ -2262,12 +2371,14 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
     let mut sources = Vec::new();
+    // Each folder's git root is asked once in one plan.
+    let mut lookup = Default::default();
     for step in &plan.steps {
         let from = step.get("from").and_then(Value::as_str)?;
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(root, step, &plan.installed)?);
+        sources.push(step_source(root, step, &plan.installed, &mut lookup)?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -2357,6 +2468,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
     plan_locks_ready(root, &plan)?;
+    make_copies_dir(root, &plan.steps)?;
     if plan_locks(root, &plan).is_none() {
         return Some(day_write_recovery());
     }
@@ -2391,7 +2503,18 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let plan = plan(ctx)?;
+    let opts = Opts {
+        team: true,
+        step_errors: true,
+        ..day_opts()
+    };
+    let plan = match plan_result(ctx, opts)? {
+        Ok(plan) => plan,
+        Err(error) if error.class == "StepError" => {
+            return super::said(workday_fail(&error.message, "US-100"), terms, Said::One);
+        }
+        Err(_) => return None,
+    };
     // `workflow_check.plugin_preflight`: before the gate's writes.
     let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
@@ -2513,6 +2636,19 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 // ---------- day update ----------
 
+fn day_update_error(message: &str) -> Outcome {
+    let us100 = [
+        "blocked needs",
+        "failed needs",
+        "error class",
+        "--error-class",
+        "--allow-exec",
+    ]
+    .iter()
+    .any(|word| message.contains(word));
+    workday_fail(message, if us100 { "US-100" } else { "US-94" })
+}
+
 /// A `--handled` item `status.HANDLED` accepts, with no whitespace at all
 /// (Python's `$` also matches before a final line break).
 fn handled_ok(item: &str) -> bool {
@@ -2544,6 +2680,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         let rel = format!("day/work-{day}.json");
         match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
             Ok(Canon::Map(_)) => {}
+            // Python reads a record that is not a map as empty (#2110, #2413).
+            // The plan says which commands take one of today or yesterday.
+            Ok(_) => {}
             Err(
                 careerbrew_vault::atomic::StoreError::Vault
                 | careerbrew_vault::atomic::StoreError::NoKey,
@@ -2597,17 +2736,32 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
+    // An item without its prefix gets Python's message from `status::update`.
     let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
-    if !handled.iter().all(|item| prefixed(item)) {
-        return blame("--handled value is not");
-    }
-    if !handled.iter().all(|item| handled_ok(item)) {
+    if !handled
+        .iter()
+        .all(|item| !prefixed(item) || handled_ok(item))
+    {
         return blame("--handled value holds a space");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx, true, false)?;
+    let opts = Opts {
+        team: true,
+        linked_day: true,
+        step_errors: true,
+        empty_days: true,
+        ..day_opts()
+    };
+    let Some(result) = plan_result(ctx, opts) else {
+        return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
+    };
+    let plan = match result {
+        Ok(plan) => plan,
+        Err(error) if error.class == "StepError" => return Some(day_update_error(&error.message)),
+        Err(_) => return None,
+    };
     plan_locks_ready(root, &plan)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
@@ -2635,7 +2789,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 "US-100",
             ));
         }
-        super::rust28b::day::rest::probe_ok(command)?;
+        careerbrew_vault::cli::editor_argv(command).ok()?;
         Some(command)
     } else {
         None
@@ -2671,19 +2825,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
         Ok(row) => row,
-        Err(error) if error.class == "ValueError" => {
-            let us100 = [
-                "blocked needs",
-                "failed needs",
-                "error class",
-                "--error-class",
-                "--allow-exec",
-            ]
-            .iter()
-            .any(|w| error.message.contains(w));
-            let story = if us100 { "US-100" } else { "US-94" };
-            return Some(workday_fail(&error.message, story));
-        }
+        Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
     };
     if needs_you.is_some() || status.is_some() {
@@ -3520,6 +3662,16 @@ fn work_day_run(
 fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
+    match settings.get("work_steps") {
+        None | Some(Value::Null | Value::Array(_)) => {}
+        Some(Value::String(text)) if text.is_empty() => {}
+        Some(_) => {
+            return Some(workday_fail(
+                "work_steps from settings must be a list of step names",
+                "US-94",
+            ))
+        }
+    }
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     let plan = plan_with(
         ctx,

@@ -1,0 +1,157 @@
+{
+  "cases": {
+    "a_unicode_agent_event_title_is_saved_as_python_saves_it#0": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "helper",
+        "Synthetic résumé review"
+      ],
+      "label": "agent event title",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 165 b7b147ae26d6f0ed"
+        ],
+        "stdout": "event stored: helper running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": true,
+      "start": "d33da6fd18fb3c8d4854ca8438d12f77be374e771de38583ea483333a5268c76"
+    },
+    "plugin/granted": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "3c1c86326b38b08fa179399680f69af8517572b052efea6c7ddcb80d00d2c86b"
+    },
+    "plugin/restricted": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "de490da11323d23aec740a920d2662e4d19ee93cc4811627d716325a9b0f0156"
+    },
+    "the_business_grant_controls_piped_agent_and_claim_details#0": {
+      "args": [
+        "work",
+        "agent",
+        "show",
+        "--json"
+      ],
+      "label": "piped agent activity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/agents/events.jsonl 173 38193fcfbbf0d9ea",
+          "work/sessions.json 255 a8d2e18a103a0b57"
+        ],
+        "stdout": "{\"counts\": {\"running\": 1, \"quiet\": 0, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"helper\", \"run\": \"helper\", \"project\": \"\", \"status\": \"running\", \"at\": \"2026-11-20T08:55:00+00:00\", \"started_at\": \"2026-11-20T08:55:00+00:00\", \"events\": 1}]}\n"
+      },
+      "served": true,
+      "start": "27fc1de6d19d903208a1ff3ff91d0a39e64524336fe9c6472584a065492bc76a"
+    },
+    "the_business_grant_controls_piped_agent_and_claim_details#1": {
+      "args": [
+        "work",
+        "claim",
+        "list",
+        "--json"
+      ],
+      "label": "piped claims",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/agents/events.jsonl 173 38193fcfbbf0d9ea",
+          "work/sessions.json 255 a8d2e18a103a0b57"
+        ],
+        "stdout": "{\"claims\": [{\"session\": \"sess-1\", \"at\": \"2026-11-20T08:55:00+00:00\", \"until\": \"2026-11-20T09:25:00+00:00\", \"kind\": \"file\"}]}\n"
+      },
+      "served": true,
+      "start": "709e04e49cfa05fca2d461463cf04b82bfaf106f5aa3f32ef08d6bca2b712407"
+    },
+    "the_business_grant_controls_piped_agent_and_claim_details#2": {
+      "args": [
+        "work",
+        "agent",
+        "show",
+        "--json"
+      ],
+      "label": "piped agent activity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/agents/events.jsonl 173 38193fcfbbf0d9ea",
+          "work/sessions.json 255 a8d2e18a103a0b57"
+        ],
+        "stdout": "{\"counts\": {\"running\": 1, \"quiet\": 0, \"done\": 0, \"failed\": 0}, \"runs\": [{\"agent\": \"helper\", \"run\": \"helper\", \"project\": \"\", \"status\": \"running\", \"at\": \"2026-11-20T08:55:00+00:00\", \"started_at\": \"2026-11-20T08:55:00+00:00\", \"events\": 1, \"title\": \"Synthetic r\\u00e9sum\\u00e9 title\", \"url\": \"https://example.com/activity/7\"}]}\n"
+      },
+      "served": true,
+      "start": "56cde1cbc7fe6ff1c37f5240003d5bd1c39d98d2cdd189a79f81fb2d384c4933"
+    },
+    "the_business_grant_controls_piped_agent_and_claim_details#3": {
+      "args": [
+        "work",
+        "claim",
+        "list",
+        "--json"
+      ],
+      "label": "piped claims",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/agents/events.jsonl 173 38193fcfbbf0d9ea",
+          "work/sessions.json 255 a8d2e18a103a0b57"
+        ],
+        "stdout": "{\"claims\": [{\"resource\": \"file:synthetic-claim.md\", \"session\": \"sess-1\", \"at\": \"2026-11-20T08:55:00+00:00\", \"until\": \"2026-11-20T09:25:00+00:00\"}]}\n"
+      },
+      "served": true,
+      "start": "45168869f1cf4e4c43dc830a017c3b7bf564dfa099f6c66e5c17c1366c1212f8"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

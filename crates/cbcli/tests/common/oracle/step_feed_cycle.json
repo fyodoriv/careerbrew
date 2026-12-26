@@ -1,0 +1,208 @@
+{
+  "cases": {
+    "busy-cycle": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 37 8413c5345827c4ea",
+          "work/live/.cycle.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: another live cycle is running (wait for it to finish, then run the next one)\n"
+      },
+      "start": "5d0f77645259434438f36115fbe919c1bd70ba77705464fd90405717616c9b78"
+    },
+    "cycle_counts_gaps_and_promotes_only_completed_work#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "mail"
+      ],
+      "label": "mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 0;required\": 1;status\": \"ok\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.2026-11-19.jsonl.lock 0 cbf29ce484222325",
+          "day/2026-11-19.jsonl 141 7f57945605b86d88",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 1f977d1eb26513e5",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 1 required source(s); coverage 1 of 1\n"
+      },
+      "served": true,
+      "start": "e190aba3535e37c2a471399b0d494c684ac0d7a19e6cec917791c347521aa70b"
+    },
+    "cycle_counts_gaps_and_promotes_only_completed_work#1": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "mail",
+        "--json"
+      ],
+      "label": "mail",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 0;required\": 1;status\": \"ok\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.2026-11-19.jsonl.lock 0 cbf29ce484222325",
+          "day/2026-11-19.jsonl 141 7f57945605b86d88",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 1f977d1eb26513e5",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "{\"required\": [\"mail\"], \"stored\": [\"mail\"], \"not_stored\": []}\n"
+      },
+      "served": true,
+      "start": "2860281566e97742c26ac0d9721756dcd7288d88a0c6bc62e705082eba7846de"
+    },
+    "cycle_counts_gaps_and_promotes_only_completed_work#2": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "Mail,mail,chat"
+      ],
+      "label": "Mail,mail,chat",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 2;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.2026-11-19.jsonl.lock 0 cbf29ce484222325",
+          "day/2026-11-19.jsonl 141 7f57945605b86d88",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 1f977d1eb26513e5",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 2 required source(s); coverage 1 of 2\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "5a2590171eeeeff504745054b3a0e1411a92123c629591531194761f7dd5472a"
+    },
+    "cycle_counts_gaps_and_promotes_only_completed_work#3": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "Mail,mail,chat",
+        "--json"
+      ],
+      "label": "Mail,mail,chat",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 2;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.2026-11-19.jsonl.lock 0 cbf29ce484222325",
+          "day/2026-11-19.jsonl 141 7f57945605b86d88",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 275 1f977d1eb26513e5",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "{\"required\": [\"mail\", \"chat\"], \"stored\": [\"mail\"], \"not_stored\": [\"chat\"]}\n"
+      },
+      "served": true,
+      "start": "2e3b1eba4ebf3cb33af4218c0fe8ffb65c5c8d1678fe2d6f22e2755e9f966219"
+    },
+    "declared_source_without_acquisition_is_a_gap#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--json"
+      ],
+      "label": "declared and unverified",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 1;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.2026-11-19.jsonl.lock 0 cbf29ce484222325",
+          "day/2026-11-19.jsonl 141 7f57945605b86d88",
+          "sensitive-terms.txt 5 dced24a50c54222c",
+          "settings.yaml 41 17dd1eb1a1d2db8c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 310 baf8fbce137c9dc2",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "{\"required\": [\"[REDACTED]\"], \"stored\": [\"[REDACTED]\"], \"not_stored\": [\"[REDACTED]\"]}\n"
+      },
+      "served": true,
+      "start": "089f0f4223f5aff7446ac368f1d9b835f461ded4e3ba0248803bf950c5a21ad1"
+    },
+    "failed_source_and_unsupported_standup#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "mail"
+      ],
+      "label": "failed source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 1;status\": \"gap\";stored\": 1;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 289 7d3068658d732dc8",
+          "work/feed/events.jsonl 288 692d2611f194afc0",
+          "work/feed/feed-cycle.json 18 819128a78d3bce36",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 1 of 1 required source(s); coverage 0 of 1\nnot stored  mail: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": true,
+      "start": "51cfb3833909b4779ed41acb8c39d59d2b16b300d486d4394005bac39d2ecf50"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

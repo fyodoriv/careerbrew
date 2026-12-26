@@ -523,3 +523,232 @@ fn owner_step_resolution_prefers_the_skill_in_the_same_root() {
     let selected = steps::resolve("/sample-step", &roots).unwrap();
     assert_eq!(selected["description"], "Command");
 }
+
+// --- Own declared step sources (tests/unit/test_workday.py, #2088). ---
+
+/// A checkout with this Agentfile and these files, away from the made-up home.
+fn own_repo(root: &Path, agentfile: &str, files: &[&str]) -> std::path::PathBuf {
+    setup(root);
+    let repo = root.join("own-repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.canonicalize().unwrap();
+    std::fs::write(repo.join("Agentfile.yaml"), agentfile).unwrap();
+    for name in files {
+        put(&repo.join(name));
+    }
+    repo
+}
+
+fn put(path: &Path) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "---\ndescription: Made up.\n---\n").unwrap();
+}
+
+/// The file the step resolves to, if any. A refused name resolves to none.
+fn found(step: &str, repo: &Path) -> Option<std::path::PathBuf> {
+    // `..` in the checkout path, as the compiled-in checkout path has.
+    let spelled = repo.join("..").join(repo.file_name().unwrap());
+    let resolved = steps::resolve_in(step, &spelled).ok()?;
+    resolved["path"].as_str().map(std::path::PathBuf::from)
+}
+
+const DEFAULTS: &str = "commands: [./commands]\nskillDirectories: [./skills]\n";
+/// A declared folder that is missing makes every own source unavailable.
+const PUBLISHED: &str = "skills/careerbrew-supported/SKILL.md";
+
+#[test]
+fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = own_repo(
+        scratch.path(),
+        "commands: [./entrypoints/review.md]\nskillDirectories: [./agent-skills]\n",
+        &[
+            "entrypoints/review.md",
+            "entrypoints/other.md",
+            "agent-skills/careerbrew-extra/SKILL.md",
+        ],
+    );
+    let review = repo.join("entrypoints/review.md");
+    assert_eq!(found("/review", &repo).unwrap(), review);
+    let skill = repo.join("agent-skills/careerbrew-extra/SKILL.md");
+    assert_eq!(found("/careerbrew-extra", &repo).unwrap(), skill);
+    assert_eq!(found("/extra", &repo).unwrap(), skill, "the old short name");
+    assert_eq!(found("/other", &repo), None, "an undeclared sibling");
+
+    // The declared file now points outside the checkout.
+    let outside = scratch.path().join("unrelated.md");
+    put(&outside);
+    std::fs::remove_file(&review).unwrap();
+    std::os::unix::fs::symlink(&outside, &review).unwrap();
+    assert_eq!(found("/review", &repo), None);
+}
+
+#[test]
+fn a_declared_source_outside_the_checkout_is_not_used() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let outside = scratch.path().canonicalize().unwrap().join("outside.md");
+    put(&outside);
+    let agentfile = format!(
+        "commands: ['{}']\nskillDirectories: []\n",
+        outside.display()
+    );
+    let inside = [PUBLISHED, "commands/regular.md"];
+    let repo = own_repo(scratch.path(), &agentfile, &inside);
+    assert_eq!(found("/outside", &repo), None);
+    // The same checkout with a declared folder inside does resolve.
+    std::fs::write(repo.join("Agentfile.yaml"), DEFAULTS).unwrap();
+    let regular = repo.join("commands/regular.md");
+    assert_eq!(found("/regular", &repo).unwrap(), regular);
+}
+
+#[test]
+fn a_codex_prompt_alone_is_a_step_source() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let nothing = "commands: []\nskillDirectories: []\n";
+    let repo = own_repo(scratch.path(), nothing, &[]);
+    put(&scratch.path().join("home/.codex/prompts/review.md"));
+    let prompt = Path::new("~/.codex/prompts/review.md");
+    assert_eq!(found("/review", &repo).unwrap(), prompt);
+}
+
+#[test]
+fn a_nested_resource_stays_inside_the_declared_scope() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let nested = "commands/team/review.md";
+    let repo = own_repo(
+        scratch.path(),
+        DEFAULTS,
+        &[
+            "commands/regular.md",
+            nested,
+            "commands/team/other.md",
+            "commands/team.v1/review.md",
+            "skills/group/deploy/SKILL.md",
+        ],
+    );
+    assert_eq!(found("/team:review", &repo).unwrap(), repo.join(nested));
+    assert_eq!(found("/team::review", &repo).unwrap(), repo.join(nested));
+    let dotted = repo.join("commands/team.v1/review.md");
+    assert_eq!(found("/team.v1:review", &repo).unwrap(), dotted);
+    let skill = repo.join("skills/group/deploy/SKILL.md");
+    assert_eq!(found("/group:deploy", &repo).unwrap(), skill);
+
+    let declare = |body: &str| std::fs::write(repo.join("Agentfile.yaml"), body).unwrap();
+    // A narrower declaration takes the nested ones out of scope.
+    declare("commands: [./commands/regular.md]\nskillDirectories: []\n");
+    assert_eq!(found("/team:review", &repo), None);
+    assert_eq!(found("/group:deploy", &repo), None);
+    // One nested file declared by name is in scope, and only that file.
+    declare("commands: [./commands/team/review.md]\nskillDirectories: []\n");
+    assert_eq!(found("/team:review", &repo).unwrap(), repo.join(nested));
+    assert_eq!(found("/team:other", &repo), None);
+}
+
+#[test]
+fn an_unsafe_step_name_reads_no_file() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let files = [
+        PUBLISHED,
+        "commands/regular.md",
+        "commands/team/keep.md",
+        "skills/team/keep/SKILL.md",
+        "unselected.md",
+        "unselected/SKILL.md",
+    ];
+    let repo = own_repo(scratch.path(), DEFAULTS, &files);
+    assert!(repo.join("commands/team/../../unselected.md").is_file());
+    assert!(repo.join("skills/team/../../unselected/SKILL.md").is_file());
+    assert!(found("/regular", &repo).is_some());
+    let absolute = scratch.path().join("elsewhere.md");
+    put(&absolute);
+    let raw = absolute.with_extension("");
+    let raw = format!(":{}", raw.display()).replace('/', ":");
+    let skill = scratch.path().join("elsewhere-skill/SKILL.md");
+    put(&skill);
+    let skill = skill.parent().unwrap().display().to_string();
+    let skill = format!(":{skill}").replace('/', ":");
+    for step in ["/team:..:..:unselected", raw.as_str(), skill.as_str(), ""] {
+        assert_eq!(found(step, &repo), None, "{step}");
+        let direct = steps::resolve(step, std::slice::from_ref(&repo));
+        assert!(
+            direct.map_or(true, |value| value["path"].is_null()),
+            "{step}"
+        );
+    }
+}
+
+#[test]
+fn a_linked_folder_cannot_leave_the_declared_source() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let files = [
+        PUBLISHED,
+        "commands/regular.md",
+        "unselected/review.md",
+        "unselected/explicit.md",
+    ];
+    let repo = own_repo(scratch.path(), DEFAULTS, &files);
+    let link = |to: &str, at: &str| {
+        std::os::unix::fs::symlink(repo.join(to), repo.join(at)).unwrap();
+    };
+    link("unselected/explicit.md", "commands/alias.md");
+    link("unselected", "commands/team");
+    assert_eq!(found("/team:review", &repo), None);
+    // A link that the folder publishes itself stays usable.
+    let alias = repo.join("commands/alias.md");
+    assert_eq!(found("/alias", &repo).unwrap(), alias);
+    std::fs::remove_file(repo.join("commands/team")).unwrap();
+    put(&repo.join("commands/team/review.md"));
+    let safe = repo.join("commands/team/review.md");
+    assert_eq!(found("/team:review", &repo).unwrap(), safe);
+}
+
+#[test]
+fn a_linked_skill_folder_cannot_leave_the_declared_source() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let files = [
+        PUBLISHED,
+        "commands/regular.md",
+        "unselected/review/SKILL.md",
+        "unselected/explicit/SKILL.md",
+    ];
+    let repo = own_repo(scratch.path(), DEFAULTS, &files);
+    let alias = repo.join("skills/careerbrew-alias/SKILL.md");
+    std::fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    let explicit = repo.join("unselected/explicit/SKILL.md");
+    std::os::unix::fs::symlink(explicit, &alias).unwrap();
+    let team = repo.join("skills/team");
+    std::os::unix::fs::symlink(repo.join("unselected"), &team).unwrap();
+    assert_eq!(found("/team:review", &repo), None);
+    // A link that the folder publishes itself stays usable.
+    assert_eq!(found("/careerbrew-alias", &repo).unwrap(), alias);
+    std::fs::remove_file(&team).unwrap();
+    let safe = team.join("review/SKILL.md");
+    put(&safe);
+    assert_eq!(found("/team:review", &repo).unwrap(), safe);
+}
+
+#[test]
+fn a_missing_step_has_no_file_and_a_bare_mapping_is_named() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = own_repo(
+        scratch.path(),
+        DEFAULTS,
+        &[PUBLISHED, "commands/regular.md"],
+    );
+    let missing = steps::resolve_in("/missing", &repo).unwrap();
+    assert!(missing["path"].is_null(), "{missing}");
+    assert_eq!(missing["user_only"], json!(false), "{missing}");
+    assert!(missing["source_error"].is_null(), "{missing}");
+
+    let bare = json!([{"name": "/x"}]);
+    let error = steps::validate(&bare, "plugin:x").unwrap_err().message;
+    assert!(error.contains("without `step:`"), "{error}");
+}

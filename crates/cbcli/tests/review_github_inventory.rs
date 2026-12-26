@@ -543,3 +543,19 @@ fn a_refused_group_kill_still_kills_and_reaps_the_owned_leader() {
         assert_eq!((child.kills, child.waits, calls), (kills, 1, 2));
     }
 }
+
+/// The cleanup-error rule of the saved cycle: the error is returned, and
+/// nothing waits for a child that may still run.
+#[test]
+fn a_failed_group_kill_is_returned_without_a_wait() {
+    let mut child = Fake {
+        running: true,
+        kills: 0,
+        waits: 0,
+    };
+    let refused = stop_owned_group(&mut child, false, &mut || {
+        Err(io::Error::from_raw_os_error(libc::EINVAL))
+    });
+    assert!(refused.is_err());
+    assert_eq!((child.kills, child.waits), (0, 0));
+}

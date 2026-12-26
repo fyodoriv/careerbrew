@@ -288,6 +288,18 @@ fn sizes(spec: &Value) -> Vec<i64> {
 /// Run code against every test, then (in a separate process, so a slow
 /// solution keeps its test results) the scaling check.
 pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Result<Value, String> {
+    let wall = decide::SCALE_WALL_SECONDS;
+    run_within(language, ex, code, with_scale, wall)
+}
+
+/// `run` with the wall limit of the scaling run, so a test can reach it.
+pub fn run_within(
+    language: &Language,
+    ex: &Value,
+    code: &str,
+    with_scale: bool,
+    scale_wall: u64,
+) -> Result<Value, String> {
     let mut out = child(language, &tests_payload(ex, code), None, None)?;
     let passed = !py::truthy(out.get("error"))
         && out
@@ -304,7 +316,7 @@ pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Res
         let sc = child(
             language,
             &payload,
-            Some(decide::SCALE_WALL_SECONDS),
+            Some(scale_wall),
             Some(decide::SCALE_CPU_SECONDS),
         )?;
         let rows = sc
@@ -333,12 +345,20 @@ pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Res
 /// The content check for the gate: fields, then the reference solution
 /// passes every test and its own complexity class.
 pub fn validate(language: &Language, ex: &Value) -> Result<Vec<String>, String> {
+    validate_with_scale_wall(language, ex, decide::SCALE_WALL_SECONDS)
+}
+
+fn validate_with_scale_wall(
+    language: &Language,
+    ex: &Value,
+    scale_wall: u64,
+) -> Result<Vec<String>, String> {
     let mut problems = match decide::structure(ex) {
         Ok(problems) => problems,
         Err(missing) => return Ok(missing),
     };
     let solution = ex["solution"].as_str().unwrap_or_default();
-    let outcome = run(language, ex, solution, true)?;
+    let outcome = run_within(language, ex, solution, true, scale_wall)?;
     if py::truthy(outcome.get("error")) {
         let detail = match outcome.get("diagnostic") {
             Some(diagnostic) => py::dumps_sorted(diagnostic),
@@ -478,5 +498,51 @@ impl PythonPractice {
             }
         }
         grade
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scaling_timeout_keeps_the_diagnostic_and_fails_validation_once() {
+        let language = Language {
+            program: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                concat!(
+                    "case \"$(cat)\" in *'\"scale\":null'*) ",
+                    "echo '{\"results\":[{\"i\":0,\"ok\":true},{\"i\":1,\"ok\":true},",
+                    "{\"i\":2,\"ok\":true},{\"i\":3,\"ok\":true}],\"scale\":[]}';; ",
+                    "*) echo synthetic-child-output >&2; exec sleep 30;; esac",
+                )
+                .into(),
+            ],
+        };
+        let ex = json!({
+            "id": "timeout-fixture", "order": 1, "pattern": "arrays and hashing",
+            "difficulty": "easy", "title": "Synthetic", "statement": "Synthetic",
+            "function": "solve", "signature": "solve(n)",
+            "tests": vec![json!({"args": [1], "expected": 1}); 4],
+            "solution": "def solve(n):\n    return n\n",
+            "hints": ["one", "two"], "lesson": "Synthetic",
+            "scale": {"generator": "def make(n):\n    return [n]\n", "sizes": [2, 4], "expected": "O(n)"},
+        });
+        let out = run_within(&language, &ex, "synthetic", true, 1).unwrap();
+        assert_eq!(
+            out["diagnostic"],
+            json!({
+                "category": "wall_timeout", "stage": "scale",
+                "exit_code": null, "signal": null, "wall_seconds": 1,
+                "cpu_seconds": decide::SCALE_CPU_SECONDS,
+                "memory_bytes": decide::MEMORY_BYTES,
+            })
+        );
+        assert_eq!(out["scale"][0]["error"], "too slow");
+        let problems = validate_with_scale_wall(&language, &ex, 1).unwrap();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("wall_timeout"), "{problems:?}");
+        assert!(!problems[0].contains("synthetic-child-output"));
     }
 }
