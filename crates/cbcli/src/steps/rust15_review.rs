@@ -95,6 +95,7 @@ fn recheck(
     url: &str,
     cfg: &Canon,
     allowed: Option<&[String]>,
+    left: Option<Duration>,
 ) -> Option<(&'static str, &'static str)> {
     use careerbrew_sources::http::{check_host, parse_url};
 
@@ -112,7 +113,11 @@ fn recheck(
         return None;
     }
     check_host(api, allowed).ok()?;
-    let client = Transport::from_env();
+    // Both reads end with the time that is left (#2321).
+    let client = match left {
+        Some(left) => Transport::from_env().within(left),
+        None => Transport::from_env(),
+    };
     let Canon::Str(reference) = super::get(cfg, "token")? else {
         return None;
     };
@@ -222,12 +227,14 @@ impl RecheckProvider for Reviews {
         &self,
         root: &Path,
         url: &str,
-        _deadline: Option<f64>,
+        // The seconds that are left for this recheck.
+        deadline: Option<f64>,
     ) -> careerbrew_projects::Result<(String, String)> {
+        let left = deadline.map(|seconds| Duration::from_secs_f64(seconds.max(0.0)));
         let (state, why) = self
             .connector
             .as_ref()
-            .and_then(|cfg| recheck(root, url, cfg, self.allowed.as_deref()))
+            .and_then(|cfg| recheck(root, url, cfg, self.allowed.as_deref(), left))
             .unwrap_or(UNKNOWN);
         Ok((state.to_owned(), why.to_owned()))
     }
@@ -264,7 +271,9 @@ fn run_cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) -> Option
         };
         existing.insert(known);
         if text(&question, "step") == name && text(&question, "source") == source {
-            let (state, why) = questions::check_one(root, &question, reviews, None).ok()?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            let (state, why) =
+                questions::check_one(root, &question, reviews, Some(left.as_secs_f64())).ok()?;
             // A late answer is discarded and never closes a record.
             if Instant::now() >= deadline {
                 return None;

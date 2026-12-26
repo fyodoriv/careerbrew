@@ -828,9 +828,25 @@ fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     // `lsof` may be missing from PATH, or the holder another user's. The
     // server's own socket options: a closed connection of the stopped server
     // does not hold the port.
-    server::bind(port)
-        .map(drop)
-        .map_err(|_| startup_message(i64::from(port)))
+    // As Python, try for 3 more seconds: one lookup can fail or time out, and
+    // then the old server still holds the port (#2323).
+    let end = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        if server::bind(port).map(drop).is_ok() {
+            return Ok(());
+        }
+        if std::time::Instant::now() >= end {
+            return Err(startup_message(i64::from(port)));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let ours: Vec<i64> = listening_pids(port)
+            .into_iter()
+            .filter(|pid| *pid != own && *pid != 0 && runs_serve(*pid))
+            .collect();
+        if !ours.is_empty() && answers_as_careerbrew(port) {
+            stop_servers(ctx, &ours, port);
+        }
+    }
 }
 
 /// Stops these careerbrew servers and writes Python's `web.untracked` row.
@@ -895,14 +911,29 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str]) -> Vec<i64> {
-    let Ok(out) = Command::new("lsof")
+    // Python's limit: a lookup that hangs must not hang `open` (#2323).
+    let Ok(mut child) = Command::new("lsof")
         .args(["-nP", "-t"])
         .args(select)
         .arg("-sTCP:LISTEN")
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
+        .spawn()
     else {
+        return Vec::new();
+    };
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    // The pids of one port fit in the pipe, so the wait cannot block `lsof`.
+    while !matches!(child.try_wait(), Ok(Some(_))) {
+        if std::time::Instant::now() >= end {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Vec::new();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let Ok(out) = child.wait_with_output() else {
         return Vec::new();
     };
     let mut pids: Vec<i64> = String::from_utf8_lossy(&out.stdout)
