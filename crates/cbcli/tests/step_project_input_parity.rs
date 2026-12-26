@@ -117,6 +117,13 @@ fn the_owner_can_add_a_task_without_an_inbox_proposal() {
             .unwrap();
         },
     );
+    let name = home.data.file_name().unwrap().to_str().unwrap();
+    home.oracle_inputs.push(
+        home._dir
+            .path()
+            .join("snap")
+            .join(format!(".{name}.careerbrew-test-owner")),
+    );
     with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
     with_env(&mut home, "TZ", "UTC");
     let (seen, _) = compare_live(
