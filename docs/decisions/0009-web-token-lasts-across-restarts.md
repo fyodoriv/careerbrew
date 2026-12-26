@@ -19,4 +19,4 @@ The web app made a new random token on every start. A start happens on each care
 - A token is valid for up to 30 days instead of one run, so a leaked token is worth more. It never prints to logs, to `careerbrew serve` without a terminal, or to any URL but the one-time open link, and `rotate-token` ends it at once.
 - The token sits in the browser's cookie store (HttpOnly) besides the tab's sessionStorage, as before.
 - A browser that sends no `Sec-Fetch-Site` (older than 2023) still restores from the cookie: the same-origin policy and CORP keep the answer from other pages. Its sign-in page button does not work; the page names `careerbrew open`.
-- Tests: `tests/unit/test_issue_141.py`, `web/e2e/signin.spec.ts`, `tests/e2e/us-71-web-sign-in.sh`.
+- Tests: `crates/cbcli/tests/web_sign_in.rs`, `web/e2e/signin.spec.ts`, `tests/e2e/us-71-web-sign-in.sh`.
