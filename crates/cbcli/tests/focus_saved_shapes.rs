@@ -214,9 +214,7 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
     for (name, rel, text) in cases.iter().skip(chunk).step_by(4) {
         // Python grades a saved plan whose step lost its title and saves it
         // again in its own way; only the focus page stops on it.
-        // The update's log at an unknown ladder or level differs from
-        // Python's without this check too; it has its own issue.
-        if (name == "goal title gone" || name.starts_with("unknown ")) && args[1] != "focus" {
+        if name == "goal title gone" && args[1] != "focus" {
             continue;
         }
         put(&h, rel, text.as_deref());
