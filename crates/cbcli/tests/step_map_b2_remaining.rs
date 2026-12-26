@@ -737,13 +737,26 @@ fn a_legacy_backup_restores_before_verify_rejects_flipped_or_appended_bytes() {
     assert!(payload.starts_with(b"gAAAAA"), "expected a Fernet archive");
     assert!(!String::from_utf8_lossy(&payload).contains("Synthetic Archive Name"));
     let verify = ["backup", "verify", archive];
-    assert!(cli(&home, &verify, 0).contains("hash matches"));
+    let count = |out: &str| {
+        let (before, _) = out.rsplit_once(" file(s)").unwrap();
+        let files = before
+            .split_whitespace()
+            .next_back()
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        assert!(files > 0, "{out}");
+        files
+    };
+    let verified = cli(&home, &verify, 0);
+    assert!(verified.contains("hash matches"));
     let dest = home.home.join("restored");
-    cli(
+    let restored = cli(
         &home,
         &["backup", "restore", archive, dest.to_str().unwrap()],
         0,
     );
+    assert_eq!(count(&verified), count(&restored));
     assert_eq!(
         fs::read_to_string(dest.join("profile.yaml")).unwrap(),
         "name: Synthetic Archive Name\n"

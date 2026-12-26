@@ -397,6 +397,7 @@ __pycache__/
 !/crates/cbcli/tests/ported_inputs.rs
 !/crates/cbcli/tests/consent_covers_after.rs
 !/crates/cbcli/tests/argparse_parity.rs
+!/crates/cbcli/tests/argparse_inputs.json
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/fake-agent-board.sh
@@ -498,6 +499,8 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/bin/story-data.rs
+!/xtask/src/bin/story-collector.rs
+!/xtask/src/bin/story-pm-sent.rs
 !/xtask/src/bin/web-seed.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs

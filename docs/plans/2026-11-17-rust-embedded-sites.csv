@@ -80,33 +80,9 @@ embedded,src/careerbrew/workday/start.py,"sed_rc, sed_path = runner([""sh"", ""-
 embedded,src/careerbrew/workday/steps.py,"head = (head[head.index(""-c"") + 1 :] or [""""])[0].split()  # the first word of `sh -c '...'`",rust-15
 embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""sh"", ""bash"", ""zsh"") and ""-c"" in head[1:]:",rust-15
 embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
-embedded,tests/e2e/us-04-strategy.sh,"dups=""$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)[""tiers""]; c=[r[""company""] for v in t.values() for r in v]; print(len(c)-len(set(c)))')""",rust-27
-embedded,tests/e2e/us-05-drill.sh,"crit=""$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""rubric""])')""",rust-27
-embedded,tests/e2e/us-05-drill.sh,"item=""$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""id""])')""",rust-27
-embedded,tests/e2e/us-09-promo.sh,"python3 - ""$gaps"" <<'PY' || fail ""gaps sorted by priority""",rust-27
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
-embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON'",rust-27
-embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON' #2",rust-27
-embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""import fcntl,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f,fcntl.LOCK_EX); open(sys.argv[2],'w').close(); time.sleep(20)"" \",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/pm-promise-outcomes/skipped-workday.json"" <<'PY'",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"HOME=""$CAREERBREW_CLIENT_HOME"" ""$ROOT/.venv/bin/python"" - ""$FIX/pm-promise-outcomes/skipped-workday.json"" <<'PY'",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"cb work promise stats --days 7 --json | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$out"" | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
-embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$SCRATCH/plugin-results"" <<'RESULT_TIMES'",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$out"" <<'RESULT_ORDER'",rust-27
-embedded,tests/e2e/us-31-changes.sh,"python3 - ""$SCRATCH/acme/ladders/acme-eng.yaml"" <<'PY'",rust-27
-embedded,tests/e2e/us-39-flashcards.sh,"id=""$(echo ""$out"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys;print(json.load(sys.stdin)[0][""id""])')""",rust-27
-embedded,tests/e2e/us-40-corporate-rehearsal.sh,"""$PY"" - ""$ladder"" <<'PY'",rust-27
-embedded,tests/e2e/us-40-corporate-rehearsal.sh,"set_data() { ""$PY"" - ""$@"" <<'PY'",rust-27
-embedded,tests/e2e/us-42-connect.sh,"saved=""$(""$ROOT/.venv/bin/python"" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root() / ""work"" / ""connectors.yaml""))')""  # encrypted at rest",rust-27
-embedded,tests/e2e/us-43-data-show.sh,"""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store, vault; p = Path(sys.argv[1]); d = store.read_yaml(p); assert d[""name""] == ""SYNTHETIC-USER"" and d[""employer""] == ""SYNTHETIC-EMPLOYER"" and vault.is_sealed(p.read_bytes())' ""$CAREERBREW_HOME/profile.yaml""",rust-27
-embedded,tests/e2e/us-43-data-show.sh,"snapshot() { ""$ROOT/.venv/bin/python"" -c 'import hashlib, sys",rust-27
-embedded,tests/e2e/us-43-encryption-at-rest.sh,"""$ROOT/.venv/bin/python"" -c ""from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"" > ""$SCRATCH/wrong.key""",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/public-cards/out.yaml"" ""$SCRATCH/private.yaml"" ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" <<'PY'",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"printf -- '- source_id: %s\n  skip: true\n  reason: personal\n' ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" >> ""$SCRATCH/out.yaml""",rust-27
 embedded,tests/e2e/us-45-teacher.sh,"""$ROOT/.venv/bin/python"" - <<'PY'",rust-27
@@ -158,7 +134,6 @@ npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
 pyproject-script,pyproject.toml,"careerbrew-sponsors-count",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
-embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/ci.yml,"run: scripts/step-oracle.sh hosted",rust-27
@@ -174,11 +149,11 @@ workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/clippy-changed.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/metrics.sh proof print",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh check ""$STORIES""",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
@@ -196,6 +171,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #8",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #9",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #10",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #11",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: exit 1",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27
@@ -240,8 +216,4 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"""$ROOT/.venv/bin/python"" -I - ""$SCRATCH"" <<'PY' &",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"data_cat telemetry-hec.json | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"page) HOME=""$CAREERBREW_CLIENT_HOME"" ""$ROOT/.venv/bin/python"" -c \",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"CAREERBREW_EVENTS=on ""$ROOT/.venv/bin/python"" - <<'PY'",rust-27

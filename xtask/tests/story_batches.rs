@@ -482,37 +482,65 @@ fn failures_keep_their_logs_status_and_attribution() {
 // The hosted report of #2246: it counts the stories that need no Python, and it never gates.
 #[test]
 fn the_run_without_python_counts_and_restores_the_venv() {
+    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    for folder in ["scripts", "tests/e2e", ".venv/bin"] {
+    for folder in [
+        "scripts",
+        "tests/e2e",
+        ".venv/bin",
+        "system",
+        "target/release",
+    ] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/e2e.sh"),
-        root.join("scripts/e2e.sh"),
-    )
-    .unwrap();
-    fs::write(root.join(".venv/bin/python"), "synthetic").unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in ["scripts/e2e.sh", "tests/e2e/lib.sh"] {
+        fs::copy(repo.join(file), root.join(file)).unwrap();
+    }
+    let program = |file: &str, body: &str| {
+        fs::write(root.join(file), body).unwrap();
+        fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    program(".venv/bin/python", "#!/bin/sh\n");
+    program("system/python3", "#!/bin/sh\necho real\n");
+    program("target/release/careerbrew-native", "#!/bin/sh\nexit 64\n");
     fs::write(
-        root.join("tests/e2e/us-01-native.sh"),
-        "! command -v python3 && ! command -v uv && test ! -e .venv\n",
+        root.join("tests/e2e/handovers.tsv"),
+        "us-04-listed\twork standup\tno sentence\n",
     )
     .unwrap();
-    fs::write(
-        root.join("tests/e2e/us-02-python.sh"),
-        "echo synthetic-need; python3 -c pass\n",
-    )
-    .unwrap();
+    // Each story but the first drops the status of its Python, so each one passes and must not count.
+    let system = root.join("system/python3");
+    for (name, body) in [
+        ("us-01-native", "true".to_owned()),
+        ("us-02-path", "python3 -c pass || true".to_owned()),
+        ("us-03-absolute", format!("{} || true", system.display())),
+        (
+            "us-04-listed",
+            "source \"$(dirname \"$0\")/lib.sh\"\ncb work standup || true".to_owned(),
+        ),
+        ("us-05-venv", ".venv/bin/python || true".to_owned()),
+    ] {
+        fs::write(
+            root.join(format!("tests/e2e/{name}.sh")),
+            format!("{body}\n"),
+        )
+        .unwrap();
+    }
     let start = |ci: &str| {
         Command::new("bash")
             .arg("scripts/e2e.sh")
             .current_dir(root)
             .env("CI", ci)
             .env("E2E_NO_PYTHON", "1")
+            .env("E2E_NO_PYTHON_DIRS", root.join("system"))
             .env("E2E_SHARD", "")
             .env("E2E_STORIES", "")
             .env("HEAVY_RUN_HELD", "1")
             .env_remove("GITHUB_STEP_SUMMARY")
+            .env_remove("CAREERBREW_NATIVE")
+            .env_remove("CAREERBREW_NATIVE_BIN")
             .output()
             .unwrap()
     };
@@ -520,18 +548,30 @@ fn the_run_without_python_counts_and_restores_the_venv() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{text}");
     assert!(
-        text.contains("e2e: 1 of 2 story file(s) pass without Python"),
+        text.contains("e2e: 1 of 5 story file(s) pass without Python"),
         "{text}"
     );
-    assert!(text.contains("synthetic-need"), "{text}");
-    assert!(root.join(".venv/bin/python").is_file());
+    for name in ["us-02-path", "us-03-absolute", "us-04-listed", "us-05-venv"] {
+        assert!(
+            text.contains(&format!("---- tests/e2e/{name}.sh used Python: left out")),
+            "{name}: {text}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(&system).unwrap(),
+        "#!/bin/sh\necho real\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".venv/bin/python")).unwrap(),
+        "#!/bin/sh\n"
+    );
+    assert!(!root.join(".venv/bin/careerbrew").exists());
     assert!(!root.join(".metrics/e2e-results.json").exists());
     // Off CI it must not move the owner's .venv.
     assert_eq!(start("").status.code(), Some(2));
     assert!(root.join(".venv/bin/python").is_file());
 }
 
-// #2246: the runner checks each hand-over, so a story that drops the exit status cannot hide one.
 #[test]
 fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
     use std::os::unix::fs::PermissionsExt;
