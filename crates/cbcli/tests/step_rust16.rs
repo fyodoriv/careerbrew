@@ -402,6 +402,8 @@ fn selected_team_schedule_matches_python() {
             let lock = home.data.join("plugins.lock.json");
             let root = home.home.parent().unwrap().parent().unwrap();
             let root = root.to_str().unwrap();
+            // The home folder gets its own name, so no record looks like a user path.
+            let user = home.home.to_str().unwrap();
             if oracle::recording() {
                 let added = python(home, &["plugin", "add", plugin.to_str().unwrap()])
                     .env("CAREERBREW_NATIVE", "off")
@@ -413,10 +415,12 @@ fn selected_team_schedule_matches_python() {
             let saved = oracle::answer(&key, json!(setup.id), || {
                 json!(std::fs::read_to_string(&lock)
                     .unwrap()
+                    .replace(user, "<user>")
                     .replace(root, "<root>"))
             });
             if !oracle::recording() {
-                let text = saved.as_str().unwrap().replace("<root>", root);
+                let text = saved.as_str().unwrap().replace("<user>", user);
+                let text = text.replace("<root>", root);
                 std::fs::write(&lock, text).unwrap();
                 let dir = home.data.join("plugins/test-clock");
                 std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
