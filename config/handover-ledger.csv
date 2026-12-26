@@ -547,7 +547,7 @@ open,"A saved run page in a data folder whose path needs URL escaping",crates/cb
 notify.open,"A notification id that the queue does not hold",crates/cbcli/src/steps/rust14.rs::unknown_notification,normal,done,#1939
 open;notify.open,"A running web server saved as native or with no kind, while web_server or a team plugin asks for Python's, the default",crates/cbcli/src/steps/rust28a.rs::cannot_start,normal,done,#1980
 start,"The one-time telemetry question on a terminal, and a start after a saved no",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust24.rs::start_question,normal,done,#1939
-web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,refuse,
+web.rotate-token,"The web_token_max_days setting is not a whole number, so set it to a number of days and run the command again.",crates/cbcli/src/steps/rust25.rs::run,rare,done,#2365
 checklist,"A goal date in goals.yaml is not quoted text, so put the date in quotes and run the command again.",crates/cbcli/src/steps/rust24.rs::checklist,rare,refuse,
 metrics.time-saved,"The event log holds a timestamp that careerbrew did not write, so remove that hand-edited row and run the command again.",crates/cbcli/src/steps/rust24.rs::time_saved,rare,refuse,
 checkup,"The data folder is encrypted and its storage key is missing, so restore the key file and run `careerbrew checkup` again.",crates/cbcli/src/steps/rust28a_checkup.rs::run,state,refuse,
