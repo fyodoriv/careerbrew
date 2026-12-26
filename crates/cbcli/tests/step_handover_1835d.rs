@@ -325,6 +325,10 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     sources:
       - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/SYN 1', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: repo, ref: 'https://git.example.org/demo/syn thetic', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/Задача-1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/café', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/.github/naïve', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/a café', checked_at: '2026-11-18T12:00:00+00:00'}
 "#,
     );
     let mut spaced = home(
@@ -335,6 +339,7 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     with_env(&mut spaced, "CB_SYNTHETIC_TOKEN", "synthetic");
     let (unsent, _) = compare_live(&spaced, &SINCE, true, "a link with a space");
     assert!(unsent.stdout.contains("(InvalidURL)"), "{unsent:?}");
+    assert!(unsent.stdout.contains("(UnicodeEncodeError)"), "{unsent:?}");
 
     // `urllib` drops the fragment before it looks for a space.
     const FRAGMENT: &str = r#"projects:
@@ -342,6 +347,9 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     sources:
       - {kind: doc, ref: 'https://example.com/shared/plan?tab=1#my part', checked_at: '2026-11-18T12:00:00+00:00'}
       - {kind: doc, ref: 'https://example.com/document/u/0/synthetic#my part', checked_at: '2026-11-18'}
+      - {kind: chat, ref: 'https://chat.example.com/messages/канал', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/shared/plan?tab=1#раздел', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/.github', checked_at: '2026-11-18T12:00:00+00:00'}
 "#;
     let files: &'static [(&'static str, &'static str)] = Box::leak(
         [
@@ -388,7 +396,7 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
             String::from_utf8(request).unwrap()
         });
         careerbrew_sources::transport::Transport::Network { deadline: None }
-            .get_json(
+            .get_json_as_urllib(
                 &format!("http://127.0.0.1:{port}{target}"),
                 &[
                     ("Content-Type", "application/json".to_owned()),
@@ -402,7 +410,7 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
 
     // Every printable mark that is not handed over, in the path and the query.
     let target =
-        "/issue/https://example.com//a'b!$&()*+,-:;=@[]_|~%20%zz?x=/y!$()*+,-:;=@[]_|~?&a=%2F";
+        "/issue/https://example.com//a'b!$&()*+,-:;=@[]_|~%20%zz/.github/..x/x../a%2eb?x=/y!$()*+,-:;=@[]_|~/./..?&a=%2F";
     assert!(!rewritten(target), "{target}");
     let request = send(target);
     assert!(
@@ -428,6 +436,8 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
         "/a`b",
         "/a/./b",
         "/a/%2e%2e/b",
+        "/a/..",
+        "/a/.%2E/b",
         "/a\\b",
         "/a?x='b",
     ] {

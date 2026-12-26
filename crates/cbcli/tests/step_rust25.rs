@@ -1885,6 +1885,23 @@ fn changes_ladder_replan_writes_a_name_with_a_slash_like_python() {
     assert_same(&home, &["changes"], true, "a slash in a ladder name");
 }
 
+/// Python prints a text field with `str()`, so a list or a decimal number
+/// shows as Python writes it (src/careerbrew/work/promo.py:185, :198).
+#[test]
+fn changes_ladder_replan_prints_a_list_or_a_decimal_field_like_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[
+        PLAIN,
+        (
+            "ladders/listed.yaml",
+            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}}\n",
+        ),
+        ("settings.yaml", "ladder: listed\ntarget_level: one\n"),
+    ]);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    assert_same(&home, &["changes"], true, "a list and a decimal field");
+}
+
 /// Python multiplies by the weight (src/careerbrew/work/promo.py:120), so a
 /// text one stops it; one sentence names the ladder file first.
 #[test]
