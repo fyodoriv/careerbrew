@@ -1652,7 +1652,7 @@ fn standup_rows_that_python_refuses_save_nothing() {
         require_refusal(&home, &args, label);
         assert!(!home.data.join("work/standup.json").exists(), "{label}");
     }
-    // One matcher is enough.
-    write(row, r#"{"label":"Tooling","project":"synthetic"}"#);
-    same(&home, &args, "work.standup group with a project only");
+    // A valid group, so that the refusals above are not all native refuses.
+    write(row, tools);
+    assert_same(&home, &args, false, "work.standup one valid group");
 }
