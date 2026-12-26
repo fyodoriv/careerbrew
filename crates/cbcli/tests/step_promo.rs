@@ -110,10 +110,14 @@ fn odd_inputs_are_left_to_python() {
 }
 
 /// A home whose one model route is a fake server on `port`.
-fn model_home(id: &'static str, port: u16) -> Home {
+fn model_home(id: &'static str, port: u16, response: serde_json::Value) -> Home {
     let mut h = home(id, &[EVIDENCE, GOALS]);
     h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
     model::model_repo(&mut h, port, oracle::recording());
+    h.aliases.push((format!("127.0.0.1:{port}"), "<model>"));
+    h.oracle_inputs
+        .push(h._dir.path().join("repo/config/models.yaml"));
+    h.fixture = serde_json::json!([h.fixture, response]).to_string();
     if oracle::recording() {
         let checkout = h._dir.path().join("repo");
         let knowledge = checkout.join("knowledge");
@@ -128,8 +132,9 @@ fn model_home(id: &'static str, port: u16) -> Home {
 
 #[test]
 fn promotion_case_with_a_model_that_answers_matches_python() {
-    let port = model::fake_model("Mentored juniors and led a synthetic migration.");
-    let h = model_home("promo-model", port);
+    let reply = "Mentored juniors and led a synthetic migration.";
+    let port = model::fake_model(reply);
+    let h = model_home("promo-model", port, serde_json::json!([200, reply]));
     assert_same(&h, &["work", "promo"], true, "work.promo");
     let made = observe(&h, &["work", "promo"], &Side::Native);
     assert_eq!(made.code, Some(0), "{}", made.stdout);
@@ -145,8 +150,9 @@ fn an_http_error_reply_falls_back_as_python_does() {
         ("promo-http-400", "400 Bad Request"),
         ("promo-http-500", "500 Internal Server Error"),
     ] {
-        let (port, _) = model::fake_status(status, serde_json::json!({}));
-        let h = model_home(id, port);
+        let body = serde_json::json!({});
+        let (port, _) = model::fake_status(status, body.clone());
+        let h = model_home(id, port, serde_json::json!([status, body]));
         assert_same(&h, &["work", "promo"], true, "work.promo");
     }
 }
@@ -166,7 +172,7 @@ fn an_unusable_reply_fails_as_python_does_and_asks_once() {
     ];
     for (id, reply) in cases {
         let (port, asked) = model::fake_reply(reply.clone());
-        let h = model_home(id, port);
+        let h = model_home(id, port, serde_json::json!([200, reply]));
         let args = ["work", "promo"];
         let expected = oracle::answer(
             id,
