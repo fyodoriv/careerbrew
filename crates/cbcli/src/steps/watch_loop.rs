@@ -293,6 +293,25 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
     })
 }
 
+/// The homes that take the work turn: they hold something a plan is built
+/// from.
+fn holds_work(root: &Path, today: &str) -> bool {
+    let filled = |rel: &str| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0);
+    // `_maybe_plan` reads the plan the day log saves. With a log but no
+    // plan, Python builds one, as the work turn does.
+    let unplanned = root.join(format!("day/log-{today}.md")).exists()
+        && !root.join(format!("day/plan-{today}.json")).is_file();
+    unplanned
+        || ["work/tasks.yaml", "goals.yaml", "work/projects.yaml"]
+            .iter()
+            .any(|rel| root.join(rel).exists())
+        // The evidence source reads the last two, and may make today's first
+        // result.
+        || filled(&format!("day/{today}.jsonl"))
+        || filled("work/feed/events.jsonl")
+        || filled("work/evidence.jsonl")
+}
+
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
@@ -302,21 +321,8 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let store = vault.store();
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    let results = root.join(format!("day/{today}.jsonl"));
     let plan = root.join(format!("day/plan-{today}.json"));
-    // `_maybe_plan` reads the plan the day log saves. With a log but no
-    // plan, Python builds one, as the work turn does.
-    let unplanned = root.join(format!("day/log-{today}.md")).exists() && !plan.is_file();
-    if unplanned
-        || root.join("work/tasks.yaml").exists()
-        || root.join("goals.yaml").exists()
-        || root.join("work/projects.yaml").exists()
-        || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
-        // The evidence source reads these, and may make today's first result.
-        || ["work/feed/events.jsonl", "work/evidence.jsonl"]
-            .iter()
-            .any(|rel| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0))
-    {
+    if holds_work(root, &today) {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -725,8 +731,30 @@ pub fn suggestion_popup(kind: &str, title: &str, text: &str, terms: &[String]) -
     pop_up_args(&said)
 }
 
+/// The records of daily work that the day log save passes over (#2456):
+/// Python's answer is the same with each one whole or cut, except a
+/// `machine.yaml` that is not a mapping, which stays with Python.
+pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
+    match rel {
+        "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
+        "day/loops.json" | "day/work-history.json" => true,
+        "work/team.yaml" | "growth/days.jsonl" => true,
+        "machine.yaml" => careerbrew_vault::transfer::Context::from_env().is_ok_and(|context| {
+            let saved = context
+                .store()
+                .read_yaml(&root.join(rel), Canon::Null, false);
+            matches!(saved, Ok(Canon::Map(_)))
+        }),
+        _ => rel
+            .strip_prefix("day/work-")
+            .and_then(|name| name.strip_suffix(".json"))
+            .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok()),
+    }
+}
+
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
+        || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
         // The git source keeps one entry for each repository head.
@@ -753,7 +781,7 @@ fn results_file(rel: &str) -> bool {
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
-/// A home with a project file takes the work turn's plan, as the loop does.
+/// A home with work takes the work turn's plan, as the loop does.
 fn prepare_cycle(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -768,15 +796,16 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    if keeps_projects(&ctx.root) {
+    if work_home(ctx)? {
         return refresh::plan_work(ctx, &store, vault, false, extra);
     }
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
 }
 
-fn keeps_projects(root: &Path) -> bool {
-    root.join("work/projects.yaml").exists()
+fn work_home(ctx: &Ctx) -> Option<bool> {
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    Some(holds_work(&ctx.root, &today))
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -786,7 +815,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = keeps_projects(&ctx.root);
+    let work = work_home(ctx)?;
     let extra = |rel: &str| {
         watch_extra(&ctx.root, &examples, rel)
             || (work

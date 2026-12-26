@@ -104,8 +104,8 @@ fn used(id: &'static str, files: Files) -> Home {
     h
 }
 
-/// Record what Python does with this home.
-fn record(h: &Home, args: &[&str], label: &str) {
+/// Native gives the answer Python gave for this home.
+fn compare(h: &Home, args: &[&str], label: &str) {
     let start = oracle::start_with(h, args, |name, text| {
         if !matches!(name, "day/watch.json" | "day/cursors.json") {
             return text;
@@ -123,10 +123,17 @@ fn record(h: &Home, args: &[&str], label: &str) {
         },
     );
     assert_eq!(want["args"], serde_json::json!(args));
+    // A damaged machine record stays with Python, before the first write.
+    if label.starts_with("day-records-machine") {
+        assert_refused_unwritten(h, args, label);
+        return;
+    }
+    let direct = run(h, args, &Side::Native, false);
+    assert_eq!(oracle::result(&direct), want["python"], "{label}: {args:?}");
 }
 
 #[test]
-fn daily_work_records_are_recorded() {
+fn daily_work_records_need_no_python() {
     strict(NOW);
     let cases: [(&'static str, Files); 10] = [
         ("day-records-plain", &[PLAIN, TASKS]),
@@ -146,7 +153,7 @@ fn daily_work_records_are_recorded() {
             std::fs::write(h.data.join(CUT_MACHINE.0), CUT_MACHINE.1).unwrap();
             keep(&h);
         }
-        record(&h, START, &format!("{id}-start"));
-        record(&h, ONCE, &format!("{id}-once"));
+        compare(&h, START, &format!("{id}-start"));
+        compare(&h, ONCE, &format!("{id}-once"));
     }
 }
