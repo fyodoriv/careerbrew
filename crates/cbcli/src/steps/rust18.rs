@@ -671,6 +671,15 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     match std::fs::symlink_metadata(src) {
         Ok(meta) if meta.is_file() => {}
+        // Python ends with IsADirectoryError.
+        Ok(meta) if meta.is_dir() => {
+            return Some(super::rust14::cli_error(
+                ctx,
+                "ladder.import",
+                "isadirectoryerror",
+                "that is a folder; name the ladder YAML file",
+            ))
+        }
         // Python reads a missing file as an empty mapping.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
         _ => return None,
