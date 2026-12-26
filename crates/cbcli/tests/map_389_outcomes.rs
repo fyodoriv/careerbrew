@@ -639,14 +639,12 @@ fn a_failed_write_of_the_sent_text_retires_the_old_proposal() {
         .env("CB389_ROOT", &fx.root)
         .output()
         .unwrap();
-    assert!(!done.status.success(), "the write did not fail: {done:?}");
-    // The signal is ignored, so the write returns an error to the save.
-    let said = [done.stdout.as_slice(), &done.stderr].concat();
-    let said = String::from_utf8_lossy(&said);
-    assert!(
-        said.contains("File too large") || said.contains("FileTooLarge"),
-        "{said}"
-    );
+    // The signal is ignored, so the write returns an error to the save and
+    // the child fails as a test does (101), not by a signal. The store's
+    // error names no system error.
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert_eq!(done.status.code(), Some(101), "{done:?}");
+    assert!(said.contains("feed storage operation failed"), "{said}");
     assert_eq!(std::fs::read(&sent).unwrap(), before);
     assert!(fx.outcomes().iter().all(|row| row["id"] != old.as_str()));
     stale(&fx.root, &old);
