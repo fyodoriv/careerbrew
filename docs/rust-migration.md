@@ -1412,14 +1412,12 @@ and write nothing (#2118).
 `[A-Za-z0-9_.-]` made one `_`, `root` for no path, query and fragment
 dropped), `http-fixture-read` (the file `connectors.http_get` reads from
 synthetic fixtures: `.json`, then `.xml`, `.html`, `.csv`; no match is an
-error), `lock-probe` (flock exclusion across processes and languages: a Rust
-`File::lock` holder against a Python `fcntl.flock` peer process, and a
-Python holder against a Rust probe; exclusive and shared modes, and a
-released lock) and `run-limited` (the `exercises._limits` CPU and memory
+error), `lock-probe` (flock exclusion across processes: a `File::lock` holder
+against a second process of the same program, in both directions; exclusive
+and shared modes, and a released lock) and `run-limited` (the `exercises._limits` CPU and memory
 limits and the `exercises._child` wall timeout and outcome rules, on fixed
-`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer on the
-Rust side is `.venv/bin/python` under the repo root (verify runs the
-candidate there), or `CAREERBREW_DEPVEC_PYTHON`.
+`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer is
+`careerbrew-depvec lock-peer` (#2463: no Python).
 
 Known gaps for `runtime`: hosts with capitals and URLs with non-ASCII or
 space characters in the path (`http::Uri` refuses some that `urlsplit`
@@ -1457,7 +1455,7 @@ HTTP client crate is pinned yet.
 | HTTP fixture URL split | `http` (`http::Uri`) | 1.5.0 | MIT OR Apache-2.0 | kept | keeps the authority as written, like `urlsplit().netloc`, and drops the fragment; pulls only `bytes` (MIT OR Apache-2.0); `http-fixture-path` and `http-fixture-read` vectors |
 | HTTP fixture URL split | `url` | 2.5.8 | MIT OR Apache-2.0 | rejected | lowercases hosts, drops default ports and percent-encodes paths, so the fixture key differs from `urlsplit`; pulls about 40 ICU crates (Unicode-3.0) |
 | HTTP client | `ureq` | none | MIT OR Apache-2.0 | deferred | no vector makes a network request yet; picked and pinned in the step that first sends one |
-| File locks | `std::fs::File::lock` | Rust 1.100.0 | MIT OR Apache-2.0 | kept | standard library since Rust 1.89; flock on Unix, the same lock as Python `fcntl.flock`; `lock-probe` vectors cross both directions |
+| File locks | `std::fs::File::lock` | Rust 1.100.0 | MIT OR Apache-2.0 | kept | standard library since Rust 1.89; flock on Unix, the same lock as Python `fcntl.flock`; `crates/depvec/tests/cli.rs` crosses two processes of the Rust program in both directions |
 | File locks | `fs4`, `fd-lock` | latest | MIT OR Apache-2.0 | rejected | the standard library now gives the same flock lock with no extra crate |
 | Subprocess CPU and memory limits | `rlimit` | 0.11.0 | MIT | kept | maintained `setrlimit` wrapper over `libc` (already in the lock file), called in `pre_exec` like `exercises._limits`; `run-limited` vectors |
 | Subprocess wall timeout | `wait-timeout` | 0.2.1 | MIT | kept | small, stable, widely used; kill and reap on timeout like `subprocess.run(timeout=)`; `run-limited` vectors |
@@ -11378,6 +11376,7 @@ native control, a path mismatch or a single failure in isolated replay.
 A pinned `CAREERBREW_NOW` without a zone is local time.
 A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
 A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset all that day; any other offset stays with Python (#2111).
+That holds in a home with no task list too (#2450).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
@@ -12195,10 +12194,11 @@ These still hand over to Python:
 - for the blocks, a pin with an offset on a day whose working hours cross a clock change: Python counts elapsed minutes after it, not wall-clock minutes.
 
 The census moves `GET /api/week` to native in the three homes (3 rows).
-`crates/web/tests/week_view.rs` runs a table of made-up homes through the native front and through Python in `.venv`, and compares the bytes.
+`crates/cbcli/tests/step_week_view.rs` runs a table of made-up homes through the native front.
+It compares a digest of each answer with the one that the [recorder](#adding-a-recorded-suite) took from the pinned Python, so no run needs Python (#2463).
 
 - **Hypothesis**: the week plan can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12215,7 +12215,7 @@ The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because 
 No census row changes.
 
 - **Hypothesis**: the four blocks can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12236,7 +12236,7 @@ The Python server still prepares Today on its own, so the native answer builds i
 The census moves `GET /api/today` to native in the three homes (3 rows).
 
 - **Hypothesis**: today can be answered without Python, with Python's bytes, plan file and `day.plan` rows.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12270,7 +12270,7 @@ It also forwards:
 No census row changes.
 
 - **Hypothesis**: the Right now block can be answered without Python, with Python's bytes and files.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12284,7 +12284,7 @@ It forwards when any of its blocks forwards.
 Three census rows move to native: `GET /api/focus` in each home.
 
 - **Hypothesis**: the whole Dashboard can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, the same `day.plan` row count, and 3 census rows move to native.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -14258,30 +14258,27 @@ It names the file, the key or line number, what is wrong and the fix.
 
 They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
 
+Both commands also serve the forms that the app does not write, and count them as Python does (#2380).
+`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, reads a `level` only where `_mastered` does, and reads `learn/<short form>` for a folder of another name.
+`work feed transcript` reads a line with a cut emoji (a lone surrogate) unless a reply that it stores holds one.
+
 Python reads each of these forms and this app does not yet.
 They go to Python before any write (`port` rows, #2380):
 
 | Form | Example |
 |---|---|
-| A concept id or section that is a number | `concepts: [{id: 1, section: a}]` |
-| A log concept, mode or result that is a number or `null` | `{"concept": null, "mode": "pretest", "result": "correct"}` |
-| A retest kind that is a number | `{"retest_log": [{"kind": 7}]}` |
-| An empty mapping where a list is usual | `concepts: {}`, `cards: {}`, `{"retest_log": {}}` |
-| A card id that is a decimal number | `cards: [{id: 1.5, topic: core}]` |
-| A level this app does not know | a log row with no `level` |
-| A second card deck | `learn/x/srs/decks/more.yaml` |
-| `sources` as a text or a mapping | `{"sources": "readme"}` |
-| A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
 | YAML that only PyYAML reads | `deck: {<<: *base}` |
-| `NaN`, `Infinity` or a lone surrogate | `{"n": NaN}`, a cut emoji |
+| A card id that is a list, a mapping or a date | `id: 2026-01-01` |
+| `NaN` or `Infinity` | `{"n": NaN}` |
+| A lone surrogate in a learn file, or in a reply that the transcript stores | a cut emoji |
 | A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
 | A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
 | A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
 | `feed_tool_sources` as a mapping | |
 | `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
-| A damaged `work/memory-sync.json`, or any damaged saved feed file in a run with `--since` | `[1]` |
+| A damaged `work/memory-sync.json`, or a damaged saved feed file or transcript line in a run with `--since` | `[1]` |
 
-Python itself stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
+Python itself stops when a `level` that it reads is missing or not known, when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
@@ -14314,10 +14311,16 @@ A rewrite renames the new file over the link, so the target keeps its old text.
 An append goes into the target.
 This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
 The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
+A linked `changes` or `prep` folder and a linked `prep/stale.json` are written through, too (#1835).
+A ladder text field can be a list, a number or a mapping: it prints as Python's `str` does, from the file as written.
+Only the level that the replan prints is read, so another level can be in any form.
 These are still handed over:
 
-- a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
 - a dangling output link, or one to the wrong kind of file;
+- a ladder text field that is an empty list or mapping, `0.0`, or a mapping of two or more keys with one that is no text;
+- a decimal competency id, an unquoted date or a number that is not finite in a ladder;
+- a ladder or level name that holds a `..` part;
+- a `start` whose refresh replans with a linked `changes` or `prep` folder (only the `changes` command serves those links);
 - a saved goals, projects, evidence or day plan file in a shape the app does not write.
 
 ### `jobs levels`: where native differs from Python
@@ -14628,7 +14631,6 @@ Every check that could hand the run over comes before the first prompt, so Pytho
 - **Pivot**: If the prompts need another terminal library, refuse with the next step instead.
 - **Anchor**: `src/careerbrew/cli.py::cmd_connect` (2026).
 
-
 ### The own Slack source in `GET /api/daylog` (#2243)
 
 The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin sources, as Python does.
@@ -14772,7 +14774,6 @@ The web token is random, so its file is compared with the answer by name only.
 Native must also leave the stored token as it was.
 For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.
 
-
 ## A watcher turn builds a missing plan (#1835)
 
 A home with no work that had today's log but no saved plan handed each watcher turn to Python.
@@ -14784,6 +14785,10 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Success: files and events equal Python's in the 2 synthetic homes with a log and no plan.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+`ops coverage --checkout <folder> --write-lock` is native (#2355): it writes `config/career-ops-features.txt` in one rename.
+
+`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
 
 ## A watcher turn runs your `github` connector (#1835)
 
@@ -14816,9 +14821,6 @@ Still on Python: the other connector kinds, a connector from a plugin, a proxy t
 - Success: files and events equal Python's in 8 synthetic homes (good reply, new day, inside the window, expired sign-in, bad reply, live reply, time limit, start).
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
-
-
-`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
 
 ## The start path on 2026-12-26
 
@@ -14860,3 +14862,65 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
+
+### An evidence row that Python skips in `day inbox` (#2523)
+
+`day inbox` handed over when an evidence row had no text `kind`, or was a `pr` or `jira` row with an `id` in another form.
+Python reads no signal from such a row and goes on, and now Rust does the same.
+An id that ends with a line break still counts, as Python's `$` matches before it.
+A row that is not a map still goes to Python.
+
+- Hypothesis: skipping such a row in Rust gives Python's answer.
+- Measurement: the hosted `step_inbox_evidence` suite.
+- Success: `day inbox` exits 0 natively in 3 of 3 shapes, with 0 differences from Python.
+- Pivot: 1 or more shapes differ after the skip: keep the hand-over for that shape and name it in the ledger.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Old due dates, one ladder assessment and job news markup (#1995, #2379)
+
+`GET /api/week`, `GET /api/today` and the planner blocks keep an older task whose `due` text is no date.
+The text is printed and adds no urgency, as in Python.
+A due date that is not text, or a date written without dashes or as an ISO week, still goes to Python.
+
+The ladder blocks of one minute and data version share one promotion assessment.
+
+The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
+and named and numeric character references are decoded.
+
+- Hypothesis: these three web cases need no Python.
+- Measurement: the hosted `step_map_d_more` suite.
+- Success: 0 differences from the recorded Python answers.
+- Pivot: 1 difference remains: keep the hand-over for that input.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+## One reader for saved YAML (#2381)
+
+`careerbrew_vault::pyyaml_read::read` gives the value `yaml.load` with a safe loader gives.
+It parses with `libyaml-safer` 0.3.0 (MIT), a safe Rust port of the `libyaml` parser that PyYAML's C loader uses.
+It reads merge keys, explicit tags, anchors and aliases, and compares keys as Python does.
+It returns `Error` where PyYAML raises.
+It returns `Refused` where PyYAML might answer differently, or where a value has no native form (a set, an ordered map, bytes, a value that holds itself).
+The plugin team file, the two machine role checks and `ladder import` use it or the strict reader's merge rule.
+The settings rewrite check of #2296 asks it first, so a tab line inside block text no longer stops a write.
+A tab that opens the block text still does, as the C loader raises on it.
+
+**Measurement.** `crates/cbcli/tests/step_yaml_reader.rs` holds made-up texts and the pinned PyYAML's answer for each, from both loaders.
+Add a text to the table, then record it with `part=record-steps` and `suites=step_yaml_reader`.
+The same suite replays a fixed sample of 1,000 small texts built from 23 YAML parts.
+
+**Machine search.** A one-time hosted run tried every text of up to 5 parts and 2,000,000 texts of 6 parts (8,728,903 texts) against both loaders.
+On `yaml-rust2` the reader gave 68,673 wrong answers.
+On the port with the refusal rules it gave 0.
+
+## A first start on a clean install (#2488)
+
+The install writes `private/machine.yaml`, and the native start did not list it, so the first `careerbrew start` refused on a machine with no `uv`.
+A start and a watcher turn now pass over that file when it is a mapping of a personal machine.
+A corporate machine and a file that is not a mapping are not served by this rule.
+`day watch off` on that home is the ledger row of #2345.
+
+- **Hypothesis**: a start on a freshly installed home runs natively.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="ready_program"`.
+- **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
+- **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
+- **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html

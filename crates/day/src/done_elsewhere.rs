@@ -139,9 +139,16 @@ impl Signals {
             url_refs(&url, &mut keys)?;
             let mut at = text(row.get("at"));
             let id = text(row.get("id"));
-            let (verb, what) = match row["kind"].as_str()? {
+            // Python's `$` also matches before a last line break.
+            let id = id.strip_suffix('\n').unwrap_or(&id);
+            // Python stops on a row that is not a map. A row with no text
+            // kind, or an id in another form, gives it no signal.
+            row.as_object()?;
+            let (verb, what) = match row["kind"].as_str().unwrap_or("") {
                 "pr" => {
-                    let id = id.strip_prefix("pr:").filter(|s| PR.is_match(s))?;
+                    let Some(id) = id.strip_prefix("pr:").filter(|s| PR.is_match(s)) else {
+                        continue;
+                    };
                     keys.insert(format!("pr:{}", id.to_lowercase()));
                     let state = text(row.get("state")).to_lowercase();
                     if !matches!(state.as_str(), "merged" | "closed") {
@@ -164,9 +171,12 @@ impl Signals {
                     ("", "PR merged or closed (GitHub)".to_owned())
                 }
                 "jira" => {
-                    let key = id
+                    let Some(key) = id
                         .strip_prefix("jira:")
-                        .filter(|s| KEY.find(s).is_some_and(|m| m.as_str() == *s))?;
+                        .filter(|s| KEY.find(s).is_some_and(|m| m.as_str() == *s))
+                    else {
+                        continue;
+                    };
                     keys.insert(format!("key:{key}"));
                     ("ticket", format!("{key} resolved (Jira)"))
                 }
