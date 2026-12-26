@@ -1489,22 +1489,24 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     Some(())
 }
 
-/// `day end` takes these locks after its first writes. A lock that cannot be
-/// opened stops Python earlier, so such a home stays with it.
-pub(super) fn day_locks_open(root: &Path, day: &str) -> Option<()> {
-    [
+/// The first lock of a first day end that exists and cannot be opened.
+/// Python stops on each after some of its writes, so the end refuses before
+/// the first one. None hands over: a link to nowhere, which an open creates.
+pub(super) fn blocked_day_lock(root: &Path, day: &str) -> Option<Option<String>> {
+    for rel in [
         format!("day/.work-{day}.json.lock"),
         format!("day/.handoff-{day}.json.lock"),
         "work/.sessions.json.lock".to_owned(),
         "day/.loops.json.lock".to_owned(),
-    ]
-    .iter()
-    .map(|rel| root.join(rel))
-    .all(|path| {
-        std::fs::symlink_metadata(&path).is_err()
-            || std::fs::OpenOptions::new().append(true).open(&path).is_ok()
-    })
-    .then_some(())
+    ] {
+        let path = root.join(&rel);
+        if std::fs::symlink_metadata(&path).is_ok()
+            && std::fs::OpenOptions::new().append(true).open(&path).is_err()
+        {
+            return std::fs::metadata(&path).is_ok().then_some(Some(rel));
+        }
+    }
+    Some(None)
 }
 
 /// Checks that the data folder holds no career data other than

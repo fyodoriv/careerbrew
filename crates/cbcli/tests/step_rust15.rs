@@ -3356,21 +3356,32 @@ fn the_day_log_reads_the_level_that_the_team_names() {
     }
 }
 
-/// `day end` must not write before it meets a lock that cannot be opened.
+/// Python stops partway through a first end on a lock it cannot open, so the
+/// end refuses before any write and names the file. The log takes no lock.
 #[test]
-fn the_day_end_leaves_a_lock_it_cannot_open_to_python() {
+fn the_day_end_refuses_a_lock_it_cannot_open() {
     strict("2026-12-03T10:00:00");
-    let home = prepare_setup(&Setup {
-        id: "closed-lock",
-        cli: &[&["init"]],
-        files: &[],
-    });
-    used::fill(&home);
-    let lock = home.data.join("work/.sessions.json.lock");
-    let _ = std::fs::remove_file(&lock);
-    std::fs::create_dir_all(&lock).unwrap();
-    keep(&home);
-    assert!(!assert_same(&home, &["day", "end"], false, "closed lock"));
+    for rel in [
+        "day/.work-2026-12-03.json.lock",
+        "day/.handoff-2026-12-03.json.lock",
+        "work/.sessions.json.lock",
+        "day/.loops.json.lock",
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "closed-lock",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        used::fill(&home);
+        let lock = home.data.join(rel);
+        let _ = std::fs::remove_file(&lock);
+        std::fs::create_dir_all(&lock).unwrap();
+        keep(&home);
+        let got = observe(&home, &["day", "end"], &Side::Native);
+        assert!(got.code != Some(0) && got.code != Some(64), "{rel}");
+        assert!(got.stdout.contains(&format!("cannot open {rel}")), "{rel}");
+        assert!(assert_same(&home, &["day", "log"], true, rel), "{rel}");
+    }
 }
 
 /// A folder in the place of today's plan stops Python, so the plan commands
