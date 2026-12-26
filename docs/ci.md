@@ -474,7 +474,10 @@ A recorded suite that also compares with Python (it asks whether `.venv/bin/pyth
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
 The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
 The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
-A recorded suite asks for Python only in that one form; a test refuses `.exists()`, a variable or any other question about `.venv`.
+A recorded suite asks for Python only in that one form.
+A test refuses these other questions on a `.venv` path, direct or through a plain `let` variable: `.exists()`, `.try_exists()`, `.is_file()`, `.is_dir()` and `.metadata()`.
+It does not see other forms, such as a second `.join` before the question, `fs::metadata(..)` or a `let` with a type.
+On a replay that finds stale inputs, the test prints each signed input by name and short hash.
 An empty list fails the share.
 To compare, add the counts of the two `Summary [` lines.
 The two shares use one Rust cache key.

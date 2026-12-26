@@ -1728,7 +1728,7 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
 }
 
 /// The self-tests of the oracle run inside every recorded suite, next to its cases. A process
-/// variable that one of them sets changes what another case signs (#2485).
+/// variable that one of them sets can change what another case signs.
 #[test]
 fn no_oracle_self_test_changes_the_environment_of_the_suite() {
     let code = fs::read_to_string(root().join("crates/cbcli/tests/common/oracle.rs")).unwrap();
@@ -1737,7 +1737,7 @@ fn no_oracle_self_test_changes_the_environment_of_the_suite() {
     for test in tests {
         let body = test.split("\n}\n").next().unwrap();
         assert!(
-            !body.contains("set_var") && !body.contains(" prepare_setup("),
+            !body.contains("set_var") && !body.contains("prepare_setup("),
             "{body}"
         );
     }
@@ -1788,6 +1788,63 @@ fn the_replay_runs_suites_side_by_side() {
         .unwrap();
     let error = String::from_utf8_lossy(&done.stderr);
     assert!(done.status.success(), "{error}");
+}
+
+#[test]
+fn a_failing_suite_beside_a_passing_one_fails_the_replay() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let names = ["step_good", "step_bad"];
+    with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
+    for script in ["step-oracle.sh", "oracle-suite.sh"] {
+        let body = fs::read_to_string(root().join("scripts").join(script)).unwrap();
+        executable(&repo.join("scripts").join(script), &body);
+    }
+    fs::create_dir_all(repo.join("crates/cbcli/tests/common/oracle")).unwrap();
+    let mut built = String::new();
+    for (name, status) in names.into_iter().zip([0, 1]) {
+        write(
+            &repo.join(format!("crates/cbcli/tests/common/oracle/{name}.json")),
+            "{\"cases\":{\"one\":{}}}\n",
+        );
+        let binary = repo.join(format!("run-{name}"));
+        executable(
+            &binary,
+            &format!(
+                "#!/bin/sh\necho '\"one\"' >> \"$CB_REPLAY_USED\"\necho 'test result: ok. 1 passed; 0 failed'\nexit {status}\n"
+            ),
+        );
+        built += &format!(
+            "echo '{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"{name}\"}},\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}'\n",
+            binary.display()
+        );
+    }
+    executable(&repo.join("cargo"), &format!("#!/bin/sh\n{built}"));
+    let replay = |jobs: &str, suites: &[&str]| {
+        let done = Command::new("bash")
+            .args(["scripts/step-oracle.sh", "replay"])
+            .args(suites)
+            .current_dir(repo)
+            .env_remove("CI")
+            .env("REPLAY_JOBS", jobs)
+            .env(
+                "PATH",
+                format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+            )
+            .output()
+            .unwrap();
+        assert!(!done.status.success(), "{jobs} {suites:?}");
+        String::from_utf8(done.stderr).unwrap()
+    };
+    let error = replay("2", &[]);
+    assert!(error.contains("failed suites: step_bad\n"), "{error}");
+    let error = replay("0", &[]);
+    assert!(
+        error.contains("REPLAY_JOBS must be a whole number of 1 or more"),
+        "{error}"
+    );
+    let error = replay("2", &["step_good", "step_good"]);
+    assert!(error.contains("Name each suite once"), "{error}");
 }
 
 #[test]

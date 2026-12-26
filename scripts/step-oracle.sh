@@ -148,6 +148,11 @@ if (( $# == 0 )); then
 fi
 validate_suites() {
     local tests=$1 fixtures=$2 names=$3 suite inputs
+    # Two runs of one suite would share their files, so one pass could hide one failure.
+    if [[ -n $(printf '%s\n' "${suites[@]}" | sort | uniq -d) ]]; then
+        echo 'Name each suite once' >&2
+        return 2
+    fi
     for suite in "${suites[@]}"; do
         if [[ ! "$suite" =~ ^[a-zA-Z0-9_]+$ ]]; then
             echo 'Invalid suite name. Expected ^[a-zA-Z0-9_]+$' >&2
@@ -300,6 +305,7 @@ replay|hosted)
     }
     # The suites run side by side, one for each processor. Each prints when it ends.
     side_by_side=${REPLAY_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+    [[ $side_by_side =~ ^[1-9][0-9]*$ ]] || { echo 'REPLAY_JOBS must be a whole number of 1 or more' >&2; exit 2; }
     mkdir "$scratch/run"
     for suite in "${suites[@]}"; do
         while (( $(jobs -rp | wc -l) >= side_by_side )); do sleep 0.2; done
