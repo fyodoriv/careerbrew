@@ -336,7 +336,7 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
             stub(
                 dir,
                 "scripts/metrics.sh",
-                r#"echo "visible detail: Quillfeather private/hidden-note.txt $HOME/project""#,
+                r#"echo "visible detail: Quillfeather private/hidden-note.txt $HOME/project" '"private/Amber Grove/leaf.txt" end detail'"#,
             );
             stub(dir, "scripts/hosted-gate.sh", hosted);
             let mut cmd = if native {
@@ -378,23 +378,26 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
                 latest,
                 fs::read(reports.join(format!("{id}.json"))).unwrap()
             );
-            let page = fs::read_to_string(reports.join(format!("{id}.html"))).unwrap();
-            assert_eq!(
-                page,
-                fs::read_to_string(dir.join(".metrics/checkup.html")).unwrap()
-            );
-            assert_eq!(
-                page,
-                fs::read_to_string(reports.join("latest.html")).unwrap()
-            );
-            assert!(page.contains("visible detail") && page.contains("pending: 0 event(s)"));
-            for canary in [
-                "Quillfeather",
-                "private/",
-                "hidden-note.txt",
-                dir.to_str().unwrap(),
+            let saved = fs::read_to_string(reports.join(format!("{id}.html"))).unwrap();
+            for page in [
+                &saved,
+                &fs::read_to_string(reports.join("latest.html")).unwrap(),
+                &fs::read_to_string(dir.join(".metrics/checkup.html")).unwrap(),
             ] {
-                assert!(!page.contains(canary), "shareable page leaked {canary}");
+                assert_eq!(page, &saved);
+                assert!(page.contains("visible detail") && page.contains("end detail"));
+                assert!(page.contains("pending: 0 event(s)"));
+                for canary in [
+                    "Quillfeather",
+                    "private/",
+                    "hidden-note.txt",
+                    "Amber",
+                    "Grove",
+                    "leaf.txt",
+                    dir.to_str().unwrap(),
+                ] {
+                    assert!(!page.contains(canary), "shareable page leaked {canary}");
+                }
             }
             let previous = report["done"]
                 .as_array()

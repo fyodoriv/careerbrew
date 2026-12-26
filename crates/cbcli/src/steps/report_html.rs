@@ -516,7 +516,16 @@ impl Checkup {
 
 // Scrub section inputs before deriving shareable labels, commands and Details from them.
 // A standalone log is personal and does not take this path.
-pattern!(PRIVATE_PATH, r#"(?i)\bprivate[/\\][^\s<>"'`]*"#);
+// Match quoted paths first so spaces cannot expose the rest of a filename.
+pattern!(
+    PRIVATE_PATH,
+    concat!(
+        r#"(?i)"(?:[^"\r\n]*[/\\])?private[/\\][^"\r\n]*""#,
+        r"|'(?:[^'\r\n]*[/\\])?private[/\\][^'\r\n]*'",
+        r"|`(?:[^`\r\n]*[/\\])?private[/\\][^`\r\n]*`",
+        r#"|\bprivate[/\\][^\s<>"'`]*"#,
+    )
+);
 
 /// The section logs `scripts/checkup.sh` keeps: `NN-<id>.title, .cmd, .log, .rc`.
 fn parts(logs: &Path, shareable: &impl Fn(&str) -> String) -> std::io::Result<Vec<Part>> {

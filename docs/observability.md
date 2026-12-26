@@ -402,6 +402,7 @@ Each test process caches the renderer path returned by Cargo.
 The deployment test reads the saved blocker command even when the Python package is absent.
 
 For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.
+For quoted private paths, it removes the whole path, including spaces, from the saved page, latest page and checkup copy.
 The indexed HTML, latest page and checkup copy use the same bytes.
 A standalone log remains personal.
 Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
