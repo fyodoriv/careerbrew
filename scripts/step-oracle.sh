@@ -231,6 +231,11 @@ case "$mode" in
 record)
     # Later pins also contain old answers. Start each recording with an empty suite.
     git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+    # A missing sitecustomize silently disables Python's model guard.
+    # tests/__init__.py makes the checkout own the archive import.
+    for helper in tests/__init__.py tests/oracles/{model_guard/sitecustomize,legacy_archive}.py; do
+        [[ -f "$scratch/$helper" ]] || { echo "Missing pinned $helper" >&2; exit 1; }
+    done
     mkdir -p "$scratch/$fixtures"
     # #2244 moved the peer source paths, which `peer status` prints (#2480).
     peers="$scratch/src/careerbrew/peers.py"
