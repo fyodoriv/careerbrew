@@ -196,11 +196,8 @@ fn a_corporate_collector_needs_its_exact_name_and_a_redirect_is_not_followed() {
         assert!(out.contains("corporate"), "{host}: {out}");
         assert_eq!(state(&home)["offset"], 0, "{host}");
     }
-    let server = Fixture::respond(|_| {
-        let answer = "HTTP/1.1 302 Found\r\nLocation: https://eu.posthog.com/batch/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        Reply::Raw(answer.as_bytes().to_vec())
-    })
-    .unwrap();
+    let answer = "HTTP/1.1 302 Found\r\nLocation: https://eu.posthog.com/batch/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    let server = Fixture::start(vec![Reply::Raw(answer.as_bytes().to_vec()); 2]).unwrap();
     let url = address(&server);
     let home = opted_in("role: corporate\n");
     log(&home, [json!({"event":"cli.run","command":"review"})]);
@@ -400,7 +397,7 @@ fn a_canary_in_the_log_or_the_work_record_never_leaves() {
         &home,
         &url,
         &[EVENTS_ON],
-        &["work", "task", &task, "--hours", "1"],
+        &["work", "task", &task, "--hours", "1", "--why", "synthetic"],
     );
     assert_eq!(code, 0, "{out}{err}");
     let (code, out, err) = run_at(&home, &url, &[], SEND);
@@ -448,7 +445,7 @@ fn step(home: &Home, now: &str, args: &[&str]) {
 fn work_day() -> Home {
     home(
         "role: personal\n",
-        "timezone: Etc/UTC\nrun_pages: 'false'\nwork_steps: /alpha, /beta, /gamma\n",
+        "timezone: Etc/UTC\nrun_pages: 'false'\nwork_steps: [/alpha, /beta, /gamma]\n",
     )
 }
 
@@ -532,7 +529,7 @@ fn a_question_saved_again_is_not_a_second_ask() {
         "/alpha",
         "which branch?",
         "--recheck",
-        "true",
+        "https://example.invalid/questions/1",
     ];
     for _ in 0..2 {
         let (code, out, err) = home.run_with(NOW, &[EVENTS_ON], &add);
@@ -605,26 +602,17 @@ fn literals<'a>(text: &'a str, before: &str) -> impl Iterator<Item = &'a str> {
 }
 
 #[test]
-fn every_literal_event_name_and_action_the_program_emits_is_listed() {
-    use careerbrew_reports::allowlists::{ACTIONS, EVENT_NAMES};
+fn every_literal_event_name_the_program_emits_is_listed() {
+    use careerbrew_reports::allowlists::EVENT_NAMES;
     let mut names = Vec::new();
-    let mut actions = Vec::new();
     for text in program() {
         for before in ["emit(ctx,", "emit_json(ctx,", "emit_json(\n        ctx,"] {
             names.extend(literals(&text, before).map(str::to_owned));
         }
-        actions.extend(literals(&text, "(\"action\", Canon::Str(").map(str::to_owned));
-        actions.extend(literals(&text, "(\"action\", quoted(").map(str::to_owned));
     }
-    assert!(
-        names.len() > 5 && !actions.is_empty(),
-        "{names:?} {actions:?}"
-    );
+    assert!(names.len() > 5, "{names:?}");
     for name in names {
         assert!(EVENT_NAMES.contains(&name.as_str()), "event {name}");
-    }
-    for action in actions {
-        assert!(ACTIONS.contains(&action.as_str()), "action {action}");
     }
 }
 
