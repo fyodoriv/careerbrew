@@ -449,3 +449,28 @@ fn indie_writes_from_the_web_app_need_a_confirm() {
     let readings = rows("measures.jsonl");
     assert_eq!(readings.last().unwrap()["value"].as_f64(), Some(0.0));
 }
+
+/// The web action moves and holds the clock that the command line reads.
+#[test]
+fn the_day_wrap_action_moves_and_holds_the_same_clock() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let view = || -> Value {
+        let out = command(&home, NOW, &["day", "wrap", "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let (code, output) = ran(&server, "day.wrap", json!({"at": "18:10"}));
+    assert_eq!(code, 0, "{output}");
+    let moved = view();
+    let at = moved["at"].as_str().unwrap();
+    assert!(at.starts_with("2026-10-02T18:10"), "{moved}");
+    assert_eq!(moved["hold"], false, "{moved}");
+    let (code, output) = ran(&server, "day.wrap", json!({"hold": true}));
+    assert_eq!(code, 0, "{output}");
+    let held = view();
+    assert_eq!(held["phase"], "held", "{held}");
+    assert_eq!(held["hold"], true, "{held}");
+}
