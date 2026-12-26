@@ -287,7 +287,7 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
 Only an install without `uv` writes the native command, because some inputs still need Python.
-For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. Setup keeps its own exit code if telemetry cannot run.
+For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 
 To use the native command from any folder:
 

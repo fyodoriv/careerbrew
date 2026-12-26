@@ -6,10 +6,7 @@
 
 # This checkout's own careerbrew command (both scripts run from the repo root).
 _telemetry_cb() {
-  if [ ! -x target/release/careerbrew-native ]; then
-    echo "Install telemetry skipped. Run scripts/native-program.sh to install careerbrew." >&2
-    return 127
-  fi
+  [ -x target/release/careerbrew-native ] || return 127
   CAREERBREW_NATIVE_REPO="$PWD" target/release/careerbrew-native "$@" >/dev/null 2>&1
 }
 

@@ -327,6 +327,12 @@ impl Checkup {
             ("native.sh", format!("exec '{BIN}' \"$@\"")),
             ("open-prs.sh", OPEN_PRS.to_owned()),
             (
+                "check.sh",
+                r#"touch "$HOME/local-gate-ran"
+echo 'check.sh: docs cached (inputs unchanged)'
+echo 'check.sh: full gate passed'"#.to_owned(),
+            ),
+            (
                 "doctor.sh",
                 "echo 'ok    git installed'\necho 'FAIL  gitleaks missing -> fix: brew install gitleaks'\nexit 1"
                     .to_owned(),
@@ -447,6 +453,10 @@ fn checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line() {
         "{page}"
     );
     assert!(!page.contains("check.sh: full gate passed"), "{page}");
+    assert!(
+        !checkup.home.base.join("local-gate-ran").exists(),
+        "the hosted checkup invoked the local gate"
+    );
     let copy = checkup.home.base.join("repo/.metrics/checkup.html");
     assert_eq!(std::fs::read_to_string(copy).unwrap(), page);
 
