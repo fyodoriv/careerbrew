@@ -145,7 +145,22 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
     if matches!(side, Side::Python) {
         cmd.env("CAREERBREW_NATIVE", "off");
     }
-    let output = cmd.output().unwrap();
+    // A turn that hands over in the loop is never counted, so the loop
+    // would not end by itself.
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() > ends {
+            child.kill().unwrap();
+            break child.wait().unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -153,7 +168,7 @@ fn one_turn(h: &Home, side: &Side) -> Observed {
         .map(|row| mask_event(&normalize(row)))
         .collect();
     Observed {
-        code: output.status.code(),
+        code: status.code(),
         stdout: String::new(),
         files: turn_files(h),
         events,
@@ -273,6 +288,15 @@ fn same_turn(h: &Home, label: &str) {
         "{label}: no cycle"
     );
     assert_eq!(oracle::result(&direct), want, "{label}: the turn natively");
+}
+
+/// `day/watch.json` as compact JSON, sealed or not.
+fn state_text(h: &Home) -> String {
+    let mut text = String::new();
+    edit_state(h, |state| {
+        text = serde_json::to_string(state).unwrap();
+    });
+    text
 }
 
 /// Edit `day/watch.json`, sealed or not.
@@ -1204,9 +1228,17 @@ fn a_work_turn_with_broken_notices_is_like_python() {
         }
         edit_state(&h, |state| {
             state.insert("state".into(), "on".into());
+            if rebuild {
+                state.remove("last_inbox");
+            }
         });
         age_cursors(&h);
         same_turn(&h, id);
+        if rebuild {
+            // The stored inbox is counted, so the count is saved again.
+            let state = state_text(&h);
+            assert!(state.contains(r#""last_inbox":"1:0""#), "{state}");
+        }
     }
 }
 

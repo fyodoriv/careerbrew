@@ -55,18 +55,14 @@ fn rows_of(store: &Store<'_>, path: &Path) -> Option<Vec<Value>> {
 }
 
 /// The saved notices are no JSON for Python either. Its notify step fails,
-/// and its inbox step when the turn rebuilds; the other steps run. A text
-/// that only Python's parser may take stays with Python.
+/// and its inbox step when the turn rebuilds; the other steps run. A file
+/// with Python's JSON grammar that Rust cannot hold is not broken.
 pub(in crate::steps) fn broken_notices(store: &Store<'_>, root: &Path) -> bool {
     let path = root.join("day/notifications.json");
     let Ok(Some(text)) = store.read_text(&path, None, false) else {
         return false;
     };
-    !["NaN", "Infinity", "\\u"]
-        .iter()
-        .any(|odd| text.contains(odd))
-        && serde_json::from_str::<serde_json::Value>(&text)
-            .is_err_and(|error| error.is_syntax() || error.is_eof())
+    !careerbrew_vault::json_yaml::is_python_json(&text)
 }
 
 /// The feed-rule proposals: from the marks, the dismissed ask notices and
