@@ -1638,13 +1638,13 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     `argparse.ArgumentParser` for the form fields and a handler that takes
     its parsed namespace, prints output, and returns an integer exit code.
     Set `confirm` to a description of the effect when confirmation is needed.
-    Run `cargo xtask gen-registry`. The catalog row contains
+    Run `cargo xtask gen-registry --python .venv/bin/python`. The catalog row contains
     `route`. POST JSON such as `{"values":{"count":2}}` to that route on the
     authenticated local web app. Include `"confirm": true` after approval
     when required. The handler must produce output suitable for agents. In
     the feature’s Playwright story, POST to the literal route with
     `await page.request.post(...)` so the action coverage check can find it.
-  - `cargo xtask gen-registry` (`xtask/src/gen_registry.rs`; it reads the
+  - `cargo xtask gen-registry --python <python>` (`xtask/src/gen_registry.rs`; it reads the
     argparse tree with the Python in `gen_registry/export.rs`) combines CLI leaves and web-only declarations
     and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
@@ -1669,6 +1669,10 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     help text and a route line; the Python minor version matches
     `.python-version`). The gate step `registry` runs
     `cargo xtask gen-registry --check` and prints the fix line.
+    Since #2249 the gate step starts no Python: it checks that the committed
+    files agree with each other. Only `xtask/tests/gen_registry.rs` (the
+    hosted `xtask` job) still compares them with the live parser, with the
+    `.venv` Python; `step_registry.rs` replays recorded parser answers.
   - `careerbrew actions --json` output did not change, so the frozen capture
     references stay as they are.
   - The pilot binary exists: crate `crates/cbcli` (package `careerbrew-cli`,
@@ -1768,7 +1772,7 @@ value exits 64, so Python runs and keeps its own behavior.
 
 #### Catalog successors
 
-After editing the CLI, regenerate its registry with `cargo xtask gen-registry`.
+After editing the CLI, regenerate its registry with `cargo xtask gen-registry --python .venv/bin/python`.
 Run `cargo xtask catalog-successor <name>` with a new lowercase name such as
 `review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
 The first entry pins the current action and HTTP files, action count and Python source count.
