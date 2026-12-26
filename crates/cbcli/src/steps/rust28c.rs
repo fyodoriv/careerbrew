@@ -3114,16 +3114,6 @@ fn plain_task(obj: &serde_json::Map<String, serde_json::Value>, open: bool) -> O
     (!open || plain_title(obj.get("title")?.as_str()?)).then_some(())
 }
 
-/// None unless each of `ids` names a task the day log serves once it is open.
-pub(super) fn plain_once_open(root: &Path, ids: &[&str]) -> Option<()> {
-    let tasks = careerbrew_projects::priorities::load(root).ok()?;
-    for id in ids {
-        let task = tasks.iter().find(|task| task["id"].as_str() == Some(id))?;
-        plain_task(task.as_object()?, true)?;
-    }
-    Some(())
-}
-
 /// ASCII letters, spaces and `PLAIN_MARKS` only (no digit, so no ticket
 /// key, PR number, task id, estimate or claim), and no word a content
 /// check reads.
