@@ -63,13 +63,25 @@ impl Record {
 
 pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
     let record = Record::read(store, root, "work/tasks.yaml")?;
-    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text())? else {
+    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text(), &[])? else {
         return None;
     };
     let Canon::List(rows) = field(&top, "tasks")? else {
         return None;
     };
     let mut seen = std::collections::BTreeSet::new();
+    // Reserve the ids of existing tasks first, even if a proposal precedes
+    // its namesake in file order. Only the proposal needs a new id.
+    if matches!(reader, Reader::Inbox { .. }) {
+        for row in rows {
+            let Canon::Map(fields) = row else { continue };
+            if !matches!(field(fields, "status"), Some(Canon::Str(s)) if s == "proposed") {
+                if let Some(Canon::Str(id)) = field(fields, "id") {
+                    seen.insert(id);
+                }
+            }
+        }
+    }
     for (i, row) in rows.iter().enumerate() {
         let Canon::Map(fields) = row else { continue };
         let get = |key| field(fields, key);
@@ -126,7 +138,7 @@ pub fn tasks(store: &Store, root: &Path, reader: Reader) -> Option<String> {
 
 pub fn goals(store: &Store, root: &Path) -> Option<String> {
     let record = Record::read(store, root, "goals.yaml")?;
-    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text())? else {
+    let Canon::Map(top) = json_yaml::diagnostic_yaml(record.text(), &["minutes_per_day"])? else {
         return None;
     };
     let (list, rows) = match field(&top, "queue") {

@@ -131,7 +131,7 @@ fn damaged_tasks_and_goals_stop_before_planning() {
             "line 3: topics must be a list of texts (fix: write topics as a list of quoted texts)",
         );
     }
-    for minutes in ["'1_000'", "1000001", "'2000000'", "1.0e+19"] {
+    for minutes in ["1_000", "'1_000'", "1000001", "'2000000'", "1.0e+19"] {
         refuses(GOALS, &format!("queue:\n- kind: custom\n  minutes_per_day: {minutes}\n"), ALL,
             "line 3: minutes_per_day must be a whole number from 10 to 600 (fix: write minutes_per_day: 30)");
     }
@@ -189,6 +189,15 @@ fn proposed_ids_are_text_and_unique() {
             "line 2: id must be text (fix: give the task a unique text id)",
         );
     }
+    refuses(
+        TASKS,
+        &format!(
+            "tasks:\n{}- {{id: t001, title: Existing, status: open}}\n",
+            row("t001")
+        ),
+        &["inbox"],
+        "line 2: id repeats another task id (fix: give the task a unique text id)",
+    );
     let home = refuses(
         TASKS,
         &format!("tasks:\n{0}{0}", row("t001")),
