@@ -665,34 +665,35 @@ fn a_start_on_a_clean_home_runs_no_python() {
     let machine = machine();
     machine.install();
     let mut seen = String::new();
-    for (extra, zone) in [
-        (&["--no-watch", "--no-refresh"][..], ""),
-        (&["--no-watch"][..], ""),
-        (&["--no-refresh"][..], ""),
-        (&["--no-watch", "--no-refresh"][..], "UTC"),
-        (&[][..], "UTC"),
-    ] {
-        let mut command = machine.command(machine.launcher());
-        command.args(["start", "--no-web"]).args(extra);
-        if !zone.is_empty() {
-            command.env("TZ", zone).env("LANG", "C.UTF-8").env("USER", "t");
+    let mut probe = |label: &str| {
+        for args in [
+            &["day", "watch", "status"][..],
+            &["day", "watch", "off"],
+            &["start", "--no-web", "--no-watch", "--no-refresh"],
+        ] {
+            let done = machine.command(machine.launcher()).args(args).output().unwrap();
+            let all = text(&done);
+            seen.push_str(&format!(
+                "PROBE {label} {args:?} {:?} {}\n",
+                done.status.code(),
+                all.lines().skip(1).take(2).collect::<Vec<_>>().join(" / ")
+            ));
         }
-        let done = command.output().unwrap();
-        seen.push_str(&format!(
-            "PROBE {extra:?} zone={zone} exit {:?}\n",
-            done.status.code()
-        ));
-        let off = machine
-            .command(machine.launcher())
-            .args(["day", "watch", "off"])
-            .output()
-            .unwrap();
-        seen.push_str(&format!("PROBE off {:?}\n", off.status.code()));
+    };
+    probe("as-installed");
+    for file in [
+        "mail.yaml",
+        "day/calendars.yaml",
+        "work/sources.yaml",
+        "sensitive-terms.txt",
+        "settings.yaml",
+        "profile.yaml",
+        "machine.yaml",
+    ] {
+        std::fs::remove_file(machine.checkout.join("private").join(file)).unwrap();
+        probe(&format!("without {file}"));
     }
-    let files = ok(machine
-        .command("find")
-        .args(["private", "-type", "f", "-not", "-name", "*.key"]));
-    panic!("{seen}{files}");
+    panic!("{seen}");
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),
