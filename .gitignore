@@ -786,6 +786,7 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/seal_linked_notes.rs
 !/crates/cbcli/tests/seal_sync_notes.rs
 # The ready program (#2251)
 !/crates/cbcli/tests/ready_program.rs

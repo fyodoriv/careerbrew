@@ -2854,14 +2854,6 @@ fn seal_is_certain(root: &Path, log: &Path) -> bool {
         && log.starts_with(root) == log.starts_with(&real)
 }
 
-/// True when notes that do not exist yet get the seal that Python gives
-/// them. Outside the data root both write plain text. Inside it the store
-/// must recognise the path by its text, or it would write them unsealed.
-fn new_notes_are_certain(root: &Path, notes: &Path) -> bool {
-    !notes.components().any(|part| part == Component::ParentDir)
-        && (!careerbrew_setup::inside(notes, root) || seal_is_certain(root, notes))
-}
-
 /// The error of `projects.memory_path` for a `MEMORY.md` index; `expanded`
 /// is `typed` with the home folder filled in.
 fn index_refusal(name: &str, typed: &str, expanded: &str) -> Option<String> {
@@ -5330,9 +5322,6 @@ pub(super) fn sync_ready(ctx: &Ctx, show: bool) -> Option<SyncReady> {
             let file = ctx.root.join(expanded);
             // Not written yet: the synchronizer starts it when a note fits.
             if absent(&file) {
-                if !new_notes_are_certain(&ctx.root, &file) {
-                    return None;
-                }
                 has_memory = true;
                 continue;
             }
@@ -8825,25 +8814,6 @@ mod competing_writer {
         assert!(serve(command, &parsed, &ctx).is_none());
         assert!(REPLACE.take().is_none(), "did not reach the lock");
         assert_eq!(fs::read_to_string(path).unwrap(), changed);
-    }
-
-    #[test]
-    fn new_notes_reached_through_a_link_are_not_certain() {
-        let home = tempfile::tempdir().unwrap();
-        let home = home.path().canonicalize().unwrap();
-        let root = home.join("records");
-        fs::create_dir_all(root.join("work")).unwrap();
-        std::os::unix::fs::symlink(&root, home.join("alias")).unwrap();
-        for (notes, certain) in [
-            ("records/work/new.md", true),
-            ("elsewhere/new.md", true),
-            ("alias/work/new.md", false),
-            ("records/work/../new.md", false),
-            ("gone/../records/new.md", false),
-        ] {
-            let got = super::new_notes_are_certain(&root, &home.join(notes));
-            assert_eq!(got, certain, "{notes}");
-        }
     }
 
     #[test]
