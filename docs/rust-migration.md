@@ -7786,8 +7786,8 @@ checks the prior mapping again under that lock. Priority show only reads.
 
 `config set`, `config unset`, `time baseline`, the personal telemetry
 consent commands, project priority edits and web config check the raw settings
-before writing (#2201). They hand off raw control characters and an unindented
-tab-only line between settings. A trailing tab after a value can be valid YAML.
+before writing (#2201). They hand off raw control characters and tab-only lines
+that cannot be placed safely. A tab inside a scalar can be valid YAML.
 The settings-write audit remains open for plugin lifecycle, corporate telemetry,
 team selection and other direct settings writes.
 

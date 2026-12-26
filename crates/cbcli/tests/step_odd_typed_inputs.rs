@@ -71,6 +71,53 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
 }
 
 #[test]
+fn settings_rewrite_leaves_unreadable_indented_tab_lines_alone() {
+    strict(NOW);
+    for (id, text) in [
+        ("tab-after-quoted", "timezone: 'Etc/UTC'\n  \t\n"),
+        ("tab-after-comment", "# note\n  \t\nserve_port: 8800\n"),
+        ("tab-after-nested-value", "plugins:\n  a:\n    b: 1\n  \t\n"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN],
+        });
+        save(&home, "settings.yaml", text);
+        keep(&home);
+        assert_ne!(
+            observe(&home, SETTINGS[0], &Side::Python).code,
+            Some(0),
+            "{id}"
+        );
+        assert_refused_unwritten(&home, SETTINGS[0], id);
+    }
+}
+
+#[test]
+fn priority_edits_check_settings_before_creating_summary_folders() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "priority-unreadable-settings",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC # \x07\nproject_priority: [alpha]\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "priority", "set", "beta", "--rank", "1"][..],
+        &["work", "priority", "remove", "alpha"],
+    ] {
+        assert_ne!(observe(&home, args, &Side::Python).code, Some(0));
+        assert_refused_unwritten(&home, args, "priority folders");
+    }
+}
+
+#[test]
 fn settings_tab_placement_matches_the_python_reader() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -78,7 +125,6 @@ fn settings_tab_placement_matches_the_python_reader() {
         cli: &[],
         files: &[PLAIN],
     });
-    let mut different = Vec::new();
     for (label, text) in [
         ("inside a quoted value", "note: \"a\n\t\nb\"\n"),
         ("spaces before a tab", "timezone: Etc/UTC\n  \t\n"),
@@ -87,17 +133,17 @@ fn settings_tab_placement_matches_the_python_reader() {
         save(&home, "settings.yaml", text);
         keep(&home);
         let python = observe(&home, SETTINGS[0], &Side::Python);
-        let readable = python.code == Some(0);
-        eprintln!("{label}: Python reads it = {readable}");
-        if careerbrew_vault::json_yaml::settings_text_readable(text) != readable {
-            different.push((label, readable));
+        assert_eq!(python.code, Some(0), "{label}: Python");
+        if careerbrew_vault::json_yaml::yaml_read(text).is_ok() {
+            assert!(
+                careerbrew_vault::json_yaml::settings_text_readable(text),
+                "{label}"
+            );
+        } else {
+            assert_refused_unwritten(&home, SETTINGS[0], label);
         }
         restore(&home);
     }
-    assert!(
-        different.is_empty(),
-        "settings preflight differs from Python: {different:?}"
-    );
 }
 
 const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;

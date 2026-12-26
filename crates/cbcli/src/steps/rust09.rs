@@ -1015,7 +1015,6 @@ mod priority {
     }
 
     fn write(ctx: &Ctx, settings: &Settings, list: Option<&[String]>) -> Option<()> {
-        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &settings.vault.store())?;
         let value = list.map(|items| Canon::List(items.iter().cloned().map(Canon::Str).collect()));
         edit_setting(
             &ctx.root,
@@ -1080,6 +1079,7 @@ mod priority {
             Err(message) => return value_error(ctx, &format!("{KEY}: {message}")),
         };
         let after: Vec<Entry> = list.iter().map(|text| entry_of(text)).collect();
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &settings.vault.store())?;
         let counts = summary(ctx, settings, &after)?;
         write(ctx, settings, Some(&list))?;
         work::emit(ctx, "config.set", &[("status", quote("ok"))]);
@@ -1128,6 +1128,7 @@ mod priority {
         } else {
             entries(settings.defaults.as_ref())?
         };
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &settings.vault.store())?;
         let counts = summary(ctx, settings, &after)?;
         write(ctx, settings, list.as_deref())?;
         if list.is_some() {

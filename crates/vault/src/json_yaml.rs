@@ -843,37 +843,85 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
-/// Catch raw control characters and unindented tab-only lines that the
+/// Catch raw control characters and ambiguous tab-only lines that the
 /// native settings parser might otherwise accept. The parser still checks
 /// the rest of the YAML.
 pub fn settings_text_readable(text: &str) -> bool {
     if text.chars().any(|c| c != '\t' && unreadable(c)) {
         return false;
     }
-    let mut tab_lines: Vec<_> = text
-        .lines()
+    let text = unmarked(text);
+    let lines: Vec<_> = text.lines().collect();
+    let mut tab_lines: Vec<_> = lines
+        .iter()
         .enumerate()
-        .filter(|(_, line)| line.starts_with('\t') && line.trim_matches([' ', '\t']).is_empty())
-        .map(|(line, _)| line + 1)
+        .filter_map(|(index, line)| {
+            if !line.contains('\t') || !line.trim_matches([' ', '\t']).is_empty() {
+                return None;
+            }
+            let after_plain_value =
+                line.starts_with(' ') && index > 0 && top_level_plain_pair(lines[index - 1]);
+            (!after_plain_value).then_some(index + 1)
+        })
         .collect();
     if tab_lines.is_empty() {
         return true;
     }
-    let text = unmarked(text);
-    let mut scanner = Scanner::new(text.chars());
-    for Token(mark, kind) in scanner.by_ref() {
-        if matches!(
-            kind,
-            TokenType::Scalar(TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted, _)
-        ) {
-            if let Some(end) = quoted_end_line(text, mark) {
-                tab_lines.retain(|&line| line <= mark.line() || line > end);
+    for Token(mark, kind) in Scanner::new(text.chars()) {
+        match kind {
+            TokenType::Scalar(TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted, _) => {
+                if let Some(end) = quoted_end_line(text, mark) {
+                    tab_lines.retain(|&line| line <= mark.line() || line > end);
+                }
             }
+            TokenType::Scalar(TScalarStyle::Literal | TScalarStyle::Folded, _) => {
+                if let Some((end, indent)) = block_scalar_extent(&lines, mark.line()) {
+                    tab_lines.retain(|&line| {
+                        line <= mark.line() || line > end || indentation(lines[line - 1]) < indent
+                    });
+                }
+            }
+            _ => {}
         }
     }
-    // A quoted value can use indentation Python accepts but this scanner
-    // rejects. Leave that to the regular parser, which uses the same scanner.
-    tab_lines.is_empty() || scanner.get_error().is_some()
+    tab_lines.is_empty()
+}
+
+/// PyYAML can consume an indented tab as trailing space after a top-level
+/// plain value. Restrict the proof to a single bare word.
+fn top_level_plain_pair(line: &str) -> bool {
+    let Some((key, value)) = line.split_once(": ") else {
+        return false;
+    };
+    !key.is_empty()
+        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'-' | b'.'))
+}
+
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// The body of a block scalar with implicit indentation, in source lines.
+fn block_scalar_extent(lines: &[&str], start: usize) -> Option<(usize, usize)> {
+    let header = lines.get(start.checked_sub(1)?)?;
+    if !header.trim_end().ends_with(['|', '>']) {
+        return None;
+    }
+    let body = lines.get(start..)?;
+    let blank = |line: &str| line.trim_matches([' ', '\t']).is_empty();
+    let indent = indentation(body.iter().find(|line| !blank(line))?);
+    if indent <= indentation(header) {
+        return None;
+    }
+    let len = body
+        .iter()
+        .take_while(|line| blank(line) || indentation(line) >= indent)
+        .count();
+    Some((start + len, indent))
 }
 
 fn quoted_end_line(text: &str, start: Marker) -> Option<usize> {
