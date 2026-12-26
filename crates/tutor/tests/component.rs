@@ -7,6 +7,32 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+#[test]
+fn every_committed_card_matches_the_pinned_python_loader() {
+    let _guard = lock();
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let recorded: Value = serde_json::from_slice(
+        &std::fs::read(repo.join("crates/cbcli/tests/common/oracle/step_yaml_reader.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let expected = recorded["cases"]["committed-deck"]["answer"]
+        .as_array()
+        .unwrap();
+    let cards = public::load(&repo.join("knowledge/cards")).unwrap();
+    assert!(cards.len() > 100);
+    assert_eq!(cards.len(), expected.len());
+    for (mut card, want) in cards.into_iter().zip(expected) {
+        card.sort_all_objects();
+        assert_eq!(
+            careerbrew_policy::canary::sha256_hex(&card.to_string()),
+            want.as_str().unwrap(),
+            "card {}",
+            card["id"]
+        );
+    }
+}
+
 /// Tests that set the process environment or the fuzz source hold this lock.
 static ENV: Mutex<()> = Mutex::new(());
 

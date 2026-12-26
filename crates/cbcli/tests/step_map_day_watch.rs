@@ -73,7 +73,7 @@ fn asked(home: &Home, kind: &str, field: &str) -> Vec<String> {
     names
 }
 
-/// test_issue_185_signals.py: three skips in a row mute one kind of question
+/// feedback signals: three skips in a row mute one kind of question
 /// for one project, for 14 days.
 #[test]
 fn skipped_questions_stop_for_that_project_only() {
@@ -228,6 +228,22 @@ fn a_plugin_reads_the_weight_of_its_next_suggestions() {
     );
     let said = step(&home, &["day", "suggestions"]);
     assert!(said.contains("rank with weight 0.667"), "{said}");
+    let old: Vec<_> = (0..5)
+        .map(|n| suggestion_decision("demo", n, "dismissed", "2026-06-01"))
+        .collect();
+    std::fs::write(
+        home.data.join("day/inbox.json"),
+        json!({"items":old}).to_string(),
+    )
+    .unwrap();
+    let shown = common::observe_current(&home, &["day", "suggestions"], &common::Side::Native);
+    assert_eq!(shown.code, Some(0), "{shown:?}");
+    assert!(
+        shown
+            .stdout
+            .contains("demo: next suggestions rank with weight 1.0 "),
+        "{shown:?}"
+    );
 }
 
 /// Accept, dismiss and answer each keep the time of the decision.

@@ -18,7 +18,7 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
     fs::create_dir(&commands).unwrap();
     fs::create_dir_all(source.join("commands")).unwrap();
     let script = bin.join("agentbrew");
-    fs::write(&script, "#!/bin/sh\ntest \"$*\" = 'sync --only commands' && test -f Agentfile.yaml || exit 2\necho sync >> \"$HOME/calls\"\nif [ -f \"$HOME/refuse\" ]; then echo SYNTH-PRIVATE-DEPLOYER-PAYLOAD; exit 1; fi\n").unwrap();
+    fs::write(&script, "#!/bin/sh\ntest \"$*\" = 'sync --only commands' && test -f Agentfile.yaml || exit 2\ntest \"$PWD\" = \"$HOME/data/agentbrew\" || exit 3\necho sync >> \"$HOME/calls\"\nif [ -f \"$HOME/refuse\" ]; then echo SYNTH-PRIVATE-DEPLOYER-PAYLOAD; exit 1; fi\n").unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     let manifest = source.join("careerbrew-plugin.yaml");
     fs::write(
@@ -52,11 +52,21 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
     assert_eq!(fs::read_to_string(&legacy).unwrap(), "owner edit");
     assert!(!home.data.join("plugins/map-commands").exists());
     fs::remove_file(&legacy).unwrap();
+    fs::remove_dir(&commands).unwrap();
 
     run(&add, 0);
     let fragment = || home.read("agentbrew/Agentfile.yaml");
     let installed = home.data.join("plugins/map-commands");
-    assert!(fragment().contains(installed.join("commands/selected.md").to_str().unwrap()));
+    let declared = || {
+        let yaml = careerbrew_vault::pyyaml_read::read(&fragment()).unwrap();
+        let text = careerbrew_vault::json_yaml::json_write(&yaml).unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["commands"].clone()
+    };
+    assert_eq!(
+        declared(),
+        serde_json::json!([installed.join("commands/selected.md")])
+    );
+    assert!(!commands.exists());
     assert!(!fragment().contains("unselected"));
     assert!(!legacy.exists());
     fs::write(
@@ -77,6 +87,8 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
     assert!(refused.contains("could not finish removing"), "{refused}");
     fs::remove_file(home.base.join("refuse")).unwrap();
     run(&["plugin", "refresh"], 0);
+    assert_eq!(declared(), serde_json::json!([]));
+    assert!(!commands.exists());
     assert_eq!(fragment(), "commands: []\n");
     assert!(!installed.exists());
     assert_eq!(
@@ -86,7 +98,13 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
 
     run(&add, 0);
     assert!(fragment().contains("commands/new.md"));
+    assert_eq!(
+        declared(),
+        serde_json::json!([installed.join("commands/new.md")])
+    );
+    assert!(!commands.exists());
     run(&["plugin", "remove", "map-commands"], 0);
+    assert!(!commands.exists());
     assert_eq!(fragment(), "commands: []\n");
     assert!(!installed.exists());
     assert_eq!(
@@ -175,9 +193,13 @@ fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
             format!("name: map-commands\nversion: '1'\nprovides: {{commands: '{pattern}'}}\n"),
         )
         .unwrap();
+        let legacy = home.base.join("legacy");
         let (code, out, err) = home.run_with(
             NOW,
-            &[("PATH", &path)],
+            &[
+                ("PATH", &path),
+                ("CAREERBREW_COMMANDS_DIR", legacy.to_str().unwrap()),
+            ],
             &["plugin", "add", source.to_str().unwrap()],
         );
         assert_eq!(code, 2, "{pattern}: {out}{err}");
@@ -188,6 +210,10 @@ fn a_command_symlink_and_an_outside_pattern_never_reach_deployment() {
         };
         assert!(out.contains(reason), "{pattern}: {out}{err}");
         assert!(!home.base.join("deployer-called").exists());
+        assert!(
+            !legacy.exists() || fs::read_dir(&legacy).unwrap().next().is_none(),
+            "{pattern}"
+        );
         assert!(!home.data.join("agentbrew/Agentfile.yaml").exists());
         assert!(!home.data.join("plugins/.staging").exists());
         assert!(!home.data.join("plugins/map-commands").exists());
@@ -422,6 +448,7 @@ fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     let archive = versions[0].join("acme-checkup.md");
     let sealed = fs::read(&archive).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    assert!(!sealed.windows(original.len()).any(|part| part == original));
     // `front` points this process at the synthetic home.
     let _ = home.front(NOW);
     let vault = careerbrew_vault::transfer::Context::from_env().unwrap();
