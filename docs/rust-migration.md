@@ -14539,7 +14539,16 @@ A damaged `work/memory-sync.json` fails only the `memory` source: the turn recor
 Python reads this variable only for the company and source files.
 So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0`, as the browser tests do.
 Any other value still goes to Python.
-The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
+
+### Start and watch after browser setup (#2167)
+
+The browser seed adds a personal Slack connector after its first watch cycle.
+The next cycle used to hand over because refresh planning only accepted GitHub.
+Before any work starts, native checks the Slack token reference and optional query.
+The existing collector then reads the token and saves the evidence.
+
+`python_need::census_seeded` requires every seed command, start, one explicit cycle and a background cycle to finish without Python.
+`step_rust29b::slack_gdocs_and_outlook` compares the Slack rows saved by start and watch with the evidence checked against the pinned Python answer.
 
 ### `day inbox` asks Jira once (#2340)
 

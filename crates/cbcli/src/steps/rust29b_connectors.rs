@@ -1221,11 +1221,16 @@ fn this_machine(netloc: &str) -> bool {
     })
 }
 
-/// True for a connector a watcher turn runs: the person's own `github` one,
+/// True for a connector a watcher turn runs: the person's own GitHub or Slack,
 /// with settings read here as Python reads them, so no setting stops the turn
 /// after its first write.
 pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
     let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
+    // Slack uses a fixed endpoint. Only the token reference and optional
+    // search query come from its settings. Resolve the token during collection.
+    if matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "slack") {
+        return origin == "user" && text("token") && opt_str(cfg, "query").is_ok();
+    }
     let api = match get(cfg, "api") {
         None => true,
         Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {
