@@ -29,7 +29,8 @@ struct Listener(Child, BufReader<ChildStdout>, PathBuf);
 impl Listener {
     fn new(flag: PathBuf) -> Self {
         std::fs::write(&flag, "").unwrap();
-        let script = "trap 'echo term' TERM; trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
+        let script =
+            "trap 'echo term' TERM; trap 'echo usr1' USR1; trap 'echo usr2' USR2; echo ready; \
                       while [ -e \"$0\" ]; do sleep 0.05; done; echo end";
         let mut child = Command::new("/bin/sh")
             .args(["-c", script])
