@@ -232,6 +232,8 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         json!({"applied": 2, "screen": 2, "onsite": 1, "offer": 0})
     );
     assert_eq!(got["baseline_funnel"]["offer"], 1);
+    assert_eq!(number(&got["values"]["applied-to-screen"]), 1.0);
+    assert_eq!(number(&got["values"]["screen-to-onsite"]), 0.5);
     for (stage, rows) in [
         ("applied", [1, 1, 0, 0]),
         ("screen", [0, 1, 1, 0]),
@@ -247,6 +249,7 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
     assert_eq!(number(&got["values"]["hours-per-offer"]), 3.0);
     assert_eq!(number(&got["values"]["weeks-to-offer"]), 2.0);
     assert_eq!(got["change_pct"]["hours-per-offer"], Value::Null);
+    assert_eq!(got["change_pct"]["weeks-to-offer"], Value::Null);
     assert_eq!(number(&got["used_pct"]["hours"]), 1.3);
     assert_eq!(number(&got["used_pct"]["weeks"]), 5.1);
     hours(&home, &[("2026-12-01", 10.0)]);
@@ -317,6 +320,7 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         apps(&home, &[("a", "offer", "2026-09-20")]);
         let got = jobs(&home, day, &["week"]);
         assert_eq!(tripped(&got, "past-target-hours")["tripped"], false);
+        assert_eq!(tripped(&got, "past-pivot-hours")["tripped"], false);
     }
     for (saved, target, pivot, source) in [
         (None, (78.0, 13.0), (117.0, 19.5), "factor"),
