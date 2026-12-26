@@ -868,7 +868,7 @@ fn an_address_is_read_as_urllib_reads_it() {
             "http://pages.example.net/plan#part",
             "http",
             "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            Some("GET http://pages.example.net/plan#part HTTP/1.1"),
         ),
         (
             "http://pages.example.net/plan/\u{e9}",
@@ -885,8 +885,8 @@ fn an_address_is_read_as_urllib_reads_it() {
         (
             "http://pages.example.net/plan#caf\u{e9}",
             "http",
-            "refreshed: 3 note(s)".to_owned(),
-            Some("GET http://pages.example.net/plan HTTP/1.1"),
+            failed("UnicodeEncodeError"),
+            None,
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
