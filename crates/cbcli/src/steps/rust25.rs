@@ -4225,8 +4225,9 @@ fn output_on_input<'a>(
     outputs: &[&'a str],
     inputs: &[&'a str],
 ) -> Option<(&'a str, &'a str)> {
-    // A hard link has a path of its own, so files that are there compare by
-    // device and inode.
+    // A hard link has a path of its own, so a file that is changed in place
+    // (the document, an appended log) compares by device and inode. The other
+    // outputs are replaced by a new file, which leaves the old one as it was.
     let inode = |rel: &str| {
         use std::os::unix::fs::MetadataExt;
         let meta = root.join(rel).metadata().ok()?;
@@ -4234,7 +4235,8 @@ fn output_on_input<'a>(
     };
     outputs.iter().find_map(|&output| {
         let end = landing(root, output)?;
-        let file = inode(output);
+        let in_place = output.ends_with(".md") || output.ends_with(".jsonl");
+        let file = inode(output).filter(|_| in_place);
         inputs
             .iter()
             .find(|&&input| {

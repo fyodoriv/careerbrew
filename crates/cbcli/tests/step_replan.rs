@@ -598,6 +598,25 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     );
 }
 
+/// The plan of today is replaced by a new file, so a hard link of it to the
+/// plan of yesterday loses nothing.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_today_hard_linked_to_yesterday_keeps_yesterday() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    let yesterday = home.data.join("day/plan-2026-11-19.json");
+    let before = br#"{"date": "2026-11-19", "schedule": []}"#;
+    std::fs::write(&yesterday, before).unwrap();
+    std::fs::hard_link(&yesterday, home.data.join("day/plan-2026-11-20.json")).unwrap();
+    let seen = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    assert_eq!(std::fs::read(&yesterday).unwrap(), before);
+}
+
 /// The promotion document and the metrics file link to one missing file.
 /// Python writes the document, adds a metrics row and then stops.
 #[cfg(unix)]
