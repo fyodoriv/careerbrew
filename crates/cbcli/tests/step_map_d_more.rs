@@ -414,9 +414,10 @@ fn focus_blocks_and_the_dashboard_keep_an_older_invalid_due_date() {
     );
     let expected = python(&home, "old-due-views", code);
     // The effect: the task with the invalid date is still shown.
+    let today = expected["today"].to_string();
     assert!(
-        expected["month"].to_string().contains("Legacy words"),
-        "{expected}"
+        today.contains("Legacy words") && today.contains("(impact 3 + urgency 3) / sqrt(5h)"),
+        "{today}"
     );
 }
 
