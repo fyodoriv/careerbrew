@@ -610,6 +610,76 @@ fn weekly_metrics_export_keeps_its_file_private_and_replaces_a_hard_link() {
     assert!(payload["metrics"].is_object());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn weekly_export_refuses_links_changed_during_the_writers_collection() {
+    use careerbrew_vault::lock::{acquire_exact, lock_path};
+    use std::{
+        fs,
+        os::unix::fs::symlink,
+        process::{Command, Stdio},
+    };
+
+    strict(NOW);
+    for parent in [true, false] {
+        let h = home("weekly-link-change", &[SHARE_ON, PLAIN, ID], true);
+        let protected = h.data.join("work");
+        fs::create_dir_all(&protected).unwrap();
+        let original = protected.join("existing.json");
+        fs::write(&original, "synthetic original").unwrap();
+        let external = h.home.join("external");
+        fs::create_dir(&external).unwrap();
+        let link = h.home.join("export");
+        symlink(&external, &link).unwrap();
+        let output = external.join("weekly-2026-W47.json");
+
+        // The CLI and the writer each append one review. Keep the first
+        // open file locked while giving the second append its own lock.
+        let review = h.data.join("review.jsonl");
+        let path = lock_path(&review);
+        let first = acquire_exact(&path).unwrap();
+        let mut cmd = Command::new(BIN);
+        base(&mut cmd, &h);
+        let child = cmd
+            .args(["metrics", "weekly"])
+            .env("CAREERBREW_METRICS_DIR", &link)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert!(waiting_on_lock(&child, &path));
+        fs::rename(&path, h.data.join("first.lock")).unwrap();
+        let second = acquire_exact(&path).unwrap();
+        drop(first);
+        assert!(waiting_on_lock(&child, &path));
+        assert_eq!(fs::read_to_string(&review).unwrap().lines().count(), 1);
+        if parent {
+            fs::remove_file(&link).unwrap();
+            symlink(&protected, &link).unwrap();
+        } else {
+            symlink(&original, &output).unwrap();
+        }
+        drop(second);
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+        assert!(
+            result
+                .stdout
+                .starts_with(b"error: could not write weekly metrics"),
+            "{result:?}"
+        );
+        assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 2);
+        assert_eq!(fs::read_to_string(original).unwrap(), "synthetic original");
+        assert_eq!(fs::read_dir(protected).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_dir(external).unwrap().count(),
+            usize::from(!parent)
+        );
+        if !parent {
+            assert!(output.is_symlink());
+        }
+    }
+}
+
 #[test]
 fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     use std::{fs, os::unix::fs::symlink, process::Command};
@@ -673,4 +743,16 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     );
     assert!(output_link.is_symlink());
     assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+    // The CLI collects once before calling the writer. A refused link must
+    // prevent the writer's own collection and its extra saved review.
+    let rows = fs::read_to_string(&review).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&rows).unwrap();
+    assert!(row["values"].is_object());
+    assert_eq!(fs::read_dir(&external).unwrap().count(), 1);
+
+    fs::remove_file(&output_link).unwrap();
+    let allowed = cmd.output().unwrap();
+    assert!(allowed.status.success(), "{allowed:?}");
+    assert_eq!(fs::read_to_string(review).unwrap().lines().count(), 3);
+    assert!(output_link.is_file());
 }
