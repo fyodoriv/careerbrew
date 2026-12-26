@@ -896,10 +896,13 @@ fn learn_list_names_what_is_wrong_in_a_project() {
     ];
     for &(file, bytes, problem) in cases {
         let want = format!("error: learn/alpha/{file} {problem} {fix}");
-        assert_one_sentence(&home, args, &want, || write(file, bytes));
+        let key = format!("named/{file}/{}", String::from_utf8_lossy(bytes));
+        let input = serde_json::json!([NOW, file, bytes]);
+        named_where_python_stops(&home, args, &key, input, &want, &|| write(file, bytes));
     }
     let want = format!("error: learn/alpha/{deck} is a folder, not a file {fix}");
-    assert_one_sentence(&home, args, &want, || {
+    let input = serde_json::json!([NOW, deck, "folder"]);
+    named_where_python_stops(&home, args, "named/deck-folder", input, &want, &|| {
         std::fs::create_dir_all(project.join(deck)).unwrap();
     });
     // A file the app cannot open is no damaged file: Python says it.
@@ -933,9 +936,52 @@ fn left_to_python(
     assert_hands_over_damaged(home, args, key, change);
 }
 
-/// Each of these forms Python reads, so none gets a sentence (#2275).
+/// Native names the damage in one sentence, and Python stops on the same home.
+fn named_where_python_stops(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    want: &str,
+    damage: &dyn Fn(),
+) {
+    assert_one_sentence(home, args, want, damage);
+    let stops = oracle::answer(key, input, || {
+        restore(home);
+        damage();
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        serde_json::json!(
+            !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+        )
+    });
+    assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
+}
+
+/// Native serves this input with the recorded Python answer (#2380).
+fn served(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    change: &dyn Fn(),
+) -> String {
+    let run = |side: &Side| {
+        restore(home);
+        change();
+        oracle::result(&observe_current(home, args, side))
+    };
+    let want = oracle::answer(key, input, || run(&Side::Python));
+    assert_eq!(run(&Side::Native), want, "{key}");
+    want["stdout"].as_str().unwrap().to_owned()
+}
+
+/// Forms Python reads that the app does not write: native counts them as
+/// `status` and `stats` do (learn/project.py, tutor/cards.py).
 #[test]
-fn learn_list_leaves_what_python_reads_to_python() {
+fn learn_list_serves_odd_forms_as_python_does() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "deck-odd",
@@ -949,80 +995,153 @@ fn learn_list_leaves_what_python_reads_to_python() {
         std::fs::write(path, text).unwrap();
     };
     let deck = "alpha/srs/decks/concepts.yaml";
-    let row = r#"{"concept":"a","mode":"quiz","result":"correct","confidence":"high"}"#;
-    let two_good = format!("{row}\n{row}\n");
-    let pretest = |concept: &str| {
-        format!("{{\"concept\":{concept},\"mode\":\"pretest\",\"result\":\"correct\"}}\n")
+    let concepts = "alpha/concepts.yaml";
+    let log = "alpha/log.jsonl";
+    let answer = |concept: &str, mode: &str, result: &str, level: &str| {
+        format!(
+            "{{\"concept\":{concept},\"mode\":\"{mode}\",\"result\":\"{result}\",\
+             \"confidence\":\"high\",\"level\":{level}}}\n"
+        )
+    };
+    let good = |concept: &str, level: &str| answer(concept, "quiz", "correct", level);
+    let numbers = "concepts: [{id: 1, section: 2}, {id: '1', section: a}]\n";
+    let text_id = "concepts: [{id: a, section: s}]\n";
+    // `1.0` and `true` are the key `1`; `"1"` is another one.
+    let one_key = good("1.0", "\"apply\"") + &good("true", "\"nope\"");
+    let missed = good("\"a\"", "\"apply\"")
+        + &good("\"a\"", "\"apply\"")
+        + &answer("\"a\"", "review", "wrong", "null");
+    // The first level that is `apply` ends the search.
+    let early = good("\"a\"", "\"apply\"") + &good("\"a\"", "\"nope\"");
+    let pretest = |concept: &str| answer(concept, "pretest", "correct", "null");
+    let one = |file: &'static str, text: &str| vec![(file, text.to_owned())];
+    let state = r#"{"card_id": 1, "state": 2, "step": null, "stability": 1.0,
+        "difficulty": 5.0, "due": "2026-01-01T00:00:00+00:00", "last_review": null}"#;
+    let states = format!("{{\"7\": {state}, \"1.5\": {state}, \"True\": {state}}}");
+    let retests = r#"{"retests": {"a": [
+        {"kind": 7, "due": "2026-01-01T00:00:00+00:00"},
+        {"kind": "+1d", "due": "2099-01-01T00:00:00+00:00"}]}, "retest_log": {}}"#;
+    let cases: Vec<(&str, Vec<(&str, String)>)> = vec![
+        (
+            "number-ids",
+            vec![(concepts, numbers.to_owned()), (log, one_key)],
+        ),
+        ("concepts-empty-map", one(concepts, "concepts: {}\n")),
+        ("cards-empty-map", one(deck, "cards: {}\n")),
+        (
+            "retests",
+            vec![
+                (concepts, text_id.to_owned()),
+                ("alpha/model.json", retests.to_owned()),
+            ],
+        ),
+        (
+            "cards-of-two-decks-due",
+            vec![
+                (deck, "cards: [{id: 1.5, topic: core}]\n".to_owned()),
+                (
+                    "alpha/srs/decks/more.yaml",
+                    "cards: [{id: 7, topic: x}, {id: true, topic: x}]\n".to_owned(),
+                ),
+                ("alpha/srs/card-state.json", states),
+            ],
+        ),
+        (
+            "replaced-card-without-a-topic",
+            vec![
+                (
+                    deck,
+                    "cards: [{id: one}, {id: two, topic: [a]}]\n".to_owned(),
+                ),
+                (
+                    "alpha/srs/decks/more.yaml",
+                    "cards: [{id: one, topic: x}, {id: two, topic: x}]\n".to_owned(),
+                ),
+            ],
+        ),
+        (
+            "missed-review",
+            vec![(concepts, text_id.to_owned()), (log, missed)],
+        ),
+        (
+            "level-not-reached",
+            vec![(concepts, text_id.to_owned()), (log, early)],
+        ),
+        (
+            "log-number-and-null",
+            one(log, &(pretest("7") + &pretest("null"))),
+        ),
+        (
+            "sources-text",
+            one("alpha/manifest.json", r#"{"sources": "readme"}"#),
+        ),
+        (
+            "folder-not-a-slug",
+            vec![
+                ("Other/manifest.json", r#"{"sources": []}"#.to_owned()),
+                ("other/manifest.json", r#"{"sources": []}"#.to_owned()),
+                ("other/concepts.yaml", text_id.to_owned()),
+            ],
+        ),
+    ];
+    for (key, files) in cases {
+        let input = serde_json::json!([NOW, files]);
+        let said = served(&home, args, key, input, &|| {
+            for (file, text) in &files {
+                put(file, text);
+            }
+        });
+        assert!(said.contains("learn project(s)"), "{key}: {said}");
+    }
+}
+
+/// Python reads these, or stops on them another way: native writes nothing.
+#[test]
+fn learn_list_leaves_what_python_reads_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "deck-left",
+        cli: &[START_ALPHA],
+        files: &[],
+    });
+    let args = &["learn", "list"][..];
+    let put = |file: &str, text: &str| {
+        let path = home.data.join("learn").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     };
     for (key, file, text) in [
         (
-            "concept-number-id",
-            "alpha/concepts.yaml",
-            "concepts: [{id: 1, section: a}]\n".to_owned(),
-        ),
-        (
-            "concepts-empty-map",
-            "alpha/concepts.yaml",
-            "concepts: {}\n".to_owned(),
-        ),
-        (
-            "retest-number-kind",
-            "alpha/model.json",
-            r#"{"retest_log": [{"kind": 7}]}"#.to_owned(),
-        ),
-        (
-            "retest-log-empty-map",
-            "alpha/model.json",
-            r#"{"retest_log": {}}"#.to_owned(),
-        ),
-        ("cards-empty-map", deck, "cards: {}\n".to_owned()),
-        (
-            "card-decimal-id",
-            deck,
-            "cards: [{id: 1.5, topic: core}]\n".to_owned(),
-        ),
-        (
             "yaml-merge-key",
-            deck,
-            "base: &b {topic: core}\ncards: [{<<: *b, id: one}]\n".to_owned(),
+            "alpha/srs/decks/concepts.yaml",
+            "base: &b {topic: core}\ncards: [{<<: *b, id: one}]\n",
         ),
-        (
-            "second-deck",
-            "alpha/srs/decks/more.yaml",
-            "cards: []\n".to_owned(),
-        ),
-        ("log-number-concept", "alpha/log.jsonl", pretest("7")),
-        ("log-null-concept", "alpha/log.jsonl", pretest("null")),
         (
             "log-nan",
             "alpha/log.jsonl",
-            pretest("\"a\"").replace('}', ",\"n\":NaN}"),
-        ),
-        ("levels-never-read", "alpha/log.jsonl", two_good),
-        (
-            "sources-text",
-            "alpha/manifest.json",
-            r#"{"sources": "readme"}"#.to_owned(),
+            "{\"concept\":\"a\",\"mode\":\"pretest\",\"n\":NaN}\n",
         ),
     ] {
         let input = serde_json::json!([NOW, file, text]);
         left_to_python(&home, args, key, input, "learn project(s)", &|| {
-            put(file, &text)
+            put(file, text)
         });
     }
-    let input = serde_json::json!([NOW, "learn/Other"]);
-    left_to_python(
-        &home,
-        args,
-        "folder-not-a-slug",
-        input,
-        "learn project(s)",
-        &|| {
-            put("Other/manifest.json", r#"{"sources": []}"#);
-            put("other/manifest.json", r#"{"sources": []}"#);
-        },
-    );
-    // Python stops on this one, and says it.
+    // Python writes these ids in its own way.
+    for (key, id) in [("card-list-id", "[1]"), ("card-date-id", "2026-01-01")] {
+        let text = format!("cards: [{{id: {id}, topic: core}}]\n");
+        let input = serde_json::json!([NOW, text]);
+        left_to_python(&home, args, key, input, "learn project(s)", &|| {
+            put("alpha/srs/decks/concepts.yaml", &text)
+        });
+    }
+    // Python stops on these, and says it.
+    let row =
+        "{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"correct\",\"confidence\":\"high\"}\n";
+    assert_hands_over_damaged(&home, args, "level reached and missing", || {
+        put("alpha/concepts.yaml", "concepts: [{id: a, section: s}]\n");
+        put("alpha/log.jsonl", &format!("{row}{row}"));
+    });
     assert_hands_over_damaged(&home, args, "learn is a file", || {
         std::fs::remove_dir_all(home.data.join("learn")).unwrap();
         std::fs::write(home.data.join("learn"), "").unwrap();

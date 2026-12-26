@@ -119,3 +119,10 @@ fn a_rules_file_that_is_not_yaml_goes_to_python() {
     let h = home("rules-not-yaml", "rules: [");
     require_refusal(&h, &["day", "inbox"], "rules-not-yaml");
 }
+
+#[test]
+fn a_rules_file_with_a_repeated_key_goes_to_python() {
+    let twice = "rules:\n- {when: {channel: x}, triage: fyi, triage: noise}\n";
+    let h = home("rules-repeated-key", twice);
+    require_refusal(&h, &["day", "inbox"], "rules-repeated-key");
+}

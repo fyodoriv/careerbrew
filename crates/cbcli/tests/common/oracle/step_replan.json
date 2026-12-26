@@ -783,6 +783,41 @@
       "served": true,
       "start": "864d1260c3637e237e029132cd29f99a731ad28ae2b9513243fefb37e5bc79e7"
     },
+    "changes_replan_with_an_odd_expired_item_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "an odd expired item",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 545 983f6cc07ad849d0",
+          "changes/snapshot.json 328 eba6b4d8b7f0063a",
+          "day/inbox.json 58 d49f4347d85d7ea7",
+          "day/plan-2026-11-20.json 441 c9e10f35feba465d",
+          "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+          "metrics.jsonl 366 7b414b9d9bdf325a",
+          "out/promo-generic-swe-senior.md 2153 7d3c9b97403d3376",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now delivery; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "50943a07eeeb4ec6d2badca7f82a0bcb6b62180129c949075bab5bb4e8812249"
+    },
     "plugin/replan-plugin-added": {
       "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
       "start": "844570229a4d19dfd3aac34574e844fb001387027299f85cc683f662329c4e24"
@@ -808,5 +843,5 @@
       "start": "b55563023c11bceb1c4b3d62aeed649532341ce919420ef986f28e5b0fe7e4ce"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

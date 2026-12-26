@@ -1924,7 +1924,16 @@ pub fn secret(reference: &str) -> Result<String> {
 
 /// `secret`, whose tool also ends within `left`.
 pub fn secret_within(reference: &str, left: Duration) -> Result<String> {
-    let limit = left.min(SECRET_TOOL_LIMIT);
+    secret_bounded(reference, left.min(SECRET_TOOL_LIMIT))
+}
+
+/// `secret` that waits for a slow approval as Python does, which sets no
+/// limit. One day stands for no limit.
+pub fn secret_waiting(reference: &str) -> Result<String> {
+    secret_bounded(reference, Duration::from_secs(24 * 60 * 60))
+}
+
+fn secret_bounded(reference: &str, limit: Duration) -> Result<String> {
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
@@ -2173,17 +2182,53 @@ pub fn outlook_bearer(
     if crate::text(crate::field(cfg, "auth")) != "device" {
         return secret(&reference);
     }
+    kept_for_process(
+        transport,
+        &reference,
+        || refreshed(transport, cfg, &reference, allowed),
+        || Ok(careerbrew_setup::oauth::write_reconnect(false)?),
+    )
+}
+
+/// `msauth._ACCESS`: one refresh per process and sign-in. `refresh` gives the
+/// access token and its life in seconds. `kept` runs after a new token is
+/// stored, so its failure costs no second refresh.
+pub fn kept_for_process(
+    transport: &Transport,
+    reference: &str,
+    refresh: impl FnOnce() -> Result<(String, f64)>,
+    kept: impl FnOnce() -> Result<()>,
+) -> Result<String> {
     // Recorded answers are one test's own: no token outlives them.
     let cache = matches!(transport, Transport::Network { .. });
     if cache {
         if let Ok(tokens) = access_tokens().lock() {
-            if let Some((token, until)) = tokens.get(&reference) {
+            if let Some((token, until)) = tokens.get(reference) {
                 if Instant::now() < *until {
                     return Ok(token.clone());
                 }
             }
         }
     }
+    let (token, seconds) = refresh()?;
+    if cache {
+        let until = Instant::now()
+            + Duration::from_secs_f64((seconds - EARLY_SECONDS).clamp(0.0, 86_400.0));
+        if let Ok(mut tokens) = access_tokens().lock() {
+            tokens.insert(reference.to_owned(), (token.clone(), until));
+        }
+    }
+    kept()?;
+    Ok(token)
+}
+
+/// The refresh request itself, and what it stores.
+fn refreshed(
+    transport: &Transport,
+    cfg: &Value,
+    reference: &str,
+    allowed: Option<&[String]>,
+) -> Result<(String, f64)> {
     let client = crate::text(crate::field(cfg, "client_id"));
     if client.is_empty() {
         careerbrew_setup::oauth::write_reconnect(true)?;
@@ -2194,7 +2239,7 @@ pub fn outlook_bearer(
         tenant = careerbrew_setup::oauth::DEFAULT_TENANT.to_owned();
     }
     let url = outlook_form_url(&tenant, "token");
-    let refresh = secret(&reference)?;
+    let refresh = secret(reference)?;
     let answer = transport
         .post_form(
             &url,
@@ -2224,18 +2269,10 @@ pub fn outlook_bearer(
             let _ = store_keychain(service, &new);
         }
     }
-    if cache {
-        let seconds = crate::field(&answer, "expires_in")
-            .and_then(Value::as_f64)
-            .unwrap_or(3600.0);
-        let until = Instant::now()
-            + Duration::from_secs_f64((seconds - EARLY_SECONDS).clamp(0.0, 86_400.0));
-        if let Ok(mut tokens) = access_tokens().lock() {
-            tokens.insert(reference, (token.clone(), until));
-        }
-    }
-    careerbrew_setup::oauth::write_reconnect(false)?;
-    Ok(token)
+    let seconds = crate::field(&answer, "expires_in")
+        .and_then(Value::as_f64)
+        .unwrap_or(3600.0);
+    Ok((token, seconds))
 }
 
 #[cfg(test)]
