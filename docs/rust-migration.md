@@ -481,12 +481,17 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
-A port must treat a damaged file as Python does.
+On 26 December 2026 the owner decided that native code must stop on damaged data before any write or external action.
+Keep accepting all forms that careerbrew, plugins and calendar exports write or that the docs allow.
+Use `careerbrew_vault::damaged` with a data-relative file, one-based key line, a schema key and one repair.
+For a sealed record or one-line JSON use an item number and key instead. Never show saved values.
+The CLI prints `error: <file>, line <n>: <problem> (fix: <repair>). Nothing was changed.` on stderr and exits 1.
+The web route returns the same message in its error JSON. A watcher logs it once for the turn, exposes it in status or Today and retries next turn.
 `crates/cbcli/tests/broken_inputs.rs` checks this on hosted CI, with live Python and Rust.
 For each command of its list, it takes each file that the command reads in the used home.
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
-The rule for each copy: Rust hands over (exit 64) or refuses by name with nothing written, or it gives the exit code, output and saved files of Python.
+The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.
 A failure prints one table: command, file, damage, Python, Rust.
 
 How the two sides are compared:
