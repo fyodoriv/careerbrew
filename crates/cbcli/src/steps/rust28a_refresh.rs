@@ -176,6 +176,24 @@ pub(super) fn stale_sources(
     Some(stale)
 }
 
+/// Whether a granted refresh would read a source: one that is stale and was
+/// not checked today.
+pub(super) fn due(
+    ctx: &Ctx,
+    reading: &careerbrew_projects::views::Reading,
+    now: chrono::DateTime<chrono::FixedOffset>,
+    mut every: Records,
+) -> Option<bool> {
+    absorb::normalize_for_add(&mut every, false)?;
+    let today = now.naive_utc().date().to_string();
+    for stale in stale_sources(ctx, reading, now, &every, false)? {
+        if checked_at(&every, &stale)?.get(..10) != Some(today.as_str()) {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// `source.get("checked_at")` of the first source of this kind and ref.
 fn checked_at(every: &[(String, Canon)], stale: &Stale) -> Option<String> {
     let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
