@@ -38,9 +38,11 @@ const OTHER: &[&str] = &[
     "[]\n",
     "false\n",
 ];
+/// The reader leaves these to PyYAML, also a broken text inside brackets.
+const LEFT: &[&str] = &["role: [\n", "role:\tcorporate\n"];
 /// Python answers 500 for these.
 const BROKEN: &[&[u8]] = &[
-    b"role: [\n",
+    b"role: a: b\n",
     b"- corporate\n",
     b"yes\n",
     b"role: corporate # \x01\n",
@@ -196,6 +198,12 @@ fn the_guard_reads_the_role_as_python_does() {
         let (status, body) = got.unwrap_or_else(|| panic!("{machine:?}: forwarded"));
         assert_eq!(python["status"], status, "{machine:?}: {body}");
         assert_eq!(status, 200, "{machine:?}");
+    }
+    for machine in LEFT {
+        restore(&home);
+        std::fs::write(home.data.join("machine.yaml"), machine).unwrap();
+        let got = native(&front(&home), "GET", "/api/jobs/search");
+        assert_eq!(got, None, "{machine:?}");
     }
     for machine in BROKEN {
         let text = String::from_utf8_lossy(machine);

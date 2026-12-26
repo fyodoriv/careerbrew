@@ -14729,7 +14729,7 @@ On the port with the refusal rules it gave 0.
 The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
 Merge keys, anchors and explicit tags give the role that Python gives.
 A file that Python fails on gets status 500 and one sentence, and no guarded request is answered.
-Only a text that the reader leaves to PyYAML still goes to Python.
+Only a text that the reader leaves to PyYAML still goes to Python, also a broken text inside brackets.
 Without Python that request is refused, so a corporate block stays in force.
 The old ledger row stays `port` for those forms only; its other forms have their own `done` and `refuse` rows.
 
