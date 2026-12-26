@@ -107,6 +107,14 @@ fn any_host(netloc: &str) -> String {
     }
 }
 
+/// `urlsplit(reference).hostname` of any link, "" for no host. None where
+/// Python raises, and for brackets.
+pub(in crate::steps) fn python_host(reference: &str) -> Option<String> {
+    let url = cleaned(reference);
+    let netloc = split(&url)?.netloc;
+    netloc_ok(netloc).then(|| any_host(netloc))
+}
+
 /// True for a link whose host is ASCII: the request rules lowercase and
 /// compare ASCII only.
 pub(in crate::steps) fn ascii_host(reference: &str) -> bool {
