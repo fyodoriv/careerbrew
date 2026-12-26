@@ -201,6 +201,19 @@ const CASES: &[(&str, &str)] = &[
         "very deep list",
         "[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]\n",
     ),
+    (
+        "low closing bracket",
+        "team:\n  days: [\n    mon,\n    tue\n  ]\n",
+    ),
+    ("low closing brace", "team: {\n  minutes: 5\n}\n"),
+    (
+        "two low closing brackets",
+        "a:\n  b: [[\n    1\n  ]\n  ]\nc: [\n  2\n]\n",
+    ),
+    ("flow items at the margin", "a: [\nb,\nc]\n"),
+    ("closing bracket alone", "]\n"),
+    ("tab inside quotes", "a: \"x\ty\"\n"),
+    ("tab before a comment", "a: 1\t# note\n"),
 ];
 
 fn ask_python(texts: &[&str]) -> Value {
