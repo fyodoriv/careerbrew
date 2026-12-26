@@ -139,6 +139,41 @@
       },
       "start": "617c5435e35af78837e5312dc09ac65efdb867fd6c807f3beb604f60d1cfd4eb"
     },
+    "news-comment-arrow": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "One",
+            "items": [
+              "kept",
+              "more"
+            ]
+          }
+        ],
+        "title": "Arrow"
+      },
+      "start": "94fde32bf7ba4cb336e458b7cbe70f87ea66152cf498e8baad654cbe00d2618e"
+    },
+    "news-comment-bang": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "One",
+            "items": [
+              "kept"
+            ]
+          }
+        ],
+        "title": "Bang"
+      },
+      "start": "053774fa61f8ebfebc73abe466fa012e0e46bfb2dd96526bd729ec7c2c292133"
+    },
     "news-edge-references": {
       "answer": {
         "date": "2026-11-30",
@@ -193,6 +228,24 @@
         "title": "Trends — week"
       },
       "start": "46f445921050fcbd28b24569b43e73258a02c1e26160d35a2475c76622e97f40"
+    },
+    "news-unquoted-values": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "One",
+            "items": [
+              "kept",
+              "also"
+            ]
+          }
+        ],
+        "title": "Values"
+      },
+      "start": "b05161ad7fa341675c3552226a3e54cfa8fc906f495f1cb0d5d81e83abbc1dca"
     },
     "old-due": {
       "answer": {
@@ -425,6 +478,199 @@
         }
       },
       "start": "8c6b30f5664570870ade2026408f80bbf37eac01dfac8e3edb3debb4c3e84229"
+    },
+    "old-due-views": {
+      "answer": {
+        "dashboard": {
+          "at": "2026-12-07T10:00+00:00",
+          "company_ladder": false,
+          "horizons": [
+            {
+              "empty": "",
+              "id": "now",
+              "items": [
+                {
+                  "links": [],
+                  "ref": "t002",
+                  "task_why": "",
+                  "title": "Work on it now (450 min free): Due tomorrow",
+                  "why": "score 9.0 = (impact 3 + urgency 3 + 3 because it is due in 1 day) / sqrt(1h); rank 1 of 2 open tasks by value per hour"
+                }
+              ],
+              "label": "Right now"
+            },
+            {
+              "empty": "",
+              "id": "today",
+              "items": [
+                {
+                  "links": [],
+                  "ref": "t002",
+                  "task_why": "",
+                  "title": "Due tomorrow (10:00–11:00)",
+                  "why": "score 9.0 = (impact 3 + urgency 3 + 3 because it is due in 1 day) / sqrt(1h); rank 1 of 2 open tasks by value per hour"
+                },
+                {
+                  "links": [],
+                  "ref": "t001",
+                  "task_why": "",
+                  "title": "Legacy words (11:05–16:05)",
+                  "why": "score 2.68 = (impact 3 + urgency 3) / sqrt(5h); rank 2 of 2 open tasks by value per hour"
+                }
+              ],
+              "label": "Today"
+            },
+            {
+              "empty": "Nothing beyond today fits this week: add tasks with due dates.",
+              "id": "week",
+              "items": [],
+              "label": "This week"
+            },
+            {
+              "empty": "No task is due within 31 days or bigger than a day.",
+              "id": "month",
+              "items": [],
+              "label": "This month"
+            },
+            {
+              "empty": "",
+              "id": "quarter",
+              "items": [
+                {
+                  "ref": "delivery",
+                  "title": "Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.",
+                  "why": "priority 3.0 = weight 3 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort"
+                },
+                {
+                  "ref": "quality",
+                  "title": "Code quality and reliability: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+                  "why": "priority 2.0 = weight 2 x (1 - coverage 0%) / effort 1: the most promotion value per unit of effort"
+                }
+              ],
+              "label": "This quarter"
+            },
+            {
+              "empty": "",
+              "id": "year",
+              "items": [
+                {
+                  "ref": "impact",
+                  "title": "Reach the senior bar in Measurable impact",
+                  "why": "0 of 5 pieces of evidence (0%); weight 3. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now."
+                },
+                {
+                  "ref": "collaboration",
+                  "title": "Reach the senior bar in Collaboration and communication",
+                  "why": "0 of 10 pieces of evidence (0%); weight 1. A promotion needs every competency at the bar within 12 months; after this quarter's gaps, this is the largest weighted shortfall: start collecting evidence now."
+                }
+              ],
+              "label": "This year"
+            },
+            {
+              "empty": "",
+              "id": "company",
+              "items": [
+                {
+                  "ref": "delivery",
+                  "title": "Be known for Delivery and execution (0% of the senior bar)",
+                  "why": "The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+                },
+                {
+                  "ref": "design",
+                  "title": "Be known for Technical design (0% of the senior bar)",
+                  "why": "The generic ladder gives Technical design the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+                },
+                {
+                  "ref": "impact",
+                  "title": "Be known for Measurable impact (0% of the senior bar)",
+                  "why": "The generic ladder gives Measurable impact the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+                }
+              ],
+              "label": "This company"
+            }
+          ],
+          "ladder": "generic-swe",
+          "stale": [],
+          "tomorrow": {
+            "day": "2026-12-08",
+            "empty": "Today's plan holds every open task: add a task with hours (Week view) to plan more.",
+            "items": []
+          }
+        },
+        "month": {
+          "at": "2026-12-07T10:00+00:00",
+          "horizon": {
+            "empty": "No task is due within 31 days or bigger than a day.",
+            "id": "month",
+            "items": [],
+            "label": "This month"
+          },
+          "id": "month"
+        },
+        "now": {
+          "at": "2026-12-07T10:00+00:00",
+          "horizon": {
+            "empty": "",
+            "id": "now",
+            "items": [
+              {
+                "links": [],
+                "ref": "t002",
+                "task_why": "",
+                "title": "Work on it now (450 min free): Due tomorrow",
+                "why": "score 9.0 = (impact 3 + urgency 3 + 3 because it is due in 1 day) / sqrt(1h); rank 1 of 2 open tasks by value per hour"
+              }
+            ],
+            "label": "Right now"
+          },
+          "id": "now"
+        },
+        "today": {
+          "at": "2026-12-07T10:00+00:00",
+          "horizon": {
+            "empty": "",
+            "id": "today",
+            "items": [
+              {
+                "links": [],
+                "ref": "t002",
+                "task_why": "",
+                "title": "Due tomorrow (10:00–11:00)",
+                "why": "score 9.0 = (impact 3 + urgency 3 + 3 because it is due in 1 day) / sqrt(1h); rank 1 of 2 open tasks by value per hour"
+              },
+              {
+                "links": [],
+                "ref": "t001",
+                "task_why": "",
+                "title": "Legacy words (11:05–16:05)",
+                "why": "score 2.68 = (impact 3 + urgency 3) / sqrt(5h); rank 2 of 2 open tasks by value per hour"
+              }
+            ],
+            "label": "Today"
+          },
+          "id": "today"
+        },
+        "tomorrow": {
+          "at": "2026-12-07T10:00+00:00",
+          "id": "tomorrow",
+          "tomorrow": {
+            "day": "2026-12-08",
+            "empty": "Today's plan holds every open task: add a task with hours (Week view) to plan more.",
+            "items": []
+          }
+        },
+        "week": {
+          "at": "2026-12-07T10:00+00:00",
+          "horizon": {
+            "empty": "Nothing beyond today fits this week: add tasks with due dates.",
+            "id": "week",
+            "items": [],
+            "label": "This week"
+          },
+          "id": "week"
+        }
+      },
+      "start": "1f9dc89b1f552c0248fc89449f5568662410999fb4d78748475cb9ed3df0f974"
     },
     "owner-pm-preview": {
       "answer": "Other: Not sure: helps SYNTHETICWHY; expected: fewer failed exports; measured by failed exports per day.",

@@ -362,7 +362,6 @@ fn week_and_today_keep_an_older_task_with_an_invalid_due_date() {
     assert_eq!(native.read("work/tasks.yaml"), TASKS);
 }
 
-/// Stage one of the record: Python's answers only.
 #[test]
 fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
     let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
@@ -386,14 +385,31 @@ fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
         ),
     ];
     let code = "import json; from careerbrew.server import job_search; print(json.dumps(job_search()['news']))";
+    // Every page is checked before the test fails.
+    let mut wrong = Vec::new();
     for (key, page) in pages {
         let home = home_with(key, &[(PAGE, page)]);
         let expected = python(&home, key, code);
         assert!(
-            expected["sections"][0]["items"][0].is_string(),
+            !expected.to_string().contains("leaked"),
             "{key}: {expected}"
         );
+        let native = port_home::Home::new(&[(PAGE, page), ("settings.yaml", SETTINGS)]);
+        let got = native.get(NOW, "/api/jobs/search");
+        // Python may close such a comment earlier, so it reads that page.
+        let right = match &got {
+            None => key != "news-unquoted-values",
+            Some((200, got)) => key == "news-unquoted-values" && got["news"] == expected,
+            Some(_) => false,
+        };
+        if !right {
+            wrong.push((
+                key,
+                got.map(|(status, body)| (status, body["news"].clone())),
+            ));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -419,6 +435,17 @@ fn focus_blocks_and_the_dashboard_keep_an_older_invalid_due_date() {
         today.contains("Legacy words") && today.contains("(impact 3 + urgency 3) / sqrt(5h)"),
         "{today}"
     );
+    let native = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)]);
+    for (name, view) in expected.as_object().unwrap() {
+        let path = match name.as_str() {
+            "dashboard" => "/api/focus".into(),
+            block => format!("/api/focus/{block}"),
+        };
+        let (status, got) = native.get(NOW, &path).expect("native Dashboard view");
+        assert_eq!(status, 200, "{name}");
+        assert_eq!(&got, view, "{name}");
+    }
+    assert_eq!(native.read("work/tasks.yaml"), TASKS);
 }
 
 /// One native focus block through the server, with its cache.
