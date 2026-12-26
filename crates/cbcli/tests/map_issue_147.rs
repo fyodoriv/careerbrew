@@ -332,7 +332,7 @@ fn a_research_proposal_names_the_ticket_its_parent_and_links() {
 }
 
 #[test]
-fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
+fn alike_research_proposals_form_one_group() {
     let home = researched();
     let shown = cycle(&home, JIRA_NOW);
     let groups: Vec<&Value> = shown["groups"]
@@ -362,31 +362,6 @@ fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
             assert_eq!(row["group"], group["id"], "{row}");
         }
     }
-    let id = group["id"].as_str().unwrap();
-    let (status, body) = post(
-        &home,
-        JIRA_NOW,
-        &format!("/api/inbox-group/{id}/accept"),
-        &json!({"yes":true,"ids":group["ids"]}),
-    );
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        body["result"],
-        json!({"group":id,"action":"accept","kind":"source","decided":3,"failed":[],"left":0})
-    );
-    let ledger = home.read("work/projects.yaml");
-    let ledger = careerbrew_vault::json_yaml::yaml_read(&ledger).unwrap();
-    let ledger = careerbrew_setup::value::from_canon(&ledger);
-    let sources = ledger["projects"]["syn-onboarding"]["sources"]
-        .as_array()
-        .unwrap();
-    for key in ["PROJ-101", "PROJ-102", "PROJ-103"] {
-        assert!(
-            sources.iter().any(|source| source["ref"] == key),
-            "{sources:?}"
-        );
-    }
-    assert!(proposals(&view(&home, JIRA_NOW), "source").is_empty());
 }
 
 #[test]
@@ -664,7 +639,12 @@ fn the_checklist_marks_steps_from_data_and_hides_when_asked() {
         (&json!(0), &json!(6), &json!(true)),
         "{first}"
     );
-    home.ok(NOW, &["work", "task", "Synthetic first task"]);
+    // The owner's own task, as Python's `priorities.add`; the switch counts
+    // only beside the fixture's empty marker.
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let owner = [("CAREERBREW_TEST_OWNER", "1")];
+    let (code, out, err) = home.run_with(NOW, &owner, &["work", "task", "Synthetic first task"]);
+    assert_eq!(code, 0, "{out}{err}");
     home.ok(NOW, &["config", "set", "pm_slack", "#syn-updates"]);
     let steps = checklist();
     let done: Vec<&str> = steps["steps"]

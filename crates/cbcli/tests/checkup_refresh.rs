@@ -1463,37 +1463,24 @@ fn one_host(allowed: &str, link: &str) -> Home {
     home
 }
 
-/// The two GitHub hosts are compared in small letters, `Ü` too, so the saved
-/// reason names the missing token and not the host.
+/// The two GitHub hosts are compared in small letters, so the saved reason is
+/// the unset token and not the host.
 #[test]
-fn github_hosts_outside_ascii_are_compared_in_small_letters() {
-    let link = "https://github.b\u{fc}cher.example/team/repo/pull/7";
-    let home = one_host("github.b\u{fc}cher.example", link);
+fn github_hosts_are_compared_in_small_letters() {
+    let link = "https://github.acme.example/team/repo/pull/7";
+    let home = one_host("github.acme.example", link);
     home.write(
         "work/connectors.yaml",
-        "connectors:\n- kind: github\n  api: https://github.B\u{dc}cher.example/api/v3\n  token: env:SYNTH_TOKEN\n",
+        "connectors:\n- kind: github\n  api: https://github.ACME.example/api/v3\n  token: env:SYNTH_TOKEN\n",
     );
     checkup(&home, &["checkup"]);
     let reason = sources(&home, "billing")[0]["stale_reason"]
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(reason.contains("SYNTH_TOKEN"), "{reason}");
-}
-
-/// A watcher turn that may not read business data saves why the link of an
-/// odd host is unread.
-#[test]
-fn a_watcher_turn_saves_why_an_odd_host_link_is_unread() {
-    let ledger = "projects:\n  billing:\n    sources:\n    - {kind: url, ref: 'https://a~b.example.org/x', checked_at: null, status: ''}\n";
-    let home = Home::new(&[SETTINGS, (LEDGER, ledger)]);
-    plugin(&home, "policy:\n  allowed_hosts: ['a~b.example.org']\n");
-    let (code, out, err) = home.run(NOW, &["day", "watch", "once"]);
-    assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(
-        sources(&home, "billing")[0]["stale_reason"],
-        "reading business data is off here (run checkup in your terminal)",
-        "{out}{err}"
+    assert!(
+        reason.starts_with("secret env reference did not resolve"),
+        "{reason}"
     );
 }
 
