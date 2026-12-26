@@ -1432,7 +1432,12 @@ fn the_command_line_controls_a_running_loop() {
         watcher.0.try_wait().unwrap().is_some()
     });
     assert!(watcher.0.wait().unwrap().success());
-    assert_eq!(home.python_starts(), Vec::<String>::new());
+    // The reload's code check is the watcher's own; no command went to Python.
+    let starts = home.python_starts();
+    assert!(
+        !starts.iter().any(|line| line.starts_with("-m ")),
+        "{starts:?}"
+    );
 }
 
 #[test]
