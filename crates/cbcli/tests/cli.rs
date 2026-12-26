@@ -751,9 +751,9 @@ fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
     let root = tmp.path().canonicalize().unwrap();
     let bin = root.join("target/release/careerbrew-native");
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-    std::fs::create_dir_all(root.join("src/careerbrew")).unwrap();
-    std::fs::write(root.join("src/careerbrew/console.py"), "").unwrap();
-    std::fs::write(root.join("pyproject.toml"), "").unwrap();
+    std::fs::create_dir_all(root.join("config")).unwrap();
+    std::fs::write(root.join("config/native-routes.txt"), "").unwrap();
+    std::fs::write(root.join("Cargo.toml"), "").unwrap();
     std::fs::copy(BIN, &bin).unwrap();
     let direct = Command::new(&bin)
         .env_clear()

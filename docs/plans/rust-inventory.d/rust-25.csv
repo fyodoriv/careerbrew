@@ -13,5 +13,3 @@ crates/web/src/json.rs,port,rust-25,Python-default JSON text for web answers
 crates/web/src/mime.rs,port,rust-25,Static file content types in Python mimetypes order
 crates/web/src/cases.rs,port,rust-25,Synthetic-only differential case runner
 crates/web/src/bin/web-component.rs,port,rust-25,Native web front entry point and Python handler supervisor
-xtask/src/rust25.rs,keep-native,rust-00,Custom rust-25 HTTP differential runner with planted controls
-xtask/tests/rust25.rs,keep-native,rust-00,rust-25 registration evidence identity and planted controls

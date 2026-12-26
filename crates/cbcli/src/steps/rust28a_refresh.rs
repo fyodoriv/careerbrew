@@ -246,12 +246,12 @@ fn prepare(
 }
 
 /// The requests of one job: the notes, or the reason Python records.
-fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String>> {
+fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
     let notes = |notes| Read {
         notes,
         ..Read::default()
     };
-    Some(match job {
+    match job {
         Job::Done(found) => Ok(notes(found)),
         Job::Repo(target) => match target.send() {
             Ok(pulls) => {
@@ -265,7 +265,10 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
                     .into_iter()
                     .filter(|pull| since.is_none_or(|since| updated(pull).as_str() > since))
                     .collect::<Vec<_>>();
-                Ok(notes(absorb::pull_notes(&fresh)?))
+                // A pull request of another shape is Python's `KeyError`.
+                absorb::pull_notes(&fresh)
+                    .map(notes)
+                    .ok_or_else(|| format!("{kind} could not be read (KeyError)"))
             }
             Err(reason) => Err(reason),
         },
@@ -287,7 +290,38 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Option<Result<Read, String
             }),
             None => Err(format!("{kind} could not be read (KeyError)")),
         },
-    })
+    }
+}
+
+/// Every refusal that saved input alone decides about saving the answers:
+/// a hand-over after the first request would send them again.
+fn savable(
+    ctx: &Ctx,
+    every: &Records,
+    jobs: &[(Stale, Option<String>, Result<Job, String>)],
+) -> Option<()> {
+    let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
+    let mut writes = false;
+    for (stale, since, job) in jobs {
+        let Ok(job) = job else { continue };
+        if matches!(job, Job::Done(found) if found.is_empty()) {
+            continue;
+        }
+        since.as_deref().map_or(Some(""), |s| s.get(..10))?;
+        let record = plain_map(&every.iter().find(|(n, _)| n == &stale.project)?.1)?;
+        if !matches!(get(record, "proposed"), None | Some(Canon::List(_))) {
+            return None;
+        }
+        let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
+        if !path.is_empty() {
+            absorb::usable_notes(ctx, &path, None)?;
+            writes = true;
+        }
+    }
+    if writes {
+        super::super::rust16::keeping_clock(|| super::super::rust16::pin_clock(&ctx.root))?;
+    }
+    Some(())
 }
 
 /// Stamp every source saved as `reference`; how many there were.
@@ -393,6 +427,7 @@ pub(super) fn plan(
         };
         jobs.push((stale, since, job));
     }
+    savable(ctx, &every, &jobs)?;
     let mut memory = Vec::new();
     let mut changes = Vec::new();
     let mut found = Vec::new();
@@ -405,7 +440,7 @@ pub(super) fn plan(
             continue;
         }
         let got = match job {
-            Ok(job) => send(job, &stale.kind, since)?,
+            Ok(job) => send(job, &stale.kind, since),
             Err(reason) => Err(reason),
         };
         let got = match got {

@@ -1042,8 +1042,10 @@ fn teach_complete(
         Ok(found) => found,
         Err(message) => return refused(&message),
     };
-    if current.step["kind"] == "exercise" && !repo.join(".venv/bin/python").is_file() {
-        return None;
+    if current.step["kind"] == "exercise"
+        && careerbrew_web::teach_view::practice_runner(&repo).is_none()
+    {
+        return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
     }
     // Wrong flag names are refused before any file is read: the paths stand in for the values.
     let named = teacher::Given {

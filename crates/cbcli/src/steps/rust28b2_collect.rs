@@ -1250,13 +1250,23 @@ pub(super) fn save_git(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed, None, &mut || ()).or_else(|| {
+    collect(ctx, &mut refreshed, None, &mut || (), false).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
             code: 2,
             emit_event: false,
         })
+    })
+}
+
+/// `collect_step`'s checks of saved inputs, with no source read. `checkup`
+/// asks before its project refresh sends the first request.
+pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
+    let mut counts = None;
+    // The checks pin the clock; the refresh after them reads it unpinned.
+    super::rust16::keeping_clock(|| {
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
     })
 }
 
@@ -1269,7 +1279,7 @@ pub(super) fn collect_step(
 ) -> Option<Option<(i64, i64)>> {
     let mut refreshed = false;
     let mut counts = None;
-    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes) {
+    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, false) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
     }
@@ -1280,6 +1290,7 @@ fn collect(
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
     before_writes: &mut dyn FnMut(),
+    checks_only: bool,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1411,6 +1422,14 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
+    if checks_only {
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: 0,
+            emit_event: false,
+        });
+    }
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();

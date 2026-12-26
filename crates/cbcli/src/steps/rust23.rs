@@ -65,9 +65,6 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !matches!(mode, "on" | "paused" | "off" | "None") {
         return None;
     }
-    if state.get("version").is_some_and(|v| !v.is_u64()) {
-        return None;
-    }
     let pid = match state.get("pid") {
         None | Some(serde_json::Value::Null) => "None".to_owned(),
         Some(v) => v.as_u64()?.to_string(),

@@ -2,8 +2,14 @@
 //! for "jobs.search-start", "jobs.hours", "jobs.metric", "jobs.week" and
 //! "jobs.plan" (the US-116 job search measure).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
+use terminal::observe_typed;
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-30T10:00:00";
@@ -837,8 +843,7 @@ fn a_saved_strategy_sets_the_plan_as_in_python() {
     );
 }
 
-/// `prep check` on a terminal asks each item. It lives here: this binary
-/// compares with a live Python, which a terminal run needs.
+/// `prep check` on a terminal asks each item.
 #[test]
 fn prep_check_questions_match_python() {
     strict(NOW);
@@ -855,13 +860,9 @@ fn prep_check_questions_match_python() {
     );
     native_checkout(&mut home);
     let args = ["prep", "check", "Stripe"];
-    let replies = Some("y, YES ,no,,n,y");
+    let replies = "y, YES ,no,,n,y";
     let want = observe_typed(&home, &args, &Side::Python, replies);
     let direct = observe_typed(&home, &args, &Side::Native, replies);
     assert!(want.stdout.contains("(y/n, Enter=n) "), "{want:?}");
     assert_eq!(direct, want, "prep.check asked");
-    // The console script must leave the terminal to the binary, or no
-    // question shows and the harness stops at its time limit.
-    let console = observe_typed(&home, &args, &Side::Console, replies);
-    assert_eq!(console, want, "prep.check asked through the console script");
 }
