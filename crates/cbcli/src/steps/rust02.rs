@@ -359,10 +359,13 @@ fn company(
             _ if dry => "<install_id>".into(),
             _ => return Err("the telemetry install id could not be read".into()),
         };
-        let (events, offset, end, waiting) = if bound {
-            pending(&log, &state, &install, now, limit)?
+        let receipt_path = ctx.root.join("telemetry-hec-receipt.json");
+        let (events, offset, end, waiting, receipt) = if bound {
+            let receipt = rust24::json_map(&store, &receipt_path)
+                .ok_or("the collector receipt could not be read")?;
+            pending(&log, &state, &install, now, limit, &receipt)?
         } else {
-            (Vec::new(), 0, 0, 0)
+            (Vec::new(), 0, 0, 0, None)
         };
         limit = Some(end);
         let body = sink::hec_body(&events, &install, &hec, sink::error_logs_on(&policy));
@@ -401,6 +404,10 @@ fn company(
             }
             sent += events.len();
         }
+        // Save the accepted prefix independently before the cursor update.
+        // A refused POST never reaches this point.
+        let saved =
+            receipt.is_none_or(|value| store.write_json_if_changed(&receipt_path, &value).is_ok());
         let moved = careerbrew_web::consent::move_cursor(
             &store,
             &ctx.root,
@@ -415,6 +422,12 @@ fn company(
                 1,
             )));
         };
+        if !saved {
+            return Ok(Some((
+                format!("sent {sent} event(s); the collector receipt could not be saved"),
+                1,
+            )));
+        }
         if !moved || waiting <= BATCH {
             super::unowned::emit_fields(
                 &ctx.root,
@@ -435,7 +448,7 @@ fn destination_key(hec: &Hec) -> String {
 }
 
 /// Read complete lines up to the send's initial end, dropping old backlog.
-type Pending = (Vec<serde_json::Value>, usize, usize, usize);
+type Pending = (Vec<serde_json::Value>, usize, usize, usize, Option<Canon>);
 
 fn pending(
     log: &std::path::Path,
@@ -443,6 +456,7 @@ fn pending(
     install: &str,
     now: u64,
     limit: Option<usize>,
+    receipt: &rust24::Pairs,
 ) -> Result<Pending, &'static str> {
     let offset = match rust24::get(state, "offset") {
         Some(Canon::Int(n)) => n
@@ -452,26 +466,65 @@ fn pending(
         _ => return Err("missing telemetry offset"),
     };
     let cap = crate::events::stamp(now.saturating_sub(30 * 86_400));
-    let since = match rust24::get(state, "since") {
-        Some(Canon::Str(text)) => cap.as_str().max(text),
+    let consent = match rust24::get(state, "since") {
+        Some(Canon::Str(text)) => text.as_str(),
         _ => return Err("missing telemetry consent time"),
     };
+    let since = cap.as_str().max(consent);
     let data = match std::fs::read(log) {
         Ok(data) => data,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((Vec::new(), offset, 0, 0))
+            return Ok((Vec::new(), offset, 0, 0, None))
         }
         Err(_) => return Err("the event log could not be read"),
     };
     let data = &data[..limit.unwrap_or(data.len()).min(data.len())];
-    let mut pos = if offset > data.len() { 0 } else { offset };
+    let fingerprint = |bytes: &[u8]| careerbrew_sessions::digest(&String::from_utf8_lossy(bytes));
+    let key = careerbrew_sessions::digest(&format!("{install}:{consent}"));
+    let previous = (rust24::get(receipt, "key") == Some(&Canon::Str(key.clone())))
+        .then(|| rust24::get(receipt, "end"))
+        .flatten()
+        .and_then(|v| match v {
+            Canon::Int(n) => n.to_string().parse::<usize>().ok(),
+            _ => None,
+        });
+    let mut accepted = std::collections::VecDeque::new();
+    let mut replay = std::collections::HashMap::new();
+    let mut pos = offset.min(data.len());
+    let same_cursor = |field| rust24::get(receipt, field) == rust24::get(state, "offset");
+    if let Some(end) = previous.filter(|_| same_cursor("start") || same_cursor("end")) {
+        if let Some(Canon::List(rows)) = rust24::get(receipt, "rows") {
+            accepted.extend(rows.iter().cloned());
+        }
+        if end <= data.len()
+            && rust24::get(receipt, "prefix") == Some(&Canon::Str(fingerprint(&data[..end])))
+        {
+            pos = end;
+        } else {
+            // The log was rewritten. Match occurrences, not just distinct rows.
+            pos = 0;
+            for row in &accepted {
+                if let Canon::Str(id) = row {
+                    *replay.entry(id.clone()).or_insert(0usize) += 1;
+                }
+            }
+        }
+    } else if offset > data.len() {
+        pos = 0;
+    }
     let mut queue = std::collections::VecDeque::new();
     while let Some(len) = data[pos..].iter().position(|b| *b == b'\n') {
         let next = pos + len + 1;
         if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&data[pos..next - 1]) {
             let event = careerbrew_reports::telemetry::to_event(&record, install, since);
             if !event.is_null() {
-                queue.push_back((event, next));
+                let id = fingerprint(&data[pos..next]);
+                if let Some(count) = replay.get_mut(&id).filter(|n| **n > 0) {
+                    *count -= 1;
+                    pos = next;
+                    continue;
+                }
+                queue.push_back((event, next, id));
                 if queue.len() > BACKLOG {
                     queue.pop_front();
                 }
@@ -484,14 +537,31 @@ fn pending(
     let events = queue
         .into_iter()
         .take(BATCH)
-        .map(|(event, next)| {
+        .map(|(event, next, id)| {
+            accepted.push_back(Canon::Str(id));
+            if accepted.len() > BACKLOG {
+                accepted.pop_front();
+            }
             if waiting > BATCH {
                 offset = next;
             }
             event
         })
         .collect();
-    Ok((events, offset, pos, waiting))
+    let receipt = Canon::Map(vec![
+        (Canon::Str("key".into()), Canon::Str(key)),
+        (
+            Canon::Str("start".into()),
+            rust24::get(state, "offset").unwrap().clone(),
+        ),
+        (Canon::Str("end".into()), Canon::Int(offset.into())),
+        (
+            Canon::Str("prefix".into()),
+            Canon::Str(fingerprint(&data[..offset])),
+        ),
+        (Canon::Str("rows".into()), Canon::List(accepted.into())),
+    ]);
+    Ok((events, offset, pos, waiting, Some(receipt)))
 }
 
 /// `telemetry.env_off()`: Some(Some(why)) when a switch is set, Some(None)

@@ -369,3 +369,16 @@ If the policy cannot load, check `plugins.lock.json` and the installed
 - **Success**: 0 requests and 0 tracebacks across both damaged files and three role inputs. Each damaged file gets a repair command.
 - **Pivot**: Stop on 1 request, 1 traceback or 1 disclosure of file contents.
 - **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).
+
+### Collector recovery (#2007)
+
+The company sender saves an encrypted receipt in `telemetry-hec-receipt.json`
+before updating the cursor. It binds the accepted log prefix to the installation
+and consent time. It keeps fingerprints of up to 2,000 accepted rows, the send
+backlog limit. When the log changes, each match consumes one saved occurrence.
+A normal append can include identical events. A rewritten log cannot distinguish
+a new byte-identical row from a retained one.
+
+Delivery is at least once if the process stops between collector acceptance and
+the receipt write, or if both local saves fail. The collector would need to
+recognize retries to close that gap. The receipt holds no event bodies or tokens.

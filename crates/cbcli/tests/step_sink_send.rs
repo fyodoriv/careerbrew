@@ -372,11 +372,21 @@ fn a_failed_cursor_save_or_shorter_log_does_not_replay_accepted_rows() {
             std::fs::write(sent.log(), format!("{EVENT}\n")).unwrap();
         }
         let fresh = EVENT.replace("2099-01-01", "2099-01-02");
-        writeln!(std::fs::OpenOptions::new().append(true).open(sent.log()).unwrap(), "{fresh}").unwrap();
+        writeln!(
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(sent.log())
+                .unwrap(),
+            "{fresh}"
+        )
+        .unwrap();
         sent.send();
         sent.send();
         let requests = seen.lock().unwrap();
-        let rows: Vec<_> = requests.iter().flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines()).collect();
+        let rows: Vec<_> = requests
+            .iter()
+            .flat_map(|r| r.split_once("\r\n\r\n").unwrap().1.lines())
+            .collect();
         assert_eq!(rows.len(), 4);
         assert_eq!(rows.iter().filter(|r| **r == rows[0]).count(), 3);
         assert_ne!(rows[0], rows[3]);
