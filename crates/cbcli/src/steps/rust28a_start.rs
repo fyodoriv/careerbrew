@@ -551,6 +551,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let handoff = earlier_handoff(ctx, &store)?;
+    // With pages off every printed line is redacted, so the terms are read
+    // before any write. With pages on, a text they change hands over below.
+    let say_terms = if pages { Vec::new() } else { ctx.say_terms()? };
     let ready = Ready {
         pages,
         handoff,
@@ -653,8 +656,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
-        // A start whose redaction changes a text was handed over above.
-        terms: Vec::new(),
+        // With pages on, a start whose redaction changes a text hands over
+        // below.
+        terms: say_terms,
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
     // Python redacts each of these texts with the profile's terms. A start
@@ -852,6 +856,24 @@ struct LogCounts<'a> {
     blockers: usize,
 }
 
+/// The lines Python prints before it starts the web app: the earlier handoff
+/// and the watcher.
+fn early_lines(ready: &Ready, run: &Run) -> Option<Vec<String>> {
+    let mut lines = Vec::new();
+    if let Some((day, count)) = &ready.handoff {
+        lines.push(format!(
+            "handoff from {day}: {count} item(s); verify each one live before acting (careerbrew day handoff show)"
+        ));
+    }
+    if let Some(watch) = run.done.iter().find(|item| item.id == "watch") {
+        lines.push(format!(
+            "day watcher: {} (it updates your log on every new change; `careerbrew day watch off` stops it)",
+            watch.evidence.strip_prefix("state ")?
+        ));
+    }
+    Some(lines)
+}
+
 /// `cmd_start`'s step lines, printed with `run_pages` off, in its order.
 fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
     use careerbrew_day::inbox;
@@ -864,24 +886,7 @@ fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
             .find(|item| item.id == id)
             .map(|item| item.evidence.as_str())
     };
-    let mut lines = Vec::new();
-    if let Some((day, count)) = &ready.handoff {
-        lines.push(format!(
-            "handoff from {day}: {count} item(s); verify each one live before acting (careerbrew day handoff show)"
-        ));
-    }
-    if let Some(state) = evidence("watch") {
-        lines.push(format!(
-            "day watcher: {} (it updates your log on every new change; `careerbrew day watch off` stops it)",
-            state.strip_prefix("state ")?
-        ));
-    }
-    if ready.web {
-        lines.push(format!(
-            "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)",
-            ready.port
-        ));
-    }
+    let mut lines = early_lines(ready, run)?;
     if let Some(added) = evidence("refresh") {
         lines.push(format!("refreshed: {added} from your sources"));
     }
@@ -926,9 +931,10 @@ fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
         .count()
         .min(inbox::EXPIRED_SHOWN);
     out.push_str(&crate::steps::rust13::expired_line(expired, &run.terms));
-    out.push_str(
+    out.push_str(&crate::say_lines(
         "change a default: careerbrew config set <key> <value> (see: careerbrew config)\n",
-    );
+        &run.terms,
+    ));
     Some(out)
 }
 
@@ -976,7 +982,21 @@ fn begin(
             }
             // Python's RuntimeError: the server it started did not answer,
             // or another program holds the port.
-            Err(Some(why)) => return Err(cli_error(ctx, &why)),
+            Err(Some(why)) => {
+                let mut ended = cli_error(ctx, &why);
+                // With pages off Python has printed its first lines by now.
+                if !ready.pages {
+                    let Some(lines) = early_lines(ready, run) else {
+                        return Err(crash(ctx, "web"));
+                    };
+                    let printed: String = lines.iter().map(|line| format!("{line}\n")).collect();
+                    if let Some(out) = ended.as_mut() {
+                        out.stdout
+                            .insert_str(0, &crate::say_lines(&printed, &run.terms));
+                    }
+                }
+                return Err(ended);
+            }
             Err(None) => return Err(crash(ctx, "web")),
         }
     }

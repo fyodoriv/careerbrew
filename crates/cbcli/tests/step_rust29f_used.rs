@@ -31,6 +31,7 @@ const USED_GOALS: (&str, &str) = (
     "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
 );
 
+const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
 const PROFILE: (&str, &str) = (
     "profile.yaml",
     "name: Synthetic Person\nemployer: Globexum\ncurrent_level: 3\n",
@@ -580,8 +581,14 @@ fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
         &[PLAIN, USED_TASKS, GIT_SOURCE],
     );
     git_home(&h);
+    let collect = &["work", "collect"];
+    let readable = observe(&h, collect, &Side::Native);
+    assert_eq!(readable.code, Some(0), "{readable:?}");
+    restore(&h);
     commit_bytes(&h, b"fix: caf\xe9\n");
     same(&h, ARGS, false, "rust29f-used-git-bytes");
+    // `work collect` prints the reason, in Python's words.
+    assert_refused(&h, collect, "rust29f-used-git-bytes");
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
@@ -630,6 +637,36 @@ fn a_start_with_run_pages_off_is_like_python() {
         &[PLAIN, USED_TASKS],
     );
     same(&h, ARGS, false, "pages on, saved");
+}
+
+/// A profile term that only the printed step lines hold is redacted.
+#[test]
+fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-pages-off-terms",
+        PAGES_OFF,
+        &[PLAIN, USED_TASKS, HANDOFF, LINE_TERMS],
+    );
+    same(&h, ARGS, false, "rust29f-pages-off-terms");
+}
+
+/// Another program holds the port: the lines printed before stay.
+#[test]
+fn a_start_with_run_pages_off_and_a_held_port_is_like_python() {
+    strict(NOW);
+    let _held = std::net::TcpListener::bind("127.0.0.1:18977").unwrap();
+    let h = used(
+        "rust29f-pages-off-held-port",
+        &[
+            &["init"],
+            &["config", "set", "run_pages", "false"],
+            &["config", "set", "serve_port", "18977"],
+        ],
+        &[PLAIN, USED_TASKS, HANDOFF],
+    );
+    let args = &["start", "--no-watch", "--no-refresh"];
+    oracle::assert_same(&h, args, true, "pages off held port");
 }
 
 /// An active job search saves `jobs/search.json`, which a start reads none of.

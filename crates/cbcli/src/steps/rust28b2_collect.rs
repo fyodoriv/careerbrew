@@ -594,7 +594,7 @@ fn set(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
 }
 
 /// Python's decode of such output raises a `ValueError` whose text this does
-/// not spell: a turn only counts it, and `work collect` refuses.
+/// not spell: a turn only counts it, and `work collect` hands over.
 const NOT_UTF8: &str = "not UTF-8";
 
 /// `evidence._git`: Ok(stdout), or Err(the error text Python records) for a
@@ -1478,13 +1478,18 @@ fn collect(
         let mut events = Vec::new();
         let (kind, result) = match &wanted[n] {
             Want::Gh(src) => ("gh", collect_gh(src)?),
-            Want::Git(src) => (
-                "git",
-                match cache_entry(src, root, &store)? {
+            Want::Git(src) => {
+                let result = match cache_entry(src, root, &store)? {
                     Ok(entry) => collect_git(src, entry, &mut cache_writes, &mut cache_dir)?,
                     Err(text) => Err(text),
-                },
-            ),
+                };
+                // `work collect` shows Python's own decode error text, which
+                // this does not spell.
+                if matches!(&result, Err(text) if text == NOT_UTF8) {
+                    return None;
+                }
+                ("git", result)
+            }
             Want::Command(src) => ("command", collect_command(src, refreshed)),
             Want::Connector(kind, cfg) => {
                 let conn = conn.as_mut()?;

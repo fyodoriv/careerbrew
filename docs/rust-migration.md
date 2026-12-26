@@ -13975,7 +13975,7 @@ A start and a watcher turn collect a `work/sources.yaml` that lists only local g
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
-Git output that is not UTF-8 fails its source, as in Python, without a hand-over.
+Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
 The census home `used` still hands over: its projects and its `project_priority` need Python.
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
