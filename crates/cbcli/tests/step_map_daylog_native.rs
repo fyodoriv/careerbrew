@@ -434,3 +434,41 @@ fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
         assert!(page.contains(want), "{want}: {page}");
     }
 }
+
+/// At 09:00 the day still holds its two tasks, so tomorrow gets the third one.
+/// After work hours the unfinished two come first again.
+#[test]
+fn tomorrow_leaves_out_what_today_still_holds_until_work_ends() {
+    let tasks = "tasks:\n\
+        - {id: t001, title: Fix the flaky checkout test, impact: 3, urgency: 3, estimate_h: 0.5, competencies: [], status: open, source: user}\n\
+        - {id: t002, title: Write the queue design doc, impact: 3, urgency: 3, estimate_h: 1.5, competencies: [design], status: open, source: user}\n\
+        - {id: t003, title: Migrate billing jobs, impact: 5, urgency: 3, estimate_h: 6.0, competencies: [], status: open, source: user}\n";
+    for (id, now, want) in [
+        ("plan-morning", "2026-10-19T09:00:00+00:00", &["t003"][..]),
+        (
+            "plan-evening",
+            "2026-10-19T17:45:00+00:00",
+            &["t001", "t002"],
+        ),
+    ] {
+        common::strict_here(now);
+        let h = home(id, false, &[("work/tasks.yaml", tasks.to_owned())]);
+        run(&h, &["day", "log"]);
+        let log = text(&h, "day/log-2026-10-19.md");
+        let plan = log
+            .split_once("## Plan for 2026-10-20")
+            .unwrap_or_else(|| panic!("{log}"))
+            .1;
+        let plan = plan.split("\n## ").next().unwrap();
+        let planned: Vec<&str> = plan
+            .lines()
+            .filter(|line| line.starts_with("- "))
+            .filter_map(|line| {
+                ["t001", "t002", "t003"]
+                    .into_iter()
+                    .find(|id| line.contains(id))
+            })
+            .collect();
+        assert_eq!(planned, want, "{now}: {log}");
+    }
+}

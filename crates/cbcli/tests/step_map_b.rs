@@ -2517,12 +2517,23 @@ fn host_and_careerbrew_sessions_merge_by_id_and_sort_by_attention() {
     // The open ask keeps h-run at `now` although the host says it runs.
     assert_eq!(page_counts(&home), [1, 1, 0, 1]);
     let page = latest(&home, "html");
-    let at = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text}: {page}"));
-    assert!(
-        at("zulu-run") < at("gamma") && at("gamma") < at("yank-idle"),
-        "{page}"
-    );
-    assert!(page.contains("approve the plan?"), "{page}");
+    // The "Needed from you" table stands above, so read the Sessions table only.
+    let table = page
+        .split_once("<h2 id=\"h-sessions\">")
+        .and_then(|(_, rest)| rest.split_once("</section>"))
+        .unwrap_or_else(|| panic!("no Sessions table: {page}"))
+        .0;
+    let rows: Vec<&str> = table
+        .split("<tr>")
+        .filter(|row| row.contains("<td"))
+        .take(3)
+        .collect();
+    assert_eq!(rows.len(), 3, "{table}");
+    // now, soon, done
+    for (row, title) in rows.iter().zip(["zulu-run", "gamma", "yank-idle"]) {
+        assert!(row.contains(title), "{title}: {table}");
+    }
+    assert!(rows[0].contains("approve the plan?"), "{table}");
 }
 
 #[test]

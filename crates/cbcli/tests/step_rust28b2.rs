@@ -1634,6 +1634,7 @@ fn work_collect_replaces_a_stored_row_that_has_a_newer_kind() {
     no_python(&mut h);
     let got = common::native_terminal(&h, &["work", "collect"]);
     assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("evidence: 0 new, 1 total"), "{got:?}");
     let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
     let rows: Vec<serde_json::Value> = stored
         .lines()
@@ -1667,6 +1668,7 @@ fn work_collect_replaces_a_stored_row_that_the_feed_corrected() {
     no_python(&mut h);
     let got = common::native_terminal(&h, &["work", "collect"]);
     assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("evidence: 0 new, 1 total"), "{got:?}");
     let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
     assert_eq!(stored.lines().count(), 1, "{stored}");
     assert!(stored.contains("checkout latency"), "{stored}");

@@ -117,3 +117,26 @@ fn two_writers_lose_no_row() {
     ids.dedup();
     assert_eq!(ids.len(), 121);
 }
+
+#[test]
+fn a_day_result_with_a_new_title_counts_once_and_the_same_row_counts_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    // Only this test of the file reads the environment.
+    std::env::set_var("HOME", root);
+    std::env::set_var("CAREERBREW_HOME", root);
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 16).unwrap();
+    let append = |title: &str| {
+        careerbrew_day::results::append(root, &[row("pr:1", "pr", title)], day).unwrap()
+    };
+    assert_eq!(append("Reviewed 3 pull requests"), 1);
+    assert_eq!(append("Reviewed 4 pull requests"), 1);
+    assert_eq!(append("Reviewed 4 pull requests"), 0);
+    let titles: Vec<_> = careerbrew_day::results::load(root, day)
+        .unwrap()
+        .iter()
+        .map(|row| careerbrew_feed::text(careerbrew_feed::field(row, "title")))
+        .collect();
+    assert_eq!(titles, ["Reviewed 4 pull requests"]);
+}
