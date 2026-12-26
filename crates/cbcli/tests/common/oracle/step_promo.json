@@ -91,7 +91,7 @@
         "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
       "served": true,
-      "start": "bd35cf3de36f58df42f0619e339b6de879f156b686e6214d5864b79d2e954b96"
+      "start": "02b1a84283701391f4cd153a7988a040dad2c0535ce0f32d29224da331477eae"
     },
     "an_http_error_reply_falls_back_as_python_does#1": {
       "args": [
@@ -123,7 +123,7 @@
         "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
       "served": true,
-      "start": "42ea428b0e639a436643f69bcd53d1314bb4f6855f9efeac6f6558dd52d2b269"
+      "start": "d22d1506f85f179701edb9d1a19c87a711d864b7fa27b68c11cb9cb8cb692e0c"
     },
     "printed_lines_are_redacted_as_python_redacts_them#0": {
       "args": [
@@ -164,7 +164,7 @@
           "command\": \"work.promo\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ]
       ],
-      "start": "b9e0c2a0c8bb2f5a898978089f322dffd8d16d91e7e02cabbf5336c45983b9d6"
+      "start": "5569ffaedc9070bd4760ef91e4609f403d24539a2a66a3272ff427d436b28dd5"
     },
     "promo-no-choice": {
       "answer": [
@@ -174,7 +174,7 @@
           "command\": \"work.promo\";error\": \"indexerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ]
       ],
-      "start": "84dcd4778982883125220e717ab4d2a46b954625d83b34c0e422286e212e4417"
+      "start": "844fe27f732294cc59ac9d8c6c8b575f1483232cd4f524e6556c24bef368aeff"
     },
     "promo-no-text": {
       "answer": [
@@ -185,7 +185,7 @@
           "command\": \"work.promo\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
         ]
       ],
-      "start": "d44a4c865952513eab8a610106c0207b7999302107307155b4dcc27d1a20eed1"
+      "start": "6beb55ff5c38617b179d5ab84b21393d41aec9a6f332dc211b8f539adae68c31"
     },
     "promotion_case_matches_python#0": {
       "args": [
@@ -313,7 +313,7 @@
         "stdout": "overall coverage 19% for senior on generic-swe\nwarning: competency delivery matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency impact matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency design matches 2 of 2 evidence items (over 30%); narrow its signals\nwarning: competency leadership matches 1 of 2 evidence items (over 30%); narrow its signals\nwarning: competency collaboration matches 1 of 2 evidence items (over 30%); narrow its signals\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
       "served": true,
-      "start": "f467a6cfb58a91702a3a91fa5809a1092187d9e4ca76a8da5dbc216d009af028"
+      "start": "cf61351551c895d5fc112322c5fa9765b6c72e26a2f4c813e3b430b9f36ae9e6"
     },
     "promotion_case_with_no_evidence_and_a_pro_link_matches_python#0": {
       "args": [
