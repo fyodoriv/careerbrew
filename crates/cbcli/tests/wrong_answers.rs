@@ -42,7 +42,7 @@ fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
     let tasks = "tasks:\n- {id: t001, title: Synthetic, impact: 3, urgency: 3, estimate_h: 1, \
                  competencies: [], status: open}\n";
     let temp = home(&[("work/tasks.yaml", tasks)]);
-    for (hours, message) in [("0", "hours must be"), ("-3", "use 0 or a larger number")] {
+    for (hours, message) in [("0", "hours must be"), ("-3", "not -3.0")] {
         let out = native(temp.path(), &["work", "done", "t001", hours]);
         assert_eq!(out.status.code(), Some(2), "{hours} {}", said(&out));
         assert!(said(&out).contains(message), "{hours} {}", said(&out));
