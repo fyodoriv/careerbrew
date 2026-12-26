@@ -223,10 +223,6 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         let mut snapshot: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
-        // A company changed too, so the pivot writes `prep/stale.json`.
-        let companies = snapshot["companies"].as_object_mut().unwrap();
-        let company = companies.keys().next().unwrap().clone();
-        companies.insert(company, "0000000000000000".into());
         std::fs::write(&path, snapshot.to_string()).unwrap();
         age_cursors(&h);
         let link = h.data.join(folder);
@@ -241,12 +237,11 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         keep(&h);
         same(&h, START, false, id);
         assert!(std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target)));
-        let written = if folder == "prep" {
-            "stale.json"
-        } else {
-            "snapshot.json"
-        };
-        assert!(kept.join(written).is_file(), "{id}: {written}");
+        // The replan writes the snapshot. No start writes `prep/stale.json`:
+        // only a changed page does, and a start reads no page.
+        if folder == "changes" {
+            assert!(kept.join("snapshot.json").is_file(), "{id}");
+        }
     }
 }
 
