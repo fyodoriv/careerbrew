@@ -14032,7 +14032,6 @@ They go to Python before any write (`port` rows, #2380):
 | A second card deck | `learn/x/srs/decks/more.yaml` |
 | `sources` as a text or a mapping | `{"sources": "readme"}` |
 | A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
-| `learn` as a file | |
 | YAML that only PyYAML reads | `deck: {<<: *base}` |
 | `NaN`, `Infinity` or a lone surrogate | `{"n": NaN}`, a cut emoji |
 | A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
@@ -14042,6 +14041,7 @@ They go to Python before any write (`port` rows, #2380):
 | `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
 | A saved feed row whose `id` or `at` is not a text | `{"id": "x", "at": 5}` |
 
+Python itself stops when `learn` is a file, and says so.
 A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.

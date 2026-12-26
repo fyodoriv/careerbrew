@@ -1022,18 +1022,11 @@ fn learn_list_leaves_what_python_reads_to_python() {
             put("other/manifest.json", r#"{"sources": []}"#);
         },
     );
-    let input = serde_json::json!([NOW, "learn is a file"]);
-    left_to_python(
-        &home,
-        args,
-        "learn-is-a-file",
-        input,
-        "0 learn project(s)",
-        &|| {
-            std::fs::remove_dir_all(home.data.join("learn")).unwrap();
-            std::fs::write(home.data.join("learn"), "").unwrap();
-        },
-    );
+    // Python stops on this one, and says it.
+    assert_hands_over_damaged(&home, args, "learn is a file", || {
+        std::fs::remove_dir_all(home.data.join("learn")).unwrap();
+        std::fs::write(home.data.join("learn"), "").unwrap();
+    });
 }
 
 #[test]
