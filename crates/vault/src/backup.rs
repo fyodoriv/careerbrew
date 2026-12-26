@@ -515,4 +515,45 @@ mod tests {
             assert!(!plain_name(&member(name)), "{name}");
         }
     }
+
+    /// `alias -> .` then `alias/profile.yaml` would pass every name check.
+    #[test]
+    fn a_link_member_is_refused_before_anything_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data");
+        let key_path = dir.path().join("backup.key");
+        let key = general_purpose::URL_SAFE.encode((0_u8..32).collect::<Vec<_>>());
+        std::fs::write(&key_path, &key).unwrap();
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            Vec::new(),
+            flate2::Compression::default(),
+        ));
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        header.set_mode(0o600);
+        tar.append_link(&mut header, "alias", ".").unwrap();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(2);
+        header.set_mode(0o600);
+        tar.append_data(&mut header, "alias/profile.yaml", &b"x\n"[..])
+            .unwrap();
+        let raw = tar.into_inner().unwrap().finish().unwrap();
+        let archive = dir.path().join(format!(
+            "careerbrew-20261202T100000Z-{}.cbk",
+            &sha(&raw)[..12]
+        ));
+        std::fs::write(&archive, cipher(&key).unwrap().encrypt(&raw)).unwrap();
+        let destination = dir.path().join("dest");
+        let restored = restore_archive(
+            &archive,
+            &destination,
+            &key_path,
+            &root,
+            Role::Personal,
+            |mode| mode,
+        );
+        assert!(matches!(restored, Err(BackupError::InvalidNames)));
+        assert!(!destination.exists());
+    }
 }
