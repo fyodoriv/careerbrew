@@ -6,7 +6,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare_live, prepare_setup};
 
 use common::{repo, strict, synthetic_index, with_env, Home, Setup};
 
@@ -93,12 +93,16 @@ fn a_claim_on_a_resource_the_store_refuses_matches_python() {
     let name = "file:r\u{e9}sum\u{e9}.md";
     let take = ["work", "claim", "take", name, "--session", "sess-1"];
     same(&h, &take, "a name outside ASCII");
-    same(&h, &take, "renewed");
-    same(
-        &h,
-        &["work", "claim", "release", name, "--session", "sess-1"],
-        "released",
+    const CLAIMED: (&str, &str) = (
+        "work/sessions.json",
+        "{\"claims\": [{\"at\": \"2026-11-30T08:30:00+00:00\", \"resource\": \"file:r\\u00e9sum\\u00e9.md\", \"session\": \"sess-1\", \"until\": \"2026-11-30T23:00:00+00:00\"}], \"sessions\": [{\"day\": \"2026-11-30\", \"ended\": \"\", \"id\": \"sess-1\", \"project\": \"synth\", \"started\": \"2026-11-30T08:00:00+00:00\"}]}",
     );
+    let held = home("h1835d-claim-held", &[], &[PLAIN, ZONE, SYNTH, CLAIMED]);
+    let (renewed, _) = compare_live(&held, &take, true, "renewed");
+    assert!(renewed.stdout.starts_with("renewed "), "{renewed:?}");
+    let release = ["work", "claim", "release", name, "--session", "sess-1"];
+    let (released, _) = compare_live(&held, &release, true, "released");
+    assert!(released.stdout.starts_with("released "), "{released:?}");
 }
 
 #[test]
@@ -209,15 +213,22 @@ const CONNECTORS: (&str, &str) = (
      - {kind: gdocs, token: 'env:CB_SYNTHETIC_TOKEN'}\n\
      - {kind: github, token: 'env:CB_SYNTHETIC_TOKEN'}\n",
 );
+/// Without this grant Python says that reading is off and opens no link.
+const READING: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
 const SINCE: [&str; 5] = ["work", "project", "check", "alpha", "--since"];
 
 #[test]
 fn project_check_since_a_source_saved_as_a_link_matches_python() {
     strict(NOW);
-    let none = home("h1835d-since-none", &[], &[PLAIN, ZONE, LINKS]);
-    same(&none, &SINCE, "no connector");
+    let none = home("h1835d-since-none", READING, &[PLAIN, ZONE, LINKS]);
+    let (missing, _) = compare_live(&none, &SINCE, true, "no connector");
+    assert!(missing.stdout.contains("no jira connector"), "{missing:?}");
 
-    let mut answered = home("h1835d-since-read", &[], &[PLAIN, ZONE, LINKS, CONNECTORS]);
+    let mut answered = home(
+        "h1835d-since-read",
+        READING,
+        &[PLAIN, ZONE, LINKS, CONNECTORS],
+    );
     with_env(&mut answered, "CB_SYNTHETIC_TOKEN", "synthetic");
     with_env(
         &mut answered,
@@ -227,7 +238,10 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
             .to_str()
             .unwrap(),
     );
-    same(&answered, &SINCE, "each service answers");
+    let (read, _) = compare_live(&answered, &SINCE, true, "each service answers");
+    for line in ["tracker answered 404", "doc answered 404", "1 change(s)"] {
+        assert!(read.stdout.contains(line), "{line}: {read:?}");
+    }
 
     // `http.client` refuses the space before it sends, so this stays offline.
     const SPACED: (&str, &str) = (
@@ -241,9 +255,10 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
     );
     let mut spaced = home(
         "h1835d-since-space",
-        &[],
+        READING,
         &[PLAIN, ZONE, SPACED, CONNECTORS],
     );
     with_env(&mut spaced, "CB_SYNTHETIC_TOKEN", "synthetic");
-    same(&spaced, &SINCE, "a link with a space");
+    let (unsent, _) = compare_live(&spaced, &SINCE, true, "a link with a space");
+    assert!(unsent.stdout.contains("(InvalidURL)"), "{unsent:?}");
 }
