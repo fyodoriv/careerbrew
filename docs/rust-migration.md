@@ -14316,7 +14316,7 @@ Four normal commands no longer hand over to Python.
 A link with non-ASCII text, a control character (tab, newline) or a bracketed host still goes to Python.
 `checkup` on a corporate machine prints the pull-only, cloud-sync and readiness rows.
 `work project check --since` reads a URL source with no plugin installed.
-A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
+A checked tracker, chat, doc or repo source saved as a URL is served too (see [four hand-overs of a normal day](#four-hand-overs-of-a-normal-day-1835-2330)).
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
 So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE` to a value other than `0`.
@@ -14517,3 +14517,34 @@ Without a business-read grant the list prints no such ID.
 - Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
 - Pivot: 1 difference remains: keep the hand-over for that ID form.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
+
+
+## Four hand-overs of a normal day (#1835, #2330)
+
+These four no longer hand over to Python:
+
+- `work claim take` and `release` with a resource the store refuses print Python's error; a name outside ASCII is claimed.
+- `work agent event --session` with a session that does not exist prints Python's error.
+- `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
+- `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
+
+These forms of a saved link still go to Python, before any request:
+
+- A tracker, doc or repo link whose sent part holds `/.`, `%2e`, a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link with two `#`, and a repository link with one.
+- Any link with a character outside printable ASCII.
+- Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
+
+Python drops the `#fragment` before it sends, and so does native.
+A space before the `#` is refused unsent, as Python does.
+Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
+Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
+A reply of an unexpected shape still hands over after its request, and Python then sends it again.
+Known difference on the wire: the `User-Agent` is `careerbrew`, not the `urllib` one.
+
+- **Hypothesis**: these 4 inputs need no Python and get the same answers, files and events. Before this change each exits 64.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_1835d"`.
+- **Success**: 0 differences from Python in the recorded cases and 0 exit-64 answers.
+- **Pivot**: 1 difference after 2 fix rounds; then that row stays `port`.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+

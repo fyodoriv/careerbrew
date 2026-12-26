@@ -15,6 +15,12 @@ pub const GRAPH_API: &str = "https://graph.microsoft.com/v1.0";
 pub const PAGERDUTY_API: &str = "https://api.pagerduty.com";
 pub type Fetch<'a> = &'a mut dyn FnMut(&str) -> Result<Value>;
 
+/// `urllib.parse.quote`: [`urlencode`] that keeps `/`.
+pub fn quote(value: &str) -> String {
+    // A literal `%2F` in the text is written `%252F`, so it stays.
+    urlencode(value).replace("%2F", "/")
+}
+
 pub fn urlencode(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {

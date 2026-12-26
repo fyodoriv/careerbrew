@@ -445,7 +445,6 @@ work.proofs.save;work.proofs.import,"A proof index names a missing snapshot or a
 work.proofs.save;work.proofs.import,"The proof store contains duplicate IDs, so restore the last valid proof records before importing again.",crates/cbcli/src/steps/rust19intake.rs::run,state,refuse,
 work.review-ask,Review request needs configured sources or an unrecorded live review decision,crates/cbcli/src/steps/rust09.rs::review_ask;crates/cbcli/src/steps/rust14.rs::recorded_review,normal,done,#1901
 work.session.handoff;work.session.open;work.session.ask,Supported agent or stored chat state beyond the native session runner,crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,normal,done,#1895
-work.session.ask,A running session asks a question on a project with a saved quiet date.,crates/cbcli/src/steps/rust15.rs::not_quiet,normal,port,#2330
 work.session.handoff,"The handoff is empty or too long or its link is invalid, so enter a short handoff and use an HTTP or HTTPS link.",crates/cbcli/src/steps/rust15.rs::handoff,rare,refuse,
 work.session.handoff;work.session.open;work.session.ask,"The saved session, project list, wrap time or handoff is unreadable, so restore the affected file from a readable backup before retrying.",crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,state,refuse,
 work.session.list;work.session.end,Existing agent session or output outside the native session provider,crates/cbcli/src/steps/rust14.rs::session_list;crates/cbcli/src/steps/rust14.rs::session_end,normal,done,#1895
@@ -791,7 +790,8 @@ day.send,"A task holds an `expected_impact` or `measured_impact` that is not a m
 day.send,"A task has an expected_impact or measured_impact that the day report cannot read, so correct it with careerbrew data edit work/tasks.yaml; nothing was sent.",crates/cbcli/src/steps/rust28c.rs::send_saved_day,state,refuse,
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
-work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#1835
+work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#1835
+work.project.check,"Run check --since on a source saved as a link with a /. or %2e path, a backslash, two #, non-ASCII text, a character the sender encodes, a user name or an unusual host, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835
@@ -858,8 +858,8 @@ jobs.metric,"Calculate income-per-hour from saved preferences and show any match
 connect,"connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).",crates/cbcli/src/steps/rust28c_policy.rs::connect,state,refuse,
 day.inbox,Use the saved whole-number limit when ranking new questions.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2088
 day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
-work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,port,#1835
-work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,port,#1835
+work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,done,#1835
+work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,done,#1835
 day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,done,#1835
 day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,done,#1835
 day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,done,#1835
@@ -886,3 +886,4 @@ day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,port,#2375
 GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,port,#2379
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
+work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330

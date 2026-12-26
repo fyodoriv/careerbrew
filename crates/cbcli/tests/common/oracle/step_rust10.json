@@ -3544,7 +3544,7 @@
       },
       "start": "eccc09908fb678f03dcf2f8c3eedf5aebe358417a7a67db6165b60694df5dfaf"
     },
-    "setup/work_commands_refuse_what_they_do_not_port#10": {
+    "setup/work_commands_refuse_what_they_do_not_port#7": {
       "answer": {
         "files": {
           ".settings.yaml.lock": {
@@ -5475,119 +5475,6 @@
         "work",
         "claim",
         "take",
-        "file:a b",
-        "--session",
-        "sess-1"
-      ],
-      "label": "work.claim.take: a bad resource (repr message)",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "day/.loops.json.lock 0 cbf29ce484222325",
-          "day/loops.json 1065",
-          "machine.yaml 125",
-          "settings.yaml 125",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.sessions.json.lock 0 cbf29ce484222325",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 297",
-          "work/projects.yaml 913",
-          "work/sessions.json 1873"
-        ],
-        "stdout": "error: claim 'file:a b': name it like a step's `uses:` entry, <kind>:<name> with kind browser, slack-draft, file, checkout (a thread's reply draft is slack-draft:<channel>/<ts>) (breaks US-107)\n"
-      },
-      "served": false,
-      "start": "127c15397967a69412923b68a7efd8c861d333fb9f47e06790293c41890b7fb3"
-    },
-    "work_commands_refuse_what_they_do_not_port#11": {
-      "args": [
-        "work",
-        "claim",
-        "release",
-        "browser:sso",
-        "--session",
-        "sess-1"
-      ],
-      "label": "work.claim.release: an odd store",
-      "python": {
-        "code": 2,
-        "events": [
-          "event\": \"work.claim\";status\": \"none\";v\": \"0.1.0\";",
-          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 125",
-          "work/.sessions.json.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 46 05487ae095f277ed",
-          "work/sessions.json 56 1a21a3caa4f084da"
-        ],
-        "stdout": "error: session sess-1 holds no claim on browser:sso (careerbrew work claim list) (breaks US-107)\n"
-      },
-      "served": false,
-      "start": "a036abf7547c616aac694d813dd23408e1a21ddd00bb099c26af9042dc414468"
-    },
-    "work_commands_refuse_what_they_do_not_port#12": {
-      "args": [
-        "work",
-        "agent",
-        "event",
-        "bot",
-        "x"
-      ],
-      "label": "work.agent.event: a float in the log",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
-          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 125",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 317",
-          "work/sessions.json 56 1a21a3caa4f084da"
-        ],
-        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
-      },
-      "served": false,
-      "start": "f0d1c27706e98302928917fab997d9269380b42ce03bf6fc222b4845adb8ced2"
-    },
-    "work_commands_refuse_what_they_do_not_port#13": {
-      "args": [
-        "work",
-        "agent",
-        "event",
-        "bot",
-        "x"
-      ],
-      "label": "work.agent.event: redact inputs present",
-      "python": {
-        "code": 1,
-        "events": [
-          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
-          "command\": \"work.agent\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "profile.yaml 12 1df1fd05083475ff",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 253"
-        ],
-        "stdout": ""
-      },
-      "served": false,
-      "start": "e0ddaab8796d50f322ac3be54ae711b0ea250d3fa8918626c336bdb7de1f1c36"
-    },
-    "work_commands_refuse_what_they_do_not_port#2": {
-      "args": [
-        "work",
-        "claim",
-        "take",
         "file:notes.md",
         "--session",
         "sess-3"
@@ -5617,7 +5504,32 @@
       "served": true,
       "start": "e8663dc7dfff65f16fd08fd932e4ff5b7ecd2ba9b2901160128e046461c6753a"
     },
-    "work_commands_refuse_what_they_do_not_port#3": {
+    "work_commands_refuse_what_they_do_not_port#10": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x"
+      ],
+      "label": "work.agent.event: redact inputs present",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 253"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "e0ddaab8796d50f322ac3be54ae711b0ea250d3fa8918626c336bdb7de1f1c36"
+    },
+    "work_commands_refuse_what_they_do_not_port#2": {
       "args": [
         "work",
         "claim",
@@ -5650,40 +5562,7 @@
       "served": false,
       "start": "b1a07ab45d1d4cae220c774957a28ac7d88bb39c21eb75da6a4a90aec156aa1f"
     },
-    "work_commands_refuse_what_they_do_not_port#4": {
-      "args": [
-        "work",
-        "claim",
-        "release",
-        "pr:a/b#01",
-        "--session",
-        "sess-1"
-      ],
-      "label": "work.claim.release: a bad PR claim",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "day/.loops.json.lock 0 cbf29ce484222325",
-          "day/loops.json 1065",
-          "machine.yaml 125",
-          "settings.yaml 125",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.sessions.json.lock 0 cbf29ce484222325",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 297",
-          "work/projects.yaml 913",
-          "work/sessions.json 1873"
-        ],
-        "stdout": "error: a PR claim is pr:owner/repo#number, with no whitespace or leading zeroes (breaks US-107)\n"
-      },
-      "served": false,
-      "start": "b6590c3802b13e22048e76378c2087cdbf266a68a0a1d28f18498827299afd2a"
-    },
-    "work_commands_refuse_what_they_do_not_port#5": {
+    "work_commands_refuse_what_they_do_not_port#3": {
       "args": [
         "work",
         "agent",
@@ -5712,10 +5591,10 @@
         ],
         "stdout": "error: bad agent name 'bad name!': use 1 to 60 letters, digits, and _ . : / - (for example review-bot) (breaks US-91)\n"
       },
-      "served": false,
+      "served": true,
       "start": "a0f2efb0711b2c97d968b0945fffbe96e8be1776e453059f0a3046ff25c0ad97"
     },
-    "work_commands_refuse_what_they_do_not_port#6": {
+    "work_commands_refuse_what_they_do_not_port#4": {
       "args": [
         "work",
         "agent",
@@ -5748,7 +5627,7 @@
       "served": true,
       "start": "79b814f5d343ccdd2c18b0eb172c95758eb870d2c7b7440ca98642fb7bd00f5a"
     },
-    "work_commands_refuse_what_they_do_not_port#7": {
+    "work_commands_refuse_what_they_do_not_port#5": {
       "args": [
         "work",
         "agent",
@@ -5783,41 +5662,7 @@
       "served": false,
       "start": "c7699e675a744d6193e7aadedddf9a63cdc03764b7499ef8bf8930c25eba261f"
     },
-    "work_commands_refuse_what_they_do_not_port#8": {
-      "args": [
-        "work",
-        "agent",
-        "event",
-        "bot",
-        "x",
-        "--session",
-        "nobody"
-      ],
-      "label": "work.agent.event: an unknown session",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"work.agent\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "day/.loops.json.lock 0 cbf29ce484222325",
-          "day/loops.json 1065",
-          "machine.yaml 125",
-          "settings.yaml 125",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.sessions.json.lock 0 cbf29ce484222325",
-          "work/agents/.lock 0 cbf29ce484222325",
-          "work/agents/events.jsonl 297",
-          "work/projects.yaml 913",
-          "work/sessions.json 1873"
-        ],
-        "stdout": "error: no open session 'nobody': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
-      },
-      "served": false,
-      "start": "4766d0afbc41b4798941990f93a280c40dd5c5e30f82ecbed55700991a864364"
-    },
-    "work_commands_refuse_what_they_do_not_port#9": {
+    "work_commands_refuse_what_they_do_not_port#6": {
       "args": [
         "work",
         "claim",
@@ -5849,6 +5694,61 @@
       },
       "served": true,
       "start": "ab7b4385a2f803d401c89527e203aad05614011c81086c83ddcb12ae290fddbb"
+    },
+    "work_commands_refuse_what_they_do_not_port#8": {
+      "args": [
+        "work",
+        "claim",
+        "release",
+        "browser:sso",
+        "--session",
+        "sess-1"
+      ],
+      "label": "work.claim.release: an odd store",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"work.claim\";status\": \"none\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 46 05487ae095f277ed",
+          "work/sessions.json 56 1a21a3caa4f084da"
+        ],
+        "stdout": "error: session sess-1 holds no claim on browser:sso (careerbrew work claim list) (breaks US-107)\n"
+      },
+      "served": false,
+      "start": "a036abf7547c616aac694d813dd23408e1a21ddd00bb099c26af9042dc414468"
+    },
+    "work_commands_refuse_what_they_do_not_port#9": {
+      "args": [
+        "work",
+        "agent",
+        "event",
+        "bot",
+        "x"
+      ],
+      "label": "work.agent.event: a float in the log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.agent.event\";status\": \"running\";story\": \"us-91\";v\": \"0.1.0\";",
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/agents/.lock 0 cbf29ce484222325",
+          "work/agents/events.jsonl 317",
+          "work/sessions.json 56 1a21a3caa4f084da"
+        ],
+        "stdout": "event stored: bot running; Agent activity on Work shows it within seconds\n"
+      },
+      "served": false,
+      "start": "f0d1c27706e98302928917fab997d9269380b42ce03bf6fc222b4845adb8ced2"
     },
     "work_comparison_detects_a_planted_difference#1": {
       "answer": {
@@ -5885,5 +5785,5 @@
       "start": "7ebc8996c10a186fc4e9f3b2948a574a0a9c8325260ee712e40bcc2922a33f8b"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

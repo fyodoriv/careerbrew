@@ -15,8 +15,8 @@
 //! encrypted home. Issue #289 adds an id already saved in a carried day: an open
 //! record updates in place and keeps its first `createdAt`, a closed one of
 //! today with the same text stays closed, and a closed one of an earlier day
-//! opens again today. A command recheck, a quiet project and a day with two
-//! records of one id stay with Python.
+//! opens again today. A saved quiet date refuses until its day. A command
+//! recheck and a day with two records of one id stay with Python.
 //!
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
@@ -671,8 +671,12 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 /// needs escapes.
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
-    let shown = plain_repr(&shown)?;
-    Some(format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+    Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The text of `sessions._must` around the target's `repr`.
+pub(super) fn no_session_text(shown: &str) -> String {
+    format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)")
 }
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
@@ -705,9 +709,10 @@ pub(super) fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
     Some(sessions.to_vec())
 }
 
-/// `projects.quiet(project)` is False: the project's record exists, is a
-/// mapping, and has no quiet date. Anything else stays with Python.
-fn not_quiet(root: &Path, project: &str) -> Option<()> {
+/// `projects.quiet(project)` on the local day `today`: a saved quiet date
+/// holds until that day. None, and Python runs it: no readable record, or a
+/// saved value that `date.fromisoformat` refuses.
+fn quiet(root: &Path, project: &str, today: &str) -> Option<bool> {
     let file = read_yaml(root, "work/projects.yaml")?;
     let Some(Canon::Map(pairs)) = get(&file, "projects") else {
         return None;
@@ -720,8 +725,9 @@ fn not_quiet(root: &Path, project: &str) -> Option<()> {
         return None;
     }
     match get(record, "quiet_until") {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(()),
-        Some(Canon::Str(text)) if text.is_empty() => Some(()),
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(false),
+        Some(Canon::Str(text)) if text.is_empty() => Some(false),
+        Some(Canon::Str(text)) => Some(today < super::rust16::iso_date(text)?.as_str()),
         Some(_) => None,
     }
 }
@@ -935,7 +941,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
         );
     }
-    not_quiet(root, string(session, "project")?)?;
+    if quiet(root, string(session, "project")?, &today)? {
+        return session_error(
+            root,
+            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
+        );
+    }
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
     let (text, opts, pick) = match ask_record(raw, options, pick) {
