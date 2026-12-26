@@ -669,7 +669,7 @@ fn project_checks_stamp_utc_go_stale_by_age_and_sort_stale_first() {
 #[test]
 fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     let home = Home::new("2026-10-19T09:00:00", "UTC");
-    for bad in ["nan", "inf", "-inf"] {
+    for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
         assert_eq!(code, 2, "{bad}: {out}");
         assert!(
@@ -677,21 +677,18 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
             "{bad}: {out}"
         );
     }
-    for bad in ["1e-9", "1e6"] {
-        let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
-        assert_eq!(code, 2, "{bad}: {out}");
-        assert!(out.contains("hours must be a number from 0.05"), "{out}");
-    }
     assert_eq!(home.read("work/tasks.yaml"), "");
     home.ok(&["work", "task", "ok", "--hours", "1"]);
-    for bad in ["nan", "inf", "1e-9", "1e6"] {
-        // Refused here, or handed to Python to refuse.
-        let (code, out) = home.run(&["work", "done", "t001", bad]);
+    let saved = home.read("work/tasks.yaml");
+    for bad in ["nan", "inf", "-inf", "1e-9", "1e6"] {
+        let (code, out) = home.run(&["work", "done", "--", "t001", bad]);
+        assert_eq!(code, 2, "{bad}: {out}");
         assert!(
-            code == 64 || (code != 0 && out.contains("hours")),
-            "{bad}: {code} {out}"
+            out.contains("hours must be a number from 0.05"),
+            "{bad}: {out}"
         );
     }
+    assert_eq!(home.read("work/tasks.yaml"), saved);
     assert_eq!(home.read("metrics.jsonl"), "");
     let (code, out) = home.run(&["work", "done", "t999", "1"]);
     assert_ne!(code, 0);
