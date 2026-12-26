@@ -3813,13 +3813,19 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return Some(stop);
         }
     }
-    let data = data?;
-    let end = get(&data, "end");
+    let mut data = data?;
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
-    if end.is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty())) {
-        return end_first::first_end(args, ctx, pages);
+    if get(&data, "end").is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty()))
+    {
+        let taken = std::cell::Cell::new(false);
+        let first = end_first::first_end(args, ctx, pages, &taken);
+        if !taken.get() {
+            return first;
+        }
+        // Another run ended the day meanwhile. Python says so.
+        data = read_json(root, &rel)?;
     }
-    let end = end?;
+    let end = get(&data, "end")?;
     let at = string(end, "at")?;
     let by = string(end, "by")?;
     if !printable(at) || !printable(by) {
