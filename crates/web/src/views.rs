@@ -204,8 +204,11 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         Plan::Write(_) => {}
     }
     // Plan once before the lock, so a refusal writes nothing; then again under it.
+    let preflight = || careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store());
+    if let Err(message) = preflight()? {
+        return Some(Err((400, message)));
+    }
     let plan = || -> Option<(String, J)> {
-        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())?;
         let Plan::Write(written) = set_plan(&stored_settings(ctx)?, key, raw)? else {
             return None;
         };
@@ -216,6 +219,9 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     plan()?;
     let lock = ctx.root.join(".settings.yaml.lock");
     careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<Answer> {
+        if let Err(message) = preflight()? {
+            return Some(Err((400, message)));
+        }
         let stored = match stored_settings(ctx)? {
             Canon::Map(pairs) => pairs,
             _ => Vec::new(),

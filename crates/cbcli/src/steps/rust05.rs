@@ -297,10 +297,21 @@ pub(super) fn save_answer(
     Some(saved.unwrap_or(Err(Failed::Save)))
 }
 
+pub(super) fn settings_refusal(message: String) -> Outcome {
+    Outcome {
+        stdout: format!("{message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
-    rewrite_preflight(&ctx.root, store)?;
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     let saved = if key == CONSENT {
         save_answer(&ctx.root, store, None, None, false, || {})?
     } else {
@@ -607,7 +618,9 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
-    rewrite_preflight(&ctx.root, store)?;
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     // The rankings came from Python: keep a file with a second mark there.
     if key.starts_with("jobs_") {
         let text = store
@@ -643,7 +656,9 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    rewrite_preflight(&ctx.root, store)?;
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     let no = Some(Canon::Str("no".into()));
     let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     if let Err(failed) = save_answer(&ctx.root, store, None, no, false, after)? {

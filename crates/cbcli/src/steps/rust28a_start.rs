@@ -480,7 +480,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
     let (link_terms, asks) = if ctx.terminal() {
-        let asks = question(ctx)?;
+        let asks = match question(ctx)? {
+            Ok(asks) => asks,
+            Err(message) => return Some(super::super::rust05::settings_refusal(message)),
+        };
         let terms = if want_web {
             Some(ctx.say_terms()?)
         } else {
@@ -883,10 +886,12 @@ fn publish(
 }
 
 /// Python asks only when stdin, stdout and stderr are all terminals.
-fn question(ctx: &Ctx) -> Option<super::super::rust24::StartQuestion> {
+fn question(ctx: &Ctx) -> Option<Result<super::super::rust24::StartQuestion, String>> {
     use std::io::IsTerminal;
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Some(super::super::rust24::StartQuestion::Skip { missing: false });
+        return Some(Ok(super::super::rust24::StartQuestion::Skip {
+            missing: false,
+        }));
     }
     super::super::rust24::start_question(ctx)
 }

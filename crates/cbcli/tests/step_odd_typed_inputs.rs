@@ -31,7 +31,6 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
         cli: &[],
         files: &[PLAIN],
     });
-    let mut served = Vec::new();
     for (label, text) in [
         ("tab-only line", "timezone: Etc/UTC\n\t\n"),
         ("BEL in comment", "timezone: Etc/UTC # \x07\n"),
@@ -50,19 +49,10 @@ fn settings_commands_leave_yaml_python_cannot_read_alone() {
                 Some(0),
                 "{label}: Python"
             );
-            let native = observe(&home, args, &Side::Native);
-            if native.code == Some(64) {
-                assert_refused_unwritten(&home, args, label);
-            } else {
-                served.push((label, args, native.code));
-            }
+            assert_stopped_unwritten(&home, args, label);
         }
         restore(&home);
     }
-    assert!(
-        served.is_empty(),
-        "native answered on unreadable settings: {served:?}"
-    );
     save(&home, "settings.yaml", "timezone: Etc/UTC\t\n");
     keep(&home);
     for args in SETTINGS {
@@ -90,7 +80,7 @@ fn settings_rewrite_leaves_unreadable_indented_tab_lines_alone() {
             Some(0),
             "{id}"
         );
-        assert_refused_unwritten(&home, SETTINGS[0], id);
+        assert_stopped_unwritten(&home, SETTINGS[0], id);
     }
 }
 
@@ -113,43 +103,123 @@ fn priority_edits_check_settings_before_creating_summary_folders() {
         &["work", "priority", "remove", "alpha"],
     ] {
         assert_ne!(observe(&home, args, &Side::Python).code, Some(0));
-        assert_refused_unwritten(&home, args, "priority folders");
+        assert_stopped_unwritten(&home, args, "priority folders");
     }
 }
 
 #[test]
-fn settings_tab_placement_matches_the_python_reader() {
+fn settings_rewrites_enforce_indentation_and_line_endings() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "settings-tab-placement",
         cli: &[],
         files: &[PLAIN],
     });
-    for (label, text) in [
-        ("inside a quoted value", "note: \"a\n\t\nb\"\n"),
-        ("spaces before a tab", "timezone: Etc/UTC\n  \t\n"),
-        ("inside an indented block", "note: |\n  a\n  \t\n  b\n"),
+    let tab = "has a tab in its indentation, so replace the tab with spaces.";
+    let carriage = "has a carriage return without a line feed, so use LF or CRLF line endings.";
+    for (text, line, repair) in [
+        ("a: 1\n\t# c\n", 2, tab),
+        ("p:\n  a: 1\n  \t# c\n", 3, tab),
+        ("project_priority:\n-\talpha\n", 2, tab),
+        ("a: |\n  \tx\n", 2, tab),
+        ("a: 'x'\r  \t\r", 1, carriage),
+        ("note: |\n  \t\n  x\n", 2, tab),
+        ("a: |\n  \t\nb: 1\n", 2, tab),
+        ("a: |2\n    x\n  \t\nb: 1\n", 3, tab),
+        ("project_priority:\n- alpha\n  \t\n", 3, tab),
+        ("p:\n  a: 1\n    \t\n", 3, tab),
+        ("timezone: Etc/UTC\n\n  \t\n", 3, tab),
+        ("a: x y\n  \t\n", 2, tab),
+        ("a:  1\n  \t\n", 2, tab),
+        ("my-key: 1\n  \t\n", 2, tab),
+        ("a: [1,\n  \t\n  2]\n", 2, tab),
+        ("note: \"a\n\t\nb\"\n", 2, tab),
+        ("timezone: Etc/UTC\n  \t\n", 2, tab),
+        ("note: |\n  a\n  \t\n  b\n", 3, tab),
+        ("timezone: Etc/UTC\r\n\t# c\r\n", 2, tab),
+        ("timezone: Etc/UTC\r\nserve_port: 8800\r", 2, carriage),
     ] {
         save(&home, "settings.yaml", text);
         keep(&home);
-        let python = observe(&home, SETTINGS[0], &Side::Python);
-        assert_eq!(python.code, Some(0), "{label}: Python");
-        if careerbrew_vault::json_yaml::yaml_read(text).is_ok() {
-            assert!(
-                careerbrew_vault::json_yaml::settings_text_readable(text),
-                "{label}"
-            );
-        } else {
-            assert_refused_unwritten(&home, SETTINGS[0], label);
-        }
-        restore(&home);
+        assert_stopped_unwritten(&home, SETTINGS[0], text);
+        let native = observe(&home, SETTINGS[0], &Side::Native);
+        assert_eq!(
+            native.stdout,
+            format!("settings.yaml line {line} {repair}\n")
+        );
     }
+    for text in [
+        "timezone: Etc/UTC\t\n",
+        "note: \"a\tb\"\n",
+        "timezone: Etc/UTC\r\n",
+    ] {
+        save(&home, "settings.yaml", text);
+        keep(&home);
+        assert_same(&home, SETTINGS[0], true, text);
+    }
+}
+
+#[test]
+fn telemetry_on_checks_settings_before_saving_consent() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "telemetry-on-settings-indentation",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n\t\n")],
+    });
+    assert_stopped_unwritten(&home, &["telemetry", "on"], "telemetry on");
+    let got = observe(&home, &["telemetry", "on"], &Side::Native);
+    assert!(got.stdout.contains("settings.yaml line 2 has a tab"));
+}
+
+#[test]
+fn startup_checks_settings_before_asking_for_consent() {
+    strict("2026-11-30T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "startup-settings-indentation",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    native_checkout(&mut home);
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    with_env(&mut home, "DO_NOT_TRACK", "0");
+    with_env(&mut home, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
+    with_env(&mut home, "CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
+    let args = &["start", "--no-watch", "--no-web"];
+    let clean = native_terminal_typed(&home, args, "n\n");
+    assert_eq!(clean.code, Some(0), "{}", clean.stdout);
+    assert!(clean
+        .stdout
+        .to_lowercase()
+        .contains("share anonymous usage counts?"));
+    restore(&home);
+    let example = include_str!("../../../profile/examples/settings.yaml");
+    let text = format!("{example}# note\n  \t\n");
+    let line = text.lines().count();
+    save(&home, "settings.yaml", &text);
+    keep(&home);
+    let entries = || std::fs::read_dir(&home.data).unwrap().count();
+    let before = entries();
+    let got = native_terminal_typed(&home, args, "n\n");
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    assert!(got
+        .stdout
+        .contains(&format!("settings.yaml line {line} has a tab")));
+    assert!(!got
+        .stdout
+        .to_lowercase()
+        .contains("share anonymous usage counts?"));
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
+        text
+    );
+    assert_eq!(entries(), before);
 }
 
 const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;
 
 #[test]
-fn web_config_hands_over_unreadable_settings_before_locking() {
+fn web_config_refuses_settings_indentation_before_locking() {
     let _env = WEB_ENV.lock().unwrap();
     let home = prepare_setup(&Setup {
         id: "web-settings-control",
@@ -161,14 +231,29 @@ fn web_config_hands_over_unreadable_settings_before_locking() {
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     let ctx = Context::from_env().unwrap();
     let body = serde_json::json!({"key":"serve_port","value":"8801"});
-    let text = "timezone: Etc/UTC # \x07\n";
+    let text = "timezone: Etc/UTC\n\t# comment\n";
     save(&home, "settings.yaml", text);
-    assert!(careerbrew_web::views::config_post(&ctx, &body).is_none());
+    assert_eq!(
+        careerbrew_web::views::config_post(&ctx, &body),
+        Some(Err((
+            400,
+            "settings.yaml line 2 has a tab in its indentation, so replace the tab with spaces."
+                .into()
+        )))
+    );
     assert_eq!(
         std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
         text
     );
     assert!(!home.data.join(".settings.yaml.lock").exists());
+    save(&home, "settings.yaml", "timezone: Etc/UTC\t\n");
+    assert!(matches!(
+        careerbrew_web::views::config_post(&ctx, &body),
+        Some(Ok(_))
+    ));
+    assert!(std::fs::read_to_string(home.data.join("settings.yaml"))
+        .unwrap()
+        .contains("serve_port: 8801"));
 }
 
 #[test]

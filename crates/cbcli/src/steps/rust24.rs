@@ -3450,7 +3450,9 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         format!("baseline {action}: {minutes} min (measured)\n")
     };
-    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let before = editable_settings(&ctx.root, &store)?;
     edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
     emit(ctx, "config.set", &[("status", "ok")]);
@@ -7227,17 +7229,17 @@ pub(super) enum StartQuestion {
 /// The question's conditions, read before any write. None hands the start
 /// to Python: settings or a role this cannot read for certain. After a saved
 /// yes the binary sends by itself (`daily_send`).
-pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
+pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>> {
     let skip = StartQuestion::Skip { missing: false };
     if !telemetry_env_off()?.is_empty() {
-        return Some(skip);
+        return Some(Ok(skip));
     }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let saved = plain_map(&settings)?;
     if careerbrew_web::consent::says_no(saved) {
-        return Some(skip);
+        return Some(Ok(skip));
     }
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
@@ -7245,16 +7247,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
             if destination_refusal(ctx)?.is_some()
                 || get(&state, "telemetry_consent_time").is_some_and(truthy)
             {
-                return Some(skip);
+                return Some(Ok(skip));
             }
             consent_offset(&ctx.root.join("logs/events.jsonl"))?;
-            return Some(StartQuestion::Stamp);
+            return Some(Ok(StartQuestion::Stamp));
         }
         _ => {}
     }
     match posthog_refusal(ctx)? {
         None => {}
-        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(skip),
+        Some(CORPORATE_POSTHOG_REFUSAL) => return Some(Ok(skip)),
         Some(_) => return None,
     }
     let (has_key, missing) = if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
@@ -7263,14 +7265,16 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
         telemetry_keychain_key()?
     };
     if !has_key {
-        return Some(StartQuestion::Skip { missing });
+        return Some(Ok(StartQuestion::Skip { missing }));
     }
     // A yes writes these: each must be readable before the start begins.
-    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(Err(message));
+    }
     editable_settings(&ctx.root, &store)?;
     json_map(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
-    Some(StartQuestion::Ask)
+    Some(Ok(StartQuestion::Ask))
 }
 
 const TELEMETRY_QUESTION: &str = "Share anonymous usage counts? [y/n] ";
@@ -7568,7 +7572,9 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     }
     let vault = vault_context()?;
     let store = vault.store();
-    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
+    if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");

@@ -18,7 +18,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::fmt;
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust2::scanner::{Marker, Scanner, TScalarStyle, Token, TokenType};
+use yaml_rust2::scanner::{Marker, TScalarStyle};
 use yaml_rust2::yaml::{Hash, Yaml};
 use yaml_rust2::YamlEmitter;
 
@@ -843,98 +843,33 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
-/// Catch raw control characters and ambiguous tab-only lines that the
-/// native settings parser might otherwise accept. The parser still checks
-/// the rest of the YAML.
-pub fn settings_text_readable(text: &str) -> bool {
-    if text.chars().any(|c| c != '\t' && unreadable(c)) {
-        return false;
+/// Check the text before a settings rewrite. Reads keep the regular YAML rules.
+pub(crate) fn settings_rewrite_format(text: &str) -> Result<(), String> {
+    for (index, part) in unmarked(text).split_inclusive('\n').enumerate() {
+        let line = part
+            .strip_suffix("\r\n")
+            .or_else(|| part.strip_suffix('\n'))
+            .unwrap_or(part);
+        let body = line.trim_start_matches(char::is_whitespace);
+        let indentation = &line[..line.len() - body.len()];
+        let tab_after_dash = body.strip_prefix('-').is_some_and(|after| {
+            after
+                .chars()
+                .take_while(|c| matches!(c, ' ' | '\t'))
+                .any(|c| c == '\t')
+        });
+        let repair = if line.contains('\r') {
+            "has a carriage return without a line feed, so use LF or CRLF line endings."
+        } else if indentation.contains('\t') || tab_after_dash {
+            "has a tab in its indentation, so replace the tab with spaces."
+        } else if line.chars().any(|c| c != '\t' && unreadable(c)) {
+            "has a raw control character, so remove it or use a YAML escape."
+        } else {
+            continue;
+        };
+        return Err(format!("settings.yaml line {} {repair}", index + 1));
     }
-    let text = unmarked(text);
-    let lines: Vec<_> = text.lines().collect();
-    let mut tab_lines: Vec<_> = lines
-        .iter()
-        .enumerate()
-        .filter_map(|(index, line)| {
-            if !line.contains('\t') || !line.trim_matches([' ', '\t']).is_empty() {
-                return None;
-            }
-            let after_plain_value =
-                line.starts_with(' ') && index > 0 && top_level_plain_pair(lines[index - 1]);
-            (!after_plain_value).then_some(index + 1)
-        })
-        .collect();
-    if tab_lines.is_empty() {
-        return true;
-    }
-    for Token(mark, kind) in Scanner::new(text.chars()) {
-        match kind {
-            TokenType::Scalar(TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted, _) => {
-                if let Some(end) = quoted_end_line(text, mark) {
-                    tab_lines.retain(|&line| line <= mark.line() || line > end);
-                }
-            }
-            TokenType::Scalar(TScalarStyle::Literal | TScalarStyle::Folded, value)
-                if value.contains('\t') =>
-            {
-                if let Some(end) = block_scalar_end(&lines, mark) {
-                    tab_lines.retain(|&line| line < mark.line() || line > end);
-                }
-            }
-            _ => {}
-        }
-    }
-    tab_lines.is_empty()
-}
-
-/// PyYAML can consume an indented tab as trailing space after a top-level
-/// plain value. Restrict the proof to a single bare word.
-fn top_level_plain_pair(line: &str) -> bool {
-    let Some((key, value)) = line.split_once(": ") else {
-        return false;
-    };
-    !key.is_empty()
-        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        && !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'-' | b'.'))
-}
-
-fn indentation(line: &str) -> usize {
-    line.len() - line.trim_start_matches(' ').len()
-}
-
-/// A nonempty block scalar token starts at its first content character.
-fn block_scalar_end(lines: &[&str], start: Marker) -> Option<usize> {
-    let body = lines.get(start.line().checked_sub(1)?..)?;
-    let indent = start.col();
-    if indent == 0 || indentation(body.first()?) != indent {
-        return None;
-    }
-    let count = body
-        .iter()
-        .take_while(|line| line.trim_matches(' ').is_empty() || indentation(line) >= indent)
-        .count();
-    Some(start.line() - 1 + count)
-}
-
-fn quoted_end_line(text: &str, start: Marker) -> Option<usize> {
-    let mut chars = text.chars().skip(start.index()).peekable();
-    let quote = chars.next()?;
-    let mut line = start.line();
-    while let Some(c) = chars.next() {
-        if quote == '"' && c == '\\' {
-            line += usize::from(chars.next() == Some('\n'));
-        } else if c == quote {
-            if quote == '"' || chars.next_if_eq(&quote).is_none() {
-                return Some(line);
-            }
-        } else if c == '\n' {
-            line += 1;
-        }
-    }
-    None
+    Ok(())
 }
 
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
