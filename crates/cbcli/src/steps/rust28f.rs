@@ -250,7 +250,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
         // Reads only the preferences and the bet, not the search files.
-        "jobs.metric" if args.text("name").as_deref() == Some("income-per-hour") => {
+        "jobs.metric" if args.text("name") == Some("income-per-hour") => {
             income_metric(args, ctx, &io, &terms)
         }
         "jobs.metric" | "jobs.week" if inputs(&io, &public_dir()?).is_none() => practice_stop(),

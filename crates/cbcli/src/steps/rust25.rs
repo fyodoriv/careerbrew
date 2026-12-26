@@ -1299,6 +1299,8 @@ fn income_lines(ident: &str, b: &Canon) -> Option<(String, String)> {
     Some((line("success"), line("pivot")))
 }
 
+use careerbrew_career::search::J;
+
 /// What `jobs metric income-per-hour` adds from the careerbrew bet whose
 /// measure is that metric: its two lines and its latest baseline reading.
 pub(super) struct IncomeBet {
