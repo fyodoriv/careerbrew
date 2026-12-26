@@ -287,22 +287,24 @@ fn a_notification_follows_its_kind_and_its_thread() {
     let items = |view: &str| got[view]["items"].as_array().unwrap().clone();
     let first = items("first_view");
     // An old event is not news, so it never becomes a notification.
-    assert!(
-        !first.iter().any(|row| row["ref"] == "slack:old"),
-        "{first:?}"
+    assert_eq!(first.len(), 4, "{first:?}");
+    assert!(!got["first_view"].to_string().contains("slack:old"));
+    let dm = first.iter().find(|row| row["kind"] == "dm").unwrap();
+    assert_eq!(dm["refs"], json!(["slack:C1:1.0"]));
+    // A reply in the thread joins the notification, the owner's answer closes
+    // it, and a new ask in the thread opens it again.
+    assert_eq!(got["merged"]["new"], int(0));
+    assert_eq!(got["merged"]["open"], int(4));
+    assert_eq!(got["closed"]["open"], int(3));
+    assert_eq!(got["reopened"]["open"], int(4));
+    let last = items("reopened_view");
+    let again = last.iter().find(|row| row["id"] == dm["id"]).unwrap();
+    assert_eq!(again["status"], "new");
+    assert_eq!(again["count"], int(3));
+    assert_eq!(
+        again["refs"],
+        json!(["slack:C1:1.0", "slack:C1:2.0", "slack:C1:new"])
     );
-    let dm = first
-        .iter()
-        .find(|row| row["ref"] == "slack:C1:1.0")
-        .unwrap();
-    let after = |view: &str| {
-        let rows = items(view);
-        rows.into_iter().find(|row| row["id"] == dm["id"]).unwrap()
-    };
-    assert_eq!(after("merged_view")["count"], int(2));
-    assert_eq!(after("closed_view")["status"], "done");
-    assert_eq!(after("closed_view")["resolved"], "closed");
-    assert_eq!(after("reopened_view")["status"], "new");
 }
 
 #[test]
