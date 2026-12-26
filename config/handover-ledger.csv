@@ -161,7 +161,8 @@ day.update;day.question.add,"The saved day record or its lock path is damaged, s
 day.watch,"Another watcher is already running, so check careerbrew day watch status.",crates/cbcli/src/steps/watch_loop.rs::watch_on;crates/cbcli/src/steps/watch_loop.rs::run_watcher,state,refuse,
 day.watch,"Check day/watch.json for an invalid version or one outside the native numeric range. A version written as text must use ASCII digits and fit a signed 64-bit integer.",crates/day/src/watch.rs::state;crates/cbcli/src/steps/rust23.rs::day_watch,rare,refuse,
 day.watch;POST /api/watch/on,Watcher startup preflight or a turn outside native dispatch,crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::run_watcher;crates/web/src/watch_acts.rs::post,normal,done,#1835
-day.watch;POST /api/watch/on,A watcher turn on a machine whose company plugin sets team settings,crates/cbcli/src/steps/watch_loop.rs::settings,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn on a machine whose company plugin sets team settings,crates/cbcli/src/steps/watch_loop.rs::settings,normal,done,#1835
+day.watch;POST /api/watch/on,A watcher turn beside a company plugin that sets more than team work hours and the business read policy,crates/cbcli/src/steps/rust29f_refresh.rs::plan_as,normal,port,#1835
 day.watch;POST /api/watch/on,"A watcher start or turn on broken watcher state, or with a work hour that is not HH:MM",crates/cbcli/src/steps/rust23.rs::run;crates/cbcli/src/steps/watch_loop.rs::start;crates/cbcli/src/steps/watch_loop.rs::turn;crates/web/src/watch_acts.rs::post,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a home with a results file of an earlier day",crates/cbcli/src/steps/watch_loop.rs::native_turn;crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2052
 day.watch;POST /api/watch/on,A watcher turn with the daily job scan on,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#2138
@@ -183,8 +184,10 @@ day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result ro
 day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,port,#1835
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,port,#1835
-day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
+day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,done,#1835
+day.watch;POST /api/watch/on,A watcher turn that rebuilds with the business read grant and a project source due for a read,crates/cbcli/src/steps/rust29f_refresh.rs::plan_as,state,port,#1835
+day.watch;POST /api/watch/on,A watcher turn whose work evidence holds a time that is null or an empty text,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -942,8 +945,10 @@ checkup,The refresh meets saved source refs in an old form,crates/cbcli/src/step
 checkup,The checkup collects from a connector while a proxy is set,crates/cbcli/src/steps/rust28b2_collect.rs::collect_ready,state,done,#2327
 checkup,"The refresh meets a local file source that is a symlink, over 1 MiB, a relative path, invalid UTF-8, or holds text outside ASCII or a control character",crates/cbcli/src/steps/rust28absorb.rs::local_notes,state,done,#2327
 start;day.watch,"A start, or a watcher turn in a home with work, where every calendar is a readable local .ics file.",crates/cbcli/src/steps/rust29f_refresh.rs::meetings,normal,done,#1995
+start;day.watch,"A calendar that the parser refuses, a me value that is not a list of text, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,done,#1995
 start;day.watch,"A calendar that is a relative or ~user path, a folder, unreadable, empty, with a byte-order mark, not UTF-8 or refused by the parser, a me value that is not a list of text, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,done,#1995
-start;day.watch,"A calendar that the parser refuses, a me value that is not a list of text, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,port,#1995
+start;day.watch,"A calendar file with two closed calendars, or a me value that is a text, a map or a list of texts, integers, true, false and empty items.",crates/day/src/meetings.rs::local_events,state,done,#1995
+start;day.watch,"A calendar file with a nested calendar or lines after it that close no second one, a file the native reader does not read as the Python parser does, a me value that is a non-zero number, true or a date, a list or map me that holds a decimal number, a date or a nested value, a team roster next to an ended meeting, or any calendar in a watcher turn with no work.",crates/day/src/meetings.rs::local_events,state,port,#1995
 day.next;day.plan;work.focus,A subscribed calendar over 16 MiB or one whose whole fetch takes more than 30 seconds,crates/sources/src/http.rs::MAX_RESPONSE_BYTES,state,port,#2371
 start;day.watch;day.next;day.plan;work.focus,"A local calendar that is a relative or ~user path, a folder, unreadable, empty, with a byte-order mark, not UTF-8 or text without calendar markers",crates/day/src/meetings.rs::local_events,state,done,#1995
 jobs.metric,"Calculate income-per-hour from saved preferences and show any matching Indie bet baseline, target, pivot and change.",crates/cbcli/src/steps/rust28f.rs::metric,normal,done,#2301

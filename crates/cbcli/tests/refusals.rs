@@ -75,7 +75,15 @@ const NAMED: &[(&[&str], &str)] = &[
         "Give the date as YYYY-MM-DD",
     ),
     (
-        &["work", "task", "t", "--hours", "500"],
+        &[
+            "work",
+            "task",
+            "t",
+            "--hours",
+            "500",
+            "--link",
+            "https://example.test/x",
+        ],
         "The hours are outside",
     ),
     (
