@@ -463,9 +463,10 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = careerbrew_vault::checkout::root()
-        .canonicalize()
-        .unwrap_or_else(|_| careerbrew_vault::checkout::root());
+    // Built-in steps come from the program's own checkout, whatever
+    // `CAREERBREW_NATIVE_REPO` names.
+    let repo = careerbrew_vault::checkout::program();
+    let repo = repo.canonicalize().unwrap_or(repo);
     let mut candidates = Vec::new();
     for root in roots {
         let skills = root.join("skills");
@@ -698,7 +699,7 @@ pub fn resolve_origin(step: &str, origin: &str) -> Result<Value> {
         }
         return Ok(resolution(None, false, String::new(), Some(format!("plugin source unavailable for {step}; repair its declared plugin resource before this step"))));
     }
-    resolve_in(step, &careerbrew_vault::checkout::root())
+    resolve_in(step, &careerbrew_vault::checkout::program())
 }
 
 pub fn about(step: &Value, resolved: &Value) -> String {

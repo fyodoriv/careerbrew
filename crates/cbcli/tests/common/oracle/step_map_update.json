@@ -22,7 +22,7 @@
         "stdout": "{\"ok\": true, \"updated\": true, \"changed_files\": [\"<repo>/commands/work.md\"], \"refresh\": [{\"path\": \"<repo>\", \"status\": \"fast-forwarded\", \"before\": \"111111111111\", \"after\": \"222222222222\", \"behind\": 2, \"for\": [\"careerbrew\"]}], \"repairs\": [{\"check\": \"dependencies\", \"ok\": true}, {\"check\": \"native program\", \"ok\": true}, {\"check\": \"web pages\", \"ok\": true}, {\"check\": \"launcher\", \"ok\": true}, {\"check\": \"plugins\", \"ok\": true}]}\n"
       },
       "served": true,
-      "start": "4b1450390e9ce482f95b3c504a4c4bca4bcc603edb22b45dfa79ec3b8a9a0fd9"
+      "start": "4d4ed5be3d10da9e63269adfbbaab0ac92faffd20f8beaac36c8724bd3f6eaf8"
     },
     "update_repairs_run_in_order_and_refusals_run_none#0": {
       "args": [
