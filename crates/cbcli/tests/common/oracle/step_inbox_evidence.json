@@ -21,7 +21,7 @@
         ],
         "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "413e029d802be7e2e9cf436d663bc11d4d26b941433c40a522bec7639c9035ae"
     },
     "a_pr_row_with_another_id_gives_no_signal#0": {
@@ -45,7 +45,7 @@
         ],
         "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "66179b14cdb8ff5c2915005ed18e4a5fb93d230d4a1f647f5efec557599645e3"
     },
     "an_evidence_row_with_no_text_kind_gives_no_signal#0": {
@@ -69,7 +69,7 @@
         ],
         "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false,
+      "served": true,
       "start": "a3744fb68482108985ecc32138ee49c68dc187b477b2cc00cef52a4e023b7e21"
     },
     "an_id_that_ends_with_a_line_break_still_gives_a_signal#0": {
@@ -94,8 +94,58 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": false,
+      "served": true,
       "start": "cd8453f4cd7d4f672ee4993bea84c6e8f2770b8b0eb507c88aa22fb84cd4fea4"
+    },
+    "github_delivery_matches_a_substring_or_a_map_key#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "github-text-tags",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 0;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1228 1cf04215f84bbfdd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 167 1397ccae8ef34a70",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "ba1af6dd11854bd2786d476d87375c1340fd5aae67d66f0bb44e60560b7578e6"
+    },
+    "github_delivery_matches_a_substring_or_a_map_key#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "github-map-tags",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 0;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1228 3374d438ba7a4c65",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 164 9a7279b3f6756f89",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "9cba8bac9e9b73a49be698c447ff476779922d0710b8bfc58b66bd6440eb8b1b"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
