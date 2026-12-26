@@ -819,11 +819,21 @@ fn proposed_home(id: &'static str, plain: bool, command: &str) -> Home {
     } else {
         &[("settings.yaml", "timezone: Etc/UTC\n")]
     };
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[],
         files: Box::leak(files.to_vec().into_boxed_slice()),
     });
+    // Replay uses a narrow PATH. Keep the fixture's measure commands
+    // available without loading any tools from the host PATH.
+    common::fake_tools(
+        &mut home,
+        &[
+            ("echo", r#"printf '%s\n' "$*""#),
+            ("false", "exit 1"),
+            ("true", "exit 0"),
+        ],
+    );
     plant(&home, "repo/keep", "");
     plant(
         &home,
