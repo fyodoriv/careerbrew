@@ -898,6 +898,13 @@ fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
     assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
     assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
     assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
+    // A native launcher from before the mark was asked for too.
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\nmode=native\n",
+    )
+    .unwrap();
+    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
 }
 
 #[test]

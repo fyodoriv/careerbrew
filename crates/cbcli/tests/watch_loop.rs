@@ -1489,6 +1489,114 @@ fn a_work_hour_that_is_no_time_starts_no_python() {
     }
 }
 
+/// A child that names each signal it gets and ends on a line of input.
+fn listener(on_term: &str, dir: &Path) -> (Watcher, BufReader<std::process::ChildStdout>) {
+    let script = format!(
+        "trap 'echo usr1' USR1; trap 'echo usr2' USR2; trap '{on_term}' TERM; echo ready; read x; echo end"
+    );
+    let mut child = Watcher(
+        Command::new("/bin/sh")
+            .args(["-c", &script, "listener"])
+            .arg(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut out = BufReader::new(child.0.stdout.take().unwrap());
+    let mut ready = String::new();
+    out.read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+    (child, out)
+}
+
+/// The pid in `watch.json`, or in a loop file nothing locks, is stale or a
+/// stranger's: no control signals it.
+#[test]
+fn no_control_signals_a_pid_that_is_not_the_live_loop() {
+    for action in ["off", "pause", "resume", "reload"] {
+        for stale_file in [false, true] {
+            let home = Home::new();
+            let (mut other, mut out) = listener("echo term", &home.data());
+            let pid = other.0.id();
+            home.write(
+                "day/watch.json",
+                &format!("{{\"state\": \"on\", \"pid\": {pid}}}"),
+            );
+            if stale_file {
+                home.write("day/watch.loop.lock", &pid.to_string());
+            }
+            // Something holds the watcher's lock, so `reload` wants to signal.
+            let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+            if action == "reload" {
+                held.lock().unwrap();
+            }
+            let done = home.run(&["day", "watch", action]);
+            assert!(done.status.success(), "{action}: {done:?}");
+            let _ = other.0.stdin.take().unwrap().write_all(b"\n");
+            let mut said = String::new();
+            out.read_to_string(&mut said).unwrap();
+            assert_eq!(said, "end\n", "{action}, stale file {stale_file}");
+        }
+    }
+}
+
+/// A state no control can read goes to Python before any write or signal.
+#[test]
+fn a_control_hands_over_a_state_it_cannot_read() {
+    for kind in ["cut", "a folder", "sealed"] {
+        for action in ["off", "pause", "resume", "reload"] {
+            let home = Home::new();
+            let data = home.data();
+            let path = data.join("day/watch.json");
+            match kind {
+                "cut" => home.write("day/watch.json", "{\"state\": "),
+                "a folder" => {
+                    fs::remove_file(&path).unwrap();
+                    fs::create_dir(&path).unwrap();
+                }
+                _ => {
+                    let key = home.dir.path().join("other.key");
+                    let keys = |create| {
+                        careerbrew_vault::synthetic::key_for_data(&data, &key, create)
+                    };
+                    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+                    fs::remove_file(data.join(".plaintext")).unwrap();
+                    store.write_text(&path, "{\"state\": \"on\"}").unwrap();
+                    home.write(".plaintext", "");
+                    fs::remove_file(&key).unwrap();
+                }
+            }
+            let before = fs::read(&path).ok();
+            let out = home.run(&["day", "watch", action]);
+            assert_eq!(out.status.code(), Some(64), "{kind}, {action}: {out:?}");
+            assert_eq!(fs::read(&path).ok(), before, "{kind}, {action}");
+            assert_eq!(path.is_dir(), kind == "a folder");
+            assert!(home.python_starts().is_empty(), "{kind}, {action}");
+        }
+    }
+}
+
+/// The loop's lock cannot be asked after the signal: the change is made, so
+/// Python must not run the command again.
+#[test]
+fn a_control_that_cannot_finish_says_so() {
+    let home = Home::new();
+    let (other, _out) = listener("chmod 000 \"$1/day/watch.lock\"", &home.data());
+    home.write("day/watch.loop.lock", &other.0.id().to_string());
+    let loop_lock = fs::File::open(home.data().join("day/watch.loop.lock")).unwrap();
+    loop_lock.lock().unwrap();
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let out = home.run(&["day", "watch", "off"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: the watcher control started but did not finish; check careerbrew day watch status\n"
+    );
+    assert_eq!(home.state()["state"], "off");
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).
