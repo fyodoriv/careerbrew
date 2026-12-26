@@ -16,19 +16,19 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "checkup.json 58 912e13470fe1c8e1",
-          "out/reports/checkup-20261130-090000.html 5815 929ef778ff1f1958",
-          "out/reports/checkup-20261130-090000.json 2613 7354a71ac67ca22b",
-          "out/reports/latest.html 5815 929ef778ff1f1958",
-          "out/reports/latest.json 2613 7354a71ac67ca22b",
+          "out/reports/checkup-20261130-090000.html 5815 97108057b880f278",
+          "out/reports/checkup-20261130-090000.json 2613 ed0cd590a484f28f",
+          "out/reports/latest.html 5815 97108057b880f278",
+          "out/reports/latest.json 2613 ed0cd590a484f28f",
           "plugins.lock.json 109 5d6de79838b204f3",
-          "plugins/synth/careerbrew-plugin.yaml 111 30ec0f7583a411a4",
+          "plugins/synth/careerbrew-plugin.yaml 145 e439122ead2ad344",
           "settings.yaml 18 6f8db3eef937ab3b",
-          "work/projects.yaml 204 5be5ea6b5f3538b3"
+          "work/projects.yaml 314 c391eda6b0bc1ba7"
         ],
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 8/11 passed; 8 done, 3 blocker(s), 4 next action(s); next: read it, then careerbrew work project check atlas https://docs.BÜcher.example/plan (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "f10c19ae32dc42a8c63e763aaf9b3b98f4f8ff74a60651c74ff67a97184ac569"
+      "start": "0f41892581af90a53859c0c68f08cba2ce84f7e0a2b421b723eaeba0d27156cc"
     },
     "checkup_offline_prints_the_rows_and_the_change_with_pages_off#0": {
       "args": [
