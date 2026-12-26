@@ -5121,6 +5121,13 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             };
             let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
             let file = ctx.root.join(expanded);
+            // A file that is not there yet has nothing to check: the sync
+            // makes it. A folder or a broken link still goes to Python.
+            if matches!(std::fs::symlink_metadata(&file), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+            {
+                has_memory = true;
+                continue;
+            }
             if !file.is_file() {
                 return None;
             }
