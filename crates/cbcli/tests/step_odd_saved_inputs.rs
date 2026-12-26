@@ -118,20 +118,21 @@ fn indie_run_rejects_measurements_without_usable_bet_keys() {
 #[test]
 fn web_checks_the_machine_record_before_serving_job_and_other_views() {
     strict(NOW);
-    for (label, text, status, forward) in [
+    // The last field: the shared reader leaves this text to Python (#2331).
+    for (label, text, status, left) in [
         ("invalid YAML", "role: [", 500, true),
-        ("list", "[personal]", 500, true),
-        ("text", "personal", 500, true),
-        ("number", "7", 500, true),
+        ("list", "[personal]", 500, false),
+        ("text", "personal", 500, false),
+        ("number", "7", 500, false),
         ("tab-only line", "role: personal\n\t\n", 500, true),
-        ("BEL in comment", "role: personal # \x07\n", 500, true),
+        ("BEL in comment", "role: personal # \x07\n", 500, false),
         (
             "merge key",
             "base: &b {label: a}\n<<: *b\nrole: personal\n",
             200,
-            true,
+            false,
         ),
-        ("integer tag", "role: personal\nn: !!int 1\n", 200, true),
+        ("integer tag", "role: personal\nn: !!int 1\n", 200, false),
         ("empty file", "", 200, false),
         ("empty list", "[]", 200, false),
     ] {
@@ -174,13 +175,18 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
         child.wait().unwrap();
         for (path, python, outcome) in responses {
             assert_eq!(python, status, "{label}: {path}: Python");
-            if forward {
-                assert!(matches!(outcome, Outcome::Forward(_)), "{label}: {path}");
-            } else if path == "/api/tab-key" {
-                assert!(
-                    matches!(outcome, Outcome::Answer(response) if response.status == status),
-                    "{label}: {path}"
-                );
+            match outcome {
+                Outcome::Answer(response) if status == 500 || path == "/api/tab-key" => {
+                    assert_eq!(response.status, status, "{label}: {path}");
+                }
+                Outcome::Answer(_) => {}
+                // The guard passed; the search view itself may still hand over.
+                Outcome::Forward(_) => {
+                    assert!(
+                        left || (status == 200 && path == "/api/jobs/search"),
+                        "{label}: {path}"
+                    );
+                }
             }
         }
     }
