@@ -304,11 +304,89 @@ fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
 }
 
 #[test]
+fn malformed_task_requests_reply_400_without_writing() {
+    let (_env, _home, ctx) = home();
+    let listener = careerbrew_web::server::bind(0).unwrap();
+    let address = listener.local_addr().unwrap();
+    let state = State::new(ctx.clone(), address.port(), Some(TOKEN.into()), PathBuf::new());
+    let post = |path: &str, length: &str, body: &str| {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                careerbrew_web::server::serve_one(&state, stream);
+            });
+            let timeout = Duration::from_secs(5);
+            let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
+            client.set_read_timeout(Some(timeout)).unwrap();
+            write!(client, "POST {path} HTTP/1.0\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
+            client.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut reply = String::new();
+            client.read_to_string(&mut reply).unwrap();
+            reply
+        })
+    };
+    let title = r#"{"title":"Synthetic task","hours":1}"#;
+    let add = "/api/tasks";
+    assert!(post(add, &title.len().to_string(), title).starts_with("HTTP/1.0 200 "));
+    let tasks = ctx.root.join("work/tasks.yaml");
+    let saved = std::fs::read(&tasks).unwrap();
+    let nested = "[".repeat(30_000) + &"]".repeat(30_000);
+    let check = |path, length: &str, body: &str| {
+        let reply = post(path, length, body);
+        assert!(reply.starts_with("HTTP/1.0 400 "), "{path} ({length} bytes): {reply}");
+    };
+    check(add, &nested.len().to_string(), &nested);
+    check(add, "-1", "");
+    for invalid in ["1e999", "NaN", "Infinity", "-Infinity", "1e-9", "1e6"] {
+        for path in [add, "/api/tasks/t001/done"] {
+            let body = format!(r#"{{"title":"Synthetic task","hours":{invalid}}}"#);
+            check(path, &body.len().to_string(), &body);
+        }
+    }
+    assert_eq!(std::fs::read(tasks).unwrap(), saved);
+    assert!(!ctx.root.join("metrics.jsonl").exists());
+}
+
+#[test]
+fn an_unmodelled_pay_condition_is_detected_even_when_place_is_modelled() {
+    use careerbrew_career::profession_rules::unmodelled;
+
+    let said = "a remote job that pays above the floor";
+    assert!(!unmodelled("a remote job", |key| key == "place"));
+    assert!(unmodelled(said, |key| key == "place"));
+    assert!(!unmodelled(said, |key| matches!(key, "place" | "pay_floor")));
+    assert!(unmodelled(said, |key| key == "pay_floor"));
+}
+
+#[test]
 fn dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry() {
     let (_env, _home, ctx) = home();
+    let calendar = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/calendar/work.ics");
+    std::fs::create_dir(ctx.root.join("day")).unwrap();
+    std::fs::write(
+        ctx.root.join("day/calendars.yaml"),
+        format!("calendars:\n- {{kind: ics, path: '{}'}}\n", calendar.display()),
+    )
+    .unwrap();
+    std::fs::create_dir(ctx.root.join("work")).unwrap();
+    std::fs::write(ctx.root.join("work/tasks.yaml"), concat!(
+        "tasks:\n",
+        "- {id: t001, title: Write design document, impact: 3, urgency: 3, estimate_h: 1, competencies: [design], status: open}\n",
+        "- {id: t002, title: Migrate billing, impact: 5, urgency: 2, estimate_h: 16, competencies: [impact], status: open, due: '2026-10-30'}\n",
+    )).unwrap();
+    std::fs::write(ctx.root.join("work/evidence.jsonl"), concat!(
+        r#"{"id":"note:fixture","kind":"note","title":"Shipped search","tags":["delivery"],"at":"2026-10-19T08:30:00+00:00","origin":"user"}"#,
+        "\n",
+    )).unwrap();
     let state = server(&ctx);
     let get = |path: &str| request(&state, "GET", path, b"", true);
     let whole = json(&get("/api/focus"));
+    for title in ["Write design document", "Migrate billing"] {
+        assert!(whole.to_string().contains(title), "{title}: {whole}");
+    }
+    assert!(json(&get("/api/today")).to_string().contains("Team standup"));
+    assert!(json(&get("/api/work")).to_string().contains("Shipped search"));
     let horizons = whole["horizons"].as_array().unwrap();
     assert_eq!(
         horizons
