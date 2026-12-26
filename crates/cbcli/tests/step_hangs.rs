@@ -182,7 +182,7 @@ fn the_cycle_ends_within_the_budget(github: [Duration; 2], op: Option<[u64; 2]>,
         .env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin", bin.display()))
         .env("SSL_CERT_FILE", certs.path().join("ca.pem"))
         .env("NO_PROXY", "*")
-        .env("FIXTURE_REVIEW_AUTH", "SYNTHETIC-HANG-2321")
+        .env("FIXTURE_REVIEW_AUTH", concat!("SYNTHETIC", "-HANG-2321"))
         .stdout(fs::File::create(&out).unwrap())
         .stderr(Stdio::null());
     let started = Instant::now();

@@ -406,7 +406,7 @@ fn connector_guide_and_plugin_error_with_terms() {
 }
 
 #[test]
-fn outlook_collection_leaves_a_denied_device_connector_to_python() {
+fn outlook_collection_reports_a_denied_device_connector_like_python() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "collect-denied-device-outlook",
@@ -421,11 +421,11 @@ fn outlook_collection_leaves_a_denied_device_connector_to_python() {
         ],
     });
     let args = ["work", "collect"];
-    assert_refused_unwritten(&h, &args, "outlook denied by plugin");
     let answer = oracle::answer("outlook/denied", oracle::start(&h, &args), || {
-        oracle::result(&common::compare_live(&h, &args, false, "outlook denied by plugin").0)
+        oracle::result(&common::compare_live(&h, &args, true, "outlook denied by plugin").0)
     });
-    let out = oracle::observed(answer);
+    let out = observe(&h, &args, &Side::Native);
+    assert_eq!(oracle::result(&out), answer);
     assert!(out
         .stdout
         .contains("connector outlook is not allowed by plugin policy"));

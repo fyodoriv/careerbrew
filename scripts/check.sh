@@ -274,7 +274,7 @@ if [ -f Cargo.toml ]; then
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
-          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli
+          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast
         ;;
       new-user | workspace-rest)
         local filter=(new_user)
