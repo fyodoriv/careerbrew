@@ -13,13 +13,13 @@ The cycle logic lives in careerbrew. A company plugin gives only its source conf
 
 ## Start
 
-Read `uv run careerbrew work live status --json` first when checking source
+Read `careerbrew work live status --json` first when checking source
 freshness or missing Today/Standup work. Its `health` result separates coverage
 from adapter running state. Healthy declared direct coverage does not require
 starting stopped adapters. No-source, stopped, stale, error and unknown states
 need their stated repair; do not invent a source or make one optional.
 
-1. For adapter mode, run `uv run careerbrew work live start` (or `--sources <file.yaml>` when the user gives a config). It lists each source: kind, required or optional, its inbox or connector, and `since` (the cursor). For healthy direct mode, use the direct completion workflow below and leave stopped adapters stopped.
+1. For adapter mode, run `careerbrew work live start` (or `--sources <file.yaml>` when the user gives a config). It lists each source: kind, required or optional, its inbox or connector, and `since` (the cursor). For healthy direct mode, use the direct completion workflow below and leave stopped adapters stopped.
 2. If it says "no live sources", ask the user for a source config or a plugin with live sources. Do not invent one.
 3. If it says pull hosts and channels are hidden, ask the user which channels and hosts to pull, or to run it in their terminal. Never guess them.
 
@@ -34,7 +34,7 @@ The interval rule: a cycle takes minutes (about 18 in a real day), so a fixed "e
    - Send every search (each source, each teammate) in **one batch of parallel tool calls**, not one after another; they do not depend on each other. Then save all the replies and run one cycle.
    - A ticket search always gets bounds (an updated-after time, project keys, or issue keys). Use a relative cursor such as `updated >= -45m`, never a clock time: a time without a zone is read in the tracker's zone and misses new updates.
    - Save a calendar reply as returned (`{"events": [...]}`). careerbrew skips a record with no event id or no start time, because it has no stable id.
-2. Run `uv run careerbrew work live cycle`. Read only its output: counts, verdicts, `not_stored`, and `next N.` lines. The `standup:` line says whether the cycle republished the Standup rows (a new event matched a row, the last publish was stale, or the standup is next); a `standup: failed` line is not a failed cycle: tell the user once, and rerun `careerbrew work standup` by hand if it repeats.
+2. Run `careerbrew work live cycle`. Read only its output: counts, verdicts, `not_stored`, and `next N.` lines. The `standup:` line says whether the cycle republished the Standup rows (a new event matched a row, the last publish was stale, or the standup is next); a `standup: failed` line is not a failed cycle: tell the user once, and rerun `careerbrew work standup` by hand if it repeats.
 3. If it exits 1 with `not_stored  <source>`: the cycle failed. Pull those sources again, save the replies, and run the cycle again. Never report a failed cycle as quiet. After two failed tries for one source, tell the user which source and the error line.
 An unchanged reply can remain healthy through its inclusive acquisition limit
 (default 15 minutes; per-source `max_age_minutes`, or
@@ -90,8 +90,8 @@ Row facts show when the saved bundle was supplied, with a separate 60-minute
 review policy. Stable titles and aliases do not expire at acquisition TTL.
 Never renew row review or proof age by rendering a report or adding activity.
 
-- `uv run careerbrew work live status` (`--json` for you): running or stopped, the last cycle, each cursor, next actions.
-- `uv run careerbrew work live stop` at wrap-up, when the user stops work, or when they ask. Cursors stay, so the next start continues. Then delete the inbox files: they hold raw message text in plain form, outside careerbrew's encrypted store.
+- `careerbrew work live status` (`--json` for you): running or stopped, the last cycle, each cursor, next actions.
+- `careerbrew work live stop` at wrap-up, when the user stops work, or when they ask. Cursors stay, so the next start continues. Then delete the inbox files: they hold raw message text in plain form, outside careerbrew's encrypted store.
 
 ## Rules
 

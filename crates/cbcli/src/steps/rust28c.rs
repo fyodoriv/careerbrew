@@ -1346,12 +1346,15 @@ fn unread_input(rel: &str) -> String {
 }
 
 /// A damaged file that `day next` does not read after hours, in a home with no
-/// project source, whose age Python would name first.
+/// project source, whose age Python would name first. A file with a second
+/// byte-order mark is not damaged: PyYAML may read it (#2175).
 pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
     let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
         return false;
     };
-    inputs::python_stops_on(&vault.store(), &ctx.root, day, DayCommand::Next).is_some()
+    let store = vault.store();
+    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next)
+        .is_some_and(|rel| !inputs::stray_mark(&store, &ctx.root, &rel))
         && !ctx.root.join("work/projects.yaml").exists()
 }
 

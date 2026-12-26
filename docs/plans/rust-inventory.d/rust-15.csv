@@ -10,5 +10,3 @@ crates/workday/src/synthetic.rs,port,rust-15,Synthetic work-day records question
 crates/workday/src/bin/workday-component.rs,port,rust-15,Synthetic-only native workday candidate entry point
 crates/workday/tests/component.rs,keep-native,rust-00,rust-15 direct Unicode no-op lock readiness and privacy controls
 crates/setup/src/workflow.rs,port,rust-15,Invocation-scoped canonical Agentfile inventory and owned workflow reads
-xtask/src/rust15.rs,port,rust-15,rust-15 semantic differential runner and planted write controls
-xtask/tests/rust15.rs,keep-native,rust-00,rust-15 registration evidence identity and planted write controls

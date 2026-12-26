@@ -34,6 +34,7 @@ use super::unowned::{
 };
 use super::Ctx;
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::registry::Json;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -544,7 +545,7 @@ fn scaffold(
     }
     let dest = PathBuf::from(&folder);
     if !outside_root(&dest.join("careerbrew-plugin.yaml"), &ctx.root)? {
-        return None;
+        return blame("plugin folder is inside the data folder");
     }
 
     // The data folder: a store that reads as Python does, and nothing this
