@@ -1552,6 +1552,53 @@
       },
       "start": "5aebf0020116bc074dfa76a061764b7045949cef1635080d8814d042a2f4e519"
     },
+    "turn/kept evidence alone": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 1;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/2026-11-30.jsonl 140 b40d355524314e96",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":1,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 198 e8493c334b8b954c",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "e7d3d60320d21ca3c3b60671e41a86b3a8e264d3830c8c6b21a2679980002ffa"
+    },
     "turn/list settings": {
       "answer": {
         "code": 0,
