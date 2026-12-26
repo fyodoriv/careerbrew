@@ -15167,3 +15167,10 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### HTTPS page requests on macOS (#2354)
+
+When no proxy variable applies, Rust reads the system settings with `scutil`.
+If that read fails or times out, the page request stops with a proxy error.
+A successful read with no configured proxy still permits a direct request.
+Python reads the settings through the macOS API.

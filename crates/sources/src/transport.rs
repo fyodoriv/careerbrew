@@ -1385,9 +1385,9 @@ fn tunnel_rule(
 ) -> std::result::Result<Option<String>, ProxyProblem> {
     let set = environment_proxies(env);
     if set.is_empty() {
-        // `urllib` asks macOS itself, not `scutil`: with no answer from the
-        // tool there is no proxy to take.
-        return system_tunnel(&system().unwrap_or_default(), authority);
+        // A failed read leaves the route unknown. Only a successful read
+        // can establish that a direct request is allowed.
+        return system_tunnel(&system().map_err(|()| ProxyProblem::Unknown)?, authority);
     }
     let no_proxy = |name: &str| {
         (name == "no_proxy")
