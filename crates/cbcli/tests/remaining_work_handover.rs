@@ -26,9 +26,43 @@ const BINDING: (&str, &str) = (
     r#"{"digest":"cc035c30bd53b844e0a737f8","revision":"0123456789abcdef0123456789abcdef"}"#,
 );
 
+/// A recorded home whose random root folder has one name in saved files.
+fn prepare(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    let root = home._dir.path().to_str().unwrap().to_owned();
+    home.aliases.push((root, "<root>"));
+    home
+}
+
+/// The memory state holds digests of a note file that names the random
+/// folder. Name each digest after what it is of.
+fn named_digests(state: &Value, notes: &str) -> Value {
+    fn sort(value: &mut Value) {
+        match value {
+            Value::Array(items) => {
+                items.iter_mut().for_each(sort);
+                items.sort_by_key(Value::to_string);
+            }
+            Value::Object(map) => map.values_mut().for_each(sort),
+            _ => {}
+        }
+    }
+    let mut text = state.to_string();
+    text = text.replace(&careerbrew_memory::digest(notes), "<file>");
+    for (number, line) in notes.lines().enumerate() {
+        text = text.replace(
+            &careerbrew_memory::digest(line),
+            &format!("<line {number}>"),
+        );
+    }
+    let mut state = serde_json::from_str(&text).unwrap();
+    sort(&mut state);
+    state
+}
+
 /// A recorded home with more files or records than `setup` can name.
 fn seeded(setup: &Setup, seed: impl FnOnce(&Home)) -> Home {
-    let home = oracle::prepare_setup(setup);
+    let home = prepare(setup);
     common::restore(&home);
     seed(&home);
     let _ = fs::remove_file(home.data.join("logs/events.jsonl"));
@@ -230,7 +264,7 @@ fn promise_accept_creates_missing_lock_files_under_the_same_lock_order() {
         due: '2026-11-20'
 ",
     );
-    let without_locks = oracle::prepare_setup(&Setup {
+    let without_locks = prepare(&Setup {
         id: "confirmed-outcome-without-lock-files",
         cli: &[],
         files: &[(".plaintext", ""), FILE, SAVED_PM, RECEIPT, BINDING],
@@ -254,7 +288,7 @@ fn promise_accept_creates_missing_lock_files_under_the_same_lock_order() {
 #[test]
 fn proof_save_accepts_a_yaml_list_on_standard_input() {
     strict(NOW);
-    let mut home = oracle::prepare_setup(&Setup {
+    let mut home = prepare(&Setup {
         id: "proof-from-stdin",
         cli: &[],
         files: &[PLAIN, ZONE],
@@ -381,7 +415,7 @@ fn project_import_uses_the_https_proxy_for_sheets() {
     use std::time::Duration;
 
     strict(NOW);
-    let mut home = oracle::prepare_setup(&Setup {
+    let mut home = prepare(&Setup {
         id: "sheet-https-proxy",
         cli: &[],
         files: &[ZONE, PLAIN],
@@ -549,9 +583,11 @@ fn project_absorb_writes_notes_to_the_projects_own_or_inherited_memory() {
             assert!(seen
                 .stdout
                 .contains("1 note(s) written to the project memory"));
+            let notes = fs::read_to_string(home.data.join("notes.md")).unwrap();
+            let state = named_digests(&state, &notes);
             portable(
                 &home,
-                json!([oracle::result(&seen), format!("{projects:?}"), state]),
+                json!([oracle::result(&seen), format!("{projects:?}"), state, notes]),
             )
         };
         same_as_python(&home, &args, capture);
@@ -588,7 +624,7 @@ fn project_checks_and_absorbs_tracker_chat_and_document_connector_reads() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, data).unwrap();
     }
-    let mut home = oracle::prepare_setup(&Setup {
+    let mut home = prepare(&Setup {
         id: "project-with-live-connector-fixtures",
         cli: &[],
         files: &[
@@ -648,7 +684,7 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
         state: done
         due: ''
 ";
-    let before = oracle::prepare_setup(&Setup {
+    let before = prepare(&Setup {
         id: "promise-receipt-valid",
         cli: &[],
         files: &[
@@ -663,7 +699,7 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
     let listed = control(&before, &["work", "promise", "outcomes", "--json"]);
     let proposals: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
     let proposal = proposals["outcomes"][0]["id"].as_str().unwrap();
-    let malformed = oracle::prepare_setup(&Setup {
+    let malformed = prepare(&Setup {
         id: "promise-receipt-extra-field",
         cli: &[],
         files: &[
@@ -698,7 +734,7 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
 #[test]
 fn linkedin_pack_keeps_public_proofs_and_writes_a_private_report() {
     strict(NOW);
-    let home = oracle::prepare_setup(&Setup {
+    let home = prepare(&Setup {
         id: "linkedin-private-proof-pack",
         cli: &[],
         files: &[
@@ -765,7 +801,7 @@ fn proof_import_rejects_a_cache_without_an_index_or_json_lines() {
 #[test]
 fn draft_replace_names_the_claimed_draft_in_the_owner_terminal() {
     strict(NOW);
-    let home = oracle::prepare_setup(&Setup {
+    let home = prepare(&Setup {
         id: "owner-claimed-draft",
         cli: &[],
         files: &[
@@ -795,7 +831,7 @@ fn draft_replace_names_the_claimed_draft_in_the_owner_terminal() {
 #[test]
 fn project_commands_read_a_pinned_clock_without_seconds() {
     strict(NOW);
-    let mut home = oracle::prepare_setup(&Setup {
+    let mut home = prepare(&Setup {
         id: "clock-without-seconds",
         cli: &[],
         files: &[
