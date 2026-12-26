@@ -47,8 +47,7 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
-    let clock =
-        |text: &str| text.len() == 5 && chrono::NaiveTime::parse_from_str(text, "%H:%M").is_ok();
+    let clock = |text: &str| careerbrew_day::watch::python_hour(text).is_some();
     Some(held.iter().all(|(name, value)| {
         let Canon::Str(name) = name else {
             return false;
@@ -280,7 +279,8 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
     let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name) {
         None => Some(default.to_owned()),
         Some(Canon::Str(s)) => Some(s.clone()),
-        Some(_) => None,
+        // `_at` raises on a value that is no text, as on a text that is no time.
+        Some(_) => Some(String::new()),
     };
     let weekends = match crate::steps::rust28a::field(&saved, "watch_weekends") {
         None => false,
@@ -297,21 +297,7 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
 /// True for ASCII text that `planner._at` raises on: not two numbers around
 /// one colon, or no time of day.
 fn stops_python(text: &str) -> bool {
-    let number = |part: &str| {
-        let part = part.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
-        let digits = part.strip_prefix(['+', '-']).unwrap_or(part);
-        digits
-            .split('_')
-            .all(|run| !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| part.replace('_', "").parse::<i64>().ok())
-            .flatten()
-    };
-    let time = || {
-        let (hour, minute) = text.split_once(':')?;
-        let (hour, minute) = (number(hour)?, number(minute)?);
-        ((0..24).contains(&hour) && (0..60).contains(&minute)).then_some(())
-    };
-    text.is_ascii() && time().is_none()
+    text.is_ascii() && careerbrew_day::watch::python_hour(text).is_none()
 }
 
 /// The homes that take the work turn: they hold something a plan is built

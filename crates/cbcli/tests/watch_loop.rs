@@ -1134,7 +1134,7 @@ fn held() -> Home {
 #[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
-    home.write("settings.yaml", "watch_interval_s: 1\nwork_start: 900\n");
+    home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
     fs::write(home.dir.path().join("added"), "1").unwrap();
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
     let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
@@ -1484,7 +1484,13 @@ fn day_watch_on_refuses_a_state_file_python_cannot_read() {
 /// starts no Python.
 #[test]
 fn a_work_hour_that_is_no_time_starts_no_python() {
-    for line in ["work_start: 9am\n", "work_end: '25:00'\n"] {
+    for line in [
+        "work_start: 9am\n",
+        "work_end: '25:00'\n",
+        "work_start: 900\n",
+        "work_start: null\n",
+        "work_end: 17:30\n",
+    ] {
         let home = Home::new();
         home.write("settings.yaml", line);
         let log = home.dir.path().join("watcher.log");
