@@ -344,33 +344,33 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     )
     .unwrap();
     let plan = || {
-        let out = f.run_at(START, &["day", "run", "--json"], &[]);
+        let out = f.run_at(
+            START,
+            &["day", "run", "--json"],
+            &[("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap())],
+        );
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         let raw = String::from_utf8(out.stdout).unwrap();
         assert!(!raw.contains("synthetic-foreign-checkout"), "{raw}");
         serde_json::from_str::<Value>(&raw).unwrap()
     };
     let before = plan();
-    assert_eq!(
-        before["start_of_day"]["checkouts"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    let existing = before["start_of_day"]["checkouts"].as_array().unwrap();
+    assert!(!existing.is_empty(), "{before}");
     git(&outside, &["init", "-q", "--template="]);
     git(&outside, &["add", "."]);
     git(&outside, &["commit", "-q", "-m", "Synthetic external step"]);
     let after = plan();
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
-    assert_eq!(checkouts.len(), 2, "{after}");
-    assert_eq!(
-        checkouts[1]["for"],
-        serde_json::json!(["step:/map-alpha", "step:/map-beta"])
-    );
-    let head = &checkouts[1]["commit"];
+    assert_eq!(checkouts.len(), existing.len() + 1, "{before}\n{after}");
+    let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
+    let added = checkouts
+        .iter()
+        .find(|row| row["for"] == aliases)
+        .unwrap_or_else(|| panic!("{after}"));
+    let head = &added["commit"];
     assert!(head.as_str().is_some_and(|value| value.len() == 12));
-    assert_ne!(checkouts[0]["commit"], *head);
+    assert!(existing.iter().all(|row| row["commit"] != *head));
     for name in ["/map-alpha", "/map-beta"] {
         let step = |plan: &Value| {
             plan["steps"]
