@@ -12349,6 +12349,16 @@ The output is redacted one Python `say` text at a time, so a private word split 
 **Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
 
+### Recorded metrics, sessions, exercises and PM inputs (#2247)
+
+The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
+read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
+synthetic service replies and checks the native request during replay.
+
+Exercise solution execution still starts the configured language interpreter.
+`step_rust22_runtime.rs` checks that native CLI path in hosted CI. The recorded
+exercise suite covers the CLI comparisons that need no language execution.
+
 ## `indie run` with a company plugin (#302)
 
 **Hypothesis.** `indie run` reads no plugin file, so the plugin guard can go.
@@ -13958,13 +13968,3 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
-
-### Recorded metrics, sessions, exercises and PM inputs (#2247)
-
-The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
-read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
-synthetic service replies and checks the native request during replay.
-
-Exercise solution execution still starts the configured language interpreter.
-`step_rust22_runtime.rs` checks that native CLI path in hosted CI. The recorded
-exercise suite covers the CLI comparisons that need no language execution.
