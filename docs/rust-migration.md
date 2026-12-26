@@ -501,12 +501,27 @@ What the suite does not check:
 
 ## Damaged records of the focus family (#2121)
 
-`work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
-The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
-Only `work focus` checks today's saved plan and a level the ladder does not have.
-These stay native: `links: null`, `promise: false`, a calendar `me: false` and an archived project with no `sources` key.
-The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
-When Python leaves the repository, each hand-over becomes a refusal that names the file.
+`work focus`, `day pm-grade` and `day send` name most saved records that Python stops on (#2073).
+The command names the file, writes nothing and exits with Python's code.
+The records are goals, a local calendar, projects, the links of an open task, evidence notes, the PM edit history and a folder where a file belongs.
+
+Where Python may or may not read a record, the command hands over before its first write or request:
+
+- `work focus` reads today's saved plan only outside a meeting and its preparation, before the end of work.
+  A plan that it cannot use goes to Python.
+- A calendar with an address and a numeric `me` goes to Python, which fetches it first.
+- Bad links on a closed task go to Python.
+- A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
+- One case differs: for a day log that is not UTF-8, native can answer `day pm-grade` itself.
+  It exits with 2, as Python does, in other words (a `known.csv` row of #2217).
+
+Because of these hand-overs, the port row of this family stays open.
+A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
+
+- The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
+- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- A refusal prints its own line, not Python's error text.
+- Python may save some files before it stops; native stops before its first write.
 
 ## Ports resumed (2026-12-14)
 
@@ -14502,6 +14517,14 @@ A hand-over writes nothing (#2262):
 On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
 `day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
 Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
+
+Stops that the damaged-file suite found (#2217):
+
+- `day plan` now runs the daily telemetry step after its `cli.run` row.
+- `day plan` and `day next` stop on the same numeric calendar `me` as `day log` (exit 2; Python exits 1).
+- `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
+- `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
+- Python may save the day log before it fails; native stops before its first write.
 
 ## Stories run the native program (#2246)
 
