@@ -350,7 +350,18 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
     assert!(free.len() >= 115, "{}", free.len());
     let mut failed = Vec::new();
     for name in free {
-        let home = action_home("start_watch: false\nstart_web: false\n");
+        // As in Python, the home has no settings of its own: the day actions
+        // hand over for keys outside their shape. The token is dated today.
+        let home = action_home("");
+        let zone = "timezone: Etc/UTC\n";
+        let quiet = "start_watch: false\nstart_web: false\n";
+        let settings = if name == "start" {
+            format!("{zone}{quiet}{FRESH}")
+        } else {
+            zone.to_owned()
+        };
+        std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+        store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
         let fixtures = repo().join("tests/fixtures/http");
         let commands = home.home.join("commands");
         let envs = [
