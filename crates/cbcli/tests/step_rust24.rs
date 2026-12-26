@@ -6127,3 +6127,53 @@ fn ctrl_c_ends_a_session_as_python_does() {
         assert_eq!(got, want, "{args:?}");
     }
 }
+
+/// #2088: a connector the plugin policy's `allowed_connectors` leaves out
+/// fails as one source; the other sources still run.
+#[test]
+fn work_collect_records_a_connector_the_policy_leaves_out() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        (
+            "rust24-collect-not-allowed-one",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: [jira, github]\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust24-collect-not-allowed-none",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n- kind: other\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: []\n",
+                ),
+            ][..],
+        ),
+    ];
+    for (id, files) in cases {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        assert_same(&h, &["work", "collect"], true, id);
+    }
+}
