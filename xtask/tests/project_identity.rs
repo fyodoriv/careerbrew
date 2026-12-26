@@ -23,6 +23,25 @@ fn the_cargo_manifests_and_lock_agree() {
         .map(|p| &p["version"])
         .collect();
     assert_eq!(versions, [&native["version"]]);
+    if root.join(PYTHON).exists() {
+        let python: Table = toml::from_str(&read(PYTHON).unwrap()).unwrap();
+        assert_eq!(python["project"]["version"], native["version"]);
+        assert_eq!(
+            python["project"]["scripts"]["careerbrew"].as_str(),
+            Some("careerbrew.console:main")
+        );
+        if root.join("uv.lock").exists() {
+            let lock: Table = toml::from_str(&read("uv.lock").unwrap()).unwrap();
+            let versions: Vec<_> = lock["package"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p["name"].as_str() == Some("careerbrew"))
+                .map(|p| &p["version"])
+                .collect();
+            assert_eq!(versions, [&native["version"]]);
+        }
+    }
 }
 
 #[test]

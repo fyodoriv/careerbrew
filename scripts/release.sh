@@ -2,7 +2,8 @@
 # Cut a careerbrew release in two steps.
 #
 #   scripts/release.sh <x.y.z>   on a branch: set the version in crates/vault/Cargo.toml and
-#                                Cargo.lock; add a CHANGELOG.md entry from the merged pull
+#                                Cargo.lock, plus the Python package while present.
+#                                Add a CHANGELOG.md entry from the merged pull
 #                                request titles since the last tag, and commit. Then open a PR.
 #   scripts/release.sh tag       after that PR merged: tag main's tip `v<version>` and push the tag.
 #
@@ -17,7 +18,7 @@ cd "$(dirname "$0")/.."
 usage() { echo "usage: scripts/release.sh <x.y.z> | tag" >&2; exit 2; }
 # The native program takes its version from the vault crate (#2244).
 crate=crates/vault/Cargo.toml
-current() { sed -nE 's/^version = "([^"]+)"$/\1/p' "$crate" | head -1; }
+current() { sed -nE 's/^version = "([^"]+)"$/\1/p' "$1" | head -1; }
 
 arg="${1:-}"
 if [ "$arg" = tag ]; then
@@ -36,7 +37,7 @@ if [ "$arg" = tag ]; then
 fi
 
 [[ "$arg" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
-now="$(current)"
+now="$(current "$crate")"
 if [ "$arg" = "$now" ] || [ "$(printf '%s\n%s\n' "$now" "$arg" | sort -V | tail -1)" != "$arg" ]; then
   echo "release: $arg must be higher than the current version $now" >&2
   exit 2
@@ -51,6 +52,25 @@ locked="$(sed -nE '/^name = "careerbrew-vault"$/{n;s/^version = "([^"]+)"$/\1/p;
 if [ -z "$now" ] || [ "$locked" != "$now" ]; then
   echo "release: inconsistent version in $crate and Cargo.lock" >&2
   exit 1
+fi
+if [ -f pyproject.toml ]; then
+  if [ "$(current pyproject.toml)" != "$now" ]; then
+    echo "release: inconsistent version in pyproject.toml and $crate" >&2
+    exit 1
+  fi
+  if [ -f uv.lock ]; then
+    locked="$(sed -nE '/^name = "careerbrew"$/{n;s/^version = "([^"]+)"$/\1/p;}' uv.lock)"
+    if [ "$locked" != "$now" ]; then
+      echo "release: inconsistent version in pyproject.toml and uv.lock" >&2
+      exit 1
+    fi
+    sed -i.bak "/^name = \"careerbrew\"$/{n;s/^version = .*/version = \"$arg\"/;}" uv.lock
+    rm uv.lock.bak
+    git add uv.lock
+  fi
+  sed -i.bak "/^\[project\]$/,/^\[/s/^version = .*/version = \"$arg\"/" pyproject.toml
+  rm pyproject.toml.bak
+  git add pyproject.toml
 fi
 sed -i.bak "s/^version = \"$now\"$/version = \"$arg\"/" "$crate"
 sed -i.bak "/^name = \"careerbrew-vault\"$/{n;s/^version = .*/version = \"$arg\"/;}" Cargo.lock

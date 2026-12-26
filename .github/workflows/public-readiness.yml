@@ -38,6 +38,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: hashFiles('uv.lock') != ''
+        with:
+          enable-cache: false
+
+      - name: Install locked runtime wheels for S10
+        if: hashFiles('uv.lock') != ''
+        run: uv sync --locked --no-install-project --no-dev --no-build
+
       - name: Restore locked Cargo downloads
         id: cargo-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

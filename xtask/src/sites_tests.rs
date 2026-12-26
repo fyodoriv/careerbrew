@@ -4,6 +4,10 @@ use super::*;
 
 const HEADER_LINE: &str = "kind,path,key,task\n";
 
+fn verify_sites(found: &BTreeSet<Site>, rows: &str) -> Result<usize, &'static str> {
+    verify_assignments(found, rows, true)
+}
+
 fn files() -> Vec<(String, Vec<u8>)> {
     text_files()
         .into_iter()
@@ -88,6 +92,29 @@ fn discovery_finds_each_kind_and_skips_prose() {
             .filter(|site| site.path == "scripts/a.sh")
             .count(),
         2
+    );
+}
+
+#[test]
+fn both_console_assignments_retire_only_with_the_manifest() {
+    let rows = manifest()+"pyproject-script,pyproject.toml,careerbrew,rust-26\npyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26\n";
+    let scripts =
+        "[project.scripts]\ncareerbrew='pkg:main'\ncareerbrew-sponsors-count='pkg:count'\n";
+    let count = check_files(&files(), &rows).unwrap();
+    assert_eq!(
+        check_files(&with("pyproject.toml", scripts), &rows),
+        Ok(count + 2)
+    );
+    assert_eq!(
+        check_files(&with("pyproject.toml", "[project]\n"), &rows),
+        Err("assigned site no longer exists")
+    );
+    assert_eq!(
+        check_files(
+            &with("pyproject.toml", &format!("{scripts}extra='pkg:extra'\n")),
+            &rows
+        ),
+        Err("unassigned embedded site or entry point")
     );
 }
 

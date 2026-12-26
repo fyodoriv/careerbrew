@@ -2067,15 +2067,36 @@ fn a_locked_crate_fails_s10_unless_its_licence_is_known_and_accepted() {
 }
 
 #[test]
-fn s10_uses_only_the_locked_version_even_with_stale_python_files() {
+fn s10_checks_cargo_without_a_python_lock() {
     let repo = fixture();
-    repo.write("uv.lock", "invalid");
-    repo.write("pyproject.toml", "invalid");
+    assert!(!repo.root.join("uv.lock").exists());
+    repo.allow(&["S10 python:oldlib unknown retired dependency"]);
     lock(&repo, &[("samplelib", "1.0"), ("deep-lib", "3.0")]);
     repo.installed("deep-lib", "ISC", "3.1");
     assert_eq!(repo.public().at("S10"), ("fail", 1));
     repo.installed("deep-lib", "ISC", "3.0");
     assert_eq!(repo.public().at("S10"), ("pass", 0));
+}
+
+#[test]
+fn s10_rejects_a_prohibited_python_runtime_dependency_alongside_cargo() {
+    let repo = fixture();
+    repo.write("uv.lock", "[[package]]\nname='app'\nsource={editable='.'}\ndependencies=[{name='examplelib'}]\n[[package]]\nname='examplelib'\nversion='1.0'\n");
+    repo.commit();
+    let path = repo
+        .root
+        .join(".venv/lib/python3.12/site-packages/examplelib-1.0.dist-info/METADATA");
+    for (licence, want) in [("GPL-3.0-only", ("fail", 1)), ("MIT", ("pass", 0))] {
+        put(
+            &path,
+            format!("Name: examplelib\nVersion: 1.0\nLicense-Expression: {licence}\n").as_bytes(),
+            None,
+        );
+        assert_eq!(repo.public().at("S10"), want);
+    }
+    repo.write("uv.lock", "invalid");
+    repo.commit();
+    assert_eq!(repo.public().at("S10"), ("error", 0));
 }
 
 #[test]
