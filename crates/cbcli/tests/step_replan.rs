@@ -588,9 +588,9 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     let document = home.data.join("out/promo-synthetic-ladder-two.md");
     std::fs::hard_link(&tasks, document).unwrap();
     let seen = observe_current(&home, &["changes"], &Side::Native);
-    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
+    assert_eq!(seen.code, Some(1), "{}", seen.stderr);
     let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
-    assert!(seen.stdout.contains(named), "{}", seen.stdout);
+    assert!(seen.stderr.contains(named), "{}", seen.stderr);
     assert_eq!(
         std::fs::read(&tasks).unwrap(),
         before,
@@ -664,7 +664,7 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         let link = snap.join("data/out/promo-synthetic-ladder-two.md");
         std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
         assert_ended_unwritten(&home, &["changes"], 1, input);
-        let said = observe(&home, &["changes"], &Side::Native).stdout;
+        let said = observe(&home, &["changes"], &Side::Native).stderr;
         let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
         assert!(said.contains(&named), "{input}: {said}");
         assert!(!made(&home, input), "native wrote {input}");
