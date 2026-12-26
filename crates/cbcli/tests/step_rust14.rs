@@ -20,16 +20,16 @@ fn prepare_setup(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
     let tools = home._dir.path().join("few-tools");
     std::fs::create_dir(&tools).unwrap();
-    let path = std::env::var("CAREERBREW_TEST_TOOL_PATH").unwrap_or("/usr/bin:/bin".into());
     for tool in ["cat", "dirname", "git"] {
-        let found = path
+        let found = home
+            .path
             .split(':')
             .map(|dir| std::path::Path::new(dir).join(tool))
             .find(|file| file.is_file())
             .unwrap();
         std::os::unix::fs::symlink(found, tools.join(tool)).unwrap();
     }
-    with_env(&mut home, "PATH", tools.to_str().unwrap());
+    home.path = tools.display().to_string();
     home
 }
 
@@ -2508,6 +2508,8 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
             ),
         ],
     });
+    // The frozen console reads knowledge from the built checkout.
+    native_checkout(&mut home);
     let fixtures = home._dir.path().join("http-fixtures");
     let jira = fixtures.join("jira.example.invalid");
     std::fs::create_dir_all(&jira).unwrap();
