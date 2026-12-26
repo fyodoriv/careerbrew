@@ -1,4 +1,4 @@
-//! Two `day start` cases from `step_rust28b.rs` that still compare with live
+//! `day start` cases from `step_rust28b.rs` that still compare with live
 //! Python (#2247). Python and the binary must read one checkout here: the
 //! recorder runs them from two, so these answers cannot be recorded yet.
 // The helpers are a copy of that suite's; these two tests use only some.
@@ -251,6 +251,139 @@ esac"#;
 const MCP_FAILING: &str = r#"{"mcpServers": {"a-empty": {"url": "https://example.com/${SYNTH_EMPTY}/mcp"}, "b-closed": {"url": "http://localhost:9/mcp"}, "c-missing": {"command": "synthetic-missing-tool"}, "d-github": {"url": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}}, "e-abs": {"command": "/bin/sh"}, "f-off": {"enabled": false, "command": "synthetic-off"}}}"#;
 
 const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\"-c\", \"true\"]\n\n[mcp_servers.loopback]\nurl = \"http://127.0.0.1:9/mcp\"\nenabled = true\n";
+
+const TEAM_PLUGIN: &[(&str, &str)] = &[
+    PLAIN,
+    (
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+    ),
+    (
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_days: [0]\n  work_end: '16:00'\n  work_wrap_minutes: 25\n",
+    ),
+    (
+        "plugins/sample/teams.yaml",
+        "sample-team:\n  work_days: [2]\n  work_end: '18:00'\n  work_wrap_minutes: 40\n",
+    ),
+];
+
+fn team_day_home(settings: &str, held: bool) -> Home {
+    let h = start_home("team-day-plan", TEAM_PLUGIN, "current", "0", false);
+    let root = h._dir.path().join("snap/data");
+    std::fs::write(root.join("settings.yaml"), settings).unwrap();
+    if held {
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(
+            root.join("day/work-2026-11-20.json"),
+            r#"{"day":"2026-11-20","rows":[],"handled":{},"wrap_control":{"hold":true}}"#,
+        )
+        .unwrap();
+    }
+    h
+}
+
+/// Wait until the command holds the first lock and is blocked on the feed.
+fn while_plan_waits_for_feed(
+    home: &Home,
+    args: &[&str],
+    side: &Side,
+    while_waiting: impl FnOnce() -> std::io::Result<()>,
+) -> Observed {
+    use std::time::{Duration, Instant};
+
+    restore(home);
+    let feed = careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock")).unwrap();
+    let sent = home.data.join("day/.pm-sent-2026-11-18.lock");
+    std::thread::scope(move |scope| {
+        let command = scope.spawn(|| observe_current(home, args, side));
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut waiting = false;
+        while !command.is_finished() && Instant::now() < deadline {
+            if std::fs::File::open(&sent)
+                .is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+            {
+                waiting = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let edited = while_waiting();
+        drop(feed);
+        let output = command.join().unwrap();
+        assert!(
+            waiting,
+            "{args:?} completed or failed to take the sent lock: {output:?}"
+        );
+        edited.unwrap();
+        output
+    })
+}
+
+/// Stays live (run 51973943309): recorded from the pinned tree, Python names
+/// `plugin:demo` in `day run --json` where the binary names files of its own
+/// checkout.
+#[test]
+fn local_plugin_with_team_settings_matches_python_day_plans() {
+    strict(NOW);
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let case = fixtures["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "start")
+        .unwrap();
+    let home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
+    let root = home._dir.path().join("snap/data");
+    let source = home._dir.path().join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    for (name, contents) in case["files"].as_object().unwrap() {
+        let path = if let Some(rel) = name.strip_prefix("../src/") {
+            source.join(rel)
+        } else {
+            root.join(name)
+        };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let contents = contents
+            .as_str()
+            .unwrap()
+            .replace("<base>/src", source.to_str().unwrap());
+        std::fs::write(path, contents).unwrap();
+    }
+    let manifest = root.join("plugins/demo/careerbrew-plugin.yaml");
+    let mut plugin: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    plugin["team_settings"] = serde_json::json!("teams.yaml");
+    plugin["settings_defaults"] = serde_json::json!({"feed_ask_overdue_hours": 5});
+    std::fs::write(manifest, plugin.to_string()).unwrap();
+    std::fs::write(
+        root.join("plugins/demo/teams.yaml"),
+        "sample-team: {work_days: [2]}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: []\nrun_pages: false\nselected_team: sample-team\n",
+    )
+    .unwrap();
+
+    for args in [
+        &["day", "start"][..],
+        &["day", "start", "--json"],
+        &["day", "run"],
+        &["day", "run", "--json"],
+        &["day", "check", "--json"],
+        &["day", "render"],
+        &["day", "update", "/demo-notes", "--status", "running"],
+    ] {
+        assert_same(&home, args, true, "local plugin with team settings");
+        assert!(
+            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
+            "{args:?}"
+        );
+    }
+}
 
 /// The sealed update record holds the checkout path, so its size differs
 /// between the recorder's Python tree and the built one.
