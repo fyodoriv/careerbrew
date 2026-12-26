@@ -1138,18 +1138,6 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .filter(|key| args.text(key) == Some("-"))
         .count();
     let stream = stdin_input(args);
-    if streams == 0 && notes_without_rows(args, ctx) {
-        super::rust04::error_row(ctx, "work.standup", "standuperror");
-        return Some(Outcome {
-            stdout: super::say_text(
-                "error: no rows to report on yet (fix: pass them with --rows first)",
-                terms,
-            ),
-            stderr: String::new(),
-            code: 2,
-            emit_event: false,
-        });
-    }
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1176,6 +1164,18 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         } else {
             None
         };
+        if notes_without_rows(args, ctx, input) {
+            super::rust04::error_row(ctx, "work.standup", "standuperror");
+            return Some(Outcome {
+                stdout: super::say_text(
+                    "error: no rows to report on yet (fix: pass them with --rows first)",
+                    terms,
+                ),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
             None if input.is_some() && !careerbrew_vault::write_mark::started() => {
@@ -1228,10 +1228,10 @@ fn stdin_input(args: &Parsed) -> Option<&'static str> {
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
 /// reads the files and the window first, so those must pass here too.
-fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
-    let notes: Vec<&str> = ["talk", "extra", "proof"]
+fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) -> bool {
+    let notes: Vec<(&str, &str)> = ["talk", "extra", "proof"]
         .into_iter()
-        .filter_map(|key| given(args, key))
+        .filter_map(|key| Some((key, given(args, key)?)))
         .collect();
     given(args, "rows").is_none()
         && !notes.is_empty()
@@ -1240,11 +1240,12 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
             .is_some()
         && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
             .is_ok_and(|saved| saved.is_null())
-        // Read last: `/dev/stdin` can share its offset with the hand-over,
-        // so a note is opened only when no hand-over can follow.
-        && notes.iter().all(|name| {
+        && notes.iter().all(|(key, name)| {
+            if let Some((_, bytes)) = stdin.filter(|(stream, _)| stream == key) {
+                return std::str::from_utf8(bytes).is_ok();
+            }
             crate::events::expand_user(name, std::env::var("HOME").ok())
-                // A pipe stays unread too.
+                // A named pipe stays unread, for Python.
                 .is_some_and(|path| {
                     std::fs::metadata(&path).is_ok_and(|file| file.is_file())
                         && std::fs::read_to_string(path).is_ok()

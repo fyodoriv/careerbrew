@@ -1267,10 +1267,11 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(dir) => crate::events::expand_user(dir, home),
             None => Some(format!("{}/careerbrew-plugins/careerbrew-{name}", home?)),
         })
-        .filter(|dir| {
-            // Python spells `./x` as `x`: only `.` itself keeps its dot.
-            (dir == "." || !dir.starts_with("./"))
-                && std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+        .filter(|dir| std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some()))
+        // Python spells `./x/` as `x`: only `.` itself keeps its dot.
+        .map(|dir| match dir.strip_prefix("./") {
+            Some(rest) if !rest.is_empty() && !rest.starts_with('/') => rest.to_owned(),
+            _ => dir,
         });
     let message = match slug(company) {
         // Python looks at the folder before the tool names.

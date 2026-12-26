@@ -119,3 +119,51 @@ fn a_note_on_stdin_with_saved_rows_is_read_at_most_once() {
     let (code, stderr) = run(std::fs::File::open(note).unwrap().into());
     assert_eq!(code, Some(0), "{stderr}");
 }
+
+/// The two rows that stayed: a note from standard input before any rows, and a
+/// full folder written as `./name` (#2440).
+#[test]
+fn a_note_on_stdin_and_a_dotted_folder_answer_as_python() {
+    use std::io::{Seek, Write};
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "eval-rest",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    native_checkout(&mut home);
+    for folder in ["./docs", "./docs/"] {
+        let args = [
+            "plugin",
+            "new",
+            "Example Org",
+            "--dir",
+            folder,
+            "--no-prompt",
+        ];
+        let (seen, _) = oracle::compare_live(&home, &args, true, folder);
+        assert_eq!(seen.code, Some(2), "{}", seen.stdout);
+    }
+    for name in ["-", "/dev/stdin"] {
+        let args = ["work", "standup", "--extra", name];
+        let observe = |side| {
+            restore(&home);
+            let mut stdin = tempfile::tempfile().unwrap();
+            stdin.write_all(b"[]\n").unwrap();
+            stdin.rewind().unwrap();
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(stdin)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let inputs = serde_json::json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+        ]);
+        let expected = oracle::answer(&format!("stdin-before-rows/{name}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{name}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{name}");
+    }
+}
