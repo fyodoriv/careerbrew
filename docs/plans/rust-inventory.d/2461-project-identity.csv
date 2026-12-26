@@ -1,0 +1,2 @@
+xtask/src/project.rs,keep-native,rust-00,The project name and version from the Cargo manifests
+xtask/tests/project_identity.rs,keep-native,rust-00,Cargo manifests and pyproject.toml name the same project
