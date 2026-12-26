@@ -300,7 +300,10 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     assert!(!criteria(&step).is_empty(), "{step}");
     assert!(home.rows(LOG).iter().any(|r| r["kind"] == "exercise"));
     let before = home.minutes();
-    assert_eq!(step["summary"]["minutes"], before);
+    // The CLI includes the summary on the budget-complete step.
+    home.set_goal("learn", 1);
+    assert_eq!(home.next(MONDAY)["summary"]["minutes"], before);
+    home.set_goal("learn", 600);
     let later = "2027-01-04T09:20+00:00";
     home.finish(later, &step, 600);
     assert_eq!(home.minutes(), before + 10);
@@ -309,8 +312,9 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
     assert_eq!(attempts[0]["item"], step["drill"]["id"]);
     assert_eq!(attempts[0]["at"], "2027-01-04T09:20:00+00:00");
     let next = home.next(later);
-    assert_eq!(next["summary"]["minutes"], before + 10);
     assert_ne!(next["kind"], "drill", "one AI drill a week");
+    home.set_goal("learn", 1);
+    assert_eq!(home.next(later)["summary"]["minutes"], before + 10);
 }
 
 #[test]
