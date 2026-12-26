@@ -3873,7 +3873,7 @@ fn observe_env(home: &Home, args: &[&str], side: &Side, extra: &[(&str, &str)]) 
         }
         Side::Console => {
             let mut cmd = python(home, args);
-            cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
             cmd
         }
         Side::Native => {
