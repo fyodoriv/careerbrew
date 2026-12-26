@@ -45,13 +45,15 @@ fn one_process_refreshes_the_token_once() {
 fn the_free_event_is_read_and_is_not_busy() {
     let fixtures = Transport::Recorded(recorded());
     let mut fetch = |url: &str| fixtures.get_json(url, &[], None);
-    let events = calendar::graph_calendar(
+    let mut events = calendar::graph_calendar(
         chrono::NaiveDate::from_ymd_opt(2026, 10, 19).unwrap(),
         calendar::zone("UTC").unwrap(),
         "https://graph.microsoft.com/v1.0",
         &mut fetch,
     )
     .unwrap();
+    // The reader keeps the server's order; each caller sorts by start.
+    events.sort_by_key(|event| event.start);
     let seen = events
         .iter()
         .map(|event| (event.title.as_str(), event.busy))
