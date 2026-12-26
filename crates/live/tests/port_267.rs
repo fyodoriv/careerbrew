@@ -341,6 +341,42 @@ fn a_connector_that_is_not_connected_fails_its_source_and_other_errors_stay_hidd
     assert!(out.contains("RuntimeError (details hidden"), "{out}");
 }
 
+/// The cycle itself records the error of a failed connector read, and a
+/// piped stdout hides its text.
+#[test]
+fn a_cycle_records_a_failed_connector_read_and_a_pipe_hides_its_text() {
+    let h = home();
+    fs::create_dir_all(h.root.join("work")).unwrap();
+    fs::write(
+        h.root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+    )
+    .unwrap();
+    let replies = h.base.join("http/slack.com");
+    fs::create_dir_all(&replies).unwrap();
+    fs::write(replies.join("api_auth.test.json"), r#"{"__status": 503}"#).unwrap();
+    live::start(
+        &h.root,
+        "sources: [{name: chat, kind: chat, required: true, adapter: connector, connector: slack}]",
+    )
+    .unwrap();
+    std::env::set_var("CB_SYNTH_SLACK", "synthetic");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", h.base.join("http"));
+    let rec = cycle(&h);
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("CB_SYNTH_SLACK");
+    let source = row(&rec, "chat");
+    let why = source["error"].as_str().unwrap();
+    let class = source["error_kind"].as_str().unwrap();
+    assert!(why.contains("503"), "{rec}");
+    assert!(!["", "LiveError", "FeedError"].contains(&class), "{rec}");
+    assert_eq!(rec["not_stored"], json!(["chat"]));
+    let (code, out) = cli::cycle_output(&rec, &live::sources(&h.root).unwrap());
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains(why), "{out}");
+    assert!(out.contains(&format!("{class} (details hidden")), "{out}");
+}
+
 #[test]
 fn the_cycle_record_holds_no_message_text() {
     let h = started();
