@@ -821,10 +821,39 @@ fn work_steps_get_stages_from_what_they_declare() {
             ["/feed"]
         ])
     );
-    for step in day["steps"].as_array().unwrap().iter().skip(1) {
-        assert_eq!(step["from"], "plugin:fixture");
-        assert!(!step["why"].as_str().unwrap().is_empty());
+    let steps = day["steps"].as_array().unwrap();
+    let expected = [
+        ("/careerbrew", 1),
+        ("/feed", 4),
+        ("/refresh", 2),
+        ("/status-report", 3),
+        ("/review", 2),
+        ("/drafts", 3),
+    ];
+    assert_eq!(steps.len(), expected.len());
+    for (name, stage) in expected {
+        let step = steps
+            .iter()
+            .find(|s| s["step"] == name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(step["stage"], stage, "{name}");
+        assert_eq!(
+            step["from"],
+            if name == "/careerbrew" {
+                "careerbrew"
+            } else {
+                "plugin:fixture"
+            }
+        );
+        assert!(!step["why"].as_str().unwrap().trim().is_empty(), "{name}");
     }
+    assert!(day["flow"].as_str().unwrap().contains("stages"));
+    assert_eq!(day["handled"], json!({}));
+    let summary = observe_configured(&home, &["day", "run"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", NOW);
+    });
+    assert_eq!(summary.code, Some(0), "{}", summary.stdout);
+    assert!(summary.stdout.contains("stages: 4"), "{}", summary.stdout);
     run(
         "258-handled",
         &[],

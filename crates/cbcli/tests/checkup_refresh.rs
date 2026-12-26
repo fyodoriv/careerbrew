@@ -263,46 +263,54 @@ fn a_change_made_while_a_source_is_read_is_kept() {
 
 #[test]
 fn a_source_another_step_checks_during_the_run_is_not_read_again() {
-    use std::io::Write;
-    let (home, answers) = stale_repo("[]");
+    use std::sync::Arc;
+    const FIRST: &str = "http://pages.example.net/plan";
+    const SECOND: &str = "http://pages.example.net/other";
+    let home = Arc::new(with_source("url", FIRST));
     home.ok(
         NOW,
-        &["work", "project", "source", "billing", "repo", "acme/other"],
+        &["work", "project", "source", "billing", "url", SECOND],
     );
-    // The first answer is a pipe, so the other step runs during the first read.
-    let folder = std::path::Path::new(&answers).join("api.github.com");
-    let pipe = folder.join("repos_acme_billing_pulls.json");
-    std::fs::remove_file(&pipe).unwrap();
-    let made = std::process::Command::new("mkfifo")
-        .arg(&pipe)
-        .status()
-        .unwrap();
-    assert!(made.success());
-    std::fs::write(folder.join("repos_acme_other_pulls.json"), "[]").unwrap();
-    let env = [
-        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
-        ("SYNTH_TOKEN", "synthetic"),
-    ];
-    let (code, out, err) = std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let mut answer = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
-            home.ok(
+    let listed = sources(&home, "billing");
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed.iter().all(|row| row["checked_at"].is_null()),
+        "{listed:?}"
+    );
+
+    // Stamp the other source after checkup has listed both, before the first reply.
+    let checker = Arc::downgrade(&home);
+    let (address, asked) = proxy(move |request| {
+        if request == format!("GET {FIRST} HTTP/1.1") {
+            checker.upgrade().unwrap().ok(
                 NOW,
                 &[
                     "work",
                     "project",
                     "check",
                     "billing",
-                    "acme/other",
+                    SECOND,
                     "--status",
                     "checked by another step",
                 ],
             );
-            answer.write_all(b"[]").unwrap();
-        });
-        home.run_with(NOW, &env, &["checkup"])
+        }
+        PAGE
     });
-    assert!(out.contains("refreshed 1"), "exit {code}: {out}{err}");
+    let (code, out, err) = home.run_with(NOW, &[("http_proxy", &address)], &["checkup"]);
+    assert!(matches!(code, 0 | 1), "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 1,"), "{out}{err}");
+    let requests = asked.lock().unwrap();
+    assert_eq!(*requests, [format!("GET {FIRST} HTTP/1.1")]);
+    // Checkup prints only refreshed and proposed. Count skipped sources at the proxy.
+    let skipped = listed
+        .iter()
+        .filter(|row| {
+            let url = row["ref"].as_str().unwrap();
+            !requests.contains(&format!("GET {url} HTTP/1.1"))
+        })
+        .count();
+    assert_eq!(skipped, 1);
     let rows = sources(&home, "billing");
     assert_eq!(rows[1]["status"], "checked by another step", "{rows:?}");
 }
@@ -410,7 +418,7 @@ type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 /// A loopback server that stands for an HTTP proxy, so a plain HTTP request
 /// to any name reaches it. It keeps each request line and answers with the
 /// body `answer` gives for it.
-fn proxy(answer: fn(&str) -> &'static str) -> (String, Asked) {
+fn proxy(answer: impl Fn(&str) -> &'static str + Send + 'static) -> (String, Asked) {
     use std::io::{BufRead, BufReader, Write};
     let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", server.local_addr().unwrap());
