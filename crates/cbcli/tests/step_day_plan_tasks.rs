@@ -178,3 +178,34 @@ fn a_task_title_of_two_lines_stays_with_python_on_a_terminal() {
     assert!(!home.data.join("day/plan-2026-11-30.json").exists());
     assert!(!home.data.join("out/reports").exists());
 }
+
+/// An older task's `due` that is no date: Python plans with it and prints it.
+#[test]
+fn a_day_plan_keeps_an_older_task_with_an_invalid_due_date() {
+    let _clock = pinned();
+    const TASKS: &str = "tasks:
+- id: t001
+  title: Synthetic legacy date
+  impact: 3
+  urgency: 3
+  estimate_h: 1
+  due: notadate
+- id: t002
+  title: Synthetic due tomorrow
+  impact: 3
+  urgency: 3
+  estimate_h: 1
+  due: '2026-12-01'
+";
+    let home = prepare_setup(&Setup {
+        id: "rust28c-plan-old-due",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "run_pages: false\n"),
+            ("work/tasks.yaml", TASKS),
+        ],
+    });
+    for args in [&["day", "plan"], &["day", "next"]] {
+        assert_same(&home, args, false, "invalid due date");
+    }
+}
