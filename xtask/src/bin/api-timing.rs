@@ -231,8 +231,9 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        let mut cmd = self.command(".venv/bin/python");
-        cmd.args(["-m", "careerbrew"]).args(args);
+        // The release program, which the seed also runs on CI: a hand-over (exit 64) fails the run.
+        let mut cmd = self.command("target/release/careerbrew-native");
+        cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
