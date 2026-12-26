@@ -955,11 +955,11 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {
             paths.extend(EXTRA);
-            // Forms that Python reads or rejects itself.
+            // Python's `int` reads digits outside ASCII; native hands them over.
             let dir = tempfile::tempdir().unwrap();
             make(&case, dir.path());
             let state = front(&vars(&case, dir.path()));
-            assert_eq!(get(&state, "/api/week?days=x"), None);
+            assert_eq!(get(&state, "/api/week?days=%D9%A3"), None);
         }
         check(&case, &paths);
     }

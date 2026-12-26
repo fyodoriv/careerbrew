@@ -1179,7 +1179,7 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return Some(answer);
         }
     }
-    let wanted: Vec<_> = companies
+    let mut wanted: Vec<_> = companies
         .iter()
         .map(|company| Canon::Str(super::rust19levels::slug_of(company)))
         .collect();
@@ -1193,10 +1193,8 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let vault = Context::from_env().ok()?;
-    // Only a run with no company shows a file with lone surrogates: a fetch
-    // would rewrite it, so `fetch` hands that run over before any request.
-    let (data, stood_in) = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Some(Ok(data)) => (data, false),
+    let (data, is_held) = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(bands)) => bands,
         Some(Err(answer)) => return Some(answer),
         // A request has left the machine: this answer is never Python's.
         None if fetched => {
@@ -1205,9 +1203,12 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 1,
             ))
         }
-        None => (super::rust19levels::python_bands(&vault, ctx)?, true),
+        None => return None,
     };
-    Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
+    if is_held {
+        wanted = wanted.iter().map(super::rust19held::encode_value).collect();
+    }
+    Some(match show_bands(data, &wanted, json_out, is_held, terms) {
         Some(Ok(text)) => out(text, 0),
         // Python says why after the lines before the one it cannot encode.
         Some(Err((text, error))) => {
@@ -1227,7 +1228,7 @@ fn show_bands(
     data: Canon,
     wanted: &[Canon],
     json_out: bool,
-    stood_in: bool,
+    is_held: bool,
     terms: &[String],
 ) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
@@ -1237,13 +1238,13 @@ fn show_bands(
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
         let json = json_write(&Canon::Map(pairs)).ok()?;
-        let json = match stood_in {
-            true => super::rust19levels::with_surrogates(json),
+        let json = match is_held {
+            true => super::rust19held::written(&json),
             false => json,
         };
         return Some(Ok(super::say_text(&json, terms)));
     }
-    let str_of = super::rust19levels::py_str;
+    let str_of = |value: &Canon| super::rust19levels::str_in(value, is_held);
     let mut rows: Vec<(String, Canon)> = pairs
         .into_iter()
         .map(|(key, row)| (str_of(&key), row))
@@ -1255,12 +1256,14 @@ fn show_bands(
     let mut failed = None;
     // False at the line Python cannot print: it reads nothing after that one.
     let mut say = |row: &str| {
-        let row = super::say_text(row, terms);
-        if stood_in {
-            failed = super::rust19levels::print_error(&row);
-        }
-        if failed.is_none() {
-            text.push_str(&row);
+        let line = if is_held {
+            super::rust19held::printed(row, terms)
+        } else {
+            Ok(super::say_text(row, terms))
+        };
+        match line {
+            Ok(line) => text.push_str(&line),
+            Err(error) => failed = Some(error),
         }
         failed.is_none()
     };
