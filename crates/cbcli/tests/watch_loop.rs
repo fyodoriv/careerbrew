@@ -2136,9 +2136,9 @@ fn a_work_turn_delivers_a_pop_up() {
 fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
     let today = record()["now"].as_str().unwrap()[..10].to_owned();
     for (fault, step, class) in [
-        ("lock", "inbox", "PermissionError"),
-        ("replace", "inbox", "OSError"),
-        ("log", "log", "IsADirectoryError"),
+        ("lock", "inbox", "permissionerror"),
+        ("replace", "inbox", "oserror"),
+        ("log", "log", "isadirectoryerror"),
     ] {
         let home = Home::new();
         home.write("work/tasks.yaml", ONE_TASK);
@@ -2150,11 +2150,14 @@ fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
         let data = home.data();
         let lock = data.join("day/inbox.lock");
         let log = data.join(format!("day/log-{today}.md"));
-        // One open question of 2 MB: only its own file passes the size limit.
+        // A dismissed question of 2 MB stays in the inbox, so only that file
+        // passes the size limit. A rebuild drops the open one.
         let filler = "x".repeat(2_000_000);
         let stored = format!(
             "{{\"items\": [{{\"id\": \"q-synthetic\", \"type\": \"question\", \"kind\": \
-             \"impact\", \"status\": \"open\", \"text\": \"synthetic?\", \"data\": \
+             \"impact\", \"status\": \"open\", \"text\": \"synthetic?\", \"data\": {{}}}}, \
+             {{\"id\": \"q-closed\", \"type\": \"question\", \"kind\": \"impact\", \
+             \"status\": \"dismissed\", \"text\": \"closed?\", \"data\": \
              {{\"filler\": \"{filler}\"}}}}]}}"
         );
         match fault {
