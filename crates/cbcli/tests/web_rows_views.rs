@@ -6,7 +6,7 @@ mod common;
 #[path = "common/web.rs"]
 mod web;
 
-use common::{native_checkout, repo, with_env, Home};
+use common::{repo, with_env, Home};
 use serde_json::{json, Value};
 use web::{ask, command, home, serve_with, token, Reply, Server, TOKEN};
 
@@ -23,7 +23,15 @@ fn put(home: &Home, name: &str, text: &str) {
 /// A home whose server reads this checkout's knowledge and exercises.
 fn prepared() -> Home {
     let mut home = home("");
-    native_checkout(&mut home);
+    // The server needs a built page, which the repo has only after `npm run build`.
+    let checkout = home.home.join("checkout");
+    for entry in std::fs::read_dir(repo()).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "web" {
+            let to = checkout.join(entry.file_name());
+            std::os::unix::fs::symlink(entry.path(), to).unwrap();
+        }
+    }
     with_env(&mut home, "TZ", ZONE);
     put(&home, "settings.yaml", &format!("timezone: {ZONE}\n"));
     home
