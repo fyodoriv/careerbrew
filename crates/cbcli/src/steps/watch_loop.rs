@@ -1338,13 +1338,15 @@ mod popup_tests {
         // `act` is also inside `[REDACTED]`: a second pass would match it.
         std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\nact\n").unwrap();
         let sent = |message: &str| {
-            let args = std::cell::RefCell::new(Vec::new());
+            let calls = std::cell::RefCell::new(Vec::new());
             pop_up_through(&root, message, &|given| {
-                *args.borrow_mut() = given.to_vec();
+                calls.borrow_mut().push(given.to_vec());
                 Some(())
             })
             .unwrap();
-            args.into_inner()
+            let mut calls = calls.into_inner();
+            assert_eq!(calls.len(), 1);
+            calls.pop().unwrap()
         };
 
         let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
@@ -1357,10 +1359,16 @@ mod popup_tests {
             !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
             "{all}"
         );
-        let script = script.join(" ");
-        assert!(
-            script.contains("item 1 of argv") && !script.contains("migrate"),
-            "{script}"
+        assert_eq!(
+            script,
+            [
+                "-e",
+                "on run argv",
+                "-e",
+                r#"display notification (item 1 of argv) with title "careerbrew""#,
+                "-e",
+                "end run",
+            ]
         );
 
         let args = sent("1 change(s): act now.");
