@@ -240,7 +240,19 @@ fn measure(cases: &Cases, kind: &str) -> String {
     let mut h = home::snapshot(kind == "plugin");
     match kind {
         "used" => used::fill(&h),
-        "seeded" => seeded::fill(&mut h),
+        "seeded" => {
+            seeded::fill(&mut h);
+            // The seed itself ran a cycle before connecting Slack. Check
+            // the completed home too, independently of the loop below.
+            writers::restore(&h);
+            let mut once = Command::new(common::BIN);
+            once.args(["day", "watch", "once"]);
+            assert_eq!(
+                home::run(&h, &mut once, "day.watch", kind),
+                "ok",
+                "seeded watch once"
+            );
+        }
         _ => {}
     }
     let mut cli = 0;
@@ -250,7 +262,9 @@ fn measure(cases: &Cases, kind: &str) -> String {
         writers::restore(&h);
         let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
         // A refusal would count as native too: these must start (#1952).
-        if matches!(name.as_str(), "open" | "notify.open" | "serve") {
+        if matches!(name.as_str(), "open" | "notify.open" | "serve")
+            || (kind == "seeded" && name == "start")
+        {
             assert_eq!(reason, "ok", "{name} must start natively in {kind}");
         }
         match reason {
@@ -283,6 +297,12 @@ fn measure(cases: &Cases, kind: &str) -> String {
     // loop is the operation in us-23-day-watch.sh.
     writers::restore(&h);
     let reason = watcher(&h, kind);
+    if kind == "seeded" {
+        assert_eq!(
+            reason, "ok",
+            "the seeded watcher must complete a native cycle"
+        );
+    }
     let reason = if kind == "plugin" && reason == "ok" {
         // The row stays native only if a saved goal needs no Python too.
         writers::restore(&h);
