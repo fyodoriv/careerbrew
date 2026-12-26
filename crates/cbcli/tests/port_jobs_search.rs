@@ -1,4 +1,4 @@
-//! The `careerbrew jobs` cases of `tests/unit/test_job_search.py` and issues
+//! The `careerbrew jobs` cases of job search and issues
 //! 715 and 835 (#1812), on the native binary. Synthetic data only.
 mod port_home;
 use port_home::{column, Home};
@@ -310,6 +310,24 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
     assert_eq!(number(&got["current_rates"]["applied-to-screen"]), 1.0);
     assert_eq!(number(&got["current_rates"]["screen-to-onsite"]), 0.0);
     assert_eq!(got["current_rates"]["onsite-to-offer"], Value::Null);
+}
+
+#[test]
+fn an_offer_clears_both_hours_warnings_after_crossing_them() {
+    let home = Home::new(&[("jobs/search.json", r#"{"started":"2026-09-07"}"#)]);
+    let days: Vec<_> = (8..=17).map(|day| format!("2026-09-{day:02}")).collect();
+    let rows: Vec<_> = days.iter().map(|day| (day.as_str(), 13.0)).collect();
+    hours(&home, &rows);
+    let week = || jobs(&home, "2026-09-27", &["week"]);
+    let before = week();
+    assert_eq!(number(&before["values"]["hours-total"]), 130.0);
+    apps(&home, &[("a", "offer", "2026-09-20")]);
+    let after = week();
+    assert_eq!(after["status"], "offer");
+    for line in ["past-target-hours", "past-pivot-hours"] {
+        assert_eq!(tripped(&before, line)["tripped"], true);
+        assert_eq!(tripped(&after, line)["tripped"], false);
+    }
 }
 
 #[test]

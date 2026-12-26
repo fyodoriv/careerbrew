@@ -2252,7 +2252,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | one named report per run, printed report path, latest report copy, LinkedIn draft, plugin rows and evidence, valid days kept, invalid day withheld, planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
-| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `tests/unit/test_proof_pack.py` | `report.write` |
+| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `crates/cbcli/tests/step_map_b.rs` | `report.write` |
 
 ## US-119: See every personal project at once, with what needs me first
 
