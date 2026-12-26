@@ -15061,7 +15061,8 @@ A file where a second top-level component closes is noted as `ValueError`, as in
 Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
 In a calendar file a lone CR ends a line, as in Python; in a subscribed calendar it stays in its value.
 A fold may cross blank lines, and a `BEGIN` or `END` line may hold a space or a parameter before its colon.
-A line with no colon is left out of an event and refuses the file elsewhere.
+A line that cannot be split, such as one with no colon or a bad parameter, is left out of an event and refuses the file elsewhere.
+After a subscribed calendar was fetched, a calendar that only Python reads is noted as `ValueError`, with no hand-over.
 All of these are read natively.
 A `me` value of `0.0` is read natively, as an empty one.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.

@@ -73,8 +73,8 @@ pub fn universal_newlines(text: &str) -> String {
 
 /// The lines as `icalendar` reads them, joined with CR LF. A line ends at LF
 /// or CR LF only, and a blank one counts for nothing, so a fold joins across
-/// it. A space or a parameter before the `:` of a `BEGIN` or `END` changes
-/// nothing. A line with no `:` in an event is left out.
+/// it. An `END` closes the open component whatever it names. A line that
+/// cannot be split is left out of an event and refuses the file elsewhere.
 pub fn python_lines(source: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     for raw in source.split_inclusive('\n') {
@@ -85,17 +85,19 @@ pub fn python_lines(source: &str) -> String {
         if line.is_empty() {
             continue;
         }
-        match line.strip_prefix([' ', '\t']) {
-            Some(rest) if !lines.is_empty() => {
-                lines.last_mut().expect("a line to join").push_str(rest);
-            }
-            _ => lines.push(line),
+        match (line.strip_prefix([' ', '\t']), lines.last_mut()) {
+            (Some(rest), Some(last)) => last.push_str(rest),
+            (Some(rest), None) => lines.push(rest.into()),
+            (None, _) => lines.push(line),
         }
     }
     let mut out = String::with_capacity(source.len() + 2);
     let mut open = Vec::new();
     for line in lines {
-        let line = component_line(&line).unwrap_or(line);
+        let mut line = content_line(line);
+        if let (true, Some(name)) = (line.starts_with("END:"), open.last()) {
+            line = format!("END:{name}");
+        }
         if !line.contains(':') && open.last().is_some_and(|name| name == "VEVENT") {
             continue;
         }
@@ -127,20 +129,69 @@ pub fn bare_line(lines: &str) -> bool {
     })
 }
 
-/// `BEGIN:NAME` or `END:NAME` for a line that opens or closes a component.
-fn component_line(line: &str) -> Option<String> {
-    let (word, rest) = line.split_at(line.find([';', ':'])?);
-    let word = word.trim_end().to_ascii_uppercase();
-    if !matches!(word.as_str(), "BEGIN" | "END") {
-        return None;
+/// The line as `icalendar` splits it: `BEGIN:VALUE` for an opening or closing
+/// line, `name;a=1:` for a property with parameters and no value, and a line
+/// with no `:` for one it refuses.
+fn content_line(line: String) -> String {
+    let (cuts, colon) = unquoted(&line, ';', Some(':'));
+    let head = &line[..colon.unwrap_or(line.len())];
+    let name = &head[..cuts.first().copied().unwrap_or(head.len())];
+    let word = name.trim_end().to_ascii_uppercase();
+    let marker = matches!(word.as_str(), "BEGIN" | "END");
+    let valid = !name.is_empty()
+        && cuts.iter().enumerate().all(|(n, &cut)| {
+            let end = cuts.get(n + 1).copied().unwrap_or(head.len());
+            is_parameter(&head[cut + 1..end])
+        });
+    match colon {
+        Some(colon) if marker && valid => format!("{word}:{}", &line[colon + 1..]),
+        Some(_) if marker => "REFUSED".into(),
+        None if valid && !marker && !cuts.is_empty() => line + ":",
+        _ => line,
     }
-    let mut quoted = false;
-    let colon = rest.find(|c| {
-        quoted ^= c == '"';
-        c == ':' && !quoted
-    })?;
-    let name = rest[colon + 1..].trim_end_matches(LONE_CR);
-    Some(format!("{word}:{name}"))
+}
+
+/// The places of `mark` outside quotes and escapes, up to the first `stop`.
+fn unquoted(text: &str, mark: char, stop: Option<char>) -> (Vec<usize>, Option<usize>) {
+    let (mut marks, mut quoted, mut escaped) = (Vec::new(), false, false);
+    for (at, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && Some(c) == stop {
+            return (marks, Some(at));
+        } else if !quoted && c == mark {
+            marks.push(at);
+        }
+    }
+    (marks, None)
+}
+
+/// `key=value`, where a quote may only hold a whole item of the value.
+fn is_parameter(text: &str) -> bool {
+    let Some((key, value)) = text.split_once('=') else {
+        return false;
+    };
+    let key = key.trim();
+    let mut start = 0;
+    let mut ends = unquoted(value, ',', None).0;
+    ends.push(value.len());
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        && ends.into_iter().all(|end| {
+            let item = &value[start..end];
+            start = end + 1;
+            !item.contains('"')
+                || item
+                    .strip_prefix('"')
+                    .and_then(|item| item.strip_suffix('"'))
+                    .is_some_and(|inner| !inner.contains('"'))
+        })
 }
 
 fn when(property: &Property, tz: Tz) -> Result<Vec<(DateTime<Tz>, bool)>> {

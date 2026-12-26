@@ -488,20 +488,23 @@ pub fn load(
     let network = Transport::from_env().within(Duration::from_secs(30));
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
+    let mut fetched = false;
     for row in rows {
         let Canon::Str(kind) = field(&row, "kind")? else {
             return None;
         };
         match kind.as_str() {
+            // After a fetch, a calendar only Python reads gets a note.
             "ics" if remote && link(&row).is_some() => {
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let read = match subscribed(link(&row)?, &network, allowed)? {
-                    Ok(text) => calendar_text(text)?,
+                    Ok(text) => calendar_text(text).unwrap_or(Err("ValueError")),
                     Err(class) => Err(class),
                 };
+                fetched = true;
                 sources.push(match read {
                     Ok(text) => Source::Ics(text),
                     Err(class) => Source::Note(format!("ics: {class}")),
@@ -509,7 +512,7 @@ pub fn load(
             }
             "ics" => {
                 let read = match path_text(path(&row)?, home)? {
-                    Ok(text) => calendar_text(text)?,
+                    Ok(text) => calendar_text(text).or(fetched.then_some(Err("ValueError")))?,
                     Err(class) => Err(class),
                 };
                 match read {
@@ -537,11 +540,17 @@ pub fn load(
         }
     }
     // A feed the parser refuses hands over before a token refresh writes.
-    for source in &sources {
-        if let Source::Ics(text) = source {
-            for day in days.clone() {
-                let date = date_of(day)?;
-                calendar::parse_ics(text, date, zone, &[]).ok()?;
+    for source in &mut sources {
+        let Source::Ics(text) = source else {
+            continue;
+        };
+        for day in days.clone() {
+            if calendar::parse_ics(text, date_of(day)?, zone, &[]).is_err() {
+                if !fetched {
+                    return None;
+                }
+                *source = Source::Note("ics: ValueError".into());
+                break;
             }
         }
     }
@@ -710,6 +719,16 @@ mod tests {
         assert_eq!(calendar::python_lines(&bare), plain);
         let outside = plain.replace("BEGIN:VEVENT", "sync\r\nBEGIN:VEVENT");
         assert_eq!(calendar_text(outside), Some(Err("ValueError")));
+        assert_eq!(calendar::python_lines(&format!("\n {plain}")), plain);
+        let empty = plain.replace("BEGIN:VEVENT", "X-NOTE;LANGUAGE=en\r\nBEGIN:VEVENT");
+        assert_eq!(calendar_text(empty.clone()), Some(Ok(empty)));
+        let bogus = plain.replace("END:VEVENT", "END;BOGUS:VCALENDAR\r\nEND:VEVENT");
+        assert_eq!(calendar::python_lines(&bogus), plain);
+        for (value, held) in [("VEVENT\r", "VEVENT\u{fdd0}"), ("VEVENT ", "VEVENT ")] {
+            let text = plain.replace("BEGIN:VEVENT", &format!("BEGIN:{value}"));
+            let want = plain.replace("VEVENT", held);
+            assert_eq!(calendar::python_lines(&text), want, "{value:?}");
+        }
     }
 
     #[test]
