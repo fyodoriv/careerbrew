@@ -192,16 +192,10 @@ pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
 }
 
 pub(super) fn project_table(tree: &Tree) -> toml::Table {
-    let manifest = tree
-        .files
-        .get("pyproject.toml")
-        .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok())
-        .unwrap_or_default();
-    manifest
-        .get("project")
-        .and_then(|p| p.as_table())
-        .cloned()
-        .unwrap_or_default()
+    careerbrew_xtask::project::table(|path| {
+        let file = tree.files.get(path)?;
+        Some(String::from_utf8_lossy(&file.bytes).into_owned())
+    })
 }
 
 pub fn owner_words(tree: &Tree, allow_override: bool) -> Result<ExitCode> {
