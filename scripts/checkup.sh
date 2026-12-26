@@ -104,7 +104,15 @@ speed() { scripts/metrics.sh; }
 # Telemetry on this machine: the answer, the events waiting, and the last send day. Never a key or the install id:
 # the checkup page is not personal, so an agent may publish it.
 telemetry() {
-  if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
+  if [ -x "$py" ]; then
+    local said
+    said="$("$py" -c 'from careerbrew import telemetry; print(telemetry.brief())')" || return
+    # The same rule as the built program: no host name, and only a date as the last send day.
+    printf '%s\n' "${said//$'\n'/ }" | sed -E \
+      -e 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/' \
+      -e '/last send: (never|[0-9]{4}-[0-9]{2}-[0-9]{2})$/!s/last send: .*$/last send: unknown/'
+    return
+  fi
   # An older downloaded program does not know this word: print no text of its.
   local line
   if line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]]; then
