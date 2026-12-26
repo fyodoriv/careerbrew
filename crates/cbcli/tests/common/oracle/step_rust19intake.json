@@ -61,6 +61,59 @@
       "args": [
         "work",
         "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "in\treview",
+        "--reason",
+        "r"
+      ],
+      "label": "correction with a tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 385 f23a386d658298ef"
+        ],
+        "stdout": "proof p1: status corrected; the old value, the reason and the time are kept (1 correction(s))\n"
+      },
+      "served": false,
+      "start": "c11b2ff3ab1ecc4cd788b7f5e221117f38ee6dbaba68ca6f353af91ccf50f4d2"
+    },
+    "proof_corrections_are_refused_by_name#11": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--month",
+        "2026-+5"
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a month is written YYYY-MM (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "42eb3fc25dd166c593667819e33c83d449293226f771b23fc408757ec3ef9fdf"
+    },
+    "proof_corrections_are_refused_by_name#12": {
+      "args": [
+        "work",
+        "proofs",
         "retire",
         "p1",
         "--reason",
@@ -81,7 +134,7 @@
       "served": true,
       "start": "c567dc2efec41991179a21dc7d6e74501da27943dca2212f72dba010d90aeb58"
     },
-    "proof_corrections_are_refused_by_name#11": {
+    "proof_corrections_are_refused_by_name#13": {
       "args": [
         "work",
         "proofs",
@@ -106,7 +159,7 @@
       "served": true,
       "start": "127f52c436c876deb6471c3b392db478fa9480e012041b6d13072943f5c6bdf7"
     },
-    "proof_corrections_are_refused_by_name#12": {
+    "proof_corrections_are_refused_by_name#14": {
       "args": [
         "work",
         "proofs",
@@ -129,7 +182,7 @@
       "served": true,
       "start": "8971fce3f1ffa871f405adaad53395f797e76173958fc4f4d8727205fa3d4d5b"
     },
-    "proof_corrections_are_refused_by_name#13": {
+    "proof_corrections_are_refused_by_name#15": {
       "args": [
         "work",
         "proofs",
@@ -396,17 +449,17 @@
       "python": {
         "code": 0,
         "events": [
-          "action\": \"import\";added\": 4;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
           "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 2251 e2bf159aadc00516",
+          "work/proofs/records.jsonl 3076 d556c07423a72156",
           "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
           "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
         ],
-        "stdout": "proofs imported: 4 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
+        "stdout": "proofs imported: 5 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
       },
       "served": true,
       "start": "ef72758d7cce08f5ed757d59b4750c062a7e4d21fb779bd8b9144060e4163f98"
@@ -423,17 +476,17 @@
       "python": {
         "code": 0,
         "events": [
-          "action\": \"import\";added\": 4;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
           "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 2251 e2bf159aadc00516",
+          "work/proofs/records.jsonl 3076 d556c07423a72156",
           "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
           "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
         ],
-        "stdout": "{\"added\": 4, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
+        "stdout": "{\"added\": 5, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pfff726ed3d\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
       },
       "served": true,
       "start": "d1a23a189b72f36769da34a3df8e6ca71f594d0a7141310dda2a10f9cfbe3a5e"
@@ -453,17 +506,17 @@
       "python": {
         "code": 0,
         "events": [
-          "action\": \"import\";added\": 4;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
           "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 2251 4e276cdaf84c0e17",
+          "work/proofs/records.jsonl 3076 1d534e175fd5079a",
           "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
           "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
         ],
-        "stdout": "proofs imported: 4 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
+        "stdout": "proofs imported: 5 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
       },
       "served": true,
       "start": "f69c83359c4c3690597893e32498d25e613da05c4fc88b7eb85ae260cc717bd0"
@@ -484,17 +537,17 @@
       "python": {
         "code": 0,
         "events": [
-          "action\": \"import\";added\": 4;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
           "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
-          "work/proofs/records.jsonl 2251 4e276cdaf84c0e17",
+          "work/proofs/records.jsonl 3076 1d534e175fd5079a",
           "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
           "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
         ],
-        "stdout": "{\"added\": 4, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
+        "stdout": "{\"added\": 5, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pfff726ed3d\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
       },
       "served": true,
       "start": "e4dc07663601f00a364d7d03b3a31bd9c5d8007f49d1ea6b9985595ab8371add"
@@ -781,6 +834,72 @@
           ".plaintext 0 cbf29ce484222325"
         ],
         "stdout": "error: proof 2: a claim holds at most 2000 characters (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#20": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"not a url\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs a url with no spaces (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#21": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs a url with no spaces (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#22": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"https://example.com/a\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs fetched_at: when its snapshot was read (breaks US-129)\n"
       },
       "served": true,
       "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
