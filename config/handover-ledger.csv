@@ -179,14 +179,14 @@ day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a 
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it, other than a note with no title or weekly numbers over rows that all lack a time",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
-day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
+day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,done,#2083
 day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,port,#1835
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
-day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
+day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,"A watcher turn whose saved goal dates have all passed",crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -725,7 +725,7 @@ day.inbox,The work feed holds a marked event or an ask mark (work feed mark).,cr
 day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII digits while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 day.inbox,"List legacy proposals whose saved task IDs are distinct one-line text outside t followed by ASCII digits, while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 day.inbox,"List legacy proposals whose saved task ID is a number, decimal, boolean or null, repeats another ID or, with a business-read grant, holds a line break.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
-day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c.rs::log_level_ok,state,done,#1995
+day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c_daylog.rs::save,state,done,#1995
 day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,done,#2454
 day.end,"A lock file of the day is a folder or cannot be opened, so make the file that the message names readable and writable or delete it, and end the day again.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,refuse,
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
@@ -900,7 +900,12 @@ work.project.add,The --memory path names a MEMORY.md index,crates/cbcli/src/step
 work.feed.cycle;work.feed.add,"The source name is not a short lowercase name, so pass one such as slack or jira.",crates/cbcli/src/steps/rust13.rs::run;crates/cbcli/src/steps/rust13.rs::feed_add,rare,done,#2113
 start,A bare start in a home that holds a handoff from an earlier day.,crates/cbcli/src/steps/rust28a_start.rs::start,normal,done,#2232
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1835
-start,"A start with `run_pages` off whose watcher or web app cannot start, or whose getting started, inbox or stale source list cannot be read, so Python prints the steps.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,port,#1835
+start,"A start with `run_pages` off whose watcher or web app cannot start, or whose getting started, inbox or stale source list cannot be read, so Python prints the steps.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,done,#1835
+start,"A start with `run_pages` off whose getting started, inbox or stale source list cannot be read, so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,port,#1835
+start,"A start with `run_pages` off and an unreadable day/web-token.json: Python makes a new token, and the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
+start,"A start with `run_pages` off whose day/web.json holds a filled value that is no mapping (such as `[1]`, `5` or a text), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"A start with `run_pages` off whose day/web.json is `[]`, `0` or an empty text: Python serves, and the native start hands over.",crates/cbcli/src/steps/rust28a_start.rs::web_ready,state,port,#1835
+start,"A start with `run_pages` off on a built web app where no web server can start (such as a taken port), so Python prints the steps before it stops.",crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
 start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,done,#1995
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
@@ -987,7 +992,8 @@ day.update;day.check;day.render,"The saved step history cannot be opened, so che
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,done,#2088
 day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#1835
-day.inbox,"The feed rules file is YAML that only Python reads, such as a merge key or a repeated key.",crates/cbcli/src/steps/rust13.rs::inbox_feed_rules,state,port,#1835
+day.inbox,"The feed rules file is YAML that only Python reads, such as a merge key or a repeated key.",crates/cbcli/src/steps/rust13.rs::inbox_feed_rules,state,done,#1835
+day.inbox,"The feed rules file is YAML in a form the PyYAML reader refuses, or rare YAML that holds a date, a number that is not finite or over 64 bits, or a key that is not text.",crates/cbcli/src/steps/rust13.rs::inbox_feed_rules,state,port,#1835
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,done,#2375
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
 ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
@@ -999,21 +1005,28 @@ work.standup,"--talk, --extra or --proof read from a file before any rows were s
 connect,A literal token value passed as --ref,crates/cbcli/src/steps/rust28c_policy.rs::connect,normal,done,#2440
 plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
-work.standup,"--talk, --extra or --proof read from a pipe named by a path",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
+work.standup,"--talk, --extra or --proof read from a pipe named by a path",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
 work.standup,"Two of --rows, --talk, --extra and --proof naming standard input by a path",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
+work.standup,"Two of --rows, --talk, --extra and --proof naming two streams, one of them a named pipe",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,done,#2088
 work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
-work.feed.add,"A JSON Lines input where a line holds an id or title that is no text and not empty, such as a number; Python stores its text form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.feed.add,"A JSON Lines input where a line holds a number as id, at or title, written as Python prints it.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
 work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
 day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,done,#2088
 work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#2456
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, loops, growth days, the machine file of a personal machine, day work files, and a team file with no meeting that ended today), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,done,#2513
+work.feed.add,"A JSON Lines input where a line holds an id or title that is no text and not empty, such as a number; Python stores its text form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
 work.feed.add,"A JSON Lines input where a line holds an at that is no text and not empty, such as a number; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
-work.feed.add,"A JSON Lines input where a line holds a number as `at` that is not a date, such as 7; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.feed.add,"A JSON Lines input where a line holds a number as `at` that is not a date, such as 7; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds an id, at or title that is true, a list, a mapping or a decimal written in a form Python prints otherwise, such as 1.50.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.feed.add,"A JSON Lines input where a line holds a time of six digits or more that is no ISO time, such as 123456; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
 work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
+day.watch;POST /api/watch/on,"A watcher turn with a saved time of the last good mail check that is a word, a time with an offset or no text",crates/cbcli/src/steps/rust29f_refresh.rs::mail_time_error,state,done,#2083
 start;day.watch,"A start or a watcher turn on a corporate machine, whose study blocks differ from a personal one.",crates/cbcli/src/steps/rust28a_start.rs::served_extra;crates/cbcli/src/steps/watch_loop.rs::python_reads,normal,port,#1995
+start;day.watch;POST /api/watch/on,"A start or a watcher turn with a saved time of the last good mail check that only Python reads, such as 29.11.2026",crates/cbcli/src/steps/rust29f_refresh.rs::mail_time_error,state,port,#2083
+day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
 work.feed.add,"On a terminal, work/projects.yaml holds a list or a bare value, or is a folder; native prints the added line and stops as Python does.",crates/cbcli/src/steps/rust09.rs::memory_stop,state,done,#2496
 day.watch;POST /api/watch/on,A watcher turn in a home with work whose saved notices (day/notifications.json) are no JSON,crates/cbcli/src/steps/rust13_watch.rs::broken_notices,state,done,#1835
