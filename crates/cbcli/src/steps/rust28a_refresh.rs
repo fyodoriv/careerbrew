@@ -273,14 +273,6 @@ fn prepare(
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),
-            // Python allows and requests such a host by its own rules. A
-            // plain proxy gets none: the address does not encode.
-            None if !absorb::ascii_host(reference)
-                && !careerbrew_sources::transport::Transport::from_env()
-                    .refuses_unsent(reference) =>
-            {
-                None
-            }
             None => Some(rust24::page_target(reference)?.map(Job::Page)),
         },
         _ => Some(Err(format!("no reader for {kind}"))),

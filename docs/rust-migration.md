@@ -13536,12 +13536,14 @@ An `https://` proxy for an `http` address is spoken to over TLS, and an address 
 A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
-Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
-A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
-These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
-Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
+A host with a `%xx` code or a letter outside ASCII is sent as `urllib` sends it (`crates/sources/src/odd_host.rs`): the codes are decoded, the `Host` line is Latin-1, and the socket and a tunnel take the IDNA name.
+Every GET that follows `urllib` (a connector read, a saved link and each redirect of one) goes out by that sender, which reads each `Location` from the first answer, so no request is sent twice.
+`NO_PROXY` and the host are compared in Unicode lower case, as in Python.
+A proxy port in digits of another script is read.
+These go to Python before the first request (#2327): a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+One difference stays (#2327): the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
-The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
+The cases are in `crates/cbcli/tests/checkup_refresh.rs` and, against the running Python, `checkup_odd_host_live.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
 
@@ -14520,7 +14522,7 @@ Text outside printable ASCII in a name or a ref, a link whose host holds `%`, an
 A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
 A checkup that has asked a source ends natively: a collect source that then fails is one source error.
 An IPv6 address in brackets still hands over.
-So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
+So does a reading refresh of a host with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
 An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
@@ -14857,7 +14859,6 @@ These four no longer hand over to Python:
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link that holds one of those marks, when the GitHub or Jira API host is outside ASCII or holds `%xx`.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
 - Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.

@@ -65,7 +65,6 @@ pub fn parse_url(url: &str) -> Result<Url> {
     }
     Ok(Url {
         scheme,
-        // Python's `hostname` makes every letter small, not only ASCII ones.
         host: host.to_lowercase(),
         port,
         path: path.to_owned(),

@@ -335,6 +335,7 @@ __pycache__/
 !/crates/cbcli/tests/remaining_work_live.rs
 !/crates/cbcli/tests/remaining_work_native.rs
 !/crates/cbcli/tests/checkup_history.rs
+!/crates/cbcli/tests/checkup_odd_host_live.rs
 !/crates/cbcli/tests/checkup_refresh.rs
 !/crates/cbcli/tests/map_c_mcp_cases.rs
 !/crates/cbcli/tests/connect_prompts.rs

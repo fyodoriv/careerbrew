@@ -906,16 +906,22 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request: Python reads
-/// the digits of this port.
+/// Python's `int` reads the digits of another script in a proxy port.
 #[test]
-fn a_shape_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+fn a_proxy_port_in_digits_of_another_script_is_read() {
+    let (address, asked) = proxy(|_| PAGE);
+    let port = address.rsplit_once(':').unwrap().1;
+    let wide: String = port
+        .chars()
+        .map(|c| char::from_u32(u32::from(c) - u32::from('0') + 0x660).unwrap())
+        .collect();
     let home = with_source("url", "http://pages.example.net/plan");
-    let env = [("http_proxy", "http://127.0.0.1:\u{668}\u{660}")];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    let setting = format!("http://127.0.0.1:{wide}");
+    assert_eq!(
+        said(&home, &[("http_proxy", &setting)]),
+        "refreshed: 3 note(s)"
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
 /// An address `ureq` would change is sent as `urllib` sends it: straight to
@@ -1028,21 +1034,6 @@ fn a_redirect_to_another_host_does_not_take_the_proxy_password() {
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
-/// A changed address whose host `urllib` would decode stays with Python.
-#[test]
-fn a_changed_address_with_an_encoded_host_hands_over_before_any_request() {
-    for address in [
-        "http://%70ages.example.net/{plan}",
-        "http://b\u{fc}cher.example.net/{plan}",
-    ] {
-        let (server, asked) = proxy(|_| PAGE);
-        let home = with_saved("url", "http://pages.example.net/added", address);
-        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &server)], &["checkup"]);
-        assert_eq!(code, 64, "{address}: {out}{err}");
-        assert!(asked.lock().unwrap().is_empty(), "{address}");
-    }
-}
-
 /// A connector's changed address is sent as written too.
 #[test]
 fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
@@ -1105,11 +1096,14 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
 /// sends anything.
 #[test]
 fn a_connector_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+    let (address, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
+    // `urllib` tunnels to this proxy through `HTTPS_PROXY`.
+    let secure = address.replace("http://", "https://");
     let env = [
-        ("http_proxy", "http://127.0.0.1:\u{668}\u{660}"),
+        ("http_proxy", secure.as_str()),
+        ("HTTPS_PROXY", address.as_str()),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
@@ -1497,18 +1491,22 @@ fn a_marked_host_over_a_plain_proxy_is_read_as_python_does() {
     );
 }
 
-/// A reading refresh of a host outside ASCII goes to Python before any
-/// request or write.
+/// An entry outside ASCII allows its host, written in capitals, and the
+/// reading refresh tunnels to the IDNA name.
 #[test]
-fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
+fn a_reading_refresh_of_an_allowed_host_outside_ascii_is_sent() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
     let home = one_host(
         "b\u{fc}cher.example",
         "https://docs.B\u{dc}cher.example/plan",
     );
-    let saved = home.read(LEDGER);
-    let (code, out, err) = home.run(NOW, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert_eq!(home.read(LEDGER), saved);
+    let (code, out, err) = home.run_with(NOW, &[("https_proxy", &address)], &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        asked.lock().unwrap().as_slice(),
+        ["CONNECT docs.xn--bcher-kva.example:443 HTTP/1.1"],
+        "{out}{err}"
+    );
 }
 
 /// The whole host is made small, after `%` too, and an entry is not.
