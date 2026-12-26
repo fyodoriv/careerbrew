@@ -15,6 +15,7 @@ const YES: &str = "2000-01-01T00:00:00Z";
 const INSTALL: &str = "0123456789abcdef0123456789abcdef";
 const CANARY: &str = "synthetic-private-telemetry-example";
 const SEND: &[&str] = &["telemetry", "send"];
+const DRY_JSON: &[&str] = &["telemetry", "send", "--dry-run", "--json"];
 const STATUS: &[&str] = &["telemetry", "status"];
 const TICK: &[&str] = &["machine", "show"];
 const EVENTS_ON: (&str, &str) = ("CAREERBREW_EVENTS", "on");
@@ -200,7 +201,6 @@ fn consent_and_policy_refuse_before_sending() {
 fn address_and_plugin_policy_checks_run_without_connecting() {
     let server = collector();
     let home = opted_in();
-    let dry = ["telemetry", "send", "--dry-run", "--json"];
     let cases = [
         ("https://[", false),
         ("https://relay.example.invalid:bad", false),
@@ -223,7 +223,7 @@ fn address_and_plugin_policy_checks_run_without_connecting() {
     let label = "a".repeat(63);
     let overlong = format!("https://{}", [label.as_str(); 5].join("."));
     for (url, valid) in cases.into_iter().chain([(overlong.as_str(), false)]) {
-        let (code, out, err) = run(&home, &server, &[("CAREERBREW_TELEMETRY_URL", url)], &dry);
+        let (code, out, err) = run(&home, &server, &[("CAREERBREW_TELEMETRY_URL", url)], DRY_JSON);
         assert_eq!(code, 0, "{url}: {out}{err}");
         let preview: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(preview["would_send"], valid, "{url}: {preview}");
@@ -283,11 +283,7 @@ fn preview_and_wire_keep_only_the_public_fields() {
     let key = ["phc", "synthetic0000"].join("_");
     let plain = ok(&home, &server, &["telemetry", "send", "--dry-run"]);
     assert!(plain.contains("dry run: nothing sent") && !plain.contains(&key));
-    let raw = ok(
-        &home,
-        &server,
-        &["telemetry", "send", "--dry-run", "--json"],
-    );
+    let raw = ok(&home, &server, DRY_JSON);
     let preview: Value = serde_json::from_str(&raw).unwrap();
     assert!(server.seen().is_empty());
     assert!(!raw.contains(&key));
@@ -452,6 +448,10 @@ fn install_consent_and_outcome_events_are_one_time() {
         assert_eq!(state(&home)["install"]["ok"], final_ok);
         let before = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
         assert!(!before.contains("careerbrew.install"));
+        let (code, dry, err) = run(&home, &server, &env, DRY_JSON);
+        assert_eq!(code, 0, "{dry}{err}");
+        let preview: Value = serde_json::from_str(&dry).unwrap();
+        assert_eq!(preview["body"]["batch"], json!([]));
         assert!(ok(&home, &server, SEND).contains("not answered"));
         assert_eq!(run(&home, &server, &env, TICK).0, 0);
         assert!(server.seen().is_empty());
