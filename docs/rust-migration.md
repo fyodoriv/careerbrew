@@ -14484,7 +14484,7 @@ The unit test map rows of `test_metrics_share.py`, `test_issue_423_metrics_outpu
 `day inbox` now runs without Python in the seeded home.
 Two checks kept it on Python.
 It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
-Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native then refused only those kinds and an entry with no kind (#2517 serves those kinds).
 A file that cannot be read or is not a mapping, a `connectors` value that is not a list, and a `kind` that is not text go to Python too.
 It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
 
@@ -14920,7 +14920,6 @@ The `python_need` census still seeds with Python, so its homes do not change.
 - **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
 - **Pivot**: more than 10 pictures differ.
 - **Anchor**: Humble and Farley, "Continuous Delivery", 2010.
-
 ### An evidence row that Python skips in `day inbox` (#2523)
 
 `day inbox` handed over when an evidence row had no text `kind`, or was a `pr` or `jira` row with an `id` in another form.
@@ -14982,3 +14981,22 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
+
+### `day inbox` with a Jira or GitHub connector (#2517)
+
+`day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
+The first Jira source of `work/sources.yaml` is asked for assigned tickets, then the first Jira connector, then a plugin source, as Python orders them.
+The inbox view already read that file for ticket and repo links.
+An entry with no text `kind`, or a file of another shape, still goes to Python.
+The ticket search gives no ticket for a Jira entry with no text `base_url` or `token`, or with a token that does not resolve, as in Python.
+A `base_url` that is a list or a decimal number still goes to Python, because the ticket links read it.
+Native waits for `security` or `op` as Python does (one day stands for no limit).
+A missing secret writes `secret.missing`, and no hand-over follows the password tool.
+
+- Hypothesis: the connector row holds the fields that the served Jira source holds, so the same reader can take it.
+- Measurement: the hosted `step_rust13` suite, with a fake Jira server.
+- Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
+- Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+||||||| merged common ancestors
