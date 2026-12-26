@@ -194,7 +194,9 @@ Both are safe: the profile stays as it was (`crates/cbcli/tests/step_partb_412.r
 ### Three more rows without Python (#2088, #2304)
 
 `day inbox` reads `questions_per_day` as Python's `int()` does: text, a decimal number or a boolean.
-A value that is no number gets one sentence instead of Python's traceback.
+A value that is no number gets one sentence that names the fix.
+For text such as `five`, Python prints an error and exits 2, and so does the built program.
+For null, a list or `.inf`, Python stops with a traceback and exits 1, and the built program exits 2.
 `work project sync` makes a configured memory file that is not there yet.
 `work live status` writes `.nan`, `.inf` and keys that are no text into the source identity as Python does.
 
