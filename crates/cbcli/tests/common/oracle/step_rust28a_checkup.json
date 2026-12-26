@@ -1,5 +1,35 @@
 {
   "cases": {
+    "checkup_matches_an_odd_allowed_host_as_python_does#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "odd allowed hosts",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 3;command\": \"checkup\";done\": 8;event\": \"report.write\";next\": 4;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5815 929ef778ff1f1958",
+          "out/reports/checkup-20261130-090000.json 2613 7354a71ac67ca22b",
+          "out/reports/latest.html 5815 929ef778ff1f1958",
+          "out/reports/latest.json 2613 7354a71ac67ca22b",
+          "plugins.lock.json 109 5d6de79838b204f3",
+          "plugins/synth/careerbrew-plugin.yaml 111 30ec0f7583a411a4",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 204 5be5ea6b5f3538b3"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 8/11 passed; 8 done, 3 blocker(s), 4 next action(s); next: read it, then careerbrew work project check atlas https://docs.BÜcher.example/plan (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "f10c19ae32dc42a8c63e763aaf9b3b98f4f8ff74a60651c74ff67a97184ac569"
+    },
     "checkup_offline_prints_the_rows_and_the_change_with_pages_off#0": {
       "args": [
         "checkup",
