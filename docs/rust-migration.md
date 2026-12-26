@@ -15033,3 +15033,16 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Recorded work input cases (#2247)
+
+`remaining_work_handover` compared 22 work input cases with live Python on each run.
+17 cases now replay recorded Python answers and start no Python.
+2 cases stay live in `remaining_work_live`: one reads the account's home under a random name, and one runs Python from a checkout that the test builds.
+3 lock race cases run the native binary only, on Linux, in `remaining_work_native`.
+
+- **Hypothesis**: the recorded answers keep the 22 behavior checks, and 17 of them replay with no Python.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="remaining_work_handover remaining_work_live remaining_work_native"`.
+- **Success**: 0 failures and 0 lost cases, by 8 January 2027.
+- **Pivot**: 1 unstable answer or lost assertion: keep that case live.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
