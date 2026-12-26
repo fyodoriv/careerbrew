@@ -755,3 +755,4 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/seal_linked_notes.rs
