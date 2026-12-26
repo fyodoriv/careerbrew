@@ -16,8 +16,14 @@ mod terminal;
 mod used;
 
 use common::*;
-use oracle::{assert_same, compare_live, prepare_setup};
+use oracle::{assert_same, compare_live};
 use terminal::assert_same_tty;
+
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    native_checkout(&mut home);
+    home
+}
 
 const FORMS: &[&[&str]] = &[
     &["work", "focus"],
