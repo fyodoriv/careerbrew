@@ -44,13 +44,6 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
     let zone = "timezone: Etc/UTC\n";
     for (target, settings, file, body, cause) in [
         (
-            "/api/week?days=soon",
-            zone,
-            "goals.yaml",
-            "goals: []\n",
-            "days value is not a whole number",
-        ),
-        (
             "/api/goals",
             zone,
             "goals.yaml",

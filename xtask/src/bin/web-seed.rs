@@ -5,6 +5,8 @@
 //! run by the release program. Python runs a step only when the program hands
 //! it over (exit 64), when there is no release build (not on CI: the seed
 //! stops there), or with `CAREERBREW_NATIVE=off`.
+//! The command census supplies its own Cargo-built binary with
+//! `CAREERBREW_WEB_SEED_TEST_BIN` and requires every step to finish natively.
 
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
@@ -55,6 +57,8 @@ fn test_home() -> Option<PathBuf> {
 
 struct Seed {
     repo: PathBuf,
+    /// This explicit test binary serves every step or the seed fails.
+    test_native: Option<PathBuf>,
     /// `CAREERBREW_NATIVE=off`: every step runs on Python.
     python_only: bool,
     /// `CI=true`: a missing release build stops the seed.
@@ -66,9 +70,10 @@ impl Seed {
     /// stops the seed: without this, a machine seeds with whatever it built last.
     fn new(repo: PathBuf, env: impl Fn(&str) -> Option<OsString>) -> Result<Seed, String> {
         let is = |name: &str, value: &str| env(name).is_some_and(|set| set == value);
+        let test_native = env("CAREERBREW_WEB_SEED_TEST_BIN").map(PathBuf::from);
         let python_only = is("CAREERBREW_NATIVE", "off");
         let native = repo.join("target/release/careerbrew-native");
-        if !python_only && native.is_file() {
+        if test_native.is_none() && !python_only && native.is_file() {
             let check = Command::new("bash")
                 .args(["scripts/build-native.sh", "--check"])
                 .current_dir(&repo)
@@ -85,6 +90,7 @@ impl Seed {
         Ok(Seed {
             on_ci: is("CI", "true"),
             repo,
+            test_native,
             python_only,
         })
     }
@@ -95,6 +101,27 @@ impl Seed {
 
     /// One command: its output is dropped, and a failure stops the seed.
     fn run(&self, argv: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(), String> {
+        let (code, errors) = if let Some(native) = &self.test_native {
+            call(native, argv, stdin, env)?
+        } else {
+            self.run_browser(argv, stdin, env)?
+        };
+        if code != Some(0) {
+            return Err(format!(
+                "`careerbrew {}` exited {}\n{errors}",
+                argv.join(" "),
+                code.map_or_else(|| "on a signal".into(), |c| c.to_string()),
+            ));
+        }
+        Ok(())
+    }
+
+    fn run_browser(
+        &self,
+        argv: &[&str],
+        stdin: &str,
+        env: &[(&str, &str)],
+    ) -> Result<(Option<i32>, String), String> {
         let native = self.repo.join("target/release/careerbrew-native");
         if !self.python_only && self.on_ci && !native.is_file() {
             return Err(format!(
@@ -111,21 +138,13 @@ impl Seed {
                 done = Some(out);
             }
         }
-        let (code, errors) = match done {
-            Some(out) => out,
+        match done {
+            Some(out) => Ok(out),
             None => {
                 note_python(argv);
-                call(&self.repo.join(".venv/bin/careerbrew"), argv, stdin, env)?
+                call(&self.repo.join(".venv/bin/careerbrew"), argv, stdin, env)
             }
-        };
-        if code != Some(0) {
-            return Err(format!(
-                "`careerbrew {}` exited {}\n{errors}",
-                argv.join(" "),
-                code.map_or_else(|| "on a signal".into(), |c| c.to_string()),
-            ));
         }
-        Ok(())
     }
 }
 
@@ -600,6 +619,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let seed = Seed {
             repo: folder.path().to_path_buf(),
+            test_native: None,
             python_only: false,
             on_ci: true,
         };

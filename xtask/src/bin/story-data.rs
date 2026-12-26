@@ -47,7 +47,7 @@ fn run(args: &[&str]) -> Result<bool, String> {
             match found.map(|(_, value)| value) {
                 None | Some(Canon::Null) => println!(),
                 Some(Canon::Str(text)) => println!("{text}"),
-                Some(value) => println!("{}", json_compact_python(&value)?),
+                Some(value) => println!("{}", ordered(&value)?),
             }
         }
         // Every file holds the empty term: a leak check with an unset variable would pass.
@@ -94,6 +94,28 @@ fn run(args: &[&str]) -> Result<bool, String> {
         _ => return Err("usage: story-data cat|write|has <value> | port | field <name>".into()),
     }
     Ok(true)
+}
+
+/// Python's `json.dumps` without `sort_keys`: the vault's writers sort map keys.
+fn ordered(value: &Canon) -> Result<String, String> {
+    Ok(match value {
+        Canon::Map(rows) => {
+            let mut parts = Vec::new();
+            for (key, value) in rows {
+                parts.push(format!(
+                    "{}: {}",
+                    json_compact_python(key)?,
+                    ordered(value)?
+                ));
+            }
+            format!("{{{}}}", parts.join(", "))
+        }
+        Canon::List(items) => {
+            let parts: Result<Vec<_>, _> = items.iter().map(ordered).collect();
+            format!("[{}]", parts?.join(", "))
+        }
+        other => json_compact_python(other)?,
+    })
 }
 
 fn variable(name: &str) -> Result<PathBuf, String> {

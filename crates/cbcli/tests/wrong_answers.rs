@@ -47,11 +47,39 @@ fn bad_hours_and_dates_are_refused_and_nothing_is_written() {
         assert_eq!(out.status.code(), Some(2), "{hours} {}", said(&out));
         assert!(said(&out).contains(message), "{hours} {}", said(&out));
     }
-    // A due date that is not a date is Python's to refuse.
     let out = native(temp.path(), &["work", "task", "x", "--due", "notadate"]);
-    assert_eq!(out.status.code(), Some(64), "{}", said(&out));
+    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
+    assert_eq!(
+        said(&out),
+        "error: due must be a date like 2026-10-21, not 'notadate'\n"
+    );
+    let link = ["--link", "https://example.test/x"];
+    let long = [&["work", "task", "x", "--hours", "500"][..], &link].concat();
+    let out = native(temp.path(), &long);
+    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
+    assert_eq!(
+        said(&out),
+        "error: hours must be a number from 0.05 to 200, not 500.0\n"
+    );
     let kept = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
     assert_eq!(kept, tasks);
+
+    let padded = native(
+        temp.path(),
+        &[
+            "work",
+            "task",
+            "Synthetic",
+            "--due",
+            "20261021  ",
+            "--why",
+            "Synthetic proof",
+        ],
+    );
+    assert_eq!(padded.status.code(), Some(0), "{}", said(&padded));
+    let saved = std::fs::read_to_string(temp.path().join("data/work/tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(tasks["tasks"][1]["due"], "20261021  ");
 }
 
 #[test]

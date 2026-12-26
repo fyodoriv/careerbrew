@@ -5,6 +5,14 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+## Follow-up audit of native tests (#2276)
+
+- Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
+- Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
+- Success: 0 missed owner-visible assertions in the independent review.
+- Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
+- Anchor: Feathers (2004), Working Effectively with Legacy Code.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
@@ -360,7 +368,7 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 
 **The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
-tests use. The census runs `tests/e2e/web_seed.py` to build it
+tests use. The census runs the Rust `web-seed` to build it
 (`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with most
 of the settings of the browser server and its clock pinned to the minute
 (`CAREERBREW_NOW=2026-10-19T09:00`). It does not set
@@ -7519,7 +7527,7 @@ They also check the existing plugin path and the two shell warnings.
   the Python tests and group the gaps by risk for later ports.
 - **Anchor**: Feathers (2004), [Working Effectively with Legacy Code](https://www.oreilly.com/library/view/working-effectively-with/0131177052/).
 
-The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
+The [unit test map](plans/unit-test-map.csv) covers all tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
 index has exactly one row and each row names an indexed file. Each name in
@@ -7535,6 +7543,16 @@ function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
 detail that leaves with Python. A reviewer checks the assertion and the reason.
+For a detail omitted from the required behaviour, add a separate line
+for the same file and function with `not carried over: <reason>` in the
+third column. The reason must be nonempty. This line does not count as proof.
+
+For #2276, keep each Python file until its native fixes land on main and a
+second, independent audit checks every assertion in that file. A sample cannot
+clear a file for deletion. When Python checks that a refusal opens no file,
+observe file opens in the native test too. An error alone cannot prove that
+the program refused before reading. Keep files with callers and retire at most
+10 Python files per pull request.
 
 The unassigned #2088 rows include the native Dashboard 404 and the interview
 blank-name usage error, including when the caller passes display options.
@@ -7594,6 +7612,53 @@ Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
+
+#### Retire covered Python tests (#2276)
+
+- **Hypothesis**: Removing duplicate tests leaves the same behaviour checked by Rust.
+- **Measurement**: Run `git ls-files '*.py' | wc -l`, compare 30 random
+  proof rows with the assertions in both languages and check hosted Linux CI.
+- **Success**: At least 60 fewer files than the original 392 across all batches,
+  at most 2 wrong rows in 30 and a green hosted gate.
+- **Pivot**: If more than 2 rows are wrong, delete nothing and report the gaps.
+  Keep any file with a disputed proof or a caller outside normal pytest collection.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
+
+**Audit result (26 December 2026).** Keep the Python files. At least 3 of
+30 random rows in the proof file (`docs/plans/unit-test-proofs.csv` at commit `ad8f142cf`)
+missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
+313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
+1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.
+
+| Proof line | What the native test could miss |
+|---|---|
+| 950 | `six_companies_take_two_calls` supplies a token. It cannot catch an authorization header sent when no token was supplied. |
+| 1586 | `declared_own_sources_resolve_without_mirrors_and_do_not_widen` checks that lookup returns no path. The resolver could still read the undeclared sibling before returning. |
+| 1593 | `a_linked_folder_cannot_leave_the_declared_source` rejects the linked folder. Even the companion test for a changed link checks only the error. A read of the target before rejection would go undetected. |
+
+Before retrying, check the request headers without a token and observe which
+files the resolver opens. Repeat the sample against the updated proofs.
+
+**Review of the first three audit groups (#2276).** Classify each missing
+assertion before changing a proof. A needs a native test of the result,
+saved data, owner policy or privacy boundary. B drops a detail of the old
+check. C describes a Python implementation detail.
+
+| Group | A | B | C | Total |
+|---|---:|---:|---:|---:|
+| Watcher, signals, day end, sources, job search, mail and proof pack | 32 | 0 | 3 | 35 |
+| Actions, Indie, sign-in, links, quiet projects, learning, clocks and corrections | 16 | 5 | 0 | 21 |
+| Cache, work steps, profile, Levels, backup and public cards | 6 | 4 | 0 | 10 |
+| Total | 54 | 9 | 3 | 66 |
+
+- **Hypothesis**: A separate reason for a dropped detail lets reviewers see
+  what was omitted without giving an unproved function a covered verdict.
+- **Measurement**: Run `cargo xtask check-unit-test-map` in hosted checks and
+  the proof checker tests in the hosted `xtask` part.
+- **Success**: All 9 omissions have a reason and a companion proof. Accept
+  0 empty reasons and 0 covered functions supported only by an omission.
+- **Pivot**: If 1 omission can replace a proof, keep the file partly covered.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 #### Developer tool parity
 
@@ -12901,8 +12966,9 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
   Python in one synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
-`day/web.json` keeps `kind`.
-A tracked server of another kind than `native`, or of none, was started by an older version.
+`day/web.json` keeps `kind` and `build`, the size and change time of the server program.
+A tracked server of another kind than `native`, or with no saved build, or with a build changed before this program's, was started by an older version (#2011).
+A newer server stays.
 The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
 Python's `server.start_background` launches the same binary.
 It starts Python's own server only in a checkout with no built binary or web app.
@@ -14388,11 +14454,9 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved pay-band file with a lone surrogate is read and shown as Python does it (#2127).
-With a company to fetch, such a file goes to Python, before the token is read and before any request.
+A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
-A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
-So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
+A saved band file or reply nested too deeply for the native reader still goes to Python, before the token is read and before any request (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14757,8 +14821,11 @@ The macOS test runs in the nightly workflow only.
 `day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
 `exercise_practice` runs the solutions with the interpreter that the product finds: the checkout's `.venv` if it is there, else `python3` from `PATH`.
-Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
-`argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
+The model guard suite keeps the Rust source check for flags that bypass the Python recorder's model guard.
+`argparse_parity` generates cases from a fixed copy of the pinned parser's inputs.
+Extend that list and record again only when the pinned Python parser supports the new input.
+The replay still checks the original options when native adds an optional flag.
+When a command group grows, its diagnostic must list every choice in the live group.
 
 ### Project notes after a plugin command (#2189)
 
@@ -14825,10 +14892,8 @@ In a checkout with a built web app, the rounding-tie checkup case compares less:
 The replay without a built web app compares it whole.
 The `day_end` cases that start from Python's plan get cut files: `updated_at` is empty and event rows hold only the compared fields.
 The record-install case compares the events without the duration digits, as before.
-`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
-They read every command of the registry, so they are deleted with #304 too.
-The pinned Python predates the error lines of a failed save at the telemetry question.
-So the Python half of that case stays live in `argparse_parity`, and the native half needs no recording.
+`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` replay from `argparse_parity`.
+The native test for a failed save at the telemetry question asserts the expected error text and checks that consent was never saved.
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
@@ -14875,7 +14940,8 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `day inbox` reads `work/feed-rules.yaml` natively (#1835).
 A merge key, a key written twice and an alias read as PyYAML reads them.
-Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+`day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
+Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
@@ -14963,7 +15029,7 @@ Each step is one `careerbrew` command, run by the release program.
 Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
 A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
 `web_seed.py` keeps the two Python servers of the suite.
-The `python_need` census still seeds with Python, so its homes do not change.
+The `python_need` census seeds with the Cargo-built test binary and fails if a seed command hands over.
 
 - **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
 - **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
@@ -15121,6 +15187,20 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Remove live Python from eight CLI test suites (#2247, #2632)
+
+The parser suite records generated parses, errors at different terminal widths, and unknown command replies from the pinned Python recorder.
+The Connect terminal test waits for each native prompt before supplying its answer, including the hidden token.
+The install doctor test checks that the native launcher skips Python dependency checks even when a synthetic uv is on its path.
+The day and peer, gate, and storage tests continue to assert their expected values directly.
+The telemetry key-file check scans the native CLI source and config even after the legacy package folder is removed.
+
+- **Hypothesis**: The eight assigned suites can run without a live Python interpreter while retaining their product behavior checks.
+- **Measurement**: Hosted `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=argparse_parity` and focused `part=native-cli` runs covering the eight suites.
+- **Success**: 0 of 8 assigned suites require live Python.
+- **Pivot**: At least 1 suite still requires live Python. Isolate its dependence and replace it with a recorded or native fixture before retiring its live case.
+- **Anchor**: Michael Feathers, Working Effectively with Legacy Code (2004).
 
 ## The last delete: second dry run (#304)
 
