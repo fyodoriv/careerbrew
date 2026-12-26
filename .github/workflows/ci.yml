@@ -109,13 +109,42 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
+      - name: Record the US-66 report twice from the retired judge
+        if: inputs.suites == 'us66'
+        run: |
+          set -euo pipefail
+          source tests/e2e/lib.sh
+          pin=58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1
+          runner=ad7f8335ca7c061cea7a408f8be35ebe130c2520
+          mkdir "$SCRATCH/reference" "$RUNNER_TEMP/step-answers"
+          git archive "$pin" -- . ':!private/**' ':!data/**' ':!skills/**' ':!evals/cases/**' | tar -x -C "$SCRATCH/reference"
+          git archive HEAD -- skills evals/cases config/models.yaml | tar -x -C "$SCRATCH/reference"
+          git show "$runner:evals/run.py" > "$SCRATCH/reference/evals/run.py"
+          uv sync --directory "$SCRATCH/reference" --locked --no-dev --quiet
+          cargo build --locked -p careerbrew-voice --bin fake-judge
+          target/debug/fake-judge "$SCRATCH/port" "$SCRATCH/requests" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
+          for _ in $(seq 100); do [ -s "$SCRATCH/port" ] && break; sleep 0.1; done
+          test -s "$SCRATCH/port"
+          export EVALS_LLM_URL="http://127.0.0.1:$(cat "$SCRATCH/port")/v1"
+          export EVALS_LLM=1 EVALS_FROZEN=off CAREERBREW_NOW=2026-10-22T10:00
+          for pass in 1 2; do
+            (cd "$SCRATCH/reference" && EVALS_CACHE="$SCRATCH/cache-$pass" EVALS_LABELS="$SCRATCH/labels-$pass.jsonl" \
+              .venv/bin/python -I evals/run.py) > "$SCRATCH/report-$pass"
+          done
+          cmp "$SCRATCH/report-1" "$SCRATCH/report-2"
+          grep -q '^llm: ' "$SCRATCH/report-1"
+          jq -Rs --arg revision "$pin" --arg runner "$runner" \
+            '{revision:$revision,runner:$runner,report:.}' "$SCRATCH/report-1" > "$RUNNER_TEMP/step-answers/us66.json"
       - name: Record twice and replay the selected suites without Python
+        if: inputs.suites != 'us66'
         id: record
         env:
           STEP_SUITES: ${{ inputs.suites }}
         run: scripts/step-oracle.sh hosted
       - name: Upload changed answers only
-        if: steps.record.outputs.changed == 'true'
+        if: inputs.suites == 'us66' || steps.record.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: step-answers
