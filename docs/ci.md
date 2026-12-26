@@ -84,8 +84,9 @@ The nightly run, and a dispatch with `-f no_python=true`, run the stories a seco
 gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
 ```
 
-- That pass has no `python3` and no `uv` on PATH, and no `.venv`. A story that calls `/usr/bin/python3` by its full path still finds it.
-- It is a report. It never fails the job, and pushes and pull requests never start it.
+- In that pass a stand-in takes the place of `python3` and `uv`: on PATH, in `.venv`, and over each interpreter in the runner's folders, so a full path is refused too.
+- A story that tried to start Python, or that was handed over (listed or not), never counts, also when it drops the exit status.
+- It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
 - Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
 
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.

@@ -350,11 +350,15 @@ jobs:
       # A report, never a gate: it prints how many story files pass (#2246).
       - name: Stories without Python (report)
         if: ${{ !cancelled() && inputs.no_python && inputs.steps == 'e2e' && steps.gate.outcome != 'skipped' }}
+        timeout-minutes: 30
+        continue-on-error: true
         env:
           E2E_NO_PYTHON: "1"
           E2E_SHARD: ${{ inputs.shard }}
           E2E_STORIES: ${{ inputs.stories }}
-        run: scripts/e2e.sh
+        # Each folder that holds an interpreter: the pass stands in for them, absolute paths too.
+        run: |
+          E2E_NO_PYTHON_DIRS="$(tr : ' ' <<<"$PATH") /usr/bin /usr/local/bin $(echo /opt/hostedtoolcache/Python/*/*/bin "${UV_PYTHON_INSTALL_DIR:-/nonexistent}"/*/bin)" scripts/e2e.sh
 
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request
