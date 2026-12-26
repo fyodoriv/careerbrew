@@ -5091,8 +5091,8 @@ and the static help pages. It runs no study or job command.
   nothing. A date with no year is taken as no date, so the job is imported.
   A row that is not a plain map, a count that is not an integer and an id
   that is not text still hand over to Python (the ledger's damaged or
-  ambiguous row). So do the dates `2024`, `2024/01/03` and `2024-13-01`,
-  which Python imports with a blank date. Parity:
+  ambiguous row). The dates `2024`, `2024/01/03` and `2024-13-01` are
+  imported with a blank date, as in Python. Parity:
   `crates/cbcli/tests/step_notion_damaged.rs`.
 - **Final-review gaps closed (2026-12-15, issue 295):** the PR 232 review
   listed 11 gaps the eight cases could not see. The differential now runs
