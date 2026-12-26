@@ -186,12 +186,12 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
     let steps = f.repo.join("knowledge/interview/steps.yaml");
     fs::create_dir_all(base.join("interview")).unwrap();
     fs::copy(steps, base.join("interview/steps.yaml")).unwrap();
-    for (dir, company, source) in [
-        ("companies", "base-co", "base"),
+    for (dir, company, sources) in [
+        ("companies", "base-co", "base, batch"),
         ("companies-extra", "batch-co", "batch"),
     ] {
         fs::create_dir(base.join(dir)).unwrap();
-        fs::write(base.join(dir).join(format!("{company}.yaml")), format!("id: {company}\nname: {company}\ncomplete: true\nloop: [{{step: behavioral, sources: [{source}]}}]\nsources: [{source}]\n")).unwrap();
+        fs::write(base.join(dir).join(format!("{company}.yaml")), format!("id: {company}\nname: {company}\ncomplete: true\nloop: [{{step: behavioral, sources: [{sources}]}}]\nsources: [{sources}]\n")).unwrap();
     }
     for (file, id) in [("sources.yaml", "base"), ("sources-extra.yaml", "batch")] {
         fs::write(
@@ -212,7 +212,16 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
     };
     for (flag, known) in [("0", false), ("1", true)] {
         env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", flag);
-        assert_eq!(detail("base-co")["source_list"]["base"]["title"], "base");
+        let sources = &detail("base-co")["source_list"];
+        assert_eq!(sources["base"]["title"], "base");
+        assert_eq!(
+            sources.get("batch").is_some(),
+            known,
+            "flag {flag}: {sources}"
+        );
+        if known {
+            assert_eq!(sources["batch"]["title"], "batch");
+        }
         let batch = detail("batch-co");
         assert_eq!(batch["known"], known);
         assert_eq!(
