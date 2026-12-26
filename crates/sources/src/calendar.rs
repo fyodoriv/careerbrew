@@ -3,7 +3,7 @@
 
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
-use icalendar::parser::{read_calendar, Component, Property};
+use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -603,16 +603,76 @@ pub fn is_calendar(source: &str) -> bool {
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
 }
 
+/// Every `VEVENT` at any depth, in file order, as Python walks a calendar.
+fn walk<'c, 'a>(components: &'c [Component<'a>], out: &mut Vec<&'c Component<'a>>) {
+    for component in components {
+        if component.name.as_str() == "VEVENT" {
+            out.push(component);
+        }
+        walk(&component.components, out);
+    }
+}
+
+/// With `X-WR-TIMEZONE`, Python reads the UTC and zone-less times of the
+/// calendar's own events in that zone. Nested events keep theirs.
+fn in_calendar_zone(calendar: &mut Calendar) {
+    let Some(zone) = calendar
+        .properties
+        .iter()
+        .find(|property| property.name.as_str() == "X-WR-TIMEZONE")
+        .and_then(|property| property.val.as_str().parse::<chrono_tz::Tz>().ok())
+    else {
+        return;
+    };
+    let local = |time: &str| {
+        let naive = NaiveDateTime::parse_from_str(time, "%Y%m%dT%H%M%S").ok()?;
+        let at = Utc.from_utc_datetime(&naive).with_timezone(&zone);
+        Some(at.format("%Y%m%dT%H%M%S").to_string())
+    };
+    let events = calendar.components.iter_mut();
+    for event in events.filter(|component| component.name.as_str() == "VEVENT") {
+        for property in &mut event.properties {
+            let timed = ["DTSTART", "DTEND", "RDATE", "EXDATE", "RECURRENCE-ID"]
+                .contains(&property.name.as_str());
+            let tzid = property
+                .params
+                .iter()
+                .find(|param| param.key.as_str().eq_ignore_ascii_case("TZID"))
+                .map(|param| param.val.as_ref().map_or("", |value| value.as_str()));
+            let utc = matches!(tzid, Some("UTC" | "Etc/UTC"));
+            if !timed || (tzid.is_some() && !utc) {
+                continue;
+            }
+            let value = property
+                .val
+                .as_str()
+                .split_inclusive([',', '/'])
+                .map(|part| {
+                    let (time, mark) = part.split_at(part.trim_end_matches([',', '/']).len());
+                    let time_utc = time.strip_suffix('Z').or(utc.then_some(time));
+                    let moved = time_utc.and_then(&local);
+                    moved.unwrap_or_else(|| time.to_owned()) + mark
+                });
+            property.val = value.collect::<String>().into();
+            property
+                .params
+                .retain(|param| !param.key.as_str().eq_ignore_ascii_case("TZID"));
+            property.params.push(Parameter {
+                key: "TZID".into(),
+                val: Some(zone.name().to_owned().into()),
+            });
+        }
+    }
+}
+
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
     let unfolded = upper_names(&python_lines(source));
-    let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
-    let events = calendar
-        .components
-        .iter()
-        .filter(|component| component.name.as_str() == "VEVENT")
-        .collect::<Vec<_>>();
+    let mut calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+    in_calendar_zone(&mut calendar);
+    let mut events = Vec::new();
+    walk(&calendar.components, &mut events);
     let mut exceptions = BTreeMap::<String, BTreeMap<DateTime<Tz>, &Component>>::new();
     for event in events
         .iter()

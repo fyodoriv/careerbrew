@@ -123,90 +123,51 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
     }
 }
 
-/// What Python's parser makes of a text: the calendar, or `ValueError` for a
-/// text with a byte-order mark, with no whole component, or cut before the
-/// calendar closes. None for a shape only Python reads.
-fn calendar_text(text: String) -> Option<Read> {
+/// What Python's parser makes of a text: the lines of its calendar, or
+/// `ValueError` for a text with a byte-order mark or one `icalendar` refuses.
+fn calendar_text(text: String) -> Read {
     let lines = calendar::python_lines(&text);
-    let begins = |word: &str| {
-        lines.split(['\r', '\n']).any(|line| {
-            line.get(..word.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(word))
-        })
-    };
-    if text.starts_with('\u{feff}')
-        || !begins("BEGIN:")
-        || !begins("END:")
-        || calendar::bare_line(&lines)
-        || cut(&text)
-    {
-        return Some(Err("ValueError"));
+    if text.starts_with('\u{feff}') || calendar::bare_line(&lines) {
+        return Err("ValueError");
     }
-    match shape(&text) {
-        Shape::Refused => Some(Err("ValueError")),
-        Shape::One => plain_ics(&text).then_some(Ok(text)),
-        Shape::Python => None,
-    }
+    first_component(&lines).ok_or("ValueError")
 }
 
-/// What follows the first whole component of a calendar text.
-#[derive(Debug, PartialEq)]
-enum Shape {
-    /// Nothing that changes what Python reads.
-    One,
-    /// A second top-level component closes: `icalendar` refuses the file.
-    Refused,
-    /// A nested calendar, or other lines after the first component. The
-    /// reader here sees only direct events, so Python reads these.
-    Python,
-}
-
-fn shape(text: &str) -> Shape {
-    let unfolded = calendar::python_lines(text);
-    let (mut depth, mut closed, mut other) = (0usize, 0, false);
-    for line in unfolded.split(['\r', '\n']).filter(|line| !line.is_empty()) {
+/// The first whole component of unfolded lines, which is all Python reads.
+/// None with no whole component, a second one, or an `END` or a property
+/// outside one. A later component that never closes counts for nothing.
+fn first_component(lines: &str) -> Option<String> {
+    let (mut depth, mut closed, mut first) = (0usize, false, String::new());
+    for line in lines.split("\r\n").filter(|line| !line.is_empty()) {
         let begins = |word: &str| {
             line.get(..word.len())
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         };
         if begins("BEGIN:") {
-            other |= (depth == 0 && closed > 0)
-                || (depth > 0 && line.eq_ignore_ascii_case("BEGIN:VCALENDAR"));
             depth += 1;
-        } else if begins("END:") && depth > 0 {
+        } else if depth == 0 {
+            // Python ignores only a comment outside a component.
+            let name = line.split([';', ':']).next().unwrap_or_default();
+            if !name.eq_ignore_ascii_case("X-COMMENT") {
+                return None;
+            }
+            continue;
+        }
+        if !closed {
+            first.push_str(line);
+            first.push_str("\r\n");
+        }
+        if begins("END:") {
             depth -= 1;
             if depth == 0 {
-                closed += 1;
-                if closed == 2 {
-                    return Shape::Refused;
+                if closed {
+                    return None;
                 }
+                closed = true;
             }
-        } else {
-            other |= depth == 0 && closed > 0;
         }
     }
-    if other {
-        Shape::Python
-    } else {
-        Shape::One
-    }
-}
-
-/// A download cut before the calendar closes: more components open than
-/// close, and no line closes the calendar.
-fn cut(text: &str) -> bool {
-    let unfolded = calendar::python_lines(text);
-    let lines = || unfolded.split(['\r', '\n']);
-    let count = |word: &str| {
-        lines()
-            .filter(|line| {
-                line.get(..word.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(word))
-            })
-            .count()
-    };
-    count("BEGIN:") > count("END:")
-        && !lines().any(|line| line.trim_end().eq_ignore_ascii_case("END:VCALENDAR"))
+    closed.then_some(first)
 }
 
 /// The local file of a calendar, which Python reads before a `url`.
@@ -351,11 +312,6 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
-/// False for the parts the shared parser drops or reads another way.
-fn plain_ics(text: &str) -> bool {
-    calendar::upper_names(&calendar::python_lines(text)).starts_with("BEGIN:VCALENDAR")
-}
-
 /// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
 /// nested value.
 fn me_item(item: &Canon) -> Option<String> {
@@ -417,7 +373,7 @@ pub fn local_events(
         }
         let me = me_addresses(field(&row, "me"))?;
         let read = match path_text(path(&row)?, home)? {
-            Ok(text) => calendar_text(text)?,
+            Ok(text) => calendar_text(text),
             Err(class) => Err(class),
         };
         match read {
@@ -494,14 +450,14 @@ pub fn load(
             return None;
         };
         match kind.as_str() {
-            // After a fetch, a calendar only Python reads gets a note.
+            // After a fetch, nothing hands over: a feed that fails gets a note.
             "ics" if remote && link(&row).is_some() => {
                 if allowed_hosts.is_none() {
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let read = match subscribed(link(&row)?, &network, allowed)? {
-                    Ok(text) => calendar_text(text).unwrap_or(Err("ValueError")),
+                    Ok(text) => calendar_text(text),
                     Err(class) => Err(class),
                 };
                 fetched = true;
@@ -512,7 +468,7 @@ pub fn load(
             }
             "ics" => {
                 let read = match path_text(path(&row)?, home)? {
-                    Ok(text) => calendar_text(text).or(fetched.then_some(Err("ValueError")))?,
+                    Ok(text) => calendar_text(text),
                     Err(class) => Err(class),
                 };
                 match read {
@@ -661,27 +617,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_calendar_that_starts_with_its_marker_is_read() {
-        let with = |line: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{line}\r\n");
-        for line in [
-            "SUMMARY:Synthetic review",
-            "DTSTART;TZID=America/Toronto:20261130T100000",
-            "EXRULE:FREQ=DAILY",
-            "BEGIN:vevent",
-            "RECURRENCE-ID;RANGE=THISANDFUTURE:20261130T100000Z",
-            "SUMMARY:Synthetic\\x review",
-            "SUMMARY;VALUE=URI:Synthetic\\, review",
-        ] {
-            assert!(plain_ics(&with(line)), "{line}");
-        }
-        assert!(plain_ics("begin:vcalendar\r\n"));
-        assert!(!plain_ics("BEGIN:VEVENT\r\n"));
-        assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
-        assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
-        assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
-    }
-
-    #[test]
     fn me_is_walked_as_python_walks_it() {
         let text = |t: &str| Canon::Str(t.into());
         assert_eq!(me_addresses(Some(&text("A b"))).unwrap(), ["a", "b"]);
@@ -707,10 +642,10 @@ mod tests {
         ] {
             let text = plain.replace(old, new);
             assert_eq!(calendar::python_lines(&text), plain, "{text:?}");
-            assert_eq!(calendar_text(text.clone()), Some(Ok(text)));
+            assert_eq!(calendar_text(text.clone()), Ok(text));
         }
         let only_cr = plain.replace("\r\n", "\r");
-        assert_eq!(calendar_text(only_cr.clone()), Some(Err("ValueError")));
+        assert_eq!(calendar_text(only_cr.clone()), Err("ValueError"));
         assert_eq!(
             calendar::universal_newlines(&only_cr),
             plain.replace('\r', "")
@@ -718,10 +653,10 @@ mod tests {
         let bare = plain.replace("BEGIN:VEVENT\r\n", "BEGIN:VEVENT\r\nsync\r\n");
         assert_eq!(calendar::python_lines(&bare), plain);
         let outside = plain.replace("BEGIN:VEVENT", "sync\r\nBEGIN:VEVENT");
-        assert_eq!(calendar_text(outside), Some(Err("ValueError")));
+        assert_eq!(calendar_text(outside), Err("ValueError"));
         assert_eq!(calendar::python_lines(&format!("\n {plain}")), plain);
         let empty = plain.replace("BEGIN:VEVENT", "X-NOTE;LANGUAGE=en\r\nBEGIN:VEVENT");
-        assert_eq!(calendar_text(empty.clone()), Some(Ok(empty)));
+        assert_eq!(calendar_text(empty.clone()), Ok(empty));
         let bogus = plain.replace("END:VEVENT", "END;BOGUS:VCALENDAR\r\nEND:VEVENT");
         assert_eq!(calendar::python_lines(&bogus), plain);
         for (value, held) in [("VEVENT\r", "VEVENT\u{fdd0}"), ("VEVENT ", "VEVENT ")] {
@@ -732,22 +667,33 @@ mod tests {
     }
 
     #[test]
-    fn a_second_calendar_is_refused() {
+    fn only_the_first_whole_component_is_read() {
         let event = "BEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\n";
         let (open, end) = ("BEGIN:VCALENDAR\r\n", "END:VCALENDAR\r\n");
         let one = format!("{open}{event}{end}");
-        for (tail, want) in [
-            ("".to_string(), Shape::One),
-            ("\r\n\r\n".to_string(), Shape::One),
-            (one.clone(), Shape::Refused),
-            (one.to_lowercase(), Shape::Refused),
-            (event.to_string(), Shape::Refused),
-            (format!("{open}{event}"), Shape::Python),
-            (open.to_string(), Shape::Python),
-            ("BEGIN:VEVENT\r\n".to_string(), Shape::Python),
+        let nested = format!("{open}{one}{end}");
+        for text in [
+            one.clone(),
+            nested,
+            event.to_string(),
+            format!("X-COMMENT:a\r\n{one}\r\n"),
+            format!("{one}{open}{event}"),
+            format!("{one}BEGIN:VEVENT\r\n"),
         ] {
-            assert_eq!(shape(&format!("{one}{tail}")), want, "{tail}");
+            assert!(matches!(calendar_text(text.clone()), Ok(_)), "{text:?}");
         }
-        assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::Python);
+        assert_eq!(calendar_text(format!("{one}{open}")), Ok(one.clone()));
+        for text in [
+            String::new(),
+            format!("\u{feff}{one}"),
+            format!("{open}{event}"),
+            format!("{one}{one}"),
+            format!("{one}{event}"),
+            format!("{one}{end}"),
+            format!("VERSION:2.0\r\n{one}"),
+            format!("{one}VERSION:2.0\r\n"),
+        ] {
+            assert_eq!(calendar_text(text.clone()), Err("ValueError"), "{text:?}");
+        }
     }
 }

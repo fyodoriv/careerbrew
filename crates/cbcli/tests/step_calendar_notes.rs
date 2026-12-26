@@ -50,8 +50,25 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
                 .into_bytes(),
         ),
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
+        // Events one and two calendars deep, with a calendar zone that
+        // applies only to the calendar's own event.
+        "/nested.ics" => (ok, nested().into_bytes()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
+}
+
+fn nested() -> String {
+    let event = |uid: &str, hour: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261130T{hour}0000Z\r\nDTEND:20261130T{hour}3000Z\r\nSUMMARY:Synthetic {uid}\r\nEND:VEVENT\r\n"
+        )
+    };
+    let calendar = |body: String| format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+    let inner = calendar(event("inner", "15") + &calendar(event("deep", "16")));
+    calendar(format!(
+        "X-WR-TIMEZONE:America/Toronto\r\n{}{inner}",
+        event("outer", "14")
+    ))
 }
 
 /// A calendar server on this machine; it lives as long as the test. The port
@@ -118,14 +135,27 @@ fn a_link_that_gives_no_calendar_is_like_python() {
     let base = serve();
     for name in [
         "empty", "page", "words", "cut", "open", "marked", "latin", "zone", "card", "gone",
+        "nested",
     ] {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-link-{name}"), calendars, &[]);
         with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/{name}.ics"));
-        // A Windows zone name and a vCard are still Python's.
-        let served = !matches!(name, "zone" | "card");
-        compare_live(&h, &["day", "plan"], served, &format!("link {name}"));
+        // A Windows zone name is the one difference left (docs/rust-migration.md).
+        if name != "zone" {
+            compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
+        }
     }
+    // A local file listed after a subscription is read after the fetch.
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n- {kind: ics, path: '~/cal.ics'}\n";
+    let mut h = home(
+        "calendar-link-then-file".to_owned(),
+        calendars.to_owned(),
+        &[],
+    );
+    with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/empty.ics"));
+    put(&h, "cal.ics", Some(nested().as_bytes()));
+    compare_live(&h, &["day", "plan"], true, "link then file");
     // A link typed into the file as plain text is never fetched.
     let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
     let h = home("calendar-link-literal".to_owned(), calendars, &[]);
