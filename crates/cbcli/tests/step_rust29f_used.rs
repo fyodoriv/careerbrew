@@ -32,6 +32,7 @@ const USED_GOALS: (&str, &str) = (
 );
 
 const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
+const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
 const PROFILE: (&str, &str) = (
     "profile.yaml",
     "name: Synthetic Person\nemployer: Globexum\ncurrent_level: 3\n",
@@ -663,6 +664,18 @@ fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
         &[PLAIN, USED_TASKS, HANDOFF, LINE_TERMS],
     );
     same(&h, ARGS, false, "rust29f-pages-off-terms");
+}
+
+/// The same in a home with no work, which takes the other native path.
+#[test]
+fn a_start_with_run_pages_off_and_no_work_redacts_its_lines_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-pages-off-checklist",
+        PAGES_OFF,
+        &[PLAIN, CHECKLIST_TERM],
+    );
+    same(&h, ARGS, false, "rust29f-pages-off-checklist");
 }
 
 /// The web server ends at once: the lines printed before it stay. Native

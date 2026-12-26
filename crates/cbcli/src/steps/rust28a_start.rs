@@ -538,7 +538,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     // With pages off the start prints its step lines. `cmd_init`'s text, the
     // line for a web app that is not built, an inbox with its texts (a
-    // terminal, or a plugin that allows them) and stale projects stay with
+    // terminal, or a plugin that allows them) and any `work/projects.yaml` stay with
     // Python.
     if !pages
         && (init
@@ -887,6 +887,12 @@ fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
             .map(|item| item.evidence.as_str())
     };
     let mut lines = early_lines(ready, run)?;
+    if ready.web {
+        lines.push(format!(
+            "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)",
+            ready.port
+        ));
+    }
     if let Some(added) = evidence("refresh") {
         lines.push(format!("refreshed: {added} from your sources"));
     }

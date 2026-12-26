@@ -222,6 +222,45 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
     same(&h, &["--no-watch"], true, "root no watch");
 }
 
+/// The same start with `run_pages` off prints the web app's line.
+#[test]
+fn the_usual_start_with_run_pages_off_prints_like_python() {
+    strict(NOW);
+    let port = fake_web();
+    let set: &'static [&'static str] =
+        Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
+    let cli: &'static [&'static [&'static str]] = Box::leak(
+        vec![&["init"][..], set, &["config", "set", "run_pages", "false"]].into_boxed_slice(),
+    );
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            PLAIN,
+            ("day/web-token.json", TOKEN),
+            (
+                "day/web.json",
+                leak(format!("{{\n  \"pid\": 1,\n  \"port\": {port}\n}}")),
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = home(
+        Setup {
+            id: "rust29f-usual-pages-off",
+            cli,
+            files,
+        },
+        false,
+    );
+    h.aliases.push((port.to_string(), "<port>"));
+    same(&h, &["start"], true, "usual pages off");
+    same(
+        &h,
+        &["start", "--no-watch"],
+        true,
+        "usual pages off no watch",
+    );
+}
+
 /// Python runs the rest: a rebuild with a task list, and a stored open
 /// question that no rebuild drops (`--no-refresh`).
 #[test]
