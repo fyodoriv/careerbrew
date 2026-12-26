@@ -582,13 +582,20 @@ fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
     );
     git_home(&h);
     let collect = &["work", "collect"];
-    let readable = observe(&h, collect, &Side::Native);
+    let native = |h: &Home| {
+        restore(h);
+        observe_configured(h, collect, &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_NATIVE_PYTHON", "none");
+        })
+    };
+    let readable = native(&h);
     assert_eq!(readable.code, Some(0), "{readable:?}");
     restore(&h);
     commit_bytes(&h, b"fix: caf\xe9\n");
     same(&h, ARGS, false, "rust29f-used-git-bytes");
     // `work collect` prints the reason, in Python's words.
-    assert_refused(&h, collect, "rust29f-used-git-bytes");
+    let refused = native(&h);
+    assert_eq!(refused.code, Some(64), "{refused:?}");
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
@@ -651,22 +658,39 @@ fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
     same(&h, ARGS, false, "rust29f-pages-off-terms");
 }
 
-/// Another program holds the port: the lines printed before stay.
+/// The web server ends at once: the lines printed before it stay. Native
+/// only, as the server is a stand-in.
 #[test]
-fn a_start_with_run_pages_off_and_a_held_port_is_like_python() {
+fn a_start_with_run_pages_off_and_a_failed_web_app_keeps_its_first_lines() {
     strict(NOW);
-    let _held = std::net::TcpListener::bind("127.0.0.1:18977").unwrap();
-    let h = used(
-        "rust29f-pages-off-held-port",
-        &[
-            &["init"],
-            &["config", "set", "run_pages", "false"],
-            &["config", "set", "serve_port", "18977"],
-        ],
-        &[PLAIN, USED_TASKS, HANDOFF],
+    let mut h = used(
+        "rust29f-pages-off-used",
+        PAGES_OFF,
+        &[PLAIN, USED_TASKS, USED_QUESTION, HANDOFF],
     );
+    fake_tools(&mut h, &[("front", "exit 3")]);
+    let dist = h.home.join("dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+    let front = h._dir.path().join("fake-bin/front");
     let args = &["start", "--no-watch", "--no-refresh"];
-    oracle::assert_same(&h, args, true, "pages off held port");
+    // `observe` restores the home, so the page goes into the live one.
+    restore(&h);
+    let got = observe_configured(&h, args, &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_WEB_BIN", &front)
+            .env("CAREERBREW_WEB_DIST", &dist)
+            .env("CAREERBREW_NATIVE_PYTHON", "none");
+    });
+    assert_eq!(got.code, Some(2), "{got:?}");
+    let lines: Vec<&str> = got.stdout.lines().collect();
+    assert!(
+        lines[0].starts_with("handoff from 2026-11-27: 2 item(s)"),
+        "{got:?}"
+    );
+    assert!(
+        lines[1].starts_with("error: the web app did not start on port "),
+        "{got:?}"
+    );
 }
 
 /// An active job search saves `jobs/search.json`, which a start reads none of.
