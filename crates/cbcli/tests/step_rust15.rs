@@ -3500,29 +3500,91 @@ fn the_plan_log_and_end_serve_the_used_home() {
     }
 }
 
-/// Python's log has no quarter line for a level that the ladder lacks, so
-/// such a home stays with it (#1995).
+/// `day end` over the same hand-written files as `step_day_rows` (#1995).
 #[test]
-fn the_day_log_leaves_an_unknown_level_to_python() {
-    // `day plan` hands over a pin with an offset.
-    strict("2026-12-03T10:00:00");
-    for used_home in [false, true] {
+fn the_day_end_serves_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("goals.yaml", "extra: 1\n"),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/plan-2026-11-20.json", "null"),
+        ("day/inbox.json", "null"),
+    ] {
         let home = prepare_setup(&Setup {
-            id: "unknown-level",
-            cli: &[&["init"]],
-            files: &[],
+            id: "hand-written-end",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        if used_home {
-            used::fill(&home);
+        plant(&home, rel, text);
+        assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
+/// The focus page and the PM commands over the same hand-written files.
+#[test]
+fn focus_and_the_pm_commands_serve_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/inbox.json", "null"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-pm",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        for args in [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]] {
+            assert_same(&home, args, true, rel);
         }
-        let set = python(&home, &["config", "set", "target_level", "nope"])
-            .status()
-            .unwrap();
-        assert!(set.success());
-        // A hand-over must add no event, so drop the rows of the setup.
-        let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
-        keep(&home);
-        assert!(!assert_same(&home, &["day", "log"], false, "unknown level"));
+    }
+}
+
+/// An inbox that the log cannot list hands over before a calendar is fetched.
+#[test]
+fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    strict(NOW);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    // A calendar `url` is a secret reference, not an address.
+    let url = format!("http://{}/sample.ics", listener.local_addr().unwrap());
+    let (sent, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
+                line.clear();
+            }
+            sent.send(()).unwrap();
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+    });
+    let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
+    for (status, served) in [("open", true), ("snoozed", false)] {
+        let mut home = prepare_setup(&Setup {
+            id: "unread-inbox",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        common::with_env(&mut home, "SYNTHETIC_ICS", &url);
+        plant(&home, "day/calendars.yaml", calendar);
+        let item = format!(
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
+        );
+        plant(&home, "day/inbox.json", &item);
+        let got = observe(&home, &["day", "log"], &Side::Native);
+        assert_eq!(got.code != Some(64), served, "{status}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{status}");
     }
 }
 
@@ -3530,7 +3592,7 @@ fn the_day_log_leaves_an_unknown_level_to_python() {
 #[test]
 fn the_day_log_reads_the_level_that_the_team_names() {
     strict(NOW);
-    for (level, native) in [("staff", true), ("nope", false)] {
+    for level in ["staff", "nope"] {
         let teams = format!("sample-team:\n  target_level: {level}\n");
         let home = prepare_setup(&Setup {
             id: "team-level",
@@ -3553,8 +3615,7 @@ fn the_day_log_reads_the_level_that_the_team_names() {
             ],
         });
         plant(&home, "plugins/sample/teams.yaml", &teams);
-        let served = assert_same(&home, &["day", "log"], false, "team level");
-        assert_eq!(served, native, "team level {level}");
+        assert_same(&home, &["day", "log"], true, "team level");
     }
 }
 
