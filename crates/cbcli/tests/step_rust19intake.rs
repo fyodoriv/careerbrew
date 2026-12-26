@@ -155,3 +155,46 @@ fn proof_import_counts_what_it_skips() {
         assert_same(&h, &args, true, "work.proofs.import");
     }
 }
+
+/// A refused correction, retirement or month says why and saves nothing.
+#[test]
+fn proof_corrections_are_refused_by_name() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = prepare_setup(&Setup {
+        id: "intake-corrections",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/proofs/records.jsonl",
+                "{\"id\":\"p1\",\"claim\":\"c\",\"project\":\"x\",\"status\":\"merged\",\"role\":\"led\",\"start\":\"2026-11-03\",\"end\":\"2026-11-03\",\"metric\":\"\",\"metric_scope\":\"\",\"co_owners\":[],\"sources\":[],\"verdict\":\"pass\",\"round\":1,\"history\":[]}\n",
+            ),
+        ],
+    });
+    for (field, value, reason) in [
+        ("role", "led", " "),
+        ("role", "owner", "r"),
+        ("role", "", "r"),
+        ("status", "done", "r"),
+        ("status", "", "r"),
+        ("claim", "", "r"),
+        ("metric", "4", "r"),
+        ("when", "soon", "r"),
+        ("when", "", "r"),
+        ("when", "2026-11-05..2026-11-01", "r"),
+    ] {
+        let args = [
+            "work", "proofs", "correct", "p1", "--field", field, "--value", value, "--reason",
+            reason,
+        ];
+        assert_same(&h, &args, true, "correction refusal");
+    }
+    for args in [
+        &["work", "proofs", "retire", "p1", "--reason", " "][..],
+        &["work", "proofs", "retire", "p0000000000", "--reason", "r"],
+        &["work", "proofs", "list", "--month", "2026-13"],
+        &["work", "proofs", "view", "monthly", "--month", "soon"],
+    ] {
+        assert_same(&h, args, true, "proof refusal");
+    }
+}

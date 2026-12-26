@@ -355,7 +355,17 @@ fn cache(store: &Store, folder: &str) -> Option<Result<Cache, &'static str>> {
         for source in files {
             add(cache_source(store, &canonical, &source, fields.get("url"))?);
         }
-        const OWN: &[&str] = &["url", "fetched_at", "fetched", "fetch_time", "snapshot", "content", "raw", "text", "body"];
+        const OWN: &[&str] = &[
+            "url",
+            "fetched_at",
+            "fetched",
+            "fetch_time",
+            "snapshot",
+            "content",
+            "raw",
+            "text",
+            "body",
+        ];
         if kept.is_empty() && fields.get("url").is_some_and(truthy) {
             kept.push(Value::Object(
                 OWN.iter()
@@ -802,7 +812,8 @@ fn refusal(item: &Value, verdict: Option<&str>) -> Option<&'static str> {
         return Some("a proof is a mapping with a claim");
     };
     let claim = fields.get("claim").and_then(Value::as_str);
-    let Some(claim) = claim.filter(|claim| !careerbrew_policy::text::strip(claim).is_empty()) else {
+    let Some(claim) = claim.filter(|claim| !careerbrew_policy::text::strip(claim).is_empty())
+    else {
         return Some("a proof needs a claim");
     };
     if claim.chars().count() > 2000 {
@@ -900,10 +911,8 @@ fn refusal(item: &Value, verdict: Option<&str>) -> Option<&'static str> {
 }
 
 /// Why `date_window` could not read a window that Python also refuses.
-fn window_refusal(value: &Value) -> Option<&'static str> {
-    let day = |value: &str| {
-        date_window(Some(&json!([value, value]))).map(|(start, _)| start)
-    };
+pub(super) fn window_refusal(value: &Value) -> Option<&'static str> {
+    let day = |value: &str| date_window(Some(&json!([value, value]))).map(|(start, _)| start);
     let pair = match value {
         Value::Array(dates) if dates.len() != 2 => {
             return Some("a window is two days: start and end")
@@ -951,7 +960,9 @@ fn source_refusal(item: &Value) -> Option<&'static str> {
             Some("a source needs fetched_at: when its snapshot was read")
         }
         // Python reads more ISO forms, so only a clear non-time is refused here.
-        Some(Value::String(text)) => (!text.chars().any(|c| c.is_ascii_digit())).then_some(BAD_FETCH),
+        Some(Value::String(text)) => {
+            (!text.chars().any(|c| c.is_ascii_digit())).then_some(BAD_FETCH)
+        }
         Some(value @ Value::Number(_)) => fetch_stamp(value).is_none().then_some(BAD_FETCH),
         Some(_) => None,
     }
