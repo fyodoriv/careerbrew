@@ -1,4 +1,3 @@
-tests/oracles/rust07.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-07 differential gate
 crates/setup/Cargo.toml,keep-native,rust-00,Component-only setup crate manifest
 crates/setup/src/lib.rs,port,rust-07,Component-only setup context and error boundary
 crates/setup/src/value.rs,port,rust-07,Typed value and maintained YAML JSON adapter

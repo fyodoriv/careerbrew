@@ -13,6 +13,18 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
 - Anchor: Audit #2276.
 
+## Pinned component drivers (#2767)
+
+The driver paths below describe historical recordings. For rust-04 use the checkout pinned in `scripts/replay-source-guard.sh`. For rust-05 through rust-18 and rust-20 through rust-24 use the one in `scripts/component-oracle.sh`. The rust-10 replay checks prior selection against saved cases. The sessions crate also checks selected rows directly.
+
+### Pre-registration
+
+- **Hypothesis**: Removing pinned-only drivers cuts tracked Python by 21 files while preserving session selection and recorded comparisons.
+- **Measurement**: `git ls-files -- '*.py' | wc -l` and hosted CI parts `xtask` and `native` for component replay and sessions.
+- **Success**: 258 Python files and 0 component or sessions failures.
+- **Pivot**: Investigate any count other than 258 or 1 failed comparison before integration.
+- **Anchor**: issue #2767 (2026)
+
 ## Follow-up audit of native tests (#2276)
 
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
