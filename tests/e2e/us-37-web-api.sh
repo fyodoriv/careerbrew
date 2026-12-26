@@ -5,7 +5,12 @@
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_rust28a --test step_week_view --test web_rows_server --test web_sign_in 2>&1)" || { echo "$out"; fail "API tests"; }
-expect "$out" "test result: ok" "API guard tests"  # the exit code above already fails on any failure
+# API guard tests: the exit code above fails on a failure, this fails on a proof that did not run.
+expect_tests "$out" native_session_cookies_do_not_authorize_other_api_routes the_rust_server_runs_with_no_python \
+  the_planner_views_answer_as_python_or_hand_over a_company_page_lists_its_sources_by_title_in_every_server \
+  a_corporate_machine_blocks_the_job_cards_and_library_views a_task_is_added_and_finished_and_bad_requests_say_so \
+  a_view_needs_the_token_and_this_machines_host an_api_answer_and_a_page_are_never_cached_or_framed the_week_view_plans_ahead_without_writing_a_plan \
+  serve_prints_no_token_into_a_pipe
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
   out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-cli --test step_map_c6_serve &&
