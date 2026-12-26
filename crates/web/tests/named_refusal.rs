@@ -85,12 +85,17 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         assert!(!answer.contains("Possible causes"), "{target}: {answer}");
     }
 
+    // A day count that is no number is the caller's mistake, in Python's words.
+    std::fs::write(root.join("settings.yaml"), zone).unwrap();
+    let answer = get(&state, &listener, "/api/week?days=soon");
+    assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
+    assert!(
+        answer.contains("bad request: invalid literal for int() with base 10: 'soon'"),
+        "{answer}"
+    );
+
     // Python reads these inputs, so no one row is the cause.
-    for (target, goal_date) in [
-        ("/api/week?days=%D9%A3", "2027-12-31"),
-        ("/api/goals", "20271231"),
-        ("/api/goals", "2027-W50-1"),
-    ] {
+    for (target, goal_date) in [("/api/goals", "20271231"), ("/api/goals", "2027-W50-1")] {
         std::fs::write(root.join("settings.yaml"), zone).unwrap();
         let goals = format!("queue:\n- {{id: g1, kind: interview, date: \"{goal_date}\"}}\n");
         std::fs::write(root.join("goals.yaml"), goals).unwrap();

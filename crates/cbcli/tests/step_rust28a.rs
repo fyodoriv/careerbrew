@@ -1037,11 +1037,9 @@ fn the_rust_server_runs_with_no_python() {
         let (status, body) = get(port, "/api/week?days=x");
         assert!(status.contains("400"), "{status}");
         assert!(body.contains("invalid literal for int()"), "{body}");
-        // Python's `int` reads digits outside ASCII; native hands them over.
+        // Python's `int` reads digits outside ASCII, and so does native.
         let (status, body) = get(port, "/api/week?days=%D9%A3");
-        assert!(status.contains("502"), "{status}");
-        assert!(body.contains("needs Python"), "{body}");
-        assert!(body.contains("uv sync"), "{body}");
+        assert!(status.contains("200"), "{status} {body}");
         let pid = child.0.id().to_string();
         assert!(Command::new("/bin/kill")
             .args([signal, &pid])

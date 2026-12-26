@@ -1836,7 +1836,7 @@ const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "s
 fn work_task_matches_python() {
     strict(NOW);
     let fresh = plain("task-fresh", &[]);
-    let served: [&[&str]; 6] = [
+    let served: [&[&str]; 9] = [
         &[
             "work",
             "task",
@@ -1873,6 +1873,26 @@ fn work_task_matches_python() {
         &["work", "task", "No why", "--link", "plain-note"],
         &["work", "task", "Mine", "--source", "user"],
         &["work", "task", "Empty due", "--why", "x", "--due", ""],
+        // Python takes every ISO form, and names what is no date.
+        &[
+            "work",
+            "task",
+            "Short date",
+            "--why",
+            "x",
+            "--due",
+            "20261201",
+        ],
+        &[
+            "work",
+            "task",
+            "Week date",
+            "--why",
+            "x",
+            "--due",
+            "2026-W49-2",
+        ],
+        &["work", "task", "No date", "--why", "x", "--due", "tomorrow"],
     ];
     for args in served {
         assert_same(&fresh, args, true, "work.task");
@@ -1989,9 +2009,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);
-    let refused: [&[&str]; 5] = [
-        &["work", "task", "T", "--why", "x", "--due", "20261201"],
-        &["work", "task", "T", "--why", "x", "--due", "tomorrow"],
+    let refused: [&[&str]; 3] = [
         &[
             "work",
             "task",
