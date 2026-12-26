@@ -621,7 +621,11 @@ fn project_absorb_writes_notes_to_the_projects_own_or_inherited_memory() {
         let capture = |side: &Side| {
             // Recorded as filtered: the whole screen record would hold digests
             // of files that name the random folder.
-            let mut seen = common::observe_tty(&home, &args, side);
+            // The replay has no Python, so the native side takes its own terminal.
+            let mut seen = match side {
+                Side::Native => common::native_terminal(&home, &args),
+                _ => common::observe_tty(&home, &args, side),
+            };
             seen.files.retain(|file| {
                 !file.starts_with("work/projects.yaml ")
                     && !file.starts_with("work/memory-sync.json ")
