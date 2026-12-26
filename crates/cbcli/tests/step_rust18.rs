@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
+use oracle::{assert_same, compare_live, control, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -1614,4 +1614,59 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     );
     // Weight 2 divided by default effort 2, with a 1.5 goal boost.
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
+}
+
+/// An empty title, a taken or empty label and a group that matches nothing are
+/// Python's refusals, so nothing is saved (#2492).
+#[test]
+fn standup_rows_that_python_refuses_save_nothing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-bad-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("title.json", r#"{"rows":[{"title":" "}]}"#),
+            (
+                "taken.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
+            ),
+            (
+                "reserved.json",
+                r#"{"rows":[],"groups":[{"label":"OTHER work","repos":["a"]}]}"#,
+            ),
+            (
+                "unnamed.json",
+                r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
+            ),
+            (
+                "matchless.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
+            ),
+            (
+                "valid.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]}]}"#,
+            ),
+        ],
+    });
+    let file = |name: &str| home.data.join(name).display().to_string();
+    for name in [
+        "title.json",
+        "taken.json",
+        "reserved.json",
+        "unnamed.json",
+        "matchless.json",
+    ] {
+        let path = file(name);
+        require_refusal(&home, &["work", "standup", "--rows", &path], name);
+        assert!(!home.data.join("work/standup.json").exists(), "{name}");
+    }
+    // A valid group is saved, so the refusals above are about the bad part.
+    let path = file("valid.json");
+    same(
+        &home,
+        &["work", "standup", "--rows", &path],
+        "work.standup one valid group",
+    );
 }
