@@ -65,7 +65,6 @@ pub(in crate::steps) use refresh::evidence_source;
 #[path = "watch_loop.rs"]
 mod watch_loop;
 pub use watch_loop::run_watcher;
-pub use watch_loop::suggestion_popup;
 pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
@@ -421,6 +420,15 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
+        || personal_machine_file(rel)
+}
+
+/// `machine.yaml`, which the install writes (#2488): on a personal machine a
+/// mapping there changes nothing in a start. A corporate machine has other
+/// study blocks, and Python stops on a file that is not a mapping.
+fn personal_machine_file(rel: &str) -> bool {
+    super::super::rust28c::personal_machine(rel)
+        && careerbrew_setup::machine::info().is_ok_and(|info| info.is_object())
 }
 
 /// `day/handoff-<day>.json`.

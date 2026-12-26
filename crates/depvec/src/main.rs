@@ -1,9 +1,18 @@
 //! `careerbrew-depvec <set> <vectors-file>`: prints the set's results as one
 //! JSON line. Exit 2 on a usage error or an unknown set.
+use std::path::Path;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [name, path, mode, action] = args.as_slice() {
+        if name == careerbrew_depvec::runtime::PEER {
+            return match careerbrew_depvec::runtime::lock_peer(Path::new(path), mode, action) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::from(2),
+            };
+        }
+    }
     let [set, file] = args.as_slice() else {
         eprintln!("usage: careerbrew-depvec <set> <vectors-file>");
         return ExitCode::from(2);

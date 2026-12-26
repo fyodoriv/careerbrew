@@ -520,7 +520,7 @@ pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>>
     }
     let Some(Canon::Map(teams)) = std::fs::read_to_string(file)
         .ok()
-        .and_then(|text| careerbrew_vault::json_yaml::yaml_read_merged(&text).ok())
+        .and_then(|text| careerbrew_vault::pyyaml_read::read(&text).ok())
     else {
         return None;
     };

@@ -1996,6 +1996,13 @@ fn outlook_connector() {
     ));
     same(outlook("outlook-collect", "work collect"));
     same(outlook("outlook-meetings", "!business\nday plan\nday next"));
+    // The flag that an expired sign-in leaves stays in the folder (#2510).
+    let mut flagged = outlook("outlook-after-an-expiry", "!business\nday plan\nday next");
+    flagged.files.push((
+        "work/outlook-auth.json".into(),
+        r#"{"reconnect": false}"#.into(),
+    ));
+    same(flagged);
     let calendar = r#"{"calendars": [{"kind": "graph", "token": "env:CB_TEST_TOKEN"}]}"#;
     let mut doubled = outlook("outlook-not-doubled", "!business\nday plan\nday next");
     doubled

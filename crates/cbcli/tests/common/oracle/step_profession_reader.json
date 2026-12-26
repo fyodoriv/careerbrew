@@ -1,0 +1,17 @@
+{
+  "cases": {
+    "sensitive-term": {
+      "answer": {
+        "error": "privacy"
+      },
+      "start": "f48d5a5605bc81f5f7ab3dd9c4e022168712177a5c9208b468f7205edc40d79f"
+    },
+    "wrong-key": {
+      "answer": {
+        "error": "vault"
+      },
+      "start": "13e70285cf2fc128a53d2f6532110e23b12774ebd3bf2610b19c3d53cfbfb8f5"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

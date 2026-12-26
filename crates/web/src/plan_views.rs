@@ -154,9 +154,10 @@ pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
     let stale = focus_views::stale(ctx, &at)?;
     let mut ladder_horizons = Vec::new();
     let mut ladder = Vec::new();
+    let assessment = Default::default();
     for id in ["quarter", "year", "company"] {
         // The horizon, then `ladder` and `company_ladder`.
-        let mut parts = focus_views::ladder_block(ctx, id, &at)?.into_iter();
+        let mut parts = focus_views::ladder_block(ctx, id, &at, &assessment)?.into_iter();
         ladder_horizons.push(parts.next()?.1);
         ladder = parts.collect();
     }
@@ -369,6 +370,8 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
+    // Python prints an older task's text that is no date and counts no due day.
+    day_plan.keeps_due = |due| crate::day_views::iso_day(due).is_none();
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {

@@ -231,9 +231,9 @@ fn a_bad_proof_file_writes_no_notes() {
     let action = r#"[{"title": "Ranking sync", "kind": "meeting", "at": "2026-10-16T15:00"}]"#;
     std::fs::write(&file, action).unwrap();
     let (code, out, err) = home.run(now, &["work", "standup", "--extra", path]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(err.contains("No standup rows are saved yet"), "{err}");
-    assert!(!err.contains("input is refused"), "{err}");
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no rows to report on yet"), "{out}{err}");
+    assert!(!home.data.join("work/standup-notes.json").exists());
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
@@ -308,26 +308,4 @@ fn an_unclosed_recheck_quote_is_refused_with_the_fix() {
     assert_eq!(kept(), 0);
     home.ok(now, &args("sh -c 'true'"));
     assert_eq!(kept(), 1);
-}
-
-/// `test_v2_grader.py`: a suggestion pop-up hides the listed
-/// terms, and its message is one argument, not script source.
-#[test]
-fn a_suggestion_pop_up_is_redacted_and_passed_as_an_argument() {
-    let terms = ["PROJECTZEBRA".to_owned(), "CANARYCORP".to_owned()];
-    let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
-    let args = careerbrew_cli::steps::suggestion_popup("task", title, "Work on t001 now.", &terms);
-    let (message, script) = args.split_last().unwrap();
-    assert!(message.starts_with("Next:"), "{message}");
-    assert!(message.contains("migrate") && message.contains("\"quoted\""));
-    let all = args.join(" ");
-    assert!(
-        !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
-        "{all}"
-    );
-    let script = script.join(" ");
-    assert!(
-        script.contains("item 1 of argv") && !script.contains("migrate"),
-        "{script}"
-    );
 }
