@@ -2865,6 +2865,57 @@
       "served": true,
       "start": "2c179dd460a6a54a0d4723648913d917e2d94fd2c4d22374ba0ceecd02aaceb7"
     },
+    "plugin_files_without_a_lock_stay_pythons#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "plugin file without a lock",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins/demo/x.yaml 5 c2dffb5d14281c4d",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "891b110ce4a7e07507c54d09182b489505c1e3bd822bab6feec371d75c797c24"
+    },
+    "plugin_files_without_a_lock_stay_pythons#1": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plugin file without a lock",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 b783dfd2bfaf0859",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 b783dfd2bfaf0859",
+          "plugins/demo/x.yaml 5 c2dffb5d14281c4d",
+          "settings.yaml 27 7643d9835502f4d5"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "d64995c35bf0ddb0dc724a8aeb257974c51f087b72e07a11e6dd22ca261868d1"
+    },
     "plugin_terms_are_redacted_as_python_does#0": {
       "args": [
         "day",
