@@ -2874,30 +2874,72 @@ fn assigned_ticket_candidates(config: &Canon, tracked: &str) -> Option<Vec<(Stri
     let email = cstr(config, "email").unwrap_or_default();
     let token = transport::secret(cstr(config, "token")?).ok()?;
     let headers = [("Authorization", connectors::jira_auth(email, &token))];
-    let answer = match transport.get_json(&url, &headers, allowed.as_deref()) {
+    let (answer, body) = match transport.get_json_text(&url, &headers, allowed.as_deref()) {
         Ok(answer) => answer,
         Err(_) => return Some(Vec::new()),
     };
+    let ordered = careerbrew_vault::json_yaml::json_read(&body).ok();
     let issues = match answer.get("issues") {
         Some(issues) => issues.as_array()?.as_slice(),
         None => &[],
     };
     let mut candidates = Vec::new();
-    for issue in issues {
+    for (at, issue) in issues.iter().enumerate() {
         let key = issue["key"].as_str()?;
         if !tracked.contains(key) {
             // Python's text holds `str(summary or "")`; its title holds
             // `str(summary)`, so a null summary reads `None` there.
             let summary = issue["fields"].get("summary");
             let title = match summary {
-                Some(summary) => careerbrew_day::py_str(summary)?,
+                Some(summary) => ordered
+                    .as_ref()
+                    .and_then(|answer| saved_summary(answer, at))
+                    .and_then(careerbrew_day::py_str_ordered)
+                    .or_else(|| careerbrew_day::py_str(summary))?,
                 None => String::new(),
             };
-            let said = careerbrew_day::text(summary);
+            let said = if careerbrew_day::truthy(summary) {
+                title.clone()
+            } else {
+                String::new()
+            };
             candidates.push(inbox::assigned_ticket_item(key, &said, &title).ok()?);
         }
     }
     Some(candidates)
+}
+
+/// `row` with each truthy value of `keys` replaced by Python's `str()` of
+/// it, taken while the object keys still have their saved order.
+fn printed(row: &Canon, keys: &[&str]) -> Canon {
+    let Canon::Map(pairs) = row else {
+        return row.clone();
+    };
+    let pairs = pairs.iter().map(|(key, value)| {
+        let wanted = matches!(key, Canon::Str(name) if keys.contains(&name.as_str()));
+        let printed = (wanted && careerbrew_day::inbox::truthy(value))
+            .then(|| careerbrew_day::py_str_ordered(value))
+            .flatten();
+        (key.clone(), printed.map_or_else(|| value.clone(), Canon::Str))
+    });
+    Canon::Map(pairs.collect())
+}
+
+/// `issues[at].fields.summary` of an answer read with its key order.
+fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
+    fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+        let Canon::Map(pairs) = value else {
+            return None;
+        };
+        let pair = pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == name));
+        pair.map(|(_, value)| value)
+    }
+    let Canon::List(issues) = get(answer, "issues")? else {
+        return None;
+    };
+    get(get(issues.get(at)?, "fields")?, "summary")
 }
 
 /// Refresh the promotion goal and ungrouped agent proposals.
@@ -3018,12 +3060,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let reviewed_at = finished.len();
     fresh.splice(0..0, finished);
     use careerbrew_setup::value::from_canon;
-    let feed = store
+    let saved = store
         .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let feed = saved.iter().map(from_canon).collect::<Vec<_>>();
     if feed.iter().any(|r| {
         r["id"].as_str().is_none()
             || r.get("agent_analysis").is_some_and(|review| {
@@ -3037,7 +3077,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    fresh.extend(inbox::candidates::feed_rules(&feed, &notices).ok()?);
+    // A rule names its place as Python prints it.
+    let places = saved
+        .iter()
+        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
+        .collect::<Vec<_>>();
+    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -3051,12 +3096,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         fresh.push(inbox::stored_plugin_item(&row).ok()?);
     }
-    let evidence = store
+    let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
+        .ok()?;
+    let evidence = noted.iter().map(from_canon).collect::<Vec<_>>();
     // `config.get("inbox_expire_done")`, on by default. Python takes any
     // truthy value, so only a plain true or false is read here.
     let settings = super::rust18::read_map_yaml(&root.join("settings.yaml"))?;
@@ -3114,7 +3157,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     // `inbox.candidates` asks these after the goal.
     if !results.is_empty() {
-        let notes = inbox::candidates::note_text(&evidence).ok()?;
+        let notes = noted
+            .iter()
+            .map(|row| from_canon(&printed(row, &["impact"])))
+            .collect::<Vec<_>>();
+        let notes = inbox::candidates::note_text(&notes).ok()?;
         let answered =
             |title: &str, link: &str| recorded.answers(&serde_json::json!({"url": link}), title);
         let asked =

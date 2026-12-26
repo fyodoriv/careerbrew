@@ -1427,6 +1427,48 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
+/// Feed rows with marks and places of other types.
+const ODD_MARKS: &str = concat!(
+    r#"{"id": "e0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 0", "title": "Please check item 0", "triage": "act", "ask_mark": false}"#,
+    "\n",
+    r#"{"id": "e1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 1", "title": "Please check item 1", "triage": "act", "ask_mark": 0}"#,
+    "\n",
+    r#"{"id": "e2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 2", "title": "Please check item 2", "triage": "act", "ask_mark": ""}"#,
+    "\n",
+    r#"{"id": "e3", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 3", "title": "Please check item 3", "triage": "act", "ask_mark": []}"#,
+    "\n",
+    r#"{"id": "e4", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 4", "title": "Please check item 4", "triage": "act", "ask_mark": {}}"#,
+    "\n",
+    r#"{"id": "e5", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 5", "title": "Please check item 5", "triage": "act", "ask_mark": "done"}"#,
+    "\n",
+    r#"{"id": "c0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Other"}"#,
+    "\n",
+    r#"{"id": "o0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "p0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+);
+const ODD_NOTICES: &str =
+    r#"{"items": [{"id": "n1", "key": "feed:d2", "status": "dismissed", "refs": ["d2"]}]}"#;
+
 /// Native answers as Python: a summary or a note impact of any type, and
 /// marked feed events, three of one place making a feed rule proposal.
 #[test]
@@ -1435,7 +1477,7 @@ fn day_inbox_reads_summaries_impacts_and_marks() {
     const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
     const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
     const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 7] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
         (
             "inbox-null-summary",
             vec![
@@ -1454,7 +1496,7 @@ fn day_inbox_reads_summaries_impacts_and_marks() {
                 HOME_SOURCE,
                 (
                     ANSWER,
-                    r#"{"issues": [{"key": "ABC-1", "fields": {"summary": 5}}, {"key": "ABC-2", "fields": {"summary": false}}, {"key": "ABC-3", "fields": {"summary": ["a", 1.5, null]}}, {"key": "ABC-4", "fields": {}}, {"key": "ABC-5", "fields": null}]}"#,
+                    r#"{"issues": [{"key": "ABC-1", "fields": {"summary": 5}}, {"key": "ABC-2", "fields": {"summary": false}}, {"key": "ABC-3", "fields": {"summary": ["a", 1.5, null]}}, {"key": "ABC-4", "fields": {}}, {"key": "ABC-5", "fields": null}, {"key": "ABC-6", "fields": {"summary": {"b": true, "a": [null, 1.5]}}}]}"#,
                 ),
             ],
         ),
@@ -1462,11 +1504,16 @@ fn day_inbox_reads_summaries_impacts_and_marks() {
             "inbox-note-odd-impacts",
             vec![
                 PLAIN,
-                ("day/2026-11-20.jsonl", NORMAL_RESULTS),
-                (
-                    "work/evidence.jsonl",
-                    "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n",
-                ),
+                ("day/2026-11-20.jsonl", "{\"kind\": \"task-done\", \"id\": \"t1\", \"title\": \"Synthetic None\"}\n{\"kind\": \"task-done\", \"id\": \"t2\", \"title\": \"Other [True, 2.5]\"}\n{\"kind\": \"task-done\", \"id\": \"t3\", \"title\": \"Third {'b': 1, 'a': False}\"}\n"),
+                ("work/evidence.jsonl", "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:3\", \"kind\": \"note\", \"title\": \"Third\", \"impact\": {\"b\": 1, \"a\": false}, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n"),
+            ],
+        ),
+        (
+            "inbox-odd-marks",
+            vec![
+                PLAIN,
+                ("work/feed/events.jsonl", ODD_MARKS),
+                ("day/notifications.json", ODD_NOTICES),
             ],
         ),
         (
