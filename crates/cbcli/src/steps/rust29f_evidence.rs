@@ -79,7 +79,7 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
     let mut saved = saved(ctx, store)?;
     let git = crate::steps::rust28b2_collect::git_sources(&ctx.root, store)?;
     // Every check of `work collect`, before the turn's first write.
-    if git.connectors {
+    if git.collects {
         crate::steps::rust28b2_collect::collect_ready(ctx)?;
     }
     for item in found(ctx, store, &git.rows)? {
@@ -103,15 +103,15 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 }
 
 impl Evidence {
-    /// A connector is configured. Its rows are not known yet, so the log
-    /// and inbox checks run before the first write.
-    pub(super) fn connectors(&self) -> bool {
-        self.git.connectors
+    /// A connector or `gh` is configured. Its rows are not known yet, so the
+    /// log and inbox checks run before the first write.
+    pub(super) fn collects(&self) -> bool {
+        self.git.collects
     }
 
     /// The git sources that failed, for the `work.collect` row.
     pub(super) fn failed(&self) -> usize {
-        self.git.failed
+        self.git.failed.len()
     }
 
     /// `evidence.collect`: the new evidence rows.
