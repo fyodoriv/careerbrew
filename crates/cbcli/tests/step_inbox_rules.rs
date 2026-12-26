@@ -34,11 +34,14 @@ const MARKED: (&str, &str) = (
 fn home(id: &'static str, rules: &'static str) -> Home {
     strict(NOW);
     let files = vec![PLAIN, MARKED, (RULES, rules)];
-    prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[],
         files: Box::leak(files.into_boxed_slice()),
-    })
+    });
+    // The console script must run the binary built here, not an older one.
+    native_checkout(&mut home);
+    home
 }
 
 /// Serve `day inbox` as Python does, then give the kinds of the proposed
