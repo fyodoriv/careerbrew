@@ -531,7 +531,7 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
             .to_string()
             .into_boxed_str(),
     );
-    let h = update_home(
+    let h = start_home(
         "rust28b-plugin-cache",
         Box::leak(Box::new([
             ZONE,
