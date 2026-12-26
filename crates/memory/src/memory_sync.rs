@@ -26,7 +26,7 @@ pub fn enabled(root: &Path) -> Result<bool> {
     let settings = careerbrew_projects::read_yaml(root, "settings.yaml", json!({}))?;
     // Python's `bool()`: a missing key is on; 0, null and "" are off.
     Ok(field(&settings, "project_memory_sync")
-        .map_or(true, |value| careerbrew_projects::truthy(Some(value))))
+        .is_none_or(|value| careerbrew_projects::truthy(Some(value))))
 }
 
 pub fn with_lock<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
