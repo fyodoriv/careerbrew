@@ -14204,6 +14204,16 @@ These are still handed over:
 - a text `impact` or `urgency` with a value of 1e15 or more either way;
 - a date or a timestamp inside a list or a mapping, and a mapping with two keys that Python joins (`1`, `true` and `1.0` are one key) or with a NaN key.
 
+### A promotion replan with linked outputs (#1995)
+
+`changes` re-assesses the promotion case natively when an output file is a link: it writes through it, as Python does.
+This covers the snapshot, the change log, the promotion document, the evidence and metrics files, the run log and today's plan.
+The replan also ignores the saved sessions, inbox, handoff and shown-PM files, because Python's planner never opens them.
+These are still handed over:
+
+- a linked `changes` or `prep` folder, or a linked `prep/stale.json`;
+- a saved goals, projects, evidence or day plan file in a shape the app does not write.
+
 ### `jobs levels`: where native differs from Python
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.

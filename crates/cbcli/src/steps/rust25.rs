@@ -4139,14 +4139,22 @@ fn prepare_pivots(
     for (path, directory) in [
         ("changes", true),
         ("prep", true),
-        ("changes/snapshot.json", false),
-        ("changes/.events.jsonl.lock", false),
-        ("changes/events.jsonl", false),
         ("prep/stale.json", false),
     ] {
         if !ordinary_output(&files.root.join(path), directory) {
             return None;
         }
+    }
+    // Python reads and writes the run's own files through a link (#1995).
+    if ![
+        "changes/snapshot.json",
+        "changes/.events.jsonl.lock",
+        "changes/events.jsonl",
+    ]
+    .iter()
+    .all(|path| output_ok(&files.root.join(path), false))
+    {
+        return None;
     }
     if store.encryption_enabled() {
         // An encrypted append reads the previous log before rewriting it.
