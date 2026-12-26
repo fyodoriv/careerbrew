@@ -3140,9 +3140,12 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         "title: Learn, date: '2026-11-20'",
         "title: 7, date: '2026-11-20'",
     ] {
-        for command in ["next", "plan", "log", "end"] {
+        for command in ["next", "plan", "log"] {
             assert_same(&prepared(fields), &["day", command], true, fields);
         }
+        // Python's end of a day is not the same twice, so it has no record.
+        let ended = observe(&prepared(fields), &["day", "end"], &Side::Native);
+        assert_eq!(ended.code, Some(0), "{fields}: {}", ended.stdout);
     }
     for fields in [
         "title: true, date: '2026-11-20'",
