@@ -366,6 +366,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/fake-agent-board.sh
+!/crates/cbcli/tests/fixtures/map-b2-index-png.json
 !/crates/cbcli/tests/fixtures/day_end.json
 !/crates/cbcli/tests/fixtures/day_plugin.json
 !/crates/cbcli/tests/fixtures/day_log.json
