@@ -22,7 +22,109 @@
       "served": false,
       "start": "299b8f6c74c821a48ca8e6f412384d4b2e000be3e9834b11f89e0565a07a9ab6"
     },
-    "a_missing_selected_team_uses_pythons_pm_grade_defaults#0": {
+    "a_missing_selected_team_uses_pythons_defaults#0": {
+      "args": [
+        "day",
+        "history"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work day history 2026-11-27 to 2026-12-03: 0 day(s), 0 step(s)\n"
+      },
+      "served": true,
+      "start": "3175466f2227726b6933a35edc95891024fa4ed5fd67af081d539c7d42ac0376"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#1": {
+      "args": [
+        "day",
+        "history",
+        "--json"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"since\": \"2026-11-27\", \"until\": \"2026-12-03\", \"days\": [], \"steps\": []}\n"
+      },
+      "served": true,
+      "start": "2e3db6b48d03bbd76ab11863c90df198744f8a424a947d5fc91550eb45f0bb0e"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#2": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270"
+        ],
+        "stdout": "next: 450 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": false,
+      "start": "57752278624e73eea583589f85fb4623b8c1b5d5563edd9eebe9e5f48fdf19e5"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "saved team is missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-03.json 204 6176a0f20d1d259e",
+          "out/reports/day-plan-20261203-100000.html 4615 bd8db0918cfa3c60",
+          "out/reports/day-plan-20261203-100000.json 892 b783dfd2bfaf0859",
+          "out/reports/latest.html 4615 bd8db0918cfa3c60",
+          "out/reports/latest.json 892 b783dfd2bfaf0859",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 49 431911bdb627d270"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261203-100000.html\nday-plan: ok: plan for 2026-12-03: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": false,
+      "start": "a55a593b5d1d13a7561772ea4c8ebd852fe2f0798772233893f76f79b18d985b"
+    },
+    "a_missing_selected_team_uses_pythons_defaults#4": {
       "args": [
         "day",
         "pm-grade"
@@ -54,7 +156,7 @@
       "served": true,
       "start": "dff925ebb7eae058473fdad5ed9b1708a2fc7ff95aaf6b6efd75b5c27dadb0e1"
     },
-    "a_missing_selected_team_uses_pythons_pm_grade_defaults#1": {
+    "a_missing_selected_team_uses_pythons_defaults#5": {
       "args": [
         "day",
         "pm-grade",
@@ -87,7 +189,7 @@
       "served": true,
       "start": "436a242d2da378acd3e7319b59676824e75fcc1d6f249de41ab9093107d75a0b"
     },
-    "a_missing_selected_team_uses_pythons_pm_grade_defaults#2": {
+    "a_missing_selected_team_uses_pythons_defaults#6": {
       "args": [
         "day",
         "send"
@@ -118,7 +220,7 @@
       "served": true,
       "start": "346e1528034c9da13ae7784e4e6fef0297eb21ab2fa3e3aef9bb16df88935c64"
     },
-    "a_missing_selected_team_uses_pythons_pm_grade_defaults#3": {
+    "a_missing_selected_team_uses_pythons_defaults#7": {
       "args": [
         "day",
         "send",
@@ -710,7 +812,7 @@
       "served": false,
       "start": "b267c633e83e7462dfe53d0b8c8c507f27cabf2a31b6235ae69bba2c43160c29"
     },
-    "a_plugin_work_step_stays_pythons_history#0": {
+    "a_plugin_work_step_is_labelled_as_python_does#0": {
       "args": [
         "day",
         "history"
@@ -737,7 +839,7 @@
         ],
         "stdout": "  other step 1             1 run(s): 0 done, 0 blocked, 1 failed\n  other step 2             1 run(s): 1 done, 0 blocked, 0 failed, median 2 min\n  2026-12-02  2 step(s): 1 done, 0 blocked, 1 failed, 2 min of steps\nwork day history 2026-11-27 to 2026-12-03: 1 day(s), 2 step(s); fails most: other step 1 (1)\n"
       },
-      "served": false,
+      "served": true,
       "start": "0dc108ed8c5dc9d70a9b8028a20768dcc994f5a3a5c02bbc3eb0769ca454126f"
     },
     "a_plugins_own_terms_are_redacted_as_python_does#0": {

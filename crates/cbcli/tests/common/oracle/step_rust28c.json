@@ -6922,6 +6922,60 @@
     },
     "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#335": {
       "args": [
+        "day",
+        "next"
+      ],
+      "label": "a split term in a stale note",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 1485 f52bc9ea80a59a1e",
+          "day/suggestions.jsonl 49 7d3556882900746a",
+          "profile.yaml 24 a47d5ecd43c90d96",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 145 4ba5ce933a84b39c",
+          "work/tasks.yaml 948 23f9d8fb59f7f718"
+        ],
+        "stdout": "stale: alpha memory notes/[REDACTED].md (never checked, limit 7d) -> read it, then careerbrew work project check alpha notes/[REDACTED].md\nnext: Work on t008 now (450 min free).\nwhy: closes promotion gap quality; impact 2\n"
+      },
+      "served": true,
+      "start": "a05810e069a2c3beb28613dfcd550e21eb3d99bad45c964ae6dd83eb3ac30be8"
+    },
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#336": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "a split term in a stale note",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 1485 f52bc9ea80a59a1e",
+          "profile.yaml 24 a47d5ecd43c90d96",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/projects.yaml 145 4ba5ce933a84b39c",
+          "work/tasks.yaml 948 23f9d8fb59f7f718"
+        ],
+        "stdout": "stale: alpha memory notes/[REDACTED].md (never checked, limit 7d) -> read it, then careerbrew work project check alpha notes/[REDACTED].md\nRight now: t008\n  why: run in your terminal or open the Dashboard view\nToday: t008\n  why: run in your terminal or open the Dashboard view\nThis week: t007\n  why: run in your terminal or open the Dashboard view\nThis month: t005\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "c233d7b471db50bf5db38849c4216710ea96121f824beef5d0c926be4f8787cf"
+    },
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#337": {
+      "args": [
         "work",
         "focus"
       ],
@@ -6949,7 +7003,7 @@
       "served": true,
       "start": "7e3fedf51984bbbb1be4c15abeb6c63fcef24c01797cb4fdc9ed1035150710ff"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#336": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#338": {
       "args": [
         "day",
         "pm-grade",
@@ -6989,7 +7043,7 @@
       "served": true,
       "start": "b16be283742c75d6944bd01f9338de2979ea0cdc233505cdd04e033a1d191997"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#337": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#339": {
       "args": [
         "work",
         "focus"
@@ -7019,7 +7073,7 @@
       "served": true,
       "start": "efea3a89ce91660a7dec0570d2d60173c4df01f9d98a1d8f51f4f2eccc467d01"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#338": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#340": {
       "args": [
         "day",
         "pm-grade"
@@ -7055,7 +7109,7 @@
       "served": true,
       "start": "34dcfd2ce05bfe46d7ff14e2038cb89e7930040b5b05d44d3ef41ba450f8021c"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#339": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#341": {
       "args": [
         "day",
         "send"
@@ -7090,7 +7144,7 @@
       "served": true,
       "start": "2732dc2f52bb77e6e062f6e9828fc2a1ace774dede9f2f2ad132d7e1a8cb9a47"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#340": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#342": {
       "args": [
         "day",
         "next"
@@ -7120,7 +7174,7 @@
       "served": true,
       "start": "f43019c080a7649466deeac3a8eab724aac92a9fb32edfb3370c6d5c76e19523"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#341": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#343": {
       "args": [
         "day",
         "plan"
@@ -7148,7 +7202,7 @@
       "served": true,
       "start": "ce1637d7502ccfb13c7e605f73513634832113c3722a6a86cffd0ee36edc7c82"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#342": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#344": {
       "args": [
         "work",
         "focus"
@@ -7171,7 +7225,7 @@
       "served": true,
       "start": "55771a5bc92280fae03f7acc9e6933b1450fbccf4af6380f7871f8fcc90beddb"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#343": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#345": {
       "args": [
         "day",
         "pm-grade"
@@ -7200,7 +7254,7 @@
       "served": true,
       "start": "3dda50e582a67da6571e576a3353dee06ebb25a99a082210b0973541658c1bcf"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#344": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#346": {
       "args": [
         "day",
         "pm-grade",
@@ -7230,7 +7284,7 @@
       "served": true,
       "start": "a4a963578851d6e3291b2ced8a87fe3cb8faa4a137c58a63f849b0ba5754184a"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#345": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#347": {
       "args": [
         "day",
         "pm-grade",
@@ -7260,7 +7314,7 @@
       "served": true,
       "start": "41ae383a6cf9f5d18ef084172affeb5c1cb3749fd9379e652847a7fd8425d1d9"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#346": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#348": {
       "args": [
         "day",
         "pm-grade",
@@ -7291,7 +7345,7 @@
       "served": true,
       "start": "35f5856969e3c78f1961099e7ca89c9b0e9a6db1d12af0c0765e496ca1fe7bbe"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#347": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#349": {
       "args": [
         "day",
         "send"
@@ -7319,7 +7373,7 @@
       "served": true,
       "start": "99553617d64d8d4845cc35632a4f89e6815d77b3f281f5f4b52cbb16916658fc"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#348": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#350": {
       "args": [
         "day",
         "send",
@@ -7349,7 +7403,7 @@
       "served": true,
       "start": "e15f2c1dbb54818de3db43b8f67c36ab4dff015f971b5a51cf9ddb23bc3f2544"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#349": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#351": {
       "args": [
         "day",
         "send",
@@ -7379,7 +7433,7 @@
       "served": true,
       "start": "ed46ce142d69feb6729e2c5a898336c403592e5a82cda3a99c4c1c5af87aa5d2"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#350": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#352": {
       "args": [
         "day",
         "log",
@@ -7404,7 +7458,7 @@
       "served": true,
       "start": "3519cf044af3fa59791800942cf73d58d9a1a144514ea73616eff713f57e5549"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#351": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#353": {
       "args": [
         "day",
         "next"
@@ -7430,7 +7484,7 @@
       "served": true,
       "start": "4aa02e4e7f68ca23166f670396337d3ba4c1ece18e432df478683f094bc50f5b"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#352": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#354": {
       "args": [
         "day",
         "plan"
@@ -7454,7 +7508,7 @@
       "served": true,
       "start": "a0dee34d0f900730daa1beb6c33c0c513e870cc16d1123391c3afc82960cce07"
     },
-    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#353": {
+    "an_empty_home_is_served_at_every_clock_and_other_homes_are_refused#355": {
       "args": [
         "work",
         "focus"
