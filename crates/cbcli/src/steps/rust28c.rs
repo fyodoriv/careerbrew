@@ -324,7 +324,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if grading && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior") {
+    // The short day draft grades only the built-in ladder at `senior`.
+    let other_target = !focus
+        && (cfg.inputs.promotion_target().0 != "generic-swe"
+            || cfg.level != "senior"
+            || ladder_replaced());
+    if grading && other_target {
         return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     if !focus && !cfg.inputs.project_priority.is_empty() {
@@ -391,11 +396,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record and grades only the
-    // built-in ladder at `senior`; the saved day's does both.
-    let other_target =
-        sender && (cfg.inputs.promotion_target().0 != "generic-swe" || cfg.level != "senior");
-    if impact || other_target {
+    // The short draft below prints no impact record; the saved day's does,
+    // and it grades any ladder.
+    if impact || (sender && other_target) {
         return send_saved_day(args, ctx, cfg, &terms, started);
     }
     let (planner, sources) = planner_with_sources(
@@ -1755,6 +1758,15 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
 /// and set the data root to 0700, so hand over before any read.
 pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
     ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+}
+
+/// True when a user's or a plugin's file takes the place of the built-in
+/// `generic-swe` ladder.
+fn ladder_replaced() -> bool {
+    careerbrew_career::promo::ladders()
+        .ok()
+        .and_then(|ladders| Some(ladders.get("generic-swe")?["origin"] != "base"))
+        .unwrap_or(false)
 }
 
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
