@@ -2299,6 +2299,7 @@ fn changes_replan_writes_through_linked_folders_like_python() {
                 "kept-changes/events.jsonl",
             ],
         );
+        assert!(got.iter().all(|(_, encrypted, _)| *encrypted == sealed));
         assert!(got[0].2.contains("\"stripe\""), "{got:?}");
         assert!(!got[1].2.contains("1111111111111111"), "{got:?}");
         assert!(got[2].2.contains("stripe-stripe-jobs"), "{got:?}");
