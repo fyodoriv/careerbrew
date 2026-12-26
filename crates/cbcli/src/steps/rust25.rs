@@ -2708,9 +2708,10 @@ fn ladder_ok(data: &Canon) -> Option<()> {
     Some(())
 }
 
-/// What `promo.validate_ladder(data)` says a ladder lacks.
-fn lacks(data: &Canon) -> Option<String> {
-    let whole = || Some("`id`, `levels` or `competencies`".to_owned());
+/// The `LadderError` of `promo.validate_ladder(data)`; None when it raises
+/// none, or for a form not checked here.
+fn ladder_error(data: &Canon) -> Option<String> {
+    let whole = || Some("a ladder needs id, levels, and competencies".to_owned());
     if !matches!(data, Canon::Map(_)) {
         return whole();
     }
@@ -2729,39 +2730,58 @@ fn lacks(data: &Canon) -> Option<String> {
         if !plain_map(c) {
             return None;
         }
+        // `c.get('id', '?')`.
+        let id = match get(c, "id") {
+            None => "?".to_owned(),
+            Some(Canon::Str(id)) => id.clone(),
+            Some(Canon::Int(id)) => id.to_string(),
+            Some(_) => return None,
+        };
         for key in ["id", "name", "weight", "signals", "expect"] {
             if !has(c, key) {
-                return Some(format!("`{key}` in a competency"));
+                return Some(format!("competency {id} lacks `{key}`"));
             }
         }
         let expect = get(c, "expect").filter(|expect| plain_map(expect))?;
+        let mut missing = Vec::new();
         for level in levels {
             let Canon::Str(level) = level else {
                 return None;
             };
             if !has(expect, level) {
-                return Some(format!("`expect` for level `{level}` in a competency"));
+                missing.push(level.clone());
+            }
+        }
+        if !missing.is_empty() {
+            let missing = careerbrew_career::py::list_repr(&missing);
+            return Some(format!(
+                "competency {id} has no expectation for levels {missing}"
+            ));
+        }
+        for key in ["descriptions", "examples"] {
+            if get(c, key).is_some_and(|value| !matches!(value, Canon::Map(_))) {
+                return Some(format!(
+                    "competency {id}: `{key}` must map a level to its text"
+                ));
             }
         }
     }
     None
 }
 
-/// The first ladder of the user or a plugin that stops Python because a
-/// field is missing. `promo.ladders()` reads them all before any write.
-fn lacking_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
+/// The error of the first plugin or user ladder that Python refuses, when
+/// every ladder before it is one this command reads. `promo.ladders()` reads
+/// them all before any write.
+fn refused_ladder(files: &Files, plugins: &[Installed]) -> Option<String> {
     let user = listed(&files.root.join("ladders"), true)?;
     let plugged = plugin_resources(plugins, "ladders")?;
     let found = plugged.into_iter().map(|(_, path)| path).chain(user);
     for path in found {
         let data = read_yaml_or_empty(files, &path)?;
-        if let Some(what) = lacks(&data) {
-            let file = path.strip_prefix(&files.root).unwrap_or(&path);
-            return Some(format!(
-                "{} lacks {what}, so add it and run `careerbrew changes` again",
-                file.display()
-            ));
+        if let Some(message) = ladder_error(&data) {
+            return Some(message);
         }
+        ladder_ok(&data)?;
     }
     None
 }
@@ -4659,7 +4679,9 @@ fn stopped(stop: &str, terms: &[String]) -> Outcome {
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
-        return lacking_ladder(files, &plugins).map(|stop| stopped(&stop, terms));
+        let message = refused_ladder(files, &plugins)?;
+        let error = super::rust13::cli_error(ctx, "changes", "laddererror", &message)?;
+        return super::said(error, terms, super::Said::One);
     };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;

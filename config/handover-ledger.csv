@@ -824,7 +824,6 @@ day.inbox,"A review or CI time in the feed is bad text, a number or has no zone 
 changes;jobs.levels,"A proxy setting cannot be used, so set it to an address such as http://proxy.example.com:8080 or unset it.",crates/cbcli/src/steps/mod.rs::unusable_proxy,state,refuse,
 changes,"A ladder or level name is too long for a file name, so rename it in the ladder file and settings.yaml.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A ladder writes a field in a form that cannot be used, so correct the field that the message names.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
-changes,"A ladder file lacks a field, so add the field that the message names.",crates/cbcli/src/steps/rust25.rs::lacking_ladder,state,refuse,
 changes,"A ladder gives a number id and a text id to competencies of equal priority, so write every id the same way.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,

@@ -1568,12 +1568,6 @@ const LADDER: (&str, &str) = (
     "id: synthetic-ladder\nname: Synthetic ladder é\norigin: elsewhere\nsince: 2026-01-02\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft ✓\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n    descriptions: {two: Builds synthetic widgets}\n",
 );
 
-/// A user ladder `promo.validate_ladder` rejects (no expectation for `two`).
-const BAD_LADDER: (&str, &str) = (
-    "ladders/bad.yaml",
-    "id: bad-ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {}\n    expect: {one: 1}\n",
-);
-
 /// A stale snapshot: every ladder and company counts as added.
 const STALE: (&str, &str) = (
     "changes/snapshot.json",
@@ -1960,48 +1954,54 @@ fn changes_ladder_replan_sorts_number_ids_as_python_does() {
     assert_same(&home, &["changes"], true, "number ids");
 }
 
-/// Python stops on each of these, so native names the field.
+const ONE_HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
+const ONE_ROW: &str = "  - {id: craft, name: Craft, weight: 1, signals: {}, expect: {one: 1}}\n";
+
+/// `validate_ladder` refuses each of these, and `cli.main` prints its line.
+#[test]
+fn changes_names_a_ladder_field_as_python_does() {
+    strict(NOW);
+    let fields = [
+        "id: craft",
+        "name: Craft",
+        "weight: 1",
+        "signals: {}",
+        "expect: {one: 1}",
+    ];
+    let row = |fields: &[&str]| format!("{ONE_HEAD}  - {{{}}}\n", fields.join(", "));
+    let mut cases = Vec::new();
+    for lacking in 0..fields.len() {
+        let mut kept = fields.to_vec();
+        kept.remove(lacking);
+        cases.push(row(&kept));
+    }
+    cases.push(row(&["id: 7", "name: Craft"]));
+    let mut level = fields;
+    level[4] = "expect: {two: 1}";
+    cases.push(row(&level));
+    let mut described = fields.to_vec();
+    described.push("descriptions: words");
+    cases.push(row(&described));
+    cases.push("id: one\ncompetencies: [1]\n".to_owned());
+    for ladder in cases {
+        let home = one_competency(Box::leak(format!("{ONE_HEAD}{ONE_ROW}").into_boxed_str()));
+        // After the setup, which Python cannot run on a ladder it refuses.
+        std::fs::write(home._dir.path().join("snap/data/ladders/one.yaml"), &ladder).unwrap();
+        assert_same(&home, &["changes"], true, &ladder);
+    }
+}
+
+/// Python stops on each of these after it read the ladder.
 #[test]
 fn changes_ladder_replan_stops_on_a_field_python_stops_on() {
     strict(NOW);
-    const HEAD: &str = "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n";
-    let fields = [
-        ("id", "craft"),
-        ("name", "Craft"),
-        ("weight", "1"),
-        ("signals", "{}"),
-        ("expect", "{one: 1}"),
-    ];
-    let row = |fields: &[(&str, &str)]| {
-        let fields: Vec<String> = fields.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-        format!("  - {{{}}}\n", fields.join(", "))
-    };
-    let mut cases = Vec::new();
-    for (lacking, _) in fields {
-        let kept: Vec<_> = fields
-            .iter()
-            .filter(|(k, _)| *k != lacking)
-            .copied()
-            .collect();
-        cases.push((lacking, format!("{HEAD}{}", row(&kept))));
-    }
-    let other = |key: &str, value: &'static str| {
-        let mut changed = fields;
-        for field in &mut changed {
-            if field.0 == key {
-                field.1 = value;
-            }
-        }
-        row(&changed)
-    };
-    cases.push(("expect", format!("{HEAD}{}", other("expect", "{two: 1}"))));
-    cases.push(("weight", format!("{HEAD}{}", other("weight", "'2'"))));
-    cases.push((
-        "number id",
-        format!("{HEAD}{}{}", row(&fields), other("id", "7")),
-    ));
-    cases.push(("levels", "id: one\ncompetencies: [1]\n".to_owned()));
-    for (word, ladder) in cases {
+    let text_weight = ONE_ROW.replace("weight: 1", "weight: '2'");
+    let number_id = ONE_ROW.replace("id: craft", "id: 7");
+    for (word, rows) in [
+        ("weight", text_weight),
+        ("number id", format!("{ONE_ROW}{number_id}")),
+    ] {
+        let ladder = format!("{ONE_HEAD}{rows}");
         let home = one_competency(Box::leak(ladder.clone().into_boxed_str()));
         assert_stopped_unwritten(&home, &["changes"], &ladder);
         let said = said(&home, &["changes"]);
@@ -2275,22 +2275,13 @@ fn changes_refuses_what_python_must_run() {
         files: &[PLAIN],
     });
     assert_same(&fetch, &["changes", "--fetch"], true, "changes --fetch");
-    let cases: &[Case] = &[
-        (
-            "changes-bad-ladder",
-            &[],
-            &[PLAIN, BAD_LADDER],
-            &["changes"],
-            "changes invalid ladder",
-        ),
-        (
-            "changes-terms",
-            &[],
-            &[PLAIN, ODD_PROFILE],
-            &["changes"],
-            "changes redaction",
-        ),
-    ];
+    let cases: &[Case] = &[(
+        "changes-terms",
+        &[],
+        &[PLAIN, ODD_PROFILE],
+        &["changes"],
+        "changes redaction",
+    )];
     for (id, cli, files, args, label) in cases {
         refuses(&Setup { id, cli, files }, args, label);
     }

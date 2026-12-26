@@ -6189,7 +6189,7 @@ Hand-written ladder forms (#2274), with what Python does:
 - A whole number as a competency `id`: Python sorts numbers as numbers. Native does the same.
 - A number id and a text id with equal priority: Python cannot sort them and stops. Native stops with one sentence.
 - A number as `weight` is served. A text as `weight` stops both.
-- A missing field or level stops both, before any write.
+- A missing field or level, or `descriptions` that is no map: Python prints one `error:` line and exits 2. Native prints the same line and logs the same event.
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
