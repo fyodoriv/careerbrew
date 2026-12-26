@@ -431,3 +431,50 @@ fn a_refused_day_end_writes_no_data() {
         assert_eq!(folder(&root), before, "{name}");
     }
 }
+
+/// Both runs look before either claims the end, so one loses the claim.
+#[test]
+fn a_second_day_end_at_the_same_time_says_already_ended() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["name"] == "new").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = home_of(case, &base);
+    let day = &str_of(&case["now"])[..10];
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    let held = std::fs::File::create(root.join(format!("day/.work-{day}.json.lock"))).unwrap();
+    held.lock().unwrap();
+    let mut runs: Vec<_> = (0..2)
+        .map(|_| {
+            native(&root, &base, case)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    for run in &mut runs {
+        assert!(
+            run.try_wait().unwrap().is_none(),
+            "no run waits for the day"
+        );
+    }
+    held.unlock().unwrap();
+    let said: Vec<String> = runs
+        .into_iter()
+        .map(|run| {
+            let out = run.wait_with_output().unwrap();
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(out.status.code(), Some(0), "{text}");
+            text
+        })
+        .collect();
+    let count = |want: &str| said.iter().filter(|text| text.contains(want)).count();
+    assert_eq!(count("end of day: already ended at"), 1, "{said:?}");
+    assert_eq!(count("end of day: PM draft ready"), 1, "{said:?}");
+    let ends = events(&root);
+    let ends = ends.iter().filter(|row| row["event"] == "workday.end");
+    assert_eq!(ends.count(), 1);
+}

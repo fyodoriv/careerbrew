@@ -121,3 +121,29 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
         assert_same(&home, &["indie", "bet", "careerbrew"], true, id);
     }
 }
+
+/// PyYAML raises a plain error on these, so Python prints a traceback. The
+/// native answer names the file.
+#[test]
+fn a_value_yaml_cannot_build_names_the_file() {
+    strict(NOW);
+    for (id, preferences) in [
+        ("income-month-13", "start: 2026-13-01\n"),
+        ("income-int-tag", "current_hours_week: !!int five\n"),
+        ("income-bool-tag", "extra: !!bool maybe\n"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: vec![(".plaintext", ""), (PREFERENCES, preferences)].leak(),
+        });
+        let got = observe(&home, &["jobs", "metric", "income-per-hour"], &Side::Native);
+        assert!(got.code.is_some_and(|code| code != 0 && code != 64), "{id}");
+        assert!(
+            got.stdout
+                .contains("preferences-2027.yaml is not valid YAML"),
+            "{id}: {}",
+            got.stdout
+        );
+    }
+}
