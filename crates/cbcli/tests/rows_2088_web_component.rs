@@ -581,7 +581,8 @@ fn the_standup_window_starts_at_the_new_local_time_on_a_clock_change_day() {
     let _held = env();
     let actions = commit("in", "SRCH-12 after standup", "2026-11-01T15:30:00+00:00")
         + &commit("out", "SRCH-12 before standup", "2026-11-01T14:30:00+00:00");
-    let settings = "timezone: America/New_York\nstandup_days: [6]\n";
+    // No cache warmer: it can write in work/ while the tree is compared.
+    let settings = "timezone: America/New_York\nstandup_days: [6]\nweb_cache_seconds: 0\n";
     let home = standup(&[
         ("settings.yaml", settings),
         ("work/evidence.jsonl", &actions),

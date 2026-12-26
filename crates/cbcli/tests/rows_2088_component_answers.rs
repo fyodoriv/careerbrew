@@ -783,6 +783,17 @@ fn wire_home(row: &Wire, native_side: bool) -> Home {
     for (file, text) in &row.files {
         put(&home.data, file, text);
     }
+    // No cache warmer: it writes in work/ and day/ on its own.
+    let path = home.data.join("settings.yaml");
+    let saved = std::fs::read_to_string(&path).unwrap_or_default();
+    let off = match serde_json::from_str::<Value>(&saved) {
+        Ok(mut settings) => {
+            settings["web_cache_seconds"] = json!(0);
+            settings.to_string()
+        }
+        Err(_) => format!("{saved}web_cache_seconds: 0\n"),
+    };
+    put(&home.data, "settings.yaml", &off);
     // These clocks are before the saved update of the case, so it moves back.
     if matches!(
         row.name,
@@ -996,7 +1007,11 @@ fn team_home() -> Home {
         .replace("id: generic-swe", "id: demo-eng")
         .replace("- id: delivery", "- id: shipping");
     for (name, text) in [
-        ("settings.yaml", "selected_team: team-a\n".to_owned()),
+        // No cache warmer: it can write the day plan after the accept.
+        (
+            "settings.yaml",
+            "selected_team: team-a\nweb_cache_seconds: 0\n".to_owned(),
+        ),
         (
             "plugins.lock.json",
             r#"{"plugins": {"demo": {"name": "demo", "version": "1", "origin": "plugin:demo", "exec_allowed": false}}}"#.to_owned(),
