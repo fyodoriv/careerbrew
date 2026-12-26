@@ -71,6 +71,19 @@ pub fn parse_url(url: &str) -> Result<Url> {
     })
 }
 
+/// True when `ureq` would send another path or query than `urllib`, which
+/// sends the text as it is: a dot segment, a backslash, or a character that
+/// `ureq` percent-encodes.
+pub fn rewritten(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("/.")
+        || lower.contains("%2e")
+        || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
+        || url
+            .split_once('?')
+            .is_some_and(|(_, query)| query.contains('\''))
+}
+
 /// The host a policy checks. `parse_url` keeps the brackets and the port of an
 /// IPv6 literal; Python's `hostname` has neither.
 pub fn policy_host(host: &str) -> &str {
@@ -153,7 +166,7 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
     let parsed = parse_url(url)?;
     let raw = parsed
         .path
-        .split('?')
+        .split(['?', '#'])
         .next()
         .unwrap_or("/")
         .trim_matches('/');

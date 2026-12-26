@@ -33,7 +33,7 @@ struct Split<'a> {
 /// `urllib.parse.urlsplit(url)` for printable ASCII text with no leading
 /// space; None for anything else and for brackets in the host part.
 fn urlsplit(url: &str) -> Option<Split<'_>> {
-    if !printable(url) || url.starts_with(' ') {
+    if url.chars().any(char::is_control) || url.starts_with(' ') {
         return None;
     }
     split(url)
@@ -79,7 +79,7 @@ fn hostname(netloc: &str) -> Option<Option<String>> {
     if host.contains('%') {
         return None;
     }
-    Some(Some(host.to_ascii_lowercase()))
+    Some(Some(host.to_lowercase()))
 }
 
 /// The text `urlsplit` reads: no leading control or space, no tab or newline.
@@ -326,7 +326,12 @@ fn local_path(r: &str) -> Option<PathBuf> {
 /// Some(Err(())) where Python raises `ReadError` ("cannot tell what ..."),
 /// None for a ref this port cannot judge.
 pub(super) fn detect(r: &str) -> Option<Result<(&'static str, String), ()>> {
-    if !printable(r) || r.trim() != r {
+    if r.chars().any(char::is_control) || r.trim() != r {
+        return None;
+    }
+    // Outside ASCII, a link or a file is judged; Python's `\w` reads more
+    // letters than the other forms here.
+    if !printable(r) && !r.contains("://") && !local_path(r).is_some_and(|path| path.is_file()) {
         return None;
     }
     if let Some(rest) = r.strip_prefix('t') {
@@ -363,7 +368,7 @@ pub(super) fn detect(r: &str) -> Option<Result<(&'static str, String), ()>> {
         if path.is_file() {
             let real = path.canonicalize().ok()?;
             let text = real.to_str()?;
-            if !printable(text) {
+            if text.chars().any(char::is_control) {
                 return None;
             }
             return Some(Ok(("doc", text.to_owned())));
@@ -423,11 +428,12 @@ pub(super) fn tokens(kind: &str, reference: &str) -> Option<Vec<String>> {
 /// where it raises `ProjectError` (a link saved under another kind), None
 /// where this port cannot judge.
 pub(super) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+    // `ref.strip()` comes first.
+    let reference = careerbrew_policy::text::strip(reference);
     if kind == "memory" {
-        let space = |c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c);
-        return (reference.trim_matches(space) == reference).then(|| Ok(reference.to_owned()));
+        return Some(Ok(reference.to_owned()));
     }
-    if !printable(reference) || reference.trim() != reference {
+    if reference.chars().any(char::is_control) {
         return None;
     }
     if kind == "chat" && channel_id(reference) {
