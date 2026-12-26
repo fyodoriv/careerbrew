@@ -1679,10 +1679,18 @@ fn deliver_with_browser(
     };
     let mut args = notifier_args(&current, &exe);
     if kind == "osascript" {
-        // The terms may have changed since the pop-up was saved. An error
-        // leaves no text to show.
+        // The terms may have changed since the pop-up was saved. On an error
+        // show nothing, and give the reservation back.
         if let Some(said) = args.last_mut() {
-            *said = plain_text(root, said).unwrap_or_default();
+            match plain_text(root, said) {
+                Ok(clean) => *said = clean,
+                Err(error) => {
+                    careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+                        rollback_launch(root, &popup_id, &claim)
+                    })??;
+                    return Err(error);
+                }
+            }
         }
     }
     let child = match Command::new(&exe)
