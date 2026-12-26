@@ -11,11 +11,9 @@ the job cooldown, mistakes, prep runs, and every other stored stamp. `xtask/test
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import time
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 
 import pytest
 
@@ -32,46 +30,6 @@ PINNED_UTC = "2026-01-05T13:00"  # the same time (Etc/GMT+4, a fixed UTC-4) as t
 def _utc_minus_4(monkeypatch):
     """This file's stamps assume UTC-4, the suite default; set here so no caller changes it. Test-function scope."""
     monkeypatch.setenv("TZ", "Etc/GMT+4")
-
-
-@pytest.mark.parametrize("visual", [True, False])
-def test_visual_seed_pins_watcher_metric_before_persisted_review(monkeypatch, visual):
-    from careerbrew import cli
-    from careerbrew.day import watch
-
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location("careerbrew_visual_seed", root / "tests/e2e/web_seed.py")
-    assert spec and spec.loader
-    seed = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(seed)
-    monkeypatch.setenv("CAREERBREW_NOW", PINNED)
-    monkeypatch.setenv("CAREERBREW_VISUAL_SEED", "1" if visual else "0")
-    monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
-    monkeypatch.setenv("CB_SLACK", "synthetic-not-a-token")
-    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES / "http"))
-
-    def fixture_call(*argv, **kwargs):
-        if argv == ("init",):
-            paths.sub("jobs").mkdir(parents=True)
-            paths.sub("day").mkdir(parents=True)
-        elif argv == ("day", "watch", "once"):
-            watch.write_state(cpu_history=[780], synthetic_marker="preserve")
-        elif argv == ("review",):
-            assert cli.main(["review"]) == 0
-
-    monkeypatch.setattr(seed, "cb", fixture_call)
-    seed.main(FIXTURES)
-    state = watch.read_state()
-    assert state["cpu_history"] == ([120] if visual else [780])
-    assert state["synthetic_marker"] == "preserve"
-    reports = list(paths.sub("out", "reports").glob("review-*.json"))
-    assert len(reports) == 1
-    result = json.loads(reports[0].read_text())
-    summary = result.get("summary", result)
-    assert any(row["id"] == "watcher_cpu_ms" for row in summary["done" if visual else "next"])
-    if visual:
-        assert 'CAREERBREW_VISUAL_SEED: "1"' in (root / "web/playwright.visual.config.ts").read_text()
-    assert "CAREERBREW_VISUAL_SEED" not in (root / "web/playwright.config.ts").read_text()
 
 
 @pytest.fixture(params=["Etc/GMT+4", "Europe/Berlin", "Australia/Sydney", "Pacific/Kiritimati"])
@@ -287,7 +245,6 @@ def test_a_fetched_page_is_stamped_at_the_pinned_time(monkeypatch):
 
 
 def test_a_sync_bundle_is_stamped_at_the_pinned_time(monkeypatch, tmp_path):
-    import json
 
     from careerbrew import sync
 

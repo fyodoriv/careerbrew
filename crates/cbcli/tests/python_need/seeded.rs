@@ -1,5 +1,5 @@
 //! The `seeded` home: the one the browser tests use (#2144). The tracked
-//! seeder `tests/e2e/web_seed.py` builds it, and each command then sees most
+//! seeder `xtask/src/bin/web-seed.rs` builds it, and each command then sees most
 //! of the settings of the browser server, with its clock pinned to the minute.
 //! Not set here: `CAREERBREW_CAREER_OPS_DIR` with its `package.json`, and the
 //! fake `npm` on `PATH`. The pair key and backup folders lie elsewhere.
@@ -42,9 +42,7 @@ pub fn fill(h: &mut Home) {
     fs::remove_dir_all(&h.data).unwrap();
     // The seeder takes piped owner input only in a marked test home.
     fs::write(live.join(".records.careerbrew-test-owner"), "").unwrap();
-    let out = Command::new(repo.join(".venv/bin/python"))
-        .args(["-P", "-s"])
-        .arg(repo.join("tests/e2e/web_seed.py"))
+    let out = Command::new(web_seed(&repo))
         .arg(repo.join("tests/fixtures"))
         .env_clear()
         .current_dir(&repo)
@@ -54,6 +52,8 @@ pub fn fill(h: &mut Home) {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &h.home)
         .env("CAREERBREW_HOME", &h.data)
+        // Python writes this home, so the census sees the files a Python home holds.
+        .env("CAREERBREW_NATIVE", "off")
         .env("CAREERBREW_KEY_FILE", &h.key)
         .env("CAREERBREW_NOW", "2026-10-19T09:00")
         .env("CAREERBREW_POSTHOG_KEY", "")
@@ -71,4 +71,19 @@ pub fn fill(h: &mut Home) {
     let snap = live.with_file_name("snap");
     fs::remove_dir_all(&snap).unwrap();
     common::copy_tree(&live, &snap);
+}
+
+/// Build the seeder of the browser suite, beside this test's own programs.
+fn web_seed(repo: &std::path::Path) -> std::path::PathBuf {
+    let built = Command::new(env!("CARGO"))
+        .args(["build", "--quiet", "--locked", "-p", "careerbrew-xtask"])
+        .args(["--bin", "web-seed"])
+        .current_dir(repo)
+        .status()
+        .unwrap();
+    assert!(built.success(), "web-seed did not build");
+    let test = std::env::current_exe().unwrap();
+    // <target>/<profile>/deps/<test>
+    let target = test.ancestors().nth(3).unwrap();
+    target.join("debug/web-seed")
 }

@@ -159,6 +159,7 @@ browser_story() {
   export CAREERBREW_E2E_OUT="$ROOT/web/test-results/$(basename "$0" .sh)"
   CAREERBREW_E2E_PORT="$(story_data port)"
   export CAREERBREW_E2E_PORT PWTEST_CACHE_DIR="$SCRATCH/playwright-cache"
+  xtask_tool web-seed >/dev/null  # the seed of web-seed-and-serve.sh, built outside a server's start limit
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
   CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
   export CAREERBREW_LIVE_HEALTH_BIN
