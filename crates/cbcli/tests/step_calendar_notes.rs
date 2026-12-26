@@ -73,6 +73,11 @@ fn block_cases(path: &str) -> Option<String> {
     let india = "India Standard Time";
     let fixed = |name: &str| part(name, "000000", "+0530", "+0530", "");
     let text = match path {
+        // Over 16 MiB, in lines Python reads fast.
+        "/large.ics" => {
+            let pad = format!("X-PAD:{}\r\n", "a".repeat(1024));
+            EVENT.replace("SUMMARY:", &(pad.repeat(17 * 1024) + "SUMMARY:"))
+        }
         // Python strips the slash, so this block wins over the table.
         "/slash-block.ics" => under(
             &zoned(eastern_zone),
@@ -179,6 +184,25 @@ fn reply(mut stream: std::net::TcpStream) {
     while reader.read_line(&mut line).is_ok_and(|bytes| bytes > 2) {
         line.clear();
     }
+    if matches!(path.as_str(), "/trickle.ics" | "/stall.ics") {
+        // The event in four pieces. Each pause is under the 30 seconds of
+        // one step, and together they are over it. `stall` stops for longer.
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            EVENT.len(),
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let pause = if path == "/stall.ics" { 45 } else { 12 };
+        for (at, piece) in EVENT.as_bytes().chunks(EVENT.len() / 4 + 1).enumerate() {
+            if at > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(pause));
+            }
+            if stream.write_all(piece).is_err() {
+                return;
+            }
+        }
+        return;
+    }
     if path == "/slow.ics" {
         // Longer than the 30 seconds each side gives a calendar.
         std::thread::sleep(std::time::Duration::from_secs(45));
@@ -273,6 +297,9 @@ fn a_subscribed_link_is_like_python() {
         "loop",
         "denied",
         "slow",
+        "large",
+        "trickle",
+        "stall",
     ] {
         let h = linked(name, &format!("{base}/{name}.ics"));
         // A vCard, and a zone block that is not the named zone, are Python's.

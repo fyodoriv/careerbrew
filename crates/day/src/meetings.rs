@@ -453,7 +453,7 @@ pub fn load(
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
-    let network = Transport::from_env().within(Duration::from_secs(30));
+    let mut network = Transport::from_env().within(Duration::from_secs(30));
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
     for row in rows {
@@ -470,6 +470,8 @@ pub fn load(
                     Ok(text) => calendar_text(text)?,
                     Err(class) => Err(class),
                 };
+                // The time a link took is not the sign-in's.
+                network = Transport::from_env().within(Duration::from_secs(30));
                 sources.push(match read {
                     Ok(text) => Source::Ics(text),
                     Err(class) => Source::Note(format!("ics: {class}")),
