@@ -25,7 +25,7 @@ if [ -x "$native" ]; then
     echo "checkup: $native did not answer (exit $enabled). Trying scripts/native.sh." >&2
 fi
 if [ "$enabled" != 0 ] && [ "$enabled" != 1 ]; then
-  bash scripts/native.sh __report-html enabled >/dev/null 2>&1
+  CAREERBREW_REJECTED_RENDERER="$PWD/$native" bash scripts/native.sh __report-html enabled >/dev/null 2>&1
   enabled=$?
 fi
 # Only 1 means "off". With no answer the pages stay on, and a page that fails prints its text.

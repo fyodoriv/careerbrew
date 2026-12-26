@@ -32,6 +32,7 @@ fn checkup_sections_and_result() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");
+    assert!(root().join("scripts/check.sh").is_file());
     for name in ["open-prs", "doctor", "hosted-gate", "metrics", "open-work"] {
         assert!(root().join(format!("scripts/{name}.sh")).is_file());
         stub(

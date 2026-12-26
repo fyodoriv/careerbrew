@@ -404,6 +404,8 @@ The deployment test reads the saved blocker command even when the Python package
 The shell checkup reads telemetry through `__telemetry-brief` even when a project interpreter is installed.
 It uses the release program for the page setting and HTML, with `scripts/native.sh` as the native fallback for an absent or older program.
 A failed HTML write is final. Only exit 64 permits another renderer attempt.
+The launcher skips the release that returned 64. With no pinned Rust, set `CAREERBREW_NATIVE_BIN` to a compatible installed build or update with `scripts/native-program.sh`.
+The report scripts do not install updates. If no renderer can run, the checkup prints its sections as text.
 The shell cases in `map_2531_run_pages.rs` cover page output, P0 lookup failures, wrap-up actions, text mode and telemetry privacy.
 
 For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.

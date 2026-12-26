@@ -421,23 +421,34 @@ fn a_failed_gate_a_broken_story_and_the_last_run_are_told() {
 #[test]
 fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
     let home = Home::new();
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/report-html.sh");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for script in [
+        "report-html.sh",
+        "native.sh",
+        "build-native.sh",
+        "rust-readiness.sh",
+    ] {
+        let script = format!("scripts/{script}");
+        home.write(
+            &format!("repo/{script}"),
+            &std::fs::read_to_string(root.join(script)).unwrap(),
+        );
+    }
     home.write(
-        "repo/scripts/report-html.sh",
-        &std::fs::read_to_string(script).unwrap(),
+        "repo/rust-toolchain.toml",
+        &std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap(),
     );
+    home.write("repo/target/release/careerbrew-native.release", "v0.0.1\n");
+    home.write("repo/alternate.release", "v0.0.2\n");
+    std::os::unix::fs::symlink(BIN, home.path("repo/alternate")).unwrap();
     for (name, body) in [
         (
             "repo/target/release/careerbrew-native",
-            "#!/bin/sh\nexit \"$RELEASE_CODE\"\n",
+            "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\necho call >> attempts\nexit \"$RELEASE_CODE\"\n",
         ),
         (
             "repo/.venv/bin/python",
             "#!/bin/sh\ntouch unexpected; exit 91\n",
-        ),
-        (
-            "repo/scripts/native.sh",
-            "#!/bin/sh\nexec \"$RENDERER\" \"$@\"\n",
         ),
     ] {
         home.write(name, body);
@@ -445,12 +456,14 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
         std::fs::set_permissions(home.path(name), mode).unwrap();
     }
     home.write("repo/run.log", "== one\nfine\ncheckup: healthy\n");
-    let render = |code: &str| {
+    let render = |code: &str, alternate: bool| {
         let mut command = Command::new("/bin/bash");
         home.env(&mut command);
+        if alternate {
+            command.env("CAREERBREW_NATIVE_BIN", home.path("repo/alternate"));
+        }
         command
             .current_dir(home.path("repo"))
-            .env("RENDERER", BIN)
             .env("RELEASE_CODE", code)
             .args([
                 "scripts/report-html.sh",
@@ -461,10 +474,14 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
             .output()
             .unwrap()
     };
-    assert_eq!(render("1").status.code(), Some(1));
+    assert_eq!(render("1", true).status.code(), Some(1));
+    let refused = render("64", false);
+    assert_eq!(refused.status.code(), Some(64), "{refused:?}");
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("scripts/native-program.sh"));
     assert!(!home.path("repo/copy.html").exists());
-    let output = render("64");
+    let output = render("64", true);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(home.read("repo/copy.html").contains("status-ok"));
     assert!(!home.path("repo/unexpected").exists());
+    assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }

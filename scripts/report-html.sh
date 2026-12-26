@@ -19,5 +19,6 @@ if [ -x "$native" ]; then
   "$native" __report-html html "$@" || code=$?
   # 64: a binary older than this script, or one that cannot tell the data folder or HOME.
   [ "$code" = 64 ] || exit "$code"
+  export CAREERBREW_REJECTED_RENDERER="$native"
 fi
 exec bash "$root/scripts/native.sh" __report-html html "$@"
