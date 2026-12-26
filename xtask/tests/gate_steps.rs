@@ -65,17 +65,10 @@ fn fixture() -> tempfile::TempDir {
     for file in ["Cargo.toml", "web/package.json", "notice file"] {
         fs::write(root.join(file), "base\n").unwrap();
     }
-    // Exercise the Python reference against the fixture, never the build checkout.
+    // Scan the fixture, never the build checkout.
     executable(
         &root.join("scripts/leak-check.sh"),
-        r#"#!/bin/sh
-exec "$REFERENCE_PYTHON" -c '
-import os,sys
-from argparse import Namespace
-from careerbrew.cli import cmd_privacy_scan
-sys.exit(cmd_privacy_scan(Namespace(repo=os.getcwd(),files=[],show=False,staged=False)))
-'
-"#,
+        "#!/bin/sh\nexec \"$REFERENCE_SCAN\" leak-check --repo \"$PWD\" --configured\n",
     );
     for cmd in ["scripts/e2e.sh", "bin/cargo", "bin/npm", "bin/gitleaks"] {
         let path = root.join(cmd);
@@ -130,10 +123,7 @@ fn invoke(
         .env("CAREERBREW_NATIVE_TOOLS", "0")
         .env("CHECK_STEPS", steps)
         .env("FAIL_CMD", fail)
-        .env(
-            "REFERENCE_PYTHON",
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python"),
-        )
+        .env("REFERENCE_SCAN", env!("CARGO_BIN_EXE_careerbrew-xtask"))
         .env("HOME", root)
         .env("CAREERBREW_HOME", root.join(".metrics/data"))
         .env("CAREERBREW_KEY_FILE", root.join(".metrics/key"))
@@ -856,4 +846,31 @@ echo reference
     assert!(second.stdout.starts_with(b"reference\n"));
     assert!(!r.outside.path().join("calls").exists());
     r.unchanged("evals", &key);
+}
+
+#[test]
+fn a_python_file_left_without_pyproject_fails_the_gate() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::write(
+        root.join("Cargo.toml"),
+        "\n[workspace.metadata.careerbrew]\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("crates/cbcli/registry")).unwrap();
+    fs::create_dir_all(root.join("src/careerbrew")).unwrap();
+    // The script asks `cargo xtask python-retired`: give it the real answer.
+    executable(
+        &root.join("bin/cargo"),
+        "#!/bin/sh\n[ \"$*\" != 'xtask python-retired' ] || exec \"$REFERENCE_SCAN\" python-retired\n",
+    );
+    let left = root.join("src/careerbrew/left.py");
+    for native in [false, true] {
+        fs::write(&left, "").unwrap();
+        let (out, _) = invoke(root, native, "format", &[], "");
+        assert!(!out.status.success(), "native={native}: {out:?}");
+        fs::remove_file(&left).unwrap();
+        let (out, _) = invoke(root, native, "format", &[], "");
+        assert!(out.status.success(), "native={native}: {out:?}");
+    }
 }

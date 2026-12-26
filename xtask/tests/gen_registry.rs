@@ -55,6 +55,10 @@ fn root() -> tempfile::TempDir {
 
 #[test]
 fn the_registry_and_routes_keep_the_recorded_bytes() {
+    // Retired with Python (#304): the export reads the Python command parser.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let root = root();
     let routes = read(repo().join(ROUTES));
     // A native line must stay; a gone action must go.
@@ -85,6 +89,10 @@ fn the_registry_and_routes_keep_the_recorded_bytes() {
 
 #[test]
 fn stale_check_reports_the_row_page_route_file_and_repair() {
+    // Retired with Python (#304): the export reads the Python command parser.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let root = root();
     let mut registry: serde_json::Value =
         serde_json::from_str(&read(repo().join(REGISTRY))).unwrap();
@@ -122,6 +130,10 @@ fn a_bad_route_line_stops_the_write() {
 
 #[test]
 fn the_policy_tables_keep_the_recorded_bytes() {
+    // Retired with Python (#304): the export reads the Python command parser.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let out_file = dir.path().join("tables.rs");
     let python = python();
