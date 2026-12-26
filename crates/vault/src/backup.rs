@@ -1,11 +1,12 @@
 //! Reader for encrypted tar.gz backups written before restic.
 
+use crate::atomic::{stage_bytes, Staged};
 use crate::{json_yaml, keyfile, VaultError};
 use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -403,13 +404,52 @@ pub(crate) fn restore_legacy(
     root: &Path,
     role: Role,
 ) -> Result<usize, BackupError> {
-    restore_archive(path, destination, key_path, root, role, |mode| {
+    prepare_legacy(path, destination, key_path, root, role)?.publish()
+}
+
+/// `restore_legacy` up to the point where no target has changed yet.
+pub(crate) fn prepare_legacy(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+) -> Result<Prepared, BackupError> {
+    prepare(path, destination, key_path, root, role, |mode| {
         let mut mode = mode & 0o755;
         if mode & 0o100 == 0 {
             mode &= !0o111;
         }
         mode | 0o600
     })
+}
+
+/// New files written beside their targets and not yet in place. Dropping it
+/// removes them and the folders made for them.
+pub(crate) struct Prepared {
+    files: Vec<(Staged, PathBuf)>,
+    folders: Vec<PathBuf>,
+}
+
+impl Prepared {
+    /// Rename every new file over its target.
+    pub(crate) fn publish(mut self) -> Result<usize, BackupError> {
+        let count = self.files.len();
+        self.folders.clear();
+        for (staged, path) in self.files.drain(..) {
+            std::fs::rename(&staged.0, path).map_err(|_| BackupError::RestoreDestination)?;
+        }
+        Ok(count)
+    }
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        self.files.clear();
+        for folder in self.folders.iter().rev() {
+            let _ = std::fs::remove_dir(folder);
+        }
+    }
 }
 
 fn restore_archive(
@@ -420,6 +460,17 @@ fn restore_archive(
     role: Role,
     filter_mode: impl Fn(u32) -> u32,
 ) -> Result<usize, BackupError> {
+    prepare(path, destination, key_path, root, role, filter_mode)?.publish()
+}
+
+fn prepare(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+    filter_mode: impl Fn(u32) -> u32,
+) -> Result<Prepared, BackupError> {
     verify(path, key_path, root, None)?;
     let raw = read_archive(path, key_path, root)?;
     let all = members(&raw)?;
@@ -445,48 +496,65 @@ fn restore_archive(
         return Err(BackupError::Role);
     }
     let destination = keyfile::resolve(destination);
+    let names = selected
+        .iter()
+        .map(|member| member.name.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    // Every link and every file or folder conflict is found before a write.
     for member in &selected {
         let parts = member.name.split('/').collect::<Vec<_>>();
         for index in 1..=parts.len() {
             let path = parts[..index]
                 .iter()
                 .fold(destination.clone(), |path, part| path.join(part));
-            if std::fs::symlink_metadata(&path)
-                .ok()
-                .is_some_and(|metadata| metadata.file_type().is_symlink())
-            {
-                return Err(BackupError::DestinationLink);
+            let inner = index < parts.len();
+            if inner && names.contains(parts[..index].join("/").as_str()) {
+                return Err(BackupError::RestoreDestination);
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    return Err(BackupError::DestinationLink);
+                }
+                Ok(metadata) if metadata.is_dir() != inner => {
+                    return Err(BackupError::RestoreDestination);
+                }
+                _ => {}
             }
         }
     }
     let denied = |_| BackupError::RestoreDestination;
     std::fs::create_dir_all(&destination).map_err(denied)?;
-    let count = selected.len();
+    let mut prepared = Prepared {
+        files: Vec::new(),
+        folders: Vec::new(),
+    };
     for member in selected {
         crate::snapshot_stage::check()?;
         let path = destination.join(&member.name);
         if let Some(parent) = path.parent() {
+            let mut missing = parent
+                .ancestors()
+                .take_while(|folder| !folder.exists())
+                .map(Path::to_path_buf)
+                .collect::<Vec<_>>();
+            missing.reverse();
+            prepared.folders.extend(missing);
             std::fs::create_dir_all(parent).map_err(denied)?;
         }
-        let mode = filter_mode(member.mode);
-        // A hard link in a used folder would pass the data into the other file.
-        let shared = std::fs::symlink_metadata(&path)
-            .is_ok_and(|metadata| metadata.is_file() && metadata.nlink() > 1);
-        if shared {
-            std::fs::remove_file(&path).map_err(denied)?;
-        }
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true).mode(mode);
-        let mut file = options.open(path).map_err(denied)?;
-        file.write_all(&member.data).map_err(denied)?;
+        let staged = stage_bytes(&path, &member.data, 0o600, |_| Ok(())).map_err(denied)?;
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&staged.0)
+            .map_err(denied)?;
         file.set_modified(member.modified).map_err(denied)?;
         std::fs::set_permissions(
-            destination.join(&member.name),
-            std::fs::Permissions::from_mode(mode),
+            &staged.0,
+            std::fs::Permissions::from_mode(filter_mode(member.mode)),
         )
         .map_err(denied)?;
+        prepared.files.push((staged, path));
     }
-    Ok(count)
+    Ok(prepared)
 }
 
 #[cfg(test)]

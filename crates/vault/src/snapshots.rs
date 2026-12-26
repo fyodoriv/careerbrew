@@ -14,7 +14,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::{
     ffi::OsStrExt,
-    fs::{OpenOptionsExt, PermissionsExt},
+    fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
 };
 use std::path::{Path, PathBuf};
 
@@ -434,7 +434,12 @@ impl Backups<'_> {
         let parent = resolve(parent);
         let dest = parent.join(name);
         let root = resolve(&ctx.root);
-        if dest.starts_with(&root) || root.starts_with(&dest) {
+        // The text of a path can miss the same folder under another spelling.
+        if dest.starts_with(&root)
+            || root.starts_with(&dest)
+            || within(&dest, &root)
+            || within(&root, &dest)
+        {
             return Err(error(
                 "choose a new restore folder outside the active vault",
             ));
@@ -446,12 +451,17 @@ impl Backups<'_> {
             }
         }
         if used {
-            // Every refusal comes before the first write. The folder keeps its own role marker.
-            let count = backup::restore_legacy(&file, &dest, &ctx.key_file, &ctx.root, role)
+            // Every refusal and every new file comes before a target changes.
+            let prepared = backup::prepare_legacy(&file, &dest, &ctx.key_file, &ctx.root, role)
                 .map_err(|failure| legacy_error(failure, &file))?;
-            if corporate && fs::symlink_metadata(dest.join("machine.yaml")).is_err() {
+            // The marker comes before the records, so a stop leaves none unmarked.
+            // A link to a missing file is no marker.
+            if corporate && fs::metadata(dest.join("machine.yaml")).is_err() {
                 self.mark_corporate(&dest)?;
             }
+            let count = prepared
+                .publish()
+                .map_err(|failure| legacy_error(failure, &file))?;
             return self.restored(count, typed);
         }
         let repo = reference
@@ -827,6 +837,12 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
     repo.init().map_err(|failure| restic_error("init", failure))
 }
 
+/// Whether `path` or a folder above it is `folder` itself, by device and inode.
+fn within(path: &Path, folder: &Path) -> bool {
+    let id = |path: &Path| fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()));
+    id(folder).is_some_and(|want| path.ancestors().any(|above| id(above) == Some(want)))
+}
+
 fn check_unused_destination(dest: &Path) -> Result<bool, TransferError> {
     let mut finder_metadata = false;
     for entry in fs::read_dir(dest).map_err(|_| restore_destination_error())? {
@@ -893,4 +909,20 @@ fn rename_exclusive(stage: &Path, dest: &Path) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_found_under_another_spelling() {
+        let base = std::env::temp_dir().join(format!("cb-within-{}", std::process::id()));
+        fs::create_dir_all(base.join("data/work")).unwrap();
+        std::os::unix::fs::symlink(base.join("data"), base.join("alias")).unwrap();
+        assert!(within(&base.join("alias/new"), &base.join("data")));
+        assert!(within(&base.join("data/work"), &base.join("alias")));
+        assert!(!within(&base.join("other"), &base.join("data")));
+        fs::remove_dir_all(base).unwrap();
+    }
 }
