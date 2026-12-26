@@ -1253,19 +1253,25 @@ fn collect(
     }
     // The connector state only when a connector runs: a fixtures folder
     // named in an odd form must not stop a `gh`, `git` or `command` run.
+    // The plugin policy's `allowed_connectors`; a configured connector it
+    // leaves out fails as one source, with Python's sentence.
+    let mut connectors: Option<Vec<String>> = None;
     let mut conn = if wanted
         .iter()
         .any(|want| matches!(want, Want::Connector(..)))
     {
         let policy = careerbrew_setup::plugins::effective_policy().ok()?;
-        if let Some(allowed) = policy.get("allowed_connectors")?.as_array() {
-            if wanted.iter().any(|want| {
-                matches!(want, Want::Connector(kind, _) if !allowed.iter().any(|entry| entry == kind.as_str()))
-            }) {
-                return None;
+        match policy.get("allowed_connectors")? {
+            Value::Null => {}
+            Value::Array(entries) => {
+                connectors = Some(
+                    entries
+                        .iter()
+                        .map(|entry| entry.as_str().map(str::to_owned))
+                        .collect::<Option<_>>()?,
+                );
             }
-        } else if !policy["allowed_connectors"].is_null() {
-            return None;
+            _ => return None,
         }
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
@@ -1354,18 +1360,21 @@ fn collect(
                 collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
             ),
             Want::Command(src) => ("command", collect_command(src, refreshed)),
-            Want::Connector(kind, cfg) => {
-                let conn = conn.as_mut()?;
-                let result = conn.run(cfg, kind, refreshed);
-                events.append(&mut conn.events);
-                (
-                    kind.as_str(),
-                    match result {
-                        Ok(rows) => Ok(rows),
-                        Err(fail) => Err(fail.text()?),
-                    },
-                )
-            }
+            Want::Connector(kind, cfg) => match refusal(kind, connectors.as_deref()) {
+                Some(text) => (kind.as_str(), Err(text)),
+                None => {
+                    let conn = conn.as_mut()?;
+                    let result = conn.run(cfg, kind, refreshed);
+                    events.append(&mut conn.events);
+                    (
+                        kind.as_str(),
+                        match result {
+                            Ok(rows) => Ok(rows),
+                            Err(fail) => Err(fail.text()?),
+                        },
+                    )
+                }
+            },
         };
         ran.push((n, kind, result, events));
     }
@@ -1684,6 +1693,23 @@ fn fix_capture(after: &str) -> Option<&str> {
     }
     let end = group(after)?;
     Some(&after[..end])
+}
+
+/// Python `connectors.run` for a connector the plugin policy leaves out:
+/// `ConnectorError`, with the allowed list in Python's list form.
+fn refusal(kind: &str, allowed: Option<&[String]>) -> Option<String> {
+    let allowed = allowed?;
+    if allowed.iter().any(|entry| entry == kind) {
+        return None;
+    }
+    let names: Vec<String> = allowed
+        .iter()
+        .map(|entry| careerbrew_policy::approvals::py_repr(entry))
+        .collect();
+    Some(format!(
+        "connector {kind} is not allowed by plugin policy (allowed: [{}])",
+        names.join(", ")
+    ))
 }
 
 /// True when `work/team.yaml` is absent, or `team.load` reads it with no
