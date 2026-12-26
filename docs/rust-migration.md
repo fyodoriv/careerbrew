@@ -15371,6 +15371,14 @@ US-102 and US-117 request the standalone server from the shared browser launcher
 This mode disables the Python handler and leaves the other stories' server selection unchanged.
 US-137 posts the token report action to a fresh server for each role with the same pinned date as the CLI.
 
+## Exact story assertions (#2246)
+
+- **Hypothesis**: Exact comparisons and a launcher call record will catch a truncated ledger reason, a saved answer with extra text and a launcher repair on a dirty checkout.
+- **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-xtask --test story_batches` and `E2E_STORIES="us-45-teacher us-102-work-day-start" scripts/e2e.sh`.
+- **Success**: Both stories pass, the ledger rejects both a partial sentence and an unrelated field, and launcher calls total 1 after the clean update and 1 after the refused update.
+- **Pivot**: If 1 malformed value passes or any repair runs after refusal, inspect the fixture and the recorded calls before changing the expected result.
+- **Anchor**: issue #2246 (2026)
+
 ### Assigned tickets and connector policy (#2685)
 
 Both Rust and Python skip the assigned-ticket search when the
