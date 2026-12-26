@@ -266,7 +266,7 @@ fn wrap_up_keeps_the_rows_start_record_and_questions_of_the_day_file() {
         "09:01",
         &["day", "update", "/review-prs", "--status", "done"],
     );
-    home.question("Merge the draft?", "test -e /nonexistent/synthetic");
+    home.question("Merge the draft?", "test -n synthetic");
     home.pass("17:05");
     let day = home.day_file();
     assert_eq!(day["start"]["at"], format!("{DAY}T09:00:00+00:00"), "{day}");
@@ -697,7 +697,10 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
         said.contains(&format!("already ended at {DAY}T17:40+00:00 (by owner)")),
         "{said}"
     );
-    home.pass("17:55");
+    let data = home.ok("17:55", &["day", "end", "--json"]);
+    let data: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(data["already"], true, "{data}");
+    assert_eq!(data["at"], format!("{DAY}T17:40+00:00"), "{data}");
     assert_eq!(home.day_file()["end"], first["end"]);
     let loops = home.json("data/day/loops.json");
     assert_eq!(loops["ended"], format!("{DAY}T17:40+00:00"), "{loops}");
