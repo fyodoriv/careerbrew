@@ -143,7 +143,7 @@ pub(super) fn hours(text: &str) -> Option<Result<f64, String>> {
         return Some(Ok(h));
     }
     // From 1e-5 to 1e-4 Python writes an exponent and Rust does not.
-    if !h.is_finite() || (1e-5..1e-4).contains(&h.abs()) {
+    if (1e-5..1e-4).contains(&h.abs()) {
         return None;
     }
     let shown = careerbrew_career::py::float_repr(h);

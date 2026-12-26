@@ -82,7 +82,12 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         std::fs::write(root.join("settings.yaml"), settings).unwrap();
         std::fs::write(root.join(file), body).unwrap();
         let answer = get(&state, &listener, target);
-        assert!(answer.starts_with("HTTP/1.0 502"), "{target}: {answer}");
+        // Python answers 500 for a warm view that fails (#1995).
+        let status = if target == "/api/work" { 500 } else { 502 };
+        assert!(
+            answer.starts_with(&format!("HTTP/1.0 {status}")),
+            "{target}: {answer}"
+        );
         assert!(answer.contains(cause), "{target}: {answer}");
         assert!(!answer.contains("Possible causes"), "{target}: {answer}");
     }

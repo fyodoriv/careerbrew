@@ -672,7 +672,10 @@ fn hours_are_finite_and_an_unknown_task_names_a_real_command() {
     for bad in ["nan", "inf", "-inf"] {
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);
         assert_eq!(code, 2, "{bad}: {out}");
-        assert!(out.contains("use 0 or a larger number"), "{bad}: {out}");
+        assert!(
+            out.contains("hours must be a number from 0.05"),
+            "{bad}: {out}"
+        );
     }
     for bad in ["1e-9", "1e6"] {
         let (code, out) = home.run(&["work", "task", "x", &format!("--hours={bad}")]);

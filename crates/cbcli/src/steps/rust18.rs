@@ -1136,19 +1136,13 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
-    let stream = stdin_input(args);
-    if streams == 0 && notes_without_rows(args, ctx) {
-        super::rust04::error_row(ctx, "work.standup", "standuperror");
-        return Some(Outcome {
-            stdout: super::say_text(
-                "error: no rows to report on yet (fix: pass them with --rows first)",
-                terms,
-            ),
-            stderr: String::new(),
-            code: 2,
-            emit_event: false,
-        });
+    let names = stdin_names(args);
+    // Two names share one input and the first read spends it, so Python takes
+    // the call before any read.
+    if streams < 2 && names.len() > 1 {
+        return None;
     }
+    let stream = stdin_input(args, &names);
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1175,6 +1169,18 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         } else {
             None
         };
+        if notes_without_rows(args, ctx, input) {
+            super::rust04::error_row(ctx, "work.standup", "standuperror");
+            return Some(Outcome {
+                stdout: super::say_text(
+                    "error: no rows to report on yet (fix: pass them with --rows first)",
+                    terms,
+                ),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
             None if input.is_some() && !careerbrew_vault::write_mark::started() => {
@@ -1209,30 +1215,42 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
-/// The one input that is standard input: `-`, or else a path that names a file
-/// redirected to it. Such a file is read once, as `-` is, so a hand-over gets
-/// the same bytes (macOS shares its offset, #2529). A pipe named by a path
-/// stays unread, for Python.
-fn stdin_input(args: &Parsed) -> Option<&'static str> {
-    const KEYS: [&str; 4] = ["rows", "talk", "extra", "proof"];
-    const PATHS: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
-    if let Some(key) = KEYS.into_iter().find(|key| args.text(key) == Some("-")) {
-        return Some(key);
-    }
-    let mut named = KEYS
+/// The paths that name standard input. Only Linux has `/proc`: elsewhere
+/// Python reports a missing file for it.
+#[cfg(target_os = "linux")]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+#[cfg(not(target_os = "linux"))]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
+
+/// The inputs that name standard input, as `-` or as a path.
+fn stdin_names(args: &Parsed) -> Vec<&'static str> {
+    ["rows", "talk", "extra", "proof"]
         .into_iter()
-        .filter(|key| args.text(key).is_some_and(|name| PATHS.contains(&name)));
-    let key = named.next()?;
-    let file = std::fs::metadata(args.text(key)?).is_ok_and(|file| file.is_file());
-    (file && named.next().is_none()).then_some(key)
+        .filter(|key| {
+            args.text(key)
+                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
+        })
+        .collect()
+}
+
+/// The one input to read from standard input: `-`, or else a path that names a
+/// file redirected to it. Such a file is read once, as `-` is, so a hand-over
+/// gets the same bytes (macOS shares its offset, #2529). A pipe named by a path
+/// stays unread, for Python.
+fn stdin_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
+    let &[key, ..] = names else {
+        return None;
+    };
+    let name = args.text(key)?;
+    (name == "-" || std::fs::metadata(name).is_ok_and(|file| file.is_file())).then_some(key)
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
 /// reads the files and the window first, so those must pass here too.
-fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
-    let notes: Vec<&str> = ["talk", "extra", "proof"]
+fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) -> bool {
+    let notes: Vec<(&str, &str)> = ["talk", "extra", "proof"]
         .into_iter()
-        .filter_map(|key| given(args, key))
+        .filter_map(|key| Some((key, given(args, key)?)))
         .collect();
     given(args, "rows").is_none()
         && !notes.is_empty()
@@ -1241,11 +1259,12 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
             .is_some()
         && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
             .is_ok_and(|saved| saved.is_null())
-        // Read last: `/dev/stdin` can share its offset with the hand-over,
-        // so a note is opened only when no hand-over can follow.
-        && notes.iter().all(|name| {
+        && notes.iter().all(|(key, name)| {
+            if let Some((_, bytes)) = stdin.filter(|(stream, _)| stream == key) {
+                return std::str::from_utf8(bytes).is_ok();
+            }
             crate::events::expand_user(name, std::env::var("HOME").ok())
-                // A pipe stays unread too.
+                // A named pipe stays unread, for Python.
                 .is_some_and(|path| {
                     std::fs::metadata(&path).is_ok_and(|file| file.is_file())
                         && std::fs::read_to_string(path).is_ok()

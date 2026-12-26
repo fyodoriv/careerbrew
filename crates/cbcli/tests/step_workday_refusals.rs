@@ -48,3 +48,17 @@ fn task_hours_outside_the_range_are_refused() {
         assert_same(&h, &["work", "done", "t001", hours], true, "done hours");
     }
 }
+
+/// A negative or endless number gets the same words, not the argument
+/// reader's own.
+#[test]
+fn task_hours_that_are_no_size_are_refused() {
+    strict(NOW);
+    let h = home("task-hours-size", "timezone: Etc/UTC\n");
+    for hours in ["-1", "nan", "inf", "1e400"] {
+        let given = format!("--hours={hours}");
+        assert_same(&h, &["work", "task", "x", &given], true, "task hours");
+        assert_same(&h, &["work", "done", "t001", hours], true, "done hours");
+        assert_same(&h, &["work", "task-set", "t001", &given], true, "set hours");
+    }
+}
