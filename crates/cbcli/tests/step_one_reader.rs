@@ -286,8 +286,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28a_start.rs",
-        [0, 0, 0, 0, 2],
-        "start page checks the profile",
+        [1, 0, 0, 0, 2],
+        "asks whether the owner edited the example profile or term list",
     ),
     (
         "crates/cbcli/src/steps/rust28absorb.rs",
