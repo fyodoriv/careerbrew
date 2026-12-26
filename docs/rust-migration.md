@@ -14032,12 +14032,24 @@ These are still handed over:
 
 - A redirect to the same address (301, 302 or 303): Python follows it as a GET; native says `levels.fyi answered HTTP <code>` and follows nothing.
 - A network failure other than a name lookup, a refused or reset connection, or a bad certificate: native says `(OSError)`.
-- A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
+- A saved file Python cannot use (not JSON, unreadable, no `at`, a value that cannot be printed): native names it in one sentence and exits 2. Python prints a traceback, some of them only after the request.
+- A proxy form this client cannot read, such as a port over 65535: native names the proxy settings and exits 2. Python fails on it at the request.
+- A proxy value with bytes that are not UTF-8, or a port in digits that are not ASCII: Python may use it, native refuses it.
+- When `scutil` fails or is slow, native takes no system proxy.
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
-A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read, but only when a batch will be requested; a cached answer is printed.
-These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
+A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
+A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
+No other saved file, folder or proxy goes to Python (#2274).
+A band of an odd shape is printed with `str()` of its values, as Python prints it.
+A folder that cannot be written fails at the write, after the request, as in Python.
+
+- Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
+- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 ## Plugin command rows the native collect refuses (#2162)
 
