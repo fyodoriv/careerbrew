@@ -1269,9 +1269,17 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         })
         .filter(|dir| std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some()))
         // Python spells `./x/` as `x`: only `.` itself keeps its dot.
-        .map(|dir| match dir.strip_prefix("./") {
-            Some(rest) if !rest.is_empty() && !rest.starts_with('/') => rest.to_owned(),
-            _ => dir,
+        .map(|dir| {
+            let short = dir
+                .strip_prefix("./")
+                .filter(|rest| !rest.starts_with('/'))
+                .unwrap_or(&dir)
+                .trim_end_matches('/');
+            if short.is_empty() {
+                dir
+            } else {
+                short.to_owned()
+            }
         });
     let message = match slug(company) {
         // Python looks at the folder before the tool names.
