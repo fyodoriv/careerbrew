@@ -107,6 +107,26 @@ fn a_refused_teach_step_is_400_and_writes_nothing() {
     }
 }
 
+/// `files_only` of a folder and of each folder in it.
+fn tree(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let entries = std::fs::read_dir(home.data.join(&folder));
+        for entry in entries.into_iter().flatten() {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                folders.push(format!("{folder}/{name}"));
+            }
+        }
+        for (name, bytes) in files_only(home, &folder) {
+            found.insert(format!("{folder}/{name}"), bytes);
+        }
+    }
+    found
+}
+
 /// `files` without the lock files, which a refused step may leave.
 fn files_only(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
     let mut found = files(home, folder);
@@ -566,7 +586,7 @@ fn the_standup_window_starts_at_the_new_local_time_on_a_clock_change_day() {
         ("settings.yaml", settings),
         ("work/evidence.jsonl", &actions),
     ]);
-    let work = || files_only(&home, "work");
+    let work = || tree(&home, "work");
     let before = work();
     let answer = home.get("2026-11-02T18:00:00+00:00", "/api/standup");
     let (status, body) = answer.expect("native");

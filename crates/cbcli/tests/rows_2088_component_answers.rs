@@ -177,6 +177,10 @@ fn native_with(home: &Home, events: &str, extra: impl FnOnce(&mut Command)) -> S
 
 /// The recorded Python server, without its cache warmer.
 fn python_server(home: &Home) -> Server {
+    python_server_at(home, NOW)
+}
+
+fn python_server_at(home: &Home, now: &str) -> Server {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -191,6 +195,7 @@ fn python_server(home: &Home) -> Server {
         .args(["--serve-python", &port.to_string()]);
     environment(&mut cmd, home, "off");
     cmd.env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_NOW", now)
         .env("CAREERBREW_NATIVE_BIN", BIN)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -267,8 +272,8 @@ fn exchange(port: u16, case: &Value) -> String {
 }
 
 /// The reason and headers of one answer, with Python's `normalize` exceptions:
-/// no `Server` or `Date`, and no port. A length is masked where the body holds
-/// a path or a clock of its own home.
+/// no `Server` or `Date`, and no port in the cookie name. A length counts the
+/// masked body, so a path of this home does not change it.
 fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>) {
     let Some((head, body)) = answer
         .starts_with("HTTP/")
@@ -277,11 +282,7 @@ fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>)
     else {
         return (String::new(), Vec::new());
     };
-    let own = mask(home, body);
-    let varies = own != body
-        || ["<root>", "<repo>", "\"ms\"", "\"slope\"", "\"updated_at\""]
-            .iter()
-            .any(|word| own.contains(word));
+    let extra = body.len() as i64 - mask(home, body).len() as i64;
     let mut lines = head.split("\r\n");
     let reason = lines.next().unwrap().splitn(3, ' ').nth(2).unwrap_or("");
     let headers = lines
@@ -289,10 +290,11 @@ fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>)
         .map(|(name, value)| (name.trim().to_lowercase(), value.trim()))
         .filter(|(name, _)| name != "server" && name != "date")
         .map(|(name, value)| {
-            let value = if name == "content-length" && varies {
-                "<masked>".to_owned()
+            let value = if name == "content-length" {
+                (value.parse::<i64>().unwrap() - extra).to_string()
             } else {
-                portable(home, &value.replace(&port.to_string(), "<port>"))
+                let cookie = format!("careerbrew-{port}=");
+                portable(home, &value.replace(&cookie, "careerbrew-<port>="))
             };
             (name, value)
         })
@@ -713,8 +715,9 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let answered = |home: &Home, port: u16| {
             let answer = exchange(port, &case);
             let (reason, headers) = head(home, port, &answer);
+            let status = answer.split(' ').nth(1);
             let body = answer.split_once("\r\n\r\n").map(|(_, body)| body);
-            json!({"reason": reason, "headers": headers, "body": body})
+            json!({"status": status, "reason": reason, "headers": headers, "body": body})
         };
         let want = oracle::answer(&format!("method/{method}"), case.clone(), || {
             let home = seeded("forward-put");
@@ -726,6 +729,187 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let got = answered(&home, server.1);
         if got != want {
             wrong.push(format!("{method}: native {got} python {want}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The status and the exact body text of each request, with the paths of this
+/// home replaced.
+fn wires(home: &Home, port: u16, asked: &[Asked]) -> Vec<Value> {
+    asked
+        .iter()
+        .map(|(method, path, body)| {
+            let (status, text) = ask(port, &signed(method, path, body));
+            json!({"status": status, "body": portable(home, &text)})
+        })
+        .collect()
+}
+
+/// Every file under `work/`, the nested ones too.
+fn work_tree(home: &Home) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![home.data.join("work")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !path.to_string_lossy().ends_with(".lock") {
+                let bytes = std::fs::read(&path).unwrap();
+                found.insert(path, bytes);
+            }
+        }
+    }
+    found
+}
+
+/// Method, path and body.
+type Asked<'a> = (&'a str, &'a str, &'a str);
+
+/// One home and what is asked of it.
+struct Wire<'a> {
+    name: &'a str,
+    case: &'a str,
+    now: &'a str,
+    files: Vec<(&'a str, String)>,
+    asked: &'a [Asked<'a>],
+}
+
+const PLUGIN: &str = "name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n";
+
+fn wire_home(row: &Wire, native_side: bool) -> Home {
+    let home = seeded(row.case);
+    for (file, text) in &row.files {
+        put(&home.data, file, text);
+    }
+    // These clocks are before the saved update of the case, so it moves back.
+    if matches!(
+        row.name,
+        "standup-fraction" | "standup-whole" | "standup-local-date"
+    ) {
+        let saved = home.data.join("work/standup.json");
+        let text = std::fs::read_to_string(&saved).unwrap();
+        let early = text.replace("2026-11-20T09:30:00+00:00", "2026-11-20T02:00:00+00:00");
+        std::fs::write(saved, early).unwrap();
+    }
+    if row.name == "standup-plugin" {
+        let plugin = home.base.join("demo-plugin");
+        put(&plugin, "careerbrew-plugin.yaml", PLUGIN);
+        put(&plugin, "terms.txt", "billing\n");
+        let path = plugin.to_str().unwrap();
+        if native_side {
+            let mut cmd = Command::new(BIN);
+            cmd.args(["plugin", "add", path]);
+            environment(&mut cmd, &home, "off");
+            cmd.env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+                .env("CAREERBREW_NATIVE_REPO", built());
+            let out = cmd.output().unwrap();
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{said}");
+        } else {
+            let code = "import sys; from careerbrew import plugins; plugins.add(sys.argv[1])";
+            python(&home, "off", code, &[path]);
+        }
+    }
+    home
+}
+
+/// Python compares the standup and drill answers byte for byte or key by key.
+/// Equal bytes hold both.
+#[test]
+fn the_standup_and_drill_bytes_are_the_python_bytes() {
+    let standup: &[Asked] = &[("GET", "/api/standup", "")];
+    let typed = r#"{"item": "arrays-two-pointers-1", "text": "I assume the array is sorted. Two pointers beat brute force."}"#;
+    let drill: &[Asked] = &[
+        ("GET", "/api/drill", ""),
+        ("POST", "/api/drill/voice", typed),
+    ];
+    let row = |name, case, now, files, asked| Wire {
+        name,
+        case,
+        now,
+        files,
+        asked,
+    };
+    let terms = |text: &str| vec![("sensitive-terms.txt", text.to_owned())];
+    let new_york = "timezone: America/New_York\nstandup_days: [6]\n";
+    let mut rows = vec![
+        row(
+            "drill-planted",
+            "drill-new",
+            NOW,
+            terms("sorted\npointers\n"),
+            drill,
+        ),
+        row(
+            "standup-notes",
+            "standup-notes",
+            NOW,
+            terms("search\n"),
+            standup,
+        ),
+        row(
+            "standup-proofs",
+            "standup-proofs",
+            NOW,
+            terms("search\n"),
+            standup,
+        ),
+        row("standup-plugin", "standup-rows", NOW, Vec::new(), standup),
+        row(
+            "standup-clock-change",
+            "standup-rows",
+            "2026-11-02T18:00:00+00:00",
+            vec![("settings.yaml", new_york.to_owned())],
+            standup,
+        ),
+    ];
+    for (name, now, zone) in [
+        (
+            "standup-fraction",
+            "2026-11-20T10:00:00.123456+00:00",
+            "UTC",
+        ),
+        ("standup-whole", "2026-11-20T10:00:00.000000+00:00", "UTC"),
+        (
+            "standup-local-date",
+            "2026-11-20T02:30:00+00:00",
+            "America/New_York",
+        ),
+    ] {
+        let action = json!({"id": "at-the-end", "kind": "commit", "title": "SRCH-12 rank results", "at": now, "url": "", "repo": "acme/search"});
+        let files = vec![
+            ("settings.yaml", format!("timezone: {zone}\n")),
+            ("work/evidence.jsonl", format!("{action}\n")),
+        ];
+        rows.push(row(name, "standup-rows", now, files, standup));
+    }
+    let mut wrong = Vec::new();
+    for row in rows {
+        let name = row.name;
+        let inputs = json!([name, row.case, row.now, row.files, row.asked]);
+        let want = oracle::answer(&format!("wire/{name}"), inputs, || {
+            let home = wire_home(&row, false);
+            let server = python_server_at(&home, row.now);
+            json!(wires(&home, server.1, row.asked))
+        });
+        let home = wire_home(&row, true);
+        let server = native_with(&home, "off", |cmd| {
+            cmd.env("CAREERBREW_NOW", row.now);
+        });
+        let before = work_tree(&home);
+        let got = wires(&home, server.1, row.asked);
+        if name == "standup-clock-change" {
+            assert_eq!(work_tree(&home), before, "{name}");
+        }
+        assert!(
+            got.iter().all(|answer| answer["status"] == 200),
+            "{name}: {got:?}"
+        );
+        let got = json!(got);
+        if got != want {
+            wrong.push(format!("{name}: native {got} python {want}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
