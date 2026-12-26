@@ -3726,3 +3726,91 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
         "{noted:?}"
     );
 }
+
+/// The replan shapes of the #1995 ledger row. One run lists every case that
+/// differs or is handed over.
+#[cfg(unix)]
+#[test]
+fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
+    strict(NOW);
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Ship the synthetic export\n",
+    );
+    const ODD: &[(&str, &[(&str, &str)])] = &[
+        ("sessions", &[("work/sessions.json", "{}")]),
+        ("inbox", &[("day/inbox.json", "{\"items\": [1]}")]),
+        ("handoff", &[("day/handoff-2026-11-20.json", "[]")]),
+        ("pm-shown", &[("day/pm-shown-2026-11-20.json", "x")]),
+        (
+            "plan-row",
+            &[(
+                "day/plan-2026-11-20.json",
+                "{\"schedule\": [{\"title\": 1}]}",
+            )],
+        ),
+        (
+            "evidence-title",
+            &[(
+                "work/evidence.jsonl",
+                "{\"title\": 1, \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
+            )],
+        ),
+        ("goals", &[("goals.yaml", "long_term: [1]\n")]),
+        (
+            "projects",
+            &[("work/projects.yaml", "projects:\n  alpha: {}\n")],
+        ),
+    ];
+    const LINKED: &[&str] = &[
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "changes/.events.jsonl.lock",
+        "work/.evidence.jsonl.lock",
+        "work/evidence.jsonl",
+        "out/promo-synthetic-ladder-one.md",
+        "day/plan-2026-11-20.json",
+        "logs/events.jsonl",
+        "ladders/synthetic.yaml",
+    ];
+    let mut wrong = Vec::new();
+    let mut check = |name: String, files: Vec<(&'static str, &'static str)>, link: Option<&str>| {
+        let mut home = ladder_home(Box::leak(files.into_boxed_slice()));
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        if let Some(rel) = link {
+            let snap = home._dir.path().join("snap");
+            let file = snap.join("data").join(rel);
+            let kept = snap.join("kept");
+            if file.exists() {
+                std::fs::rename(&file, &kept).unwrap();
+            } else {
+                std::fs::write(&kept, "").unwrap();
+            }
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&kept, &file).unwrap();
+        }
+        let run = std::panic::AssertUnwindSafe(|| assert_same(&home, &["changes"], true, &name));
+        if std::panic::catch_unwind(run).is_err() {
+            wrong.push(name);
+        }
+    };
+    for tasks in [false, true] {
+        let mut base = vec![PLAIN, LADDER];
+        if tasks {
+            base.push(TASK);
+        }
+        for (name, odd) in ODD {
+            let mut files = base.clone();
+            files.extend_from_slice(odd);
+            check(format!("{name}, tasks {tasks}"), files, None);
+        }
+        for rel in LINKED {
+            check(
+                format!("linked {rel}, tasks {tasks}"),
+                base.clone(),
+                Some(rel),
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "differ or handed over: {wrong:#?}");
+}
