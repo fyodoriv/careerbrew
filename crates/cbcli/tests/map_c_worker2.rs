@@ -620,7 +620,8 @@ fn legacy_task_ids_are_listed_and_stay_hidden() {
         .enumerate()
         .map(|(n, id)| proposal(id, n, &format!("SYN-WHY-{n}")))
         .collect();
-    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    let home = inbox_home(&tasks);
+    let out = home.ok(NOW, &["day", "inbox"]);
     assert_eq!(out.matches("proposal agent-task-").count(), 7, "{out}");
     for hidden in [
         "SYN-TITLE",
@@ -634,7 +635,34 @@ fn legacy_task_ids_are_listed_and_stay_hidden() {
     for id in invalid.iter().filter(|id| !id.is_empty()) {
         assert!(!out.contains(id), "{out}");
     }
-    assert_eq!(out.matches("agent-task t160 ").count(), 1, "{out}");
+    let saved: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let rows = saved["items"].as_array().unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for task in &tasks {
+        let row = rows
+            .iter()
+            .find(|row| row["kind"] == "agent-task" && row["data"]["task"] == task["id"])
+            .expect("each task has a saved proposal");
+        let id = row["id"].as_str().unwrap();
+        assert!(ids.insert(id), "duplicate proposal {id}");
+        let mut lines = out
+            .lines()
+            .filter(|line| line.split_whitespace().nth(1) == Some(id));
+        let line = lines
+            .next()
+            .unwrap_or_else(|| panic!("missing proposal {id}"));
+        assert!(lines.next().is_none(), "repeated proposal {id}");
+        let shown = line
+            .split_whitespace()
+            .skip(2)
+            .take_while(|word| !word.starts_with('('))
+            .collect::<Vec<_>>();
+        if task["id"] == "t160" {
+            assert_eq!(shown, ["agent-task", "t160"], "{id}");
+        } else {
+            assert_eq!(shown, ["agent-task"], "{id}");
+        }
+    }
 }
 
 #[test]

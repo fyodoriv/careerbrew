@@ -750,7 +750,9 @@ fn a_second_burst_waits_for_the_batch_window() {
             dm("slack:C6:6.0", "2026-10-21T14:04:30Z"),
         ],
     );
-    desk.check(soon);
+    assert!(desk
+        .check(soon)
+        .ends_with("no pop-up yet: 2 arrive with the next one (notify_batch_minutes)\n"));
     assert_eq!(desk.calls().len(), 1);
     desk.check("2026-10-21T10:11:00-04:00");
     let calls = desk.calls();
@@ -784,9 +786,13 @@ fn an_open_click_opens_the_matching_view() {
 
 #[test]
 fn off_by_default_nothing_is_stored_or_shown() {
-    let desk = Desk::new("notify_events: false");
+    let desk = Desk::new("");
+    let settings = SETTINGS.replace("notify_events: true\n", "");
+    let parsed: Value = careerbrew_setup::value::yaml_read(&settings).unwrap();
+    assert!(parsed.get("notify_events").is_none());
+    desk.home.write("settings.yaml", &settings);
     desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
-    desk.check(NOW);
+    assert!(desk.check(NOW).starts_with("notifications are off:"));
     assert!(!desk.home.data.join("day/notifications.json").exists());
     assert!(desk.calls().is_empty());
 }

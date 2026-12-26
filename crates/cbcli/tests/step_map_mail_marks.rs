@@ -562,7 +562,9 @@ fn an_accepted_rule_goes_first_and_keeps_the_owners_rules_and_comments() {
     accept(&home);
     let rules = home.read("work/feed-rules.yaml");
     assert!(
-        rules.contains("# pages are noise") && !rules.contains("rule-"),
+        rules.starts_with("# my rules: keep this note\n")
+            && rules.contains("# pages are noise")
+            && !rules.contains("rule-"),
         "{rules}"
     );
     assert_eq!(
