@@ -14415,14 +14415,20 @@ Where Python stops with a traceback, the command says so in one sentence:
 - a mapped reply holds a list or mapping as the `type` of a block;
 - the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
-Python reads each of these forms and this app does not yet.
-They go to Python before any write (`port` rows, #2380):
+Native stops before writing on the following damaged inputs (#2380).
+For a project file, distinguish a syntax error from a valid form the feed reader cannot load.
+
+- **Hypothesis**: Checking a rejected project file with the shared YAML reader prevents partial feed imports.
+- **Measurement**: Run `gh workflow run ci.yml --ref fix/2380-input-forms -f part=native-cli -f suites=step_input_forms` and compare the home before and after the refusal.
+- **Success**: 0 changed files and 1 successful import after repair.
+- **Pivot**: Revise the check after 1 changed file or 1 valid alias reported as damage.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2381
 
 | Form | Example |
 |---|---|
 | A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
-| A YAML form that the YAML reader refuses, or JSON nested too deep | a time as a key |
-| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a reply, or a Codex line with `NaN` | `{"n": NaN}` |
+| Broken YAML or JSON nested too deep | an undefined alias |
+| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a mapped reply | `{"n": NaN}` |
 | A teammate value that is a list or mapping | `name: [sam]` |
 | A damaged `work/memory-sync.json`, or a damaged file in a run that stores no event | `[1` |
 
