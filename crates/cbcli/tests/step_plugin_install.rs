@@ -192,7 +192,7 @@ fn step_syntax_and_command_deployment_refusals() {
     );
     let legacy = h.home.join("legacy");
     with_env(&mut h, "CAREERBREW_COMMANDS_DIR", legacy.to_str().unwrap());
-    let source = h._dir.path().join("snap/home/source");
+    let source = h._dir.path().join("snap/home").join("source");
     fs::create_dir_all(source.join("commands")).unwrap();
     fs::write(
         source.join("careerbrew-plugin.yaml"),

@@ -15323,7 +15323,7 @@ US-135 shares the growth helpers with two of them.
 The first pass checks behavior. The second measures which product commands still need Python.
 
 - **Hypothesis**: Replacing the helper processes in seven listed stories and the shared lesson story will preserve all eight outcomes without starting Python for fixture setup or assertions.
-- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-late-stories -f part=e2e -f no_python=true -f suites="us-104-question-records us-106-end-of-day us-107-project-sessions us-116-job-search-measure us-133-corporate-growth us-135-ai-lesson-lane us-136-growth-privacy us-138-work-check"`
+- **Measurement**: `gh workflow run ci.yml --ref test/2246-late-stories -f part=e2e -f no_python=true -f suites="us-104-question-records us-106-end-of-day us-107-project-sessions us-116-job-search-measure us-133-corporate-growth us-135-ai-lesson-lane us-136-growth-privacy us-138-work-check"`
 - **Success**: 8 stories pass the standard run and 0 helper calls require Python. Count product handovers separately in the second pass.
 - **Pivot**: If 2 or more stories fail, revisit the shared helpers before converting more stories.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
@@ -15350,7 +15350,7 @@ It does not establish why that invocation returned 64.
 US-102 started a Python wrapper twice, US-117 ran one pytest case and US-137 forced a rollback for each machine role.
 
 - **Hypothesis**: Native self-update, the existing deep-array proof and a real web action will let three more stories run without Python while preserving the original assertions.
-- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-start-search-tokens -f part=e2e -f no_python=true -f suites="us-102-work-day-start us-117-job-search-center us-137-work-tokens"`
+- **Measurement**: `gh workflow run ci.yml --ref test/2246-start-search-tokens -f part=e2e -f no_python=true -f suites="us-102-work-day-start us-117-job-search-center us-137-work-tokens"`
 - **Success**: 3 of 3 stories pass both runs with 0 Python starts.
 - **Pivot**: If 1 story loses an assertion or still starts Python, trace that invocation before retiring the old route.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
@@ -15432,7 +15432,7 @@ It reuses the corrected receipt in the story's synthetic home. A fresh seed woul
 The browser still checks confirmation, reopens the promise and reads both due dates from the signed-in API.
 
 - **Hypothesis**: Starting the Rust server directly will let US-110 reopen a corrected promise without Python. The browser currently starts one Python console script.
-- **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-promise-server -f part=e2e -f no_python=true -f suites=us-110-pm-promise-outcomes`
+- **Measurement**: `gh workflow run ci.yml --ref test/2246-promise-server -f part=e2e -f no_python=true -f suites=us-110-pm-promise-outcomes`
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
