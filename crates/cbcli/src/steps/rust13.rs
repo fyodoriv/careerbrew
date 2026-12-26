@@ -4033,33 +4033,6 @@ fn task_link(value: &str) -> (String, String, bool) {
     (label.chars().take(80).collect(), url, web)
 }
 
-/// A `YYYY-MM-DD` that `date.fromisoformat` reads.
-fn plain_date(text: &str) -> bool {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let num = |from: usize, to: usize| -> Option<u32> {
-        let part = &text[from..to];
-        if !part.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        part.parse().ok()
-    };
-    let (Some(y), Some(m), Some(d)) = (num(0, 4), num(5, 7), num(8, 10)) else {
-        return false;
-    };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let len = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => return false,
-    };
-    y >= 1 && (1..=len).contains(&d)
-}
-
 /// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or both
 /// sides read its text alike (`safe_dump` text, or `plain_document`), a mapping
@@ -4152,9 +4125,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
         return blame("hours are outside 0.05 to 200");
     }
-    if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
-        return blame("due date is not a real date");
-    }
     let given = args.list("link");
     let mut links = Vec::new();
     let mut stdout = String::new();
@@ -4178,6 +4148,18 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     links.truncate(8);
+    // Python checks the date before it reads a file, and takes every ISO form.
+    if let Some(due) =
+        due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none())
+    {
+        let message = format!(
+            "due must be a date like 2026-10-21, not {}",
+            careerbrew_career::py::repr(due)
+        );
+        let mut out = cli_error(ctx, "work.task", "valueerror", &message)?;
+        out.stdout = stdout + &out.stdout;
+        return Some(out);
+    }
     let context = vault_context()?;
     let store = context.store();
     let root = ctx.root.as_path();

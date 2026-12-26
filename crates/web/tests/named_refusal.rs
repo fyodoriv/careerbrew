@@ -44,13 +44,6 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
     let zone = "timezone: Etc/UTC\n";
     for (target, settings, file, body, cause) in [
         (
-            "/api/week?days=soon",
-            zone,
-            "goals.yaml",
-            "goals: []\n",
-            "days value is not a whole number",
-        ),
-        (
             "/api/goals",
             zone,
             "goals.yaml",
@@ -91,6 +84,15 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         assert!(answer.contains(cause), "{target}: {answer}");
         assert!(!answer.contains("Possible causes"), "{target}: {answer}");
     }
+
+    // A day count that is no number is the caller's mistake, in Python's words.
+    std::fs::write(root.join("settings.yaml"), zone).unwrap();
+    let answer = get(&state, &listener, "/api/week?days=soon");
+    assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
+    assert!(
+        answer.contains("bad request: invalid literal for int() with base 10: 'soon'"),
+        "{answer}"
+    );
 
     // Python reads these inputs, so no one row is the cause.
     for (target, goal_date) in [

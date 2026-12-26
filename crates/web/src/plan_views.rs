@@ -279,15 +279,15 @@ pub(crate) fn query_value(target: &str, field: &str) -> Option<Option<String>> {
         })
 }
 
-/// The day count, as `parse_qs` and Python's `int` read it.
-fn asked_days(target: &str) -> Option<i64> {
+/// The day count, as `parse_qs` and Python's `int` read it, or Python's 400.
+fn asked_days(target: &str) -> Option<Result<i64, (u16, String)>> {
     let value = query_value(target, "days");
     let Some(value) = value else {
-        return Some(7);
+        return Some(Ok(7));
     };
     let value = value?;
     if let Some(days) = token::py_int(&value) {
-        return Some(days.clamp(1, 14));
+        return Some(Ok(days.clamp(1, 14)));
     }
     let raw = value.trim();
     let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
@@ -296,22 +296,31 @@ fn asked_days(target: &str) -> Option<i64> {
         || digits.ends_with('_')
         || digits.contains("__")
         || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-        || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
     {
         // Python's `int` also reads digits outside ASCII, so no one cause.
         if !value.is_ascii() {
             return None;
         }
-        return crate::blame::blame("days value is not a whole number");
+        // `int` cuts the text it names at 200 characters.
+        let named: String = careerbrew_career::py::repr(&value)
+            .chars()
+            .take(200)
+            .collect();
+        let message = format!("invalid literal for int() with base 10: {named}");
+        return crate::acts::bad_request(&message).err().map(Err);
+    }
+    // Python refuses a number this long in its own words.
+    if digits.bytes().filter(u8::is_ascii_digit).count() > 4300 {
+        return None;
     }
     let days = digits
         .replace('_', "")
         .parse::<num_bigint::BigUint>()
         .ok()?;
     if raw.starts_with('-') {
-        Some(1)
+        Some(Ok(1))
     } else {
-        Some(days.try_into().unwrap_or(14_i64).clamp(1, 14))
+        Some(Ok(days.try_into().unwrap_or(14_i64).clamp(1, 14)))
     }
 }
 
@@ -579,9 +588,12 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
     Some(())
 }
 
-/// The body of `GET /api/week`, or None to forward.
-pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
-    let days = asked_days(target)?;
+/// The body of `GET /api/week` or its 400, or None to forward.
+pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<Result<J, (u16, String)>> {
+    let days = match asked_days(target)? {
+        Ok(days) => days,
+        Err(error) => return Some(Err(error)),
+    };
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
@@ -634,5 +646,5 @@ pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
     }
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
-    Some(json::obj(vec![("days", J::List(out))]))
+    Some(Ok(json::obj(vec![("days", J::List(out))])))
 }
