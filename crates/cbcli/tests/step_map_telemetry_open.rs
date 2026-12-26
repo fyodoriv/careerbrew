@@ -471,7 +471,7 @@ fn a_canary_in_the_log_or_the_work_record_never_leaves() {
     log(
         &home,
         [json!({"event":"cli.run","command":"start","status":"ok",
-            "error":"synthetic-host.local","source_kind":"synthetic-user","story":folder.clone()})],
+            "error":"synthetic-host.example.com","source_kind":"synthetic-user","story":folder.clone()})],
     );
     let task = format!("Prepare {CANARY} offer");
     let (code, out, err) = run_at(
@@ -489,7 +489,7 @@ fn a_canary_in_the_log_or_the_work_record_never_leaves() {
         .map(|request| request.body.unwrap().to_string())
         .collect();
     assert!(!sent.is_empty());
-    for secret in [CANARY, "synthetic-host.local", "synthetic-user", &folder] {
+    for secret in [CANARY, "synthetic-host.example.com", "synthetic-user", &folder] {
         assert!(sent.iter().all(|body| !body.contains(secret)), "{secret}");
     }
 }
