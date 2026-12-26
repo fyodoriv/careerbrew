@@ -519,10 +519,15 @@ fn an_open_prep_gate_is_the_next_step_before_an_ask() {
     assert_eq!(plan["schedule"][0]["task"], "gate:demo:tool", "{plan}");
 }
 
+/// A turn serves a home with saved evidence or a feed only when the project
+/// file is there, as `careerbrew start` leaves it.
+const NO_PROJECTS: &str = "projects: {}\n";
+
 /// One manual turn counts a new work note, and the next turn counts none.
 #[test]
 fn a_manual_watch_turn_counts_a_new_work_note_once() {
     let day = Day::new("day-watch-once");
+    day.put("work/projects.yaml", NO_PROJECTS);
     day.run(&[
         "work",
         "note",
@@ -549,6 +554,7 @@ fn a_manual_watch_turn_counts_a_new_work_note_once() {
 #[test]
 fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
     let day = feed("day-watch-ask", &[row("cli", "dm")]);
+    day.put("work/projects.yaml", NO_PROJECTS);
     day.run(&["day", "watch", "once"]);
     let said = day.run(&["day", "next"]);
     assert_eq!(said, "next: Read and respond to this ask (5 min).\n");
