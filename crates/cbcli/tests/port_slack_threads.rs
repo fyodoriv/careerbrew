@@ -400,7 +400,7 @@ fn team_feed_groups_teammate_events_and_the_note_line_names_them() {
     );
     // Rebuild ownership from the note itself, without its previous sync state.
     std::fs::remove_file(home.data.join("work/memory-sync.json")).unwrap();
-    careerbrew_memory::memory_sync::sync_in(&home.data).unwrap();
+    home.ok(NOW, &["work", "project", "sync"]);
     let state: Value = serde_json::from_str(&home.read("work/memory-sync.json")).unwrap();
     let key = home.data.join("work/export.md");
     let own = &state["files"][key.to_str().unwrap()]["own"];
