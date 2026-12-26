@@ -2309,7 +2309,11 @@ fn transcript_stop(
         team_stop(store, root)?;
         let settings = load(store, root, "settings.yaml")?.unwrap_or_default();
         if careerbrew_feed::feed::keep_cut(&settings).is_none() {
-            let problem = "key feed_keep_days is not a whole number of days";
+            let problem = if careerbrew_feed::feed::keep_days(&settings).is_none() {
+                "key feed_keep_days is not a whole number of days"
+            } else {
+                "key feed_keep_days reaches outside the years 1 to 9999"
+            };
             return damaged("settings.yaml", problem);
         }
     }

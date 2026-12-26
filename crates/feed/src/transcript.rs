@@ -84,8 +84,8 @@ pub fn since_cut(value: &str) -> Result<String> {
     since(value)
 }
 
-fn since(value: &str) -> Result<String> {
-    let value = value.trim();
+fn since(given: &str) -> Result<String> {
+    let value = given.trim();
     if let Some(capture) = Regex::new(r"^(\d+)([mhd])$")
         .expect("since regex")
         .captures(value)
@@ -102,8 +102,8 @@ fn since(value: &str) -> Result<String> {
         return Ok((now_utc() - delta).format("%Y-%m-%dT%H:%M:%SZ").to_string());
     }
     feed::utc(&json!(value)).map_err(|_| {
-        // `{value!r}` of the first 40 characters.
-        let shown = value.chars().take(40).collect::<String>();
+        // `{value!r}` of the first 40 characters, as given.
+        let shown = given.chars().take(40).collect::<String>();
         FeedError::feed(format!(
             "--since {}: use an ISO time or a duration such as 30m, 2h, 1d",
             careerbrew_policy::approvals::py_repr(&shown)
@@ -640,7 +640,9 @@ fn replies_by_source(
         let value = content_text(content);
         let value = match saved_output(&value, &folder) {
             Some(Some(target)) => String::from_utf8_lossy(&std::fs::read(target)?).into_owned(),
-            _ => value,
+            // Python skips a reply whose saved file it refuses.
+            Some(None) => return Ok(()),
+            None => value,
         };
         texts.push((source.to_owned(), value));
         Ok(())

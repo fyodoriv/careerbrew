@@ -3359,6 +3359,12 @@ fn feed_transcript_names_what_is_wrong() {
         put("work/team.yaml", "team: 5\n")
     });
     std::fs::write(&session, good).unwrap();
+    let text = "feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: 999999\n";
+    let want = "error: settings.yaml key feed_keep_days reaches outside the years 1 to 9999";
+    let input = serde_json::json!([NOW, "range"]);
+    named_where_python_stops(&home, &args, "named/keep/range", input, want, &|| {
+        put("settings.yaml", text)
+    });
     for value in ["many", "[1]", ""] {
         let text = format!("feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: {value}\n");
         let want = "error: settings.yaml key feed_keep_days is not a whole number of days";
@@ -3549,6 +3555,7 @@ fn feed_transcript_serves_what_python_reads_another_way() {
     let (home, session) = transcript_home("transcript-served");
     let args = ["work", "feed", "transcript", session.as_str()];
     let late = [&args[..], &["--since", "2000d"]].concat();
+    let spaced = [&args[..], &["--since", " soon "]].concat();
     let put = |name: &str, text: &str| {
         let path = home.data.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -3602,6 +3609,51 @@ fn feed_transcript_serves_what_python_reads_another_way() {
             "work/team.yaml",
             "team:\n- {name: true}\n".to_owned(),
             &args[..],
+        ),
+        (
+            "served/team-decimal-named",
+            CALL.replace("Synthetic", "Synthetic\\\",\\\"text\\\":\\\"ping 1.5 now"),
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-bool-named",
+            CALL.replace("Synthetic", "Synthetic\\\",\\\"text\\\":\\\"ping True now"),
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/keep-underscore",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("'1_000'"),
+            &args[..],
+        ),
+        (
+            "served/keep-wide-digits",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("'\u{ff13}\u{ff10}'"),
+            &args[..],
+        ),
+        (
+            "served/refused-pointer",
+            CALL.lines().next().unwrap().to_owned()
+                + "\n"
+                + r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"messages\": [], \"note\": \"Full output saved to: /nope\"}"}]}}"#
+                + "\n",
+            "work/team.yaml",
+            "team: 5\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/since-spaced",
+            CALL.to_owned(),
+            "",
+            String::new(),
+            &spaced[..],
         ),
         (
             "served/team-merge",

@@ -1143,8 +1143,28 @@ fn learn_list_serves_what_python_reads_another_way() {
         ),
     ] {
         let input = serde_json::json!([NOW, file, text]);
-        let said = served(&home, args, key, input, &|| put(file, &text));
+        // A card with an odd id has a saved state that is due, under
+        // Python's `str(id)`.
+        let id = match key {
+            "card-list-id" => Some("[1, 'x', 1.5, True, None]"),
+            "card-map-id" => Some("{'k': \"it's\"}"),
+            "card-date-id" => Some("2026-01-01"),
+            "card-time-id" => Some("2026-01-01 10:00:00"),
+            _ => None,
+        };
+        let said = served(&home, args, key, input, &|| {
+            put(file, &text);
+            if let Some(id) = id {
+                let stamp = "2020-01-01T00:00:00+00:00";
+                let state = serde_json::json!({id: {"card_id": 1, "state": 2, "step": null,
+                    "stability": 1.0, "difficulty": 5.0, "due": stamp, "last_review": stamp}});
+                put("alpha/srs/card-state.json", &state.to_string());
+            }
+        });
         assert!(said.contains("learn project(s)"), "{key}: {said}");
+        if id.is_some() {
+            assert!(said.contains("1 due"), "{key}: {said}");
+        }
     }
 }
 
