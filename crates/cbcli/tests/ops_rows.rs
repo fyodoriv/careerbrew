@@ -236,6 +236,52 @@ fn install_names_a_missing_tool_before_it_makes_a_checkout() {
     }
 }
 
+/// The web reply of `ops install` holds what `git` and `npm` printed, so a
+/// sensitive term in it is redacted (#2535).
+#[test]
+fn a_web_install_redacts_what_git_and_npm_print() {
+    for (id, step, fetch) in [
+        (
+            "ops-redact-fetch",
+            "git fetch",
+            "echo upstream unavailable >&2; exit 1",
+        ),
+        ("ops-redact-npm", "npm install", "exit 0"),
+    ] {
+        let mut ops = Ops::new(id, &[]);
+        ops.put("sensitive-terms.txt", "PROJECTZEBRA\n");
+        // `git -C <checkout> <verb>`.
+        let git = format!(
+            "case \"$3\" in init) echo starting checkout PROJECTZEBRA ;; fetch) {fetch} ;; rev-parse) echo {} ;; esac",
+            pin()
+        );
+        fake_tools(
+            &mut ops.home,
+            &[
+                ("git", &git),
+                (
+                    "npm",
+                    "echo installing PROJECTZEBRA; echo unsupported engine >&2; exit 1",
+                ),
+            ],
+        );
+        with_env(&mut ops.home, "CAREERBREW_NATIVE_VIA", "ui");
+        with_env(
+            &mut ops.home,
+            "CAREERBREW_NATIVE_PYTHON",
+            "/nonexistent/python",
+        );
+        let (code, text) = ops.run(&["ops", "install"]);
+        assert_eq!(code, 2, "{text}");
+        assert!(
+            text.contains(&format!("{step} failed with exit 1")),
+            "{text}"
+        );
+        assert!(text.contains("starting checkout [REDACTED]"), "{text}");
+        assert!(!text.contains("PROJECTZEBRA"), "{text}");
+    }
+}
+
 #[test]
 fn install_marks_the_data_root_and_a_mode_repairs_a_lost_marker() {
     let mut ops = Ops::new("ops-marker", INSTALLED);
