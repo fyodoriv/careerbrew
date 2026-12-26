@@ -15167,3 +15167,10 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### Proof intake (#2436)
+
+Proof lists and cache indexes use the checked PyYAML reader. A YAML timestamp
+in the date field supplies its calendar day. JSONL imports use the vault JSON
+reader so a non-finite value in unused metadata cannot discard the row.
+The native replay requires all 20 recorded file cases to match Python.

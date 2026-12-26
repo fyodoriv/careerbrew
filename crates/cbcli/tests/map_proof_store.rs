@@ -1112,3 +1112,17 @@ fn an_import_keeps_a_plain_text_file_under_the_entrys_own_url() {
         assert_eq!(fx.snapshot(&rec["sources"][0]["snapshot"]), SNAP);
     }
 }
+
+#[test]
+fn tagged_claims_and_nonfinite_metadata_keep_the_real_proof() {
+    let fx = open();
+    fx.file("cache/index.yaml", "- claim: !!str 123\n");
+    fx.file("cache/rows.jsonl", r#"{"claim":"second","extra":[NaN,Infinity,-Infinity,1e400],"metric":Infinity,"metric_scope":"sample","note":"\ud800"}
+"#);
+    let folder = fx.0.base.join("cache");
+    let got = fx.json(&["import", folder.to_str().unwrap(), "--json"]);
+    assert_eq!(got["added"], 2, "{got}");
+    let records = fx.0.read("work/proofs/records.jsonl");
+    assert!(records.contains("123") && records.contains("second") && records.contains("inf"));
+    assert!(!records.contains("surrogate"));
+}
