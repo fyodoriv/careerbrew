@@ -478,7 +478,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     inbox.merged(ctx, store, &dry)?;
     if let Some(config) = &jira {
         // `Some(None)`: Python gets no ticket from this source.
-        inbox.tickets = TicketSearch::check(ctx, config)?.map(|search| Tickets {
+        inbox.tickets = TicketSearch::check(config)?.map(|search| Tickets {
             search,
             tracked: tracked.join(" "),
             at: tickets_at,
@@ -529,8 +529,25 @@ impl Inbox {
         // Outside the lock, as `regenerate` asks its connectors.
         let mut fresh = self.fresh.clone();
         if let Some(tickets) = &self.tickets {
-            let assigned = tickets.search.send(&tickets.tracked)?;
-            fresh.splice(tickets.at..tickets.at, assigned);
+            match tickets.search.send(ctx, &tickets.tracked) {
+                Ok(assigned) => {
+                    fresh.splice(tickets.at..tickets.at, assigned);
+                }
+                // As `watch._rebuild`: only this step fails, and the turn
+                // counts the saved items.
+                Err(class) => {
+                    super::emit(
+                        ctx,
+                        "day.source.error",
+                        &[
+                            ("source_kind", Field::Id("inbox")),
+                            ("error", Field::Id(&class.to_ascii_lowercase())),
+                        ],
+                    );
+                    let (_, stored) = inbox_items(store, &self.path)?;
+                    return Some(open_counts(&stored));
+                }
+            }
         }
         let Merged {
             items,
@@ -544,13 +561,7 @@ impl Inbox {
         })
         .ok()
         .flatten()?;
-        let open = |kind: &str| {
-            items
-                .iter()
-                .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind))
-                .count()
-        };
-        let (proposals, questions) = (open("proposal"), open("question"));
+        let (proposals, questions) = open_counts(&items);
         super::emit(
             ctx,
             "day.inbox",
@@ -573,4 +584,15 @@ impl Inbox {
         }
         Some((proposals, questions))
     }
+}
+
+/// The open (proposals, questions).
+fn open_counts(items: &[Canon]) -> (usize, usize) {
+    let open = |kind: &str| {
+        items
+            .iter()
+            .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some(kind))
+            .count()
+    };
+    (open("proposal"), open("question"))
 }

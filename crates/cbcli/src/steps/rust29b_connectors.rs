@@ -385,6 +385,11 @@ impl Conn {
                 fmt(need(pr, "repository_url")?)?,
                 fmt(need(pr, "number")?)?
             );
+            // The reply names this address, so the token goes to it only on
+            // the origin of the settings. Python sends it anywhere.
+            if !careerbrew_sources::http::same_origin(&url, &api) {
+                continue;
+            }
             let reviews = self.http_json(&url, &auth)?;
             let reviews: &[Value] = match &reviews {
                 Value::Array(items) => items,

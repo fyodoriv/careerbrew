@@ -14874,8 +14874,10 @@ An address is `https`, or `http` with the host `127.0.0.1` or `localhost`; `days
 Each saved row keeps its connector's origin, also in `work collect` (#2526).
 
 With a `jira` source, the inbox rebuild of the turn asks for the open tickets assigned to you, as Python's does.
-The first Jira source of `evidence.sources_list()` is asked once, after the writes; its token and policy checks run before them.
-If those checks fail, the turn goes to Python, which skips the tickets.
+The first Jira source of `evidence.sources_list()` is asked once, after the writes; its policy, host and proxy checks run before them.
+If those checks fail, the turn goes to Python.
+The token is read, and a password tool starts, only when the inbox is rebuilt.
+An answer that cannot be listed, such as an issue with no `key`, fails only the inbox step, as in Python: one `day.source.error` row, and the day log and the weekly numbers go on.
 
 A plugin that adds only evidence sources (and redaction terms) no longer sends the turn to Python.
 A ladder, plugin or company change beside a connector runs natively too: the promotion case is re-assessed after the connector rows are saved.
@@ -14896,6 +14898,8 @@ In the turn, a redirect is followed as `urllib` follows it: under the host polic
 
 One difference from Python: a reply that is JSON of another shape than GitHub sends is recorded as a failed connector.
 Python stores the odd value, or fails the whole evidence source.
+A second difference is stricter on purpose: the `github` connector sends the token to a review address only on the origin (scheme, host and port) of its `api` setting.
+Python sends it to any address that the reply names.
 A cut-off reply, a reply over 16 MiB and a request past 30 s in total also differ; issue #2520 tracks them.
 
 Still on Python: the other connector kinds, a proxy that only Python can use, and a home with no work.

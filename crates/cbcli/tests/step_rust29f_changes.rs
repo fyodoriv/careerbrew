@@ -2823,8 +2823,24 @@ fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
 
 /// A loopback server: it answers each request with `body`, or never.
 fn serve(port: u16, body: Option<&'static str>) {
-    use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    serve_on(listener, move |_| body.map(ok));
+}
+
+fn ok(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Answers each request that carries the token by its lowercased head. No
+/// answer holds the request.
+fn serve_on(
+    listener: std::net::TcpListener,
+    reply: impl Fn(&str) -> Option<String> + Send + 'static,
+) {
+    use std::io::{Read, Write};
     std::thread::spawn(move || {
         let mut held = Vec::new();
         for mut stream in listener.incoming().flatten() {
@@ -2838,15 +2854,11 @@ fn serve(port: u16, body: Option<&'static str>) {
                 );
                 continue;
             }
-            let Some(body) = body else {
+            let Some(answer) = reply(&head) else {
                 held.push(stream);
                 continue;
             };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+            let _ = stream.write_all(answer.as_bytes());
         }
     });
 }
@@ -3007,6 +3019,10 @@ fn a_change_beside_a_connector_is_like_python() {
 const JIRA: &str = "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n";
 const JIRA_TICKETS: &str = r#"{"issues": [{"key": "SYN-1", "fields": {"summary": "Synthetic ticket", "issuetype": {"name": "Bug"}, "resolutiondate": "2026-11-30T08:00:00.000+0000"}}]}"#;
 
+const JIRA_ASSIGNED: &str =
+    r#"{"issues": [{"key": "SYN-2", "fields": {"summary": "Synthetic assigned ticket"}}]}"#;
+const JIRA_NO_KEY: &str = r#"{"issues": [{"fields": {"summary": "Synthetic ticket"}}]}"#;
+
 /// Recorded Jira replies: the token check and the search, which serves both
 /// the evidence and the assigned tickets.
 fn jira_replies(h: &mut Home, myself: &str, search: &str) {
@@ -3057,6 +3073,14 @@ fn a_work_turn_runs_a_jira_connector_like_python() {
             "work.collect.error",
             false,
         ),
+        // A ticket with no key stops only the inbox step.
+        (
+            "rust29f-connector-jira-no-key",
+            "{}",
+            JIRA_NO_KEY,
+            "day.source.error",
+            false,
+        ),
     ] {
         let mut h = connected(id, JIRA);
         no_hand_over(&mut h);
@@ -3071,12 +3095,18 @@ fn a_work_turn_runs_a_jira_connector_like_python() {
 #[test]
 fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
     strict(NOW);
-    for (id, port, body, row) in [
+    for (id, port, assigned, row) in [
         (
             "rust29f-connector-jira-live",
             47_616,
-            Some(JIRA_TICKETS),
+            Some(JIRA_ASSIGNED),
             "connector.run",
+        ),
+        (
+            "rust29f-connector-jira-live-no-key",
+            47_618,
+            Some(JIRA_NO_KEY),
+            "day.source.error",
         ),
         (
             "rust29f-connector-jira-slow",
@@ -3085,7 +3115,19 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
             "work.collect.error",
         ),
     ] {
-        serve(port, body);
+        // The token check, the assigned tickets and the done issues each have
+        // their own answer.
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        serve_on(listener, move |head| {
+            let assigned = assigned?;
+            Some(ok(if head.contains("/myself") {
+                "{}"
+            } else if head.contains("!=") || head.contains("%21%3d") {
+                assigned
+            } else {
+                JIRA_TICKETS
+            }))
+        });
         let mut h = connected(
             id,
             &JIRA.replace(
@@ -3095,8 +3137,13 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
         );
         no_hand_over(&mut h);
         age_cursors(&h);
-        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", body.is_some());
-        assert_ticket(&h, id, body.is_some());
+        saved_turn(&h, id, row, "SYN-1: Synthetic ticket", assigned.is_some());
+        let inbox = std::fs::read_to_string(h.data.join("day/inbox.json")).unwrap_or_default();
+        assert_eq!(
+            inbox.contains("Add a task for SYN-2"),
+            assigned == Some(JIRA_ASSIGNED),
+            "{id}: {inbox}"
+        );
     }
     let id = "rust29f-connector-jira-start";
     let mut h = connected(id, JIRA);
@@ -3106,4 +3153,76 @@ fn a_jira_connector_is_read_live_and_in_a_start_like_python() {
     keep(&h);
     same(&h, ARGS, false, id);
     assert_ticket(&h, id, true);
+}
+
+/// A Jira source that fails does not stop the source after it.
+#[test]
+fn a_work_turn_goes_on_after_a_failed_jira_connector_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-jira-then-github";
+    let github = CONNECTOR.strip_prefix("connectors:\n").unwrap();
+    let mut h = connected(id, &format!("{JIRA}{github}"));
+    no_hand_over(&mut h);
+    let expired = "{\"__status\": 401}";
+    jira_replies(&mut h, expired, expired);
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    connector_turn(&h, id, "work.collect.error", true);
+}
+
+/// A GitHub reply names each review address. The token goes only to the
+/// origin of the settings, and no redirect takes it away. Python sends it to
+/// any address, so this has no Python answer.
+#[test]
+fn a_github_token_stays_on_the_origin_of_its_settings() {
+    strict(NOW);
+    let bind = || std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let other = bind();
+    other.set_nonblocking(true).unwrap();
+    let port = other.local_addr().unwrap().port();
+    let elsewhere = format!("http://localhost:{port}/repos/o/r");
+    for (id, moved, row, found) in [
+        ("rust29f-connector-origin", false, "connector.run", true),
+        (
+            "rust29f-connector-redirect",
+            true,
+            "work.collect.error",
+            false,
+        ),
+    ] {
+        let listener = bind();
+        let api = format!("http://{}", listener.local_addr().unwrap());
+        let repository = if moved {
+            format!("{api}/repos/o/moved")
+        } else {
+            elsewhere.clone()
+        };
+        let mut reply: serde_json::Value = serde_json::from_str(FOUND).unwrap();
+        reply["items"][0]["repository_url"] = repository.into();
+        reply["items"][0]["number"] = 1.into();
+        let reply = reply.to_string();
+        let away = elsewhere.clone();
+        serve_on(listener, move |head| {
+            Some(if head.starts_with("get /repos/") {
+                format!("HTTP/1.1 302 Found\r\nLocation: {away}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            } else {
+                ok(&reply)
+            })
+        });
+        let h = connected(id, &format!("{CONNECTOR}  api: {api}\n"));
+        let mut command = std::process::Command::new(BIN);
+        command.args(["work", "collect"]);
+        base(&mut command, &h);
+        command.output().unwrap();
+        let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+        let events = read("logs/events.jsonl");
+        assert!(events.contains(row), "{id}: {events}");
+        let saved = read("work/evidence.jsonl");
+        assert_eq!(
+            saved.contains("Sample connector change"),
+            found,
+            "{id}: {saved}"
+        );
+        assert!(other.accept().is_err(), "{id}: the other origin was asked");
+    }
 }
