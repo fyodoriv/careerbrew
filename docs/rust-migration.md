@@ -5,6 +5,14 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+## Follow-up audit of native tests (#2276)
+
+- Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
+- Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
+- Success: 0 missed owner-visible assertions in the independent review.
+- Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
+- Anchor: Feathers (2004), Working Effectively with Legacy Code.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
