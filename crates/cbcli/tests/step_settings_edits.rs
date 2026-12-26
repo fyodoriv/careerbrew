@@ -190,11 +190,11 @@ fn settings_writers_merge_edits_made_while_the_lock_is_held() {
 #[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);
+    // A lone carriage return gets a named answer: `step_odd_typed_inputs.rs`.
     for raw in [
         "x: &a hand\ny: *a\n",
         "x: !!str 1\n",
         "x: {<<: {key: a}}\n",
-        "x: a\r",
         "\u{feff}ladder: x\n",
         "a: 1 # n\u{85}b: 2\n",
         "a: 1 # n\u{2028}b: 2\n",

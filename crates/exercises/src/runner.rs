@@ -288,10 +288,12 @@ fn sizes(spec: &Value) -> Vec<i64> {
 /// Run code against every test, then (in a separate process, so a slow
 /// solution keeps its test results) the scaling check.
 pub fn run(language: &Language, ex: &Value, code: &str, with_scale: bool) -> Result<Value, String> {
-    run_with_scale_wall(language, ex, code, with_scale, decide::SCALE_WALL_SECONDS)
+    let wall = decide::SCALE_WALL_SECONDS;
+    run_within(language, ex, code, with_scale, wall)
 }
 
-fn run_with_scale_wall(
+/// `run` with the wall limit of the scaling run, so a test can reach it.
+pub fn run_within(
     language: &Language,
     ex: &Value,
     code: &str,
@@ -356,7 +358,7 @@ fn validate_with_scale_wall(
         Err(missing) => return Ok(missing),
     };
     let solution = ex["solution"].as_str().unwrap_or_default();
-    let outcome = run_with_scale_wall(language, ex, solution, true, scale_wall)?;
+    let outcome = run_within(language, ex, solution, true, scale_wall)?;
     if py::truthy(outcome.get("error")) {
         let detail = match outcome.get("diagnostic") {
             Some(diagnostic) => py::dumps_sorted(diagnostic),
@@ -527,7 +529,7 @@ mod tests {
             "hints": ["one", "two"], "lesson": "Synthetic",
             "scale": {"generator": "def make(n):\n    return [n]\n", "sizes": [2, 4], "expected": "O(n)"},
         });
-        let out = run_with_scale_wall(&language, &ex, "synthetic", true, 1).unwrap();
+        let out = run_within(&language, &ex, "synthetic", true, 1).unwrap();
         assert_eq!(
             out["diagnostic"],
             json!({

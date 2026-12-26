@@ -1629,6 +1629,8 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
     let source_path = crate::expand_user(Path::new(source), &home);
     let local = source_path.is_dir();
     // Read the candidate before changing anything in the data folder.
+    // Python makes `plugins/` first, so a refused source leaves that folder
+    // here too. Only a settings refusal leaves the data folder as it was.
     let scratch = tempfile::Builder::new()
         .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir()?;
@@ -1642,6 +1644,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
             .stdin(std::process::Stdio::null())
             .output()?;
         if !done.status.success() {
+            plugins_dir(&ctx)?;
             return Err(error(
                 "could not clone plugin source (fix: check the URL and your git access)",
             ));
@@ -1649,6 +1652,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
     }
     let manifest_path = candidate.join(MANIFEST);
     if !manifest_path.exists() {
+        plugins_dir(&ctx)?;
         return Err(error("no careerbrew-plugin.yaml at the plugin root"));
     }
     let manifest = value::from_canon(&ctx.store().read_yaml(
@@ -1656,7 +1660,10 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         careerbrew_vault::canon::Canon::Map(Vec::new()),
         true,
     )?);
-    validate_manifest(&manifest, &candidate)?;
+    if let Err(problem) = validate_manifest(&manifest, &candidate) {
+        plugins_dir(&ctx)?;
+        return Err(problem);
+    }
     let defaults = value::get(&manifest, "settings_defaults")
         .filter(|_| value::get(&manifest, "team_settings").is_none())
         .and_then(Value::as_object)
