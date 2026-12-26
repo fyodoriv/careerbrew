@@ -96,7 +96,7 @@ impl Item {
 
 /// The example files `cmd_init` copies, as (relative path, text).
 fn examples() -> Option<Vec<(String, String)>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
+    let dir = careerbrew_vault::checkout::program().join("profile/examples");
     let mut rels = Vec::new();
     walk(&dir, &dir, &mut rels)?;
     rels.sort();

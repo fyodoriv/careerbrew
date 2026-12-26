@@ -786,6 +786,10 @@ __pycache__/
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
 !/crates/cbcli/tests/seal_sync_notes.rs
+# The ready program (#2251)
+!/crates/cbcli/tests/ready_program.rs
+!/crates/vault/src/checkout.rs
+!/docs/plans/rust-inventory.d/2251-ready-program.csv
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs

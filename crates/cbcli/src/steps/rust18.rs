@@ -97,7 +97,7 @@ pub(super) fn named_same_repo() -> bool {
 }
 
 fn matches_repo(repo: &Path) -> bool {
-    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = careerbrew_vault::checkout::program();
     match (repo.canonicalize(), built.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,

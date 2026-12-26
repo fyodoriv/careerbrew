@@ -4025,10 +4025,7 @@ fn cards_repo() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok(),
+        Err(_) => careerbrew_vault::checkout::program().canonicalize().ok(),
     }
 }
 

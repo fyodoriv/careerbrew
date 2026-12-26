@@ -1042,7 +1042,7 @@ pub(super) fn checkout_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+        Err(_) => Some(careerbrew_vault::checkout::program()),
     }
 }
 

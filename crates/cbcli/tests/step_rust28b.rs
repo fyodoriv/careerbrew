@@ -1096,7 +1096,7 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
     for (id, code) in [("rust28b-own-file", 0), ("rust28b-failed-build", 1)] {
         let h = start_home(id, &[ZONE, PLAIN], "current", "0", false);
         let build = format!(
-            "#!/bin/sh\n[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
+            "#!/bin/sh\n[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
         );
         std::fs::write(h._dir.path().join("fake-bin/bash"), build).unwrap();
         restore(&h);
