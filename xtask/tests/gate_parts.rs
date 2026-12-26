@@ -1784,6 +1784,7 @@ fn a_recorded_suite_with_a_live_comparison_stays_in_the_shares() {
         script.contains(GUARD),
         "the guard text changed: update both rules"
     );
+    assert!(!recorded.is_empty());
     for name in &recorded {
         let path = root().join(format!("crates/cbcli/tests/{name}.rs"));
         let code = squeeze(&fs::read_to_string(path).unwrap());
