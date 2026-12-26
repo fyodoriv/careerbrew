@@ -185,7 +185,7 @@ fn a_team_file_in_an_unusual_form_reads_as_python_does() {
         ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
         (
             "low-list-close",
-            "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
+            "team-a:\n  work_days: [\n    0,\n    1\n  ]\n",
         ),
         ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
     ] {

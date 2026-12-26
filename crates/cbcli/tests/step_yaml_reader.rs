@@ -276,7 +276,10 @@ const REFUSED: &[&str] = &[
     "bare carriage return",
     "next line character",
     "line separator",
-    "closing bracket alone",
+    // Forms the parser reads differently.
+    "empty key",
+    "comment without a space",
+    "flow items at the margin",
     // A tab that is not quoted or block text.
     "tab indentation",
     "tab only line",

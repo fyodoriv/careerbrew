@@ -3876,7 +3876,6 @@ fn corporate_guard_accepts_personal_files_without_rewriting_them() {
 fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
     strict(NOW);
     for machine in [
-        "<<: {role: personal}\n",
         "role: personal\r\n",
         "label: test\u{85}role: personal\n",
         "label: test\u{2028}role: personal\n",

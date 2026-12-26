@@ -49,6 +49,15 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
     if let Some(failed) = builder.failed {
         return Err(failed);
     }
+    // The parser takes a `:` with nothing before it as a null key, and
+    // PyYAML raises on that in a block mapping.
+    let lone_colon = |line: &str| {
+        let body = line.trim_start_matches([' ', '-']);
+        body == ":" || body.starts_with(": ")
+    };
+    if builder.null_key && text.lines().any(lone_colon) {
+        return Err(NoValue::Refused("a key with no text"));
+    }
     let mut docs = builder.docs;
     match docs.len() {
         0 => Ok(Canon::Null),
@@ -84,9 +93,13 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
             _ => break,
         }
     }
-    // The two parsers differ inside brackets and at tabs, so only elsewhere
-    // does a parse error mean that PyYAML raises too.
-    if tabbed || text.contains(['[', '{']) {
+    // The two parsers differ inside brackets, at tabs, at a comment against a
+    // quote, and at a surrogate escape, so only elsewhere does a parse error
+    // mean that PyYAML raises too.
+    let differs = [
+        "[", "{", "'#", "\"#", "\\ud", "\\uD", "\\U0000d", "\\U0000D",
+    ];
+    if tabbed || differs.iter().any(|form| text.contains(form)) {
         Err(NoValue::Refused("a form the parser cannot read"))
     } else {
         Err(NoValue::Error)
@@ -157,6 +170,8 @@ struct Builder {
     failed: Option<NoValue>,
     /// A line starts or ends with a tab, which folding may drop.
     edge_tab: bool,
+    /// A mapping key read as null.
+    null_key: bool,
 }
 
 /// Python's `==` for two dictionary keys: `1`, `1.0` and `true` are one key.
@@ -218,7 +233,10 @@ impl Builder {
                 *size += node.size;
                 match key.take() {
                     None if collection => failed = Some(NoValue::Error),
-                    None => *key = Some(node),
+                    None => {
+                        self.null_key |= node.value == Canon::Null;
+                        *key = Some(node);
+                    }
                     Some(k) if k.merge => {
                         failed = merge(merged, node.value).err();
                     }
