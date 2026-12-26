@@ -69,14 +69,15 @@ fn a_refused_feed_hands_over_before_a_token_refresh() {
         feed.display()
     );
     let write = |zone: &str| {
-        std::fs::write(&feed, format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={zone}:20261130T100000\r\nDTEND;TZID={zone}:20261130T110000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")).unwrap();
+        std::fs::write(&feed, format!("BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:{zone}\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID={zone}:20261130T100000\r\nDTEND;TZID={zone}:20261130T110000\r\nSUMMARY:Synthetic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")).unwrap();
     };
     // A feed that parses reaches the refresh.
     write("America/Toronto");
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_some());
     assert!(started.load(Ordering::Relaxed));
-    write("Eastern Standard Time");
+    // A zone only the file defines is still Python's.
+    write("Customized Time Zone");
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_none());
     assert!(!started.load(Ordering::Relaxed));

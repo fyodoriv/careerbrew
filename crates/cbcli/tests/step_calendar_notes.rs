@@ -44,8 +44,20 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
             ok,
             EVENT
                 .replace(
-                    "DTSTART:20261130T130000Z",
-                    "DTSTART;TZID=Eastern Standard Time:20261130T130000",
+                    "DTSTART:20261130T130000Z\r\nDTEND:20261130T140000Z",
+                    "DTSTART;TZID=Eastern Standard Time:20261130T130000\r\nDTEND;TZID=Eastern Standard Time:20261130T140000",
+                )
+                .into_bytes(),
+        ),
+        // As Outlook publishes it: the rules first, then a weekly series.
+        "/outlook.ics" => (ok, outlook().into_bytes()),
+        // A zone name that means nothing is local time.
+        "/unknown.ics" => (
+            ok,
+            EVENT
+                .replace(
+                    "DTSTART:20261130T130000Z\r\nDTEND:20261130T140000Z",
+                    "DTSTART;TZID=Synthetic/Nowhere:20261130T130000\r\nDTEND;TZID=Synthetic/Nowhere:20261130T140000",
                 )
                 .into_bytes(),
         ),
@@ -55,6 +67,20 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
         "/nested.ics" => (ok, nested().into_bytes()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
+}
+
+fn outlook() -> String {
+    let rule = |name: &str, month: &str, week: &str, from: &str, to: &str| {
+        format!(
+            "BEGIN:{name}\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\nRRULE:FREQ=YEARLY;BYDAY={week}SU;BYMONTH={month}\r\nEND:{name}\r\n"
+        )
+    };
+    let zone = "Eastern Standard Time";
+    format!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{}{}END:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:weekly\r\nDTSTART;TZID={zone}:20261026T090000\r\nDTEND;TZID={zone}:20261026T093000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Synthetic weekly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        rule("STANDARD", "11", "1", "-0400", "-0500"),
+        rule("DAYLIGHT", "3", "2", "-0500", "-0400"),
+    )
 }
 
 fn nested() -> String {
@@ -135,15 +161,12 @@ fn a_link_that_gives_no_calendar_is_like_python() {
     let base = serve();
     for name in [
         "empty", "page", "words", "cut", "open", "marked", "latin", "zone", "card", "gone",
-        "nested",
+        "nested", "outlook", "unknown",
     ] {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-link-{name}"), calendars, &[]);
         with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/{name}.ics"));
-        // A Windows zone name is the one difference left (docs/rust-migration.md).
-        if name != "zone" {
-            compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
-        }
+        compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
     }
     // A local file listed after a subscription is read after the fetch.
     let calendars =

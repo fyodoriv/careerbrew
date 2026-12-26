@@ -15141,8 +15141,10 @@ In a calendar file a lone CR ends a line, as in Python; in a subscribed calendar
 A fold may cross blank lines, and a `BEGIN` or `END` line may hold a space or a parameter before its colon.
 A line that cannot be split, such as one with no colon or a bad parameter, is left out of an event and refuses the file elsewhere.
 A file or link that Python's parser refuses is noted as `ValueError`, with no hand-over.
-One difference is left: after a fetch, an event that the native reader cannot expand is noted as `ValueError`, although Python may read it.
-The common case is a Windows zone name such as `Eastern Standard Time`.
+A Windows zone name, such as `Eastern Standard Time`, is read as its standard zone, and an unknown `TZID` as local time, as in Python.
+Two differences are left.
+A zone that only the file's `VTIMEZONE` defines is noted as `ValueError` after a fetch.
+For a Windows name, native uses the standard zone, and Python uses the file's own rules when they differ.
 A `me` value of `0.0` is read natively, as an empty one.
 A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 

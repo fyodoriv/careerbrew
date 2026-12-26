@@ -6,6 +6,7 @@
 //! fixtures; credential values never enter differential reports.
 
 pub mod calendar;
+mod windows_zones;
 pub mod cli;
 pub mod connectors;
 pub mod http;

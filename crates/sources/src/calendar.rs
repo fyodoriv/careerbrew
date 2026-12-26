@@ -3,6 +3,7 @@
 
 use crate::{field, resolve, text, Result, SourceError};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use crate::windows_zones::WINDOWS_ZONES;
 use icalendar::parser::{read_calendar, Calendar, Component, Parameter, Property};
 use rrule::{RRule, RRuleSet, Tz, Unvalidated};
 use serde_json::{json, Value};
@@ -665,11 +666,65 @@ fn in_calendar_zone(calendar: &mut Calendar) {
     }
 }
 
+/// The zone `icalendar` finds for a `TZID`: the name without outer slashes,
+/// a Windows name, or the end of a "globally unique" name.
+fn known_zone(id: &str) -> Option<&str> {
+    let clean = id.trim_matches('/');
+    let windows = WINDOWS_ZONES.iter().find(|(name, _)| *name == clean);
+    let suffixes = clean.match_indices('/').filter(|_| id.starts_with('/'));
+    [Some(clean), windows.map(|(_, zone)| *zone)]
+        .into_iter()
+        .flatten()
+        .chain(suffixes.map(|(at, _)| &clean[at + 1..]))
+        .find(|name| zone(name).is_ok())
+}
+
+/// Rename each event's `TZID` to the zone Python uses. A name that means
+/// nothing is read as local time, as in Python. A zone that only the file
+/// defines stays, and the expansion refuses it.
+fn name_zones(components: &mut [Component], own: &[String]) {
+    for component in components {
+        name_zones(&mut component.components, own);
+        if component.name.as_str() != "VEVENT" {
+            continue;
+        }
+        for property in &mut component.properties {
+            property.params.retain_mut(|param| {
+                if !param.key.as_str().eq_ignore_ascii_case("TZID") {
+                    return true;
+                }
+                let Some(id) = param.val.as_ref().map(|value| value.as_str().to_owned()) else {
+                    return true;
+                };
+                match known_zone(&id) {
+                    Some(name) => param.val = Some(name.to_owned().into()),
+                    None => return own.iter().any(|zone| zone == id.trim_matches('/')),
+                }
+                true
+            });
+        }
+    }
+}
+
+/// The `TZID` of every `VTIMEZONE`.
+fn own_zones(components: &[Component], out: &mut Vec<String>) {
+    for component in components {
+        if component.name.as_str() == "VTIMEZONE" {
+            let id = component.properties.iter().find(|p| p.name.as_str() == "TZID");
+            out.extend(id.map(|p| p.val.as_str().trim_matches('/').to_owned()));
+        }
+        own_zones(&component.components, out);
+    }
+}
+
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
     let unfolded = upper_names(&python_lines(source));
     let mut calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
+    let mut own = Vec::new();
+    own_zones(&calendar.components, &mut own);
+    name_zones(&mut calendar.components, &own);
     in_calendar_zone(&mut calendar);
     let mut events = Vec::new();
     walk(&calendar.components, &mut events);
