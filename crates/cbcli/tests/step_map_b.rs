@@ -385,6 +385,21 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 said.push(json!(home.data.join(fill(&step[1])).exists()));
                 continue;
             }
+            "!link" => {
+                let link = home.data.join(fill(&step[1]));
+                fs::create_dir_all(link.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink(home.data.join(fill(&step[2])), link).unwrap();
+                continue;
+            }
+            "!is-link" => {
+                said.push(json!(home.data.join(fill(&step[1])).is_symlink()));
+                continue;
+            }
+            "!read" => {
+                let text = fs::read_to_string(home.data.join(fill(&step[1]))).unwrap();
+                said.push(json!(text));
+                continue;
+            }
             "!stamp" => {
                 stamp = stamps(&home.data);
                 continue;
@@ -1388,6 +1403,41 @@ fn weekly_numbers() {
         .files
         .push((format!("$R/p/{PLUGIN}"), manifest.into()));
     same(forbidden);
+}
+
+/// An output file that is a link: Python replaces a link to a plain file, and
+/// refuses a link to a protected record (#2592).
+#[test]
+fn weekly_numbers_over_an_output_link() {
+    const OUT: &str = "$R/metrics/weekly-2026-W43.json";
+    // The name, the file written first, and what the output link leads to.
+    for (name, file, target) in [
+        ("metrics-link-plain", "$R/plain.txt", "$R/plain.txt"),
+        (
+            "metrics-link-protected",
+            "$D/work/protected.txt",
+            "$D/work/protected.txt",
+        ),
+        ("metrics-link-folder", "$R/folder/kept.txt", "$R/folder"),
+        (
+            "metrics-link-plugins",
+            "$D/plugins/plain.txt",
+            "$D/plugins/plain.txt",
+        ),
+        ("metrics-link-out", "$D/out/plain.txt", "$D/out/plain.txt"),
+    ] {
+        let script = format!("config set metrics_share true\n!write {file} old\n!link {OUT} {target}\nmetrics weekly\n!is-link {OUT}\n!read {file}");
+        let mut case = metrics(name, &[], &script);
+        case.errors = true;
+        case.events = true;
+        same(case);
+    }
+    // A broken link is replaced, and nothing appears where it led.
+    let script = format!("config set metrics_share true\n!link {OUT} $R/missing.txt\nmetrics weekly\n!is-link {OUT}\n!exists $R/missing.txt");
+    let mut broken = metrics("metrics-link-broken", &[], &script);
+    broken.errors = true;
+    broken.events = true;
+    same(broken);
 }
 
 /// The web paths of the owner: the standup view, the rules actions and a
@@ -2472,7 +2522,7 @@ fn weekly_numbers_never_land_in_protected_data() {
         let external = home.home.join("external");
         fs::create_dir(&external).unwrap();
         std::os::unix::fs::symlink(&original, external.join("weekly-2026-W44.json")).unwrap();
-        for dir in [protected.join("metrics"), link.join("metrics"), external] {
+        for dir in [protected.join("metrics"), link.join("metrics")] {
             with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
             let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
             assert!(
@@ -2487,6 +2537,21 @@ fn weekly_numbers_never_land_in_protected_data() {
             // The collection writes the machine id, so it did not run.
             assert!(!home.data.join("metrics-share.json").exists());
         }
+        // A link to a record is refused with Python's words, and stays.
+        with_env(
+            &mut home,
+            "CAREERBREW_METRICS_DIR",
+            external.to_str().unwrap(),
+        );
+        let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
+        assert!(
+            code == Some(2)
+                && out.starts_with("error: metrics output cannot be in a protected data root"),
+            "{sealed}: {code:?} {out}"
+        );
+        assert!(external.join("weekly-2026-W44.json").is_symlink());
+        assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+        assert_eq!(fs::read_dir(&protected).unwrap().count(), 1);
     }
 }
 

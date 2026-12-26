@@ -376,10 +376,18 @@ fn stays_plain(dir: &Path, name: &str, root: &Path) -> bool {
     !Store::new(&real, true, &no_key).sealable(&full.join(name))
 }
 
+fn folder_or_none(dir: &Path) -> bool {
+    dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
+}
+
+/// A link at the output is followed here, and the writer replaces the link.
 fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
-    stays_plain(dir, name, root)
-        && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
-        && !dir.join(name).is_symlink()
+    stays_plain(dir, name, root) && folder_or_none(dir)
+}
+
+/// An output link that leads to a protected record.
+fn protected_link(dir: &Path, name: &str, root: &Path) -> bool {
+    dir.join(name).is_symlink() && folder_or_none(dir) && !stays_plain(dir, name, root)
 }
 
 /// The real export folder, made if it is missing. It refuses a sealed place
@@ -527,7 +535,8 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None
     } else {
         let dir = out_dir()?;
-        if !safe_destination(Path::new(&dir), &name, &ctx.root) {
+        let out = Path::new(&dir);
+        if !safe_destination(out, &name, &ctx.root) && !protected_link(out, &name, &ctx.root) {
             return None;
         }
         Some(dir)
@@ -551,6 +560,16 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
         None => format!("{text}\n{note}"),
+        Some(dir) if protected_link(Path::new(&dir), &name, &ctx.root) => {
+            // Python refuses it before `write()` collects again.
+            let refusal = "metrics output cannot be in a protected data root folder (fix: choose a folder outside the data root)";
+            return Some(super::rust14::cli_error(
+                ctx,
+                "metrics.weekly",
+                "shareerror",
+                super::say_text(refusal, &terms).trim_end_matches('\n'),
+            ));
+        }
         Some(dir) => {
             // `write()` collects again: a second review row and event.
             let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
