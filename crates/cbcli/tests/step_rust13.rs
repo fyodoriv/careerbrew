@@ -2999,19 +2999,13 @@ fn feed_transcript_names_what_is_wrong() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    let sources = "key feed_tool_sources is not a list of glob=source texts";
-    for (file, text, problem) in [
-        ("settings.yaml", "feed_tool_sources: null\n", sources),
-        ("settings.yaml", "feed_tool_sources: a=b\n", sources),
-        ("settings.yaml", "feed_tool_sources: [chat]\n", sources),
-        (
-            "work/memory-sync.json",
-            "[1]",
-            "does not hold a JSON object",
-        ),
+    let want = "error: settings.yaml key feed_tool_sources is not a list of glob=source texts";
+    for text in [
+        "feed_tool_sources: null\n",
+        "feed_tool_sources: a=b\n",
+        "feed_tool_sources: [chat]\n",
     ] {
-        let want = format!("error: {file} {problem}");
-        assert_one_sentence(&home, &args, &want, || put(file, text));
+        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
     }
     for text in ["team: 5\n", "team: [\n", "- one\n"] {
         assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
@@ -3242,6 +3236,19 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     left_to_python(&home, &args, "roster-never-read", input, "stored ", &|| {
         std::fs::write(file, format!("{call}\n")).unwrap();
         put("work/team.yaml", "- one\n");
+    });
+    // Memory sync is off: Python never reads its saved state.
+    let input = serde_json::json!([NOW, "memory state never read"]);
+    left_to_python(&home, &args, "memory-never-read", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/memory-sync.json", "[1]");
+    });
+    // `--since` cuts each reply: Python never reads the saved cycle.
+    let late = [&args[..], &["--since", "2030-01-01T00:00:00Z"]].concat();
+    let input = serde_json::json!([NOW, "since cuts each reply"]);
+    left_to_python(&home, &late, "since-cuts-all", input, "stored ", &|| {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/feed-cycle.json", "[1]");
     });
 }
 

@@ -2072,10 +2072,10 @@ fn saved_stop(store: &Store, root: &Path) -> Result<(), Stop> {
         Ok::<_, Stop>(path.to_string_lossy().into_owned())
     };
     let cycle = relative(careerbrew_feed::feed::cycle_path(root))?;
-    for file in [cycle.as_str(), "work/memory-sync.json"] {
-        if load(store, root, file)?.is_some_and(|value| filled(&value) && !value.is_object()) {
-            return damaged(file, "does not hold a JSON object");
-        }
+    // Not `work/memory-sync.json`: Python reads it only for some runs
+    // (`sync_out`, work/memory_sync.py), so a damaged one is Python's.
+    if load(store, root, &cycle)?.is_some_and(|value| filled(&value) && !value.is_object()) {
+        return damaged(&cycle, "does not hold a JSON object");
     }
     for file in ["live-sources", "feed-rules"] {
         load(store, root, &format!("work/{file}.yaml"))?;
@@ -2267,6 +2267,10 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let Some(allowed) = ready(ctx) else {
         // Python reads the saved feed files only when it stores an event.
+        // `--since` can cut each one, so such a run is Python's.
+        if args.text("since").is_some_and(|since| !since.is_empty()) {
+            return None;
+        }
         let pairs = transcript::tool_map(root).ok()?;
         if !transcript::keeps_an_item(&path, &pairs).ok()? {
             return None;

@@ -14039,6 +14039,7 @@ They go to Python before any write (`port` rows, #2380):
 | A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
 | `feed_tool_sources` as a mapping | |
 | `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
+| A damaged `work/memory-sync.json`, or any damaged saved feed file in a run with `--since` | `[1]` |
 
 Python itself stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
