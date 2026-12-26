@@ -12195,10 +12195,11 @@ These still hand over to Python:
 - for the blocks, a pin with an offset on a day whose working hours cross a clock change: Python counts elapsed minutes after it, not wall-clock minutes.
 
 The census moves `GET /api/week` to native in the three homes (3 rows).
-`crates/web/tests/week_view.rs` runs a table of made-up homes through the native front and through Python in `.venv`, and compares the bytes.
+`crates/cbcli/tests/step_week_view.rs` runs a table of made-up homes through the native front.
+It compares a digest of each answer with the one that the [recorder](#adding-a-recorded-suite) took from the pinned Python, so no run needs Python (#2463).
 
 - **Hypothesis**: the week plan can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12215,7 +12216,7 @@ The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because 
 No census row changes.
 
 - **Hypothesis**: the four blocks can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12236,7 +12237,7 @@ The Python server still prepares Today on its own, so the native answer builds i
 The census moves `GET /api/today` to native in the three homes (3 rows).
 
 - **Hypothesis**: today can be answered without Python, with Python's bytes, plan file and `day.plan` rows.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12270,7 +12271,7 @@ It also forwards:
 No census row changes.
 
 - **Hypothesis**: the Right now block can be answered without Python, with Python's bytes and files.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -12284,7 +12285,7 @@ It forwards when any of its blocks forwards.
 Three census rows move to native: `GET /api/focus` in each home.
 
 - **Hypothesis**: the whole Dashboard can be answered without Python, with Python's bytes.
-- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Measurement**: `crates/cbcli/tests/step_week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, the same `day.plan` row count, and 3 census rows move to native.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
