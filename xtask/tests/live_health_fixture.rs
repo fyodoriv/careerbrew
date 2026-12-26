@@ -17,8 +17,6 @@ const BIN: &str = env!("CARGO_BIN_EXE_live-health-fixture");
 const LIMIT: Duration = Duration::from_secs(15);
 const APP: &str = r#"#!/bin/sh
 set -eu
-[ "$1 $2 $3 $4" = "-I -B -m careerbrew" ]
-shift 4
 [ "$CAREERBREW_LLM" = off ] && [ "$CAREERBREW_EVENTS" = off ] && [ "$CAREERBREW_NOTIFY" = off ]
 [ -z "${CAREERBREW_NOW:-}" ] && [ -z "${UNRELATED_PARENT_VARIABLE:-}" ]
 [ -d "$HOME" ]
@@ -42,7 +40,7 @@ esac
 "#;
 
 fn fixture(base: &Path) -> Command {
-    let cli = base.join(".venv/bin/python");
+    let cli = base.join("target/release/careerbrew-native");
     fs::create_dir_all(cli.parent().unwrap()).unwrap();
     fs::create_dir(base.join("scratch")).unwrap();
     fs::write(&cli, APP).unwrap();
@@ -140,4 +138,26 @@ fn early_exit_never_publishes_readiness() {
         .unwrap()
         .next()
         .is_none());
+}
+
+#[test]
+fn a_missing_or_old_program_names_its_path_and_the_build_script() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let refused = |mut cmd: Command| {
+        let output = cmd.stderr(Stdio::piped()).output().unwrap();
+        assert!(!output.status.success());
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(text.contains("target/release/careerbrew-native"), "{text}");
+        assert!(text.contains("run scripts/build-native.sh"), "{text}");
+        text
+    };
+    let cmd = fixture(&base);
+    fs::create_dir(base.join("scripts")).unwrap();
+    fs::write(base.join("scripts/build-native.sh"), "exit 1\n").unwrap();
+    assert!(refused(cmd).contains("is old or does not run"));
+    fs::remove_file(base.join("target/release/careerbrew-native")).unwrap();
+    let mut cmd = Command::new(BIN);
+    cmd.current_dir(&base).env_clear().stdin(Stdio::null());
+    assert!(refused(cmd).contains("no program at"));
 }

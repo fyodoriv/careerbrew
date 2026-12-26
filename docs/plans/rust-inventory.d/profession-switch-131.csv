@@ -18,3 +18,4 @@ crates/web/src/profession/view.rs,keep-native,rust-00,Profession report HTTP pro
 crates/web/tests/profession_parity.rs,keep-native,rust-00,Profession HTTP response and isolated reader comparison
 crates/web/tests/fixtures/profession-check.json,keep-native,rust-00,Synthetic Python profession HTTP replies
 tests/oracles/record_profession.py,keep-native,rust-00,Recorder for the Python profession HTTP replies
+crates/cbcli/tests/step_profession_reader.rs,keep-native,rust-00,Recorded refusals of the profession source reader script

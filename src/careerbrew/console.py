@@ -93,6 +93,9 @@ NATIVE_STDIN = {
 def _uses_native_stdin(name: str, rest: list[str]) -> bool:
     if name == "day.sessions-page":
         return not any(arg.startswith("--s") for arg in rest)
+    if name == "work.proofs.save":  # kept here, so a hand-over still gives Python the proof list
+        pairs = [*(arg.split("=", 1) for arg in rest if "=" in arg), *zip(rest, rest[1:], strict=False)]
+        return any(len(flag) > 2 and "--file".startswith(flag) and value == "-" for flag, value in pairs)
     if name not in NATIVE_STDIN:
         return False
     depth, flags, stdin_flag, position = NATIVE_STDIN[name]
