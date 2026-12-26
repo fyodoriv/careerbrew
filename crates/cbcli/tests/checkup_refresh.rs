@@ -1047,7 +1047,7 @@ fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
 #[test]
 fn a_redirect_target_is_not_encoded_again() {
     let (server, asked) = head_proxy(&[
-        "HTTP/1.1 302 Found\r\nLocation: /{next} page\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 302 Found\r\nLocation: /{next} page \r\nContent-Length: 0\r\n\r\n",
         HELLO,
     ]);
     let home = with_saved(
@@ -1058,7 +1058,7 @@ fn a_redirect_target_is_not_encoded_again() {
     assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
     let asked = asked.lock().unwrap();
     assert!(
-        asked[1].starts_with("get /{next}%20page http/1.1\n"),
+        asked[1].starts_with("get /{next}%20page%20 http/1.1\n"),
         "{asked:?}"
     );
 }

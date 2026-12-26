@@ -419,7 +419,8 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
                 return Err(unreached("too many headers"));
             }
             if let Some((name, value)) = field.split_once(':') {
-                let value = value.trim_matches([' ', '\t']);
+                // `http.client` keeps the blanks at the end of a value.
+                let value = value.trim_start_matches([' ', '\t']);
                 fields.push((name.to_ascii_lowercase(), value.to_owned()));
             }
         }
@@ -437,7 +438,9 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
     let mut body = Vec::new();
     let most = http::MAX_RESPONSE_BYTES;
     if head_only || matches!(code, 204 | 304) {
-    } else if field("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
+    } else if field("transfer-encoding")
+        .is_some_and(|v| v.trim_end().eq_ignore_ascii_case("chunked"))
+    {
         loop {
             let size = line(from)?;
             let size = size.split(';').next().unwrap_or_default().trim();
@@ -460,7 +463,7 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
             line(from)?;
         }
     } else {
-        let length = field("content-length").and_then(|v| v.parse::<u64>().ok());
+        let length = field("content-length").and_then(|v| v.trim_end().parse::<u64>().ok());
         let wanted = length.unwrap_or(most + 1).min(most + 1);
         match from.by_ref().take(wanted).read_to_end(&mut body) {
             // A TLS peer may close with no goodbye after a body of no length.
@@ -515,6 +518,7 @@ mod tests {
         for (location, from_deep, from_bare) in [
             ("/{next}", "http://h.example/{next}", "/{next}"),
             ("{n}", "http://h.example/a/b/{n}", "/{n}"),
+            ("/x ", "http://h.example/x%20", "/x%20"),
             ("../x/./y", "http://h.example/a/x/y", "/x/y"),
             ("/a/../b/.", "http://h.example/b/", "/b/"),
             ("a//b//", "http://h.example/a/b/a/b/", "/a/b/"),

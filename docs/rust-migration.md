@@ -13448,6 +13448,7 @@ A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
 Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
+A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
 These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
@@ -14725,6 +14726,7 @@ These four no longer hand over to Python:
 - `work agent event --session` with a session that does not exist prints Python's error.
 - `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
 - `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
+  A link with a `.` or `..` part, a backslash or a character that `ureq` encodes is sent as written.
 
 These forms of a saved link still go to Python, before any request:
 
