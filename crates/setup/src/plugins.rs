@@ -1644,35 +1644,41 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir()?;
     let candidate = scratch.path().join("candidate");
-    if local {
-        copy_tree(&source_path, &candidate, false)?;
-    } else {
-        let done = Command::new("git")
-            .args(["clone", "--depth", "1", source])
-            .arg(&candidate)
-            .stdin(std::process::Stdio::null())
-            .output()?;
-        if !done.status.success() {
-            plugins_dir(&ctx)?;
-            return Err(error(
-                "could not clone plugin source (fix: check the URL and your git access)",
-            ));
+    // Copy or clone the source, then read and check its manifest.
+    let read_candidate = || -> Result<Value> {
+        if local {
+            copy_tree(&source_path, &candidate, false)?;
+        } else {
+            let done = Command::new("git")
+                .args(["clone", "--depth", "1", source])
+                .arg(&candidate)
+                .stdin(std::process::Stdio::null())
+                .output()?;
+            if !done.status.success() {
+                return Err(error(
+                    "could not clone plugin source (fix: check the URL and your git access)",
+                ));
+            }
         }
-    }
-    let manifest_path = candidate.join(MANIFEST);
-    if !manifest_path.exists() {
-        plugins_dir(&ctx)?;
-        return Err(error("no careerbrew-plugin.yaml at the plugin root"));
-    }
-    let manifest = value::from_canon(&ctx.store().read_yaml(
-        &manifest_path,
-        careerbrew_vault::canon::Canon::Map(Vec::new()),
-        true,
-    )?);
-    if let Err(problem) = validate_manifest(&manifest, &candidate) {
-        plugins_dir(&ctx)?;
-        return Err(problem);
-    }
+        let manifest_path = candidate.join(MANIFEST);
+        if !manifest_path.exists() {
+            return Err(error("no careerbrew-plugin.yaml at the plugin root"));
+        }
+        let manifest = value::from_canon(&ctx.store().read_yaml(
+            &manifest_path,
+            careerbrew_vault::canon::Canon::Map(Vec::new()),
+            true,
+        )?);
+        validate_manifest(&manifest, &candidate)?;
+        Ok(manifest)
+    };
+    let manifest = match read_candidate() {
+        Ok(manifest) => manifest,
+        Err(problem) => {
+            plugins_dir(&ctx)?;
+            return Err(problem);
+        }
+    };
     let defaults = value::get(&manifest, "settings_defaults")
         .filter(|_| value::get(&manifest, "team_settings").is_none())
         .and_then(Value::as_object)
