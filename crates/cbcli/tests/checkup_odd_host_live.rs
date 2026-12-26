@@ -236,7 +236,7 @@ fn a_redirect_to_an_odd_or_changed_address_is_followed_as_python_follows_it() {
     let local: &'static [u8] = b"Host: 127.0.0.1:PORT\r\n";
     let proxied: &'static [u8] = b"GET http://start.example.net/start HTTP/1.1\r\n";
     let started: &'static [u8] = b"Host: start.example.net\r\n";
-    let cases: [Case; 5] = [
+    let cases: [Case; 7] = [
         (
             "http://127.0.0.1:{port}/start",
             "http://%6Cocalhost:{port}/next",
@@ -251,6 +251,18 @@ fn a_redirect_to_an_odd_or_changed_address_is_followed_as_python_follows_it() {
             "/a/{next}",
             &[],
             vec![[first, local], [b"GET /a/{next} HTTP/1.1\r\n", local]],
+        ),
+        (
+            "http://127.0.0.1:{port}/start",
+            "/reports//today",
+            &[],
+            vec![[first, local], [b"GET /reports//today HTTP/1.1\r\n", local]],
+        ),
+        (
+            "http://127.0.0.1:{port}/start",
+            "reports//today",
+            &[],
+            vec![[first, local], [b"GET /reports/today HTTP/1.1\r\n", local]],
         ),
         (
             "http://127.0.0.1:{port}/start",
