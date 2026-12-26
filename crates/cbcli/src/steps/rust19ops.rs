@@ -401,7 +401,7 @@ fn scan_receipt(stdout: &str) -> Option<Vec<(&'static str, Option<i64>)>> {
 
 /// `npm run --silent scan -- --json`: its stdout and exit code, or the word
 /// for why there is none.
-fn run_scan(home: &Path, data: &Path) -> Result<(Vec<u8>, i32), &'static str> {
+fn run_scan(home: &Path, data: &Path, limit: Duration) -> Result<(Vec<u8>, i32), &'static str> {
     let mut sink = tempfile::tempfile().map_err(|_| "cannot-start")?;
     let mut command = Command::new("npm");
     command
@@ -416,7 +416,7 @@ fn run_scan(home: &Path, data: &Path) -> Result<(Vec<u8>, i32), &'static str> {
         command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
     }
     let mut child = command.spawn().map_err(|_| "cannot-start")?;
-    let Some(status) = child.wait_timeout(SCAN_TIMEOUT).ok().flatten() else {
+    let Some(status) = child.wait_timeout(limit).ok().flatten() else {
         if let Ok(group) = i32::try_from(child.id()) {
             // SAFETY: kill reads no memory; the group is the child's own.
             unsafe { libc::kill(-group, libc::SIGKILL) };
@@ -478,7 +478,7 @@ fn record_scan(
     let mut row = vec![(text("day"), text(&due.day)), (text("at"), text(&due.at))];
     let mut added = None;
     let ran = if home.join("package.json").is_file() {
-        run_scan(&home, &ctx.root.join("career-ops"))
+        run_scan(&home, &ctx.root.join("career-ops"), SCAN_TIMEOUT)
     } else {
         Err("not-installed")
     };
@@ -1514,6 +1514,36 @@ mod tests {
         };
         let store = careerbrew_vault::store::Store::new(&root, false, &keys);
         watch_scan(&ctx, &store, say);
+    }
+
+    #[test]
+    fn a_scan_past_its_limit_is_killed_and_named_timeout() {
+        assert_eq!(super::SCAN_TIMEOUT.as_secs(), 1200);
+        // `npm` comes from `PATH`, so the test runs again in a child.
+        let Ok(dir) = std::env::var("SLOW_SCAN_TEST_HOME") else {
+            use std::os::unix::fs::PermissionsExt;
+            let home = tempfile::tempdir().unwrap();
+            let npm = home.path().join("npm");
+            // The second process shows that the whole group is killed.
+            let script = "#!/bin/sh\n(sleep 4; : >\"$HOME/late\") &\nsleep 30\n";
+            std::fs::write(&npm, script).unwrap();
+            std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", home.path().display()))
+                .env("SLOW_SCAN_TEST_HOME", home.path())
+                .status()
+                .unwrap();
+            assert!(status.success());
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            assert!(!home.path().join("late").exists());
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let ran = super::run_scan(&dir, &dir, std::time::Duration::from_secs(1));
+        assert_eq!(ran, Err("timeout"));
     }
 
     #[test]
