@@ -129,7 +129,16 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url, &all, None, *deadline, allowed, None, review, false, own_proxy, false,
+                    url,
+                    &all,
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    review,
+                    Plain::Refused,
+                    own_proxy,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -152,7 +161,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    false,
+                    Plain::Refused,
                     own_proxy,
                     false,
                 )?;
@@ -178,7 +187,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    true,
+                    Plain::Allowed,
                     own_proxy,
                     false,
                 )?;
@@ -198,7 +207,16 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url, &headers, None, *deadline, allowed, None, false, false, page_proxy, false,
+                    url,
+                    &headers,
+                    None,
+                    *deadline,
+                    allowed,
+                    None,
+                    false,
+                    Plain::Refused,
+                    page_proxy,
+                    false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -231,17 +249,6 @@ impl Transport {
             Self::Network { deadline } => {
                 let target = urllib_url(url);
                 http::check_host(&target.clean, allowed)?;
-                // A proxy gets the whole address, so its host must be ASCII too.
-                if target.failure.is_none()
-                    && url.starts_with("http://")
-                    && !target.clean.is_ascii()
-                    && (proxied(&target.clean) || raw_route(url).is_some())
-                {
-                    return Err(SourceError::new(
-                        "UnicodeEncodeError",
-                        "the address is not ASCII",
-                    ));
-                }
                 // A user name makes `urllib` fail only with no proxy to take it.
                 let route = match target.failure {
                     None | Some("URLError") => raw_route(url),
@@ -253,20 +260,31 @@ impl Transport {
                 if let Some(class) = target.failure {
                     return Err(SourceError::new(class, "the address cannot be requested"));
                 }
-                let mut headers = headers.to_vec();
-                headers.extend(urllib_login(&target.clean)?);
-                let (code, reason, body) = request(
+                let mut signed = headers.to_vec();
+                signed.extend(urllib_login(&target.clean)?);
+                let answer = request(
                     &target.clean,
-                    &headers,
+                    &signed,
                     None,
                     *deadline,
                     allowed,
                     None,
                     false,
-                    true,
+                    Plain::Urllib,
                     signed_proxy,
                     false,
-                )?;
+                );
+                let (code, reason, body) = match answer {
+                    Err(error) if error.class == REDIRECTED => {
+                        if hops >= http::MAX_REDIRECTS {
+                            return Err(SourceError::connector("too many redirects"));
+                        }
+                        // The caller's headers: the next address signs in anew.
+                        let next = &error.message;
+                        return self.follow_as_urllib(next, headers, allowed, hops + 1);
+                    }
+                    other => other?,
+                };
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -328,8 +346,7 @@ impl Transport {
             return false;
         }
         let sent = url.trim().split('#').next().unwrap_or_default();
-        (http::rewritten(sent) && decodes_host(sent))
-            || matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
+        matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -389,7 +406,7 @@ impl Transport {
                     allowed,
                     Some(page),
                     false,
-                    false,
+                    Plain::Refused,
                     own_proxy,
                     false,
                 )?;
@@ -509,7 +526,7 @@ impl Transport {
             allowed,
             None,
             false,
-            false,
+            Plain::Refused,
             rule,
             true,
         )?;
@@ -564,7 +581,11 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    plain_http,
+                    if plain_http {
+                        Plain::Allowed
+                    } else {
+                        Plain::Refused
+                    },
                     rule,
                     false,
                 )?;
@@ -611,7 +632,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    false,
+                    Plain::Refused,
                     own_proxy,
                     false,
                 )?;
@@ -1077,15 +1098,6 @@ fn signed_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ure
         .transpose()
 }
 
-/// True when `urllib` sends this address to a proxy.
-fn proxied(url: &str) -> bool {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return false;
-    };
-    let authority = rest.split('/').next().unwrap_or("").to_ascii_lowercase();
-    signed_proxy(&scheme.to_ascii_lowercase(), &authority).is_ok_and(|proxy| proxy.is_some())
-}
-
 const PROXY_UNREAD: &str =
     "careerbrew cannot read this proxy setting; set HTTPS_PROXY or HTTP_PROXY to http://host:port.";
 
@@ -1098,9 +1110,11 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.split_once('#').map_or(url, |(sent, _)| sent);
     let (scheme, rest) = url.split_once("://")?;
     let netloc = rest.split(['/', '?', '#']).next()?;
-    let authority = netloc.to_ascii_lowercase();
-    let named = authority.contains('@');
-    let changed = http::rewritten(url) && !decodes_host(url);
+    // `NO_PROXY` is matched against the decoded host.
+    let authority = unquoted(netloc).to_ascii_lowercase();
+    let named = netloc.contains('@');
+    // `ureq` does not send an odd host as `urllib` does.
+    let changed = http::rewritten(url) || decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1138,8 +1152,8 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
 }
 
 /// `urllib` decodes `%xx` in a host, and its socket sends a host outside
-/// ASCII by its IDNA name. Only Python does that for a changed address.
-fn decodes_host(url: &str) -> bool {
+/// ASCII by its IDNA name (`odd_host`).
+pub(crate) fn decodes_host(url: &str) -> bool {
     let rest = url.split_once("://").map_or("", |(_, rest)| rest);
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
@@ -1192,7 +1206,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
         return Ok(None);
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = authority.to_ascii_lowercase();
+    let authority = unquoted(authority).to_ascii_lowercase();
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
@@ -1440,13 +1454,19 @@ fn tunnel_address(value: &str, unnamed: u16) -> std::result::Result<String, Prox
     let port = if port.is_empty() {
         unnamed
     } else {
-        python_int(port).parse::<u16>().map_err(|_| {
+        // `int` reads the digits of any script.
+        let port: String = port
+            .chars()
+            .map(|c| {
+                careerbrew_policy::text::decimal_value(c)
+                    .and_then(|digit| char::from_digit(digit, 10))
+                    .unwrap_or(c)
+            })
+            .collect();
+        python_int(&port).parse::<u16>().map_err(|_| {
             // `int` also reads signs, spaces and `_`; any other character
             // is `http.client.InvalidURL`, which no caller catches.
-            if !port.is_ascii() && port.chars().all(char::is_numeric) {
-                // `int` reads the digits of another script.
-                ProxyProblem::Unknown
-            } else if port
+            if port
                 .chars()
                 .all(|c| c.is_ascii_digit() || " +-_".contains(c))
             {
@@ -1539,7 +1559,7 @@ pub(crate) fn resolve(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>
 }
 
 /// `urllib.parse.unquote`: bytes that are not UTF-8 become U+FFFD.
-fn unquoted(text: &str) -> String {
+pub(crate) fn unquoted(text: &str) -> String {
     let mut parts = text.split('%');
     let mut out = parts.next().unwrap_or("").as_bytes().to_vec();
     for part in parts {
@@ -1761,6 +1781,19 @@ fn urllib_reason(error: &ureq::Transport) -> &'static str {
     "OSError"
 }
 
+/// Whether a request may use plain HTTP.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Plain {
+    Refused,
+    /// A calendar link, or a posted body.
+    Allowed,
+    /// `get_as_urllib`, which takes back a redirect that `ureq` would change.
+    Urllib,
+}
+
+/// The class of the error that carries such a redirect to `follow_as_urllib`.
+const REDIRECTED: &str = "Redirected";
+
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 #[allow(clippy::too_many_arguments)]
@@ -1772,7 +1805,7 @@ fn request(
     allowed: Option<&[String]>,
     public: Option<PublicPage>,
     no_redirect: bool,
-    plain_http: bool,
+    plain: Plain,
     rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
@@ -1794,7 +1827,7 @@ fn request(
             })?
         };
         if public.is_none()
-            && !plain_http
+            && plain == Plain::Refused
             && parsed.scheme != "https"
             && !matches!(http::policy_host(host), "127.0.0.1" | "localhost" | "::1")
         {
@@ -1853,10 +1886,21 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
+        if plain == Plain::Urllib && matches!(code, 301..=303 | 307 | 308) {
+            if let Some(next) = response.header("location").and_then(|location| {
+                // One character for each byte, as `http.client` reads it.
+                let location: String = location.bytes().map(char::from).collect();
+                proxy_send::redirected(&url, &location)
+                    .filter(|next| http::rewritten(next) || decodes_host(next))
+            }) {
+                http::redirect(&url, &urllib_url(&next).clean, &names, allowed)?;
+                return Err(SourceError::new(REDIRECTED, next));
+            }
+        }
         if (300..400).contains(&code) && body.is_none() && !no_redirect {
             if let Some(next) = response.header("location").and_then(|location| {
                 // A calendar link follows a relative target, as `urllib` does.
-                if public.is_some() || plain_http {
+                if public.is_some() || plain != Plain::Refused {
                     return ::url::Url::parse(&url)
                         .ok()?
                         .join(location)
