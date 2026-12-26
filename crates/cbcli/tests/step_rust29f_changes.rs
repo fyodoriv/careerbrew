@@ -344,6 +344,59 @@ fn a_work_turn_notes_a_company_change_like_python() {
 const GIT_SOURCE: &str =
     "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
 
+/// A home with a source and no task, goal or project takes the work turn too.
+#[test]
+fn a_turn_with_a_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-git",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let path = h.data.join("work/sources.yaml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, GIT_SOURCE).unwrap();
+    git_home(&h);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-nowork-git");
+}
+
+/// A corporate machine plans no job-hunt study, in a turn too.
+#[test]
+fn a_work_turn_on_a_corporate_machine_is_like_python() {
+    strict(NOW);
+    for (id, goals) in [
+        (
+            "rust29f-work-corporate",
+            "queue:\n- {id: g1, kind: interview, title: Synthetic loop, date: '2026-12-20', minutes_per_day: 90}\n",
+        ),
+        (
+            "rust29f-work-corporate-learn",
+            "queue:\n- {id: g1, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
+        ),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[&["init"], &["machine", "set", "corporate"], ARGS],
+            files: &[PLAIN],
+        });
+        for (rel, text) in [("work/tasks.yaml", TASKS), ("goals.yaml", goals)] {
+            let path = h.data.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        keep(&h);
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
 /// The evidence step collects a local repository. The next turn reads the
 /// cache; a turn without the cache collects again and finds nothing new.
 #[test]

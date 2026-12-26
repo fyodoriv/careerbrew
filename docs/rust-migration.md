@@ -14241,7 +14241,8 @@ A repository path may be relative, `~` or `~user`, and `authors` may be a text o
 A `~user` that the machine does not know fails that source.
 `authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
 A start or a watcher turn also runs your own GitHub connector natively.
-Any other source or connector, and a watcher turn in a home with no work, still use Python.
+A configured source counts as work, so a watcher turn in a home with a source and no task, goal or project takes the work turn.
+Any other source or connector still uses Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
@@ -14250,7 +14251,7 @@ A start and a watcher turn in the census home `used` run without Python (hosted 
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
-An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work still uses Python.
+An Outlook or `url` calendar, a team roster next to an ended meeting, or any calendar in a watcher turn in a home with no work and no source still uses Python.
 So does a calendar path that is relative or `~user`, a folder or unreadable, a file that is empty, has a byte-order mark, is not UTF-8 or that the parser refuses, and a `me` that is not a list of text.
 
 
@@ -14923,7 +14924,7 @@ The watcher and `start` pass over the sessions, loops, team, growth days, day wo
 A damaged record gives Python's answer.
 A `machine.yaml` or `work/team.yaml` that Python cannot read hands over before the first write, because Python logs a source error for it: a cut file, a value that is not a mapping, or a `team` that is a number.
 An empty file is fine, and Python reads an empty `machine.yaml` as personal.
-A corporate machine hands over, because Python drops the study blocks of a job goal there (#1995).
+A corporate machine is native too: the Rust study blocks drop job-hunt study there, as Python does (#1995).
 The check runs before every watcher turn and `start`, not only at the day log save, so a later run of the day has it too.
 A team file next to a meeting that ended today still hands over (#1995, its own ledger row).
 `day watch once` takes the work turn in the same homes as the watcher loop, so planned tasks with no project file no longer hand over.

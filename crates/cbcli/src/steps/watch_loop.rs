@@ -322,7 +322,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    if holds_work(root, &today) {
+    if work_home(ctx, &store)? {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -748,9 +748,9 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
     if !matches!(saved, Canon::Map(_)) {
         return false;
     }
-    // A corporate machine has other study blocks.
+    // The study blocks read the role; a role this cannot read is Python's.
     if rel == "machine.yaml" {
-        return crate::steps::rust28c::personal_machine(rel);
+        return careerbrew_setup::machine::role().is_ok();
     }
     rel != "work/team.yaml"
         || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {
@@ -802,16 +802,20 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    if work_home(ctx)? {
+    if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
     crate::steps::rust28c::prepare_save(ctx, true, extra)?;
     refresh::plan(ctx, &store, vault, false, true)
 }
 
-fn work_home(ctx: &Ctx) -> Option<bool> {
+/// A home with work, or with a source that the turn collects evidence from.
+fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    Some(holds_work(&ctx.root, &today))
+    Some(
+        holds_work(&ctx.root, &today)
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?,
+    )
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -821,7 +825,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = work_home(ctx)?;
+    let work = work_home(ctx, &vault.store())?;
     let extra = |rel: &str| {
         watch_extra(&ctx.root, &examples, rel)
             || (work
