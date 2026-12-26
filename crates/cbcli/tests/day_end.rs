@@ -1,7 +1,10 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
 //! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+//! The other Python answers are in `common/oracle/day_end.json`.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -263,7 +266,8 @@ fn a_first_day_end_handles_an_empty_loop_store() {
             "events": events(&root),
         })
     };
-    let python = observe(true);
+    let inputs = json!([case["files"], case["args"], case["now"]]);
+    let python = oracle::answer("empty-loop-store", inputs, || observe(true));
     assert_eq!(python["code"], 0);
     assert_eq!(observe(false), python);
 }
@@ -290,9 +294,21 @@ fn a_first_day_end_after_day_plan_matches_python() {
                 std::fs::write(root.join("work/tasks.yaml"), tasks).unwrap();
             }
             let native = native(&root, &base, case);
-            let planned = in_python(&native, ["day".as_ref(), "plan".as_ref()])
-                .output()
-                .unwrap();
+            // Python plans the day while the recorder runs. Replay plans it
+            // natively.
+            let plan = ["day".as_ref(), "plan".as_ref()];
+            let planned = if oracle::recording() {
+                in_python(&native, plan).output().unwrap()
+            } else {
+                // The same home, clock and settings as the command under test.
+                Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+                    .args(plan)
+                    .current_dir(native.get_current_dir().unwrap())
+                    .env_clear()
+                    .envs(native.get_envs().filter_map(|(k, v)| Some((k, v?))))
+                    .output()
+                    .unwrap()
+            };
             assert!(planned.status.success(), "{planned:?}");
             assert!(root.join(format!("day/plan-{day}.json")).is_file());
             let mut command = if python {
@@ -308,7 +324,9 @@ fn a_first_day_end_after_day_plan_matches_python() {
                 "events": events(&root),
             })
         };
-        let python = observe(true);
+        let inputs = json!([case["files"], case["args"], case["now"], tasks]);
+        let key = format!("after-plan-{name}-{}", tasks.is_some());
+        let python = oracle::answer(&key, inputs, || observe(true));
         assert_eq!(python["code"], 0, "{name}");
         assert_eq!(observe(false), python, "{name}");
     }

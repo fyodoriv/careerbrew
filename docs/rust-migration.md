@@ -14136,3 +14136,13 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+## Record peer, sealing and day end suites (#2247)
+
+`peer_inputs`, `sealing_boundary`, `machine_readiness` and `day_end` compare with recorded Python answers, so their replay starts no Python command.
+`day_end` still reads `fixtures/day_end.json` for its first case; the two other comparisons with live Python are now recorded.
+`day_end` after `day plan` plans the day with Python while recording and natively on replay.
+`owner_proof` runs its own setup commands with the native binary and records nothing.
+`exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
+Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
+`argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
