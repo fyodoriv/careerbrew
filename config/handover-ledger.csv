@@ -872,7 +872,7 @@ changes,"A ladder writes a field in a form that cannot be used, so correct the f
 changes,"A ladder gives a number id and a text id to competencies of equal priority, so write every id the same way.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
-day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,refuse,#2353
+day.run;day.start,"An installed company plugin is refused, so add it again or remove it with careerbrew plugin remove.",crates/cbcli/src/steps/mod.rs::refused_plugin,state,refuse,
 backup.restore,"Python restored into a folder with files and kept its own machine.yaml, and the native restore refuses it.",crates/vault/src/snapshots.rs::check_unused_destination,state,port,#2409
 day.start;day.run,"goals.yaml holds a goal that is not a mapping, so fix that goal with careerbrew data edit goals.yaml.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.run,"Python ignored a damaged jobs/search.json on a work machine, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::other_record,state,done,#2411
