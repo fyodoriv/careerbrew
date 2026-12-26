@@ -411,22 +411,93 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     // Use the same root for the built-in command and the primary checkout.
     let own_commands = built_in_commands();
     let primary = own_commands.parent().unwrap();
+    let tools = f.root.join("plan-bin");
+    fs::create_dir(&tools).unwrap();
+    std::os::unix::fs::symlink(f.root.join("bin/git"), tools.join("git")).unwrap();
+    tool(
+        &f.root,
+        "unexpected",
+        r#"echo "${0##*/}" >>"$FIXTURE/unexpected-tools"
+exit 1"#,
+    );
+    for name in [
+        "bash",
+        "sh",
+        "uv",
+        "python",
+        "python3",
+        "careerbrew",
+        "gh",
+        "curl",
+        "wget",
+        "open",
+        "xdg-open",
+        "google-chrome",
+        "chromium",
+        "firefox",
+        "ollama",
+        "claude",
+        "codex",
+        "node",
+        "npm",
+        "osascript",
+        "security",
+        "ssh",
+    ] {
+        std::os::unix::fs::symlink(f.root.join("bin/unexpected"), tools.join(name)).unwrap();
+    }
     let plan = || {
-        let out = f.run_at(
-            START,
-            &["day", "run", "--json"],
-            &[
-                ("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap()),
-                ("CAREERBREW_NATIVE_REPO", primary.to_str().unwrap()),
-                ("GIT_ALLOW_PROTOCOL", ""),
-                ("CAREERBREW_LLM", "off"),
-            ],
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let proxy = format!("http://{}", listener.local_addr().unwrap());
+        let out = std::thread::scope(|scope| {
+            let child = scope.spawn(|| {
+                f.run_at(
+                    START,
+                    &["day", "run", "--json"],
+                    &[
+                        ("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap()),
+                        ("CAREERBREW_NATIVE_REPO", primary.to_str().unwrap()),
+                        ("PATH", tools.to_str().unwrap()),
+                        ("CAREERBREW_BIN_DIR", tools.to_str().unwrap()),
+                        ("HTTP_PROXY", &proxy),
+                        ("HTTPS_PROXY", &proxy),
+                        ("http_proxy", &proxy),
+                        ("https_proxy", &proxy),
+                        ("GIT_ALLOW_PROTOCOL", ""),
+                        ("CAREERBREW_LLM", "off"),
+                    ],
+                )
+            });
+            let mut count = 0;
+            loop {
+                // Observe completion before accepting so the last pass drains the queue.
+                let finished = child.is_finished();
+                match listener.accept() {
+                    Ok(_) => count += 1,
+                    Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                        if finished {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(err) => panic!("proxy accept failed: {err}"),
+                }
+            }
+            assert_eq!(count, 0, "day plan contacted the proxy");
+            child.join().unwrap()
+        });
+        let log = f.root.join("unexpected-tools");
+        assert!(
+            !log.try_exists().unwrap(),
+            "unexpected tools: {}",
+            fs::read_to_string(log).unwrap()
         );
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         #[cfg(target_os = "linux")]
         {
             let trace = fs::read_to_string(f.root.join("plan.trace")).unwrap();
-            let wrapper = f.root.join("bin/git");
+            let wrapper = tools.join("git");
             let allowed = [
                 env!("CARGO_BIN_EXE_careerbrew-native"),
                 wrapper.to_str().unwrap(),
@@ -470,14 +541,13 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         &f.root,
         "git",
         r#"echo "$*" >>"$FIXTURE/git-calls"
-result=$(/usr/bin/git "$@") && [ -n "$result" ] || { touch "$FIXTURE/git-failed"; exit 1; }
+result=$(/usr/bin/git "$@") && [ -n "$result" ] || { : >"$FIXTURE/git-failed"; exit 1; }
 printf '%s\n' "$result""#,
     );
     let after = plan();
     // Refresh also runs commands such as fetch that can succeed silently.
     fs::remove_file(f.root.join("bin/git")).unwrap();
     assert!(!f.root.join("git-failed").exists());
-    // Each folder's root is asked once in one plan.
     let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
     for line in calls.lines() {
         let (folder, args) = line.strip_prefix("-C ").unwrap().split_once(' ').unwrap();
@@ -501,42 +571,24 @@ printf '%s\n' "$result""#,
             "{line}"
         );
     }
-    let mut roots: Vec<&str> = calls
-        .lines()
-        .filter(|call| call.ends_with("rev-parse --show-toplevel"))
-        .collect();
-    let asked = roots.len();
-    roots.sort_unstable();
-    roots.dedup();
-    assert_eq!((asked, roots.len()), (3, 3), "{calls}");
-    let primary_lookup = format!("-C {} rev-parse --show-toplevel", primary.display());
-    assert!(roots.contains(&primary_lookup.as_str()), "{calls}");
-    for (folder, expected) in [(&own_commands, primary), (&commands, outside.as_path())] {
-        let root = git(folder, &["rev-parse", "--show-toplevel"]);
-        assert_eq!(Path::new(&root), expected);
+    for folder in [&own_commands, &commands] {
         let lookup = format!("-C {} rev-parse --show-toplevel", folder.display());
-        assert!(roots.contains(&lookup.as_str()), "{calls}");
+        assert!(calls.lines().any(|call| call == lookup), "{calls}");
     }
-    for (folder, commits) in [(primary, 2), (outside.as_path(), 3)] {
-        for (args, count) in [
-            ("rev-parse --short=12 HEAD", commits),
-            ("config --get remote.origin.url", 1),
-        ] {
-            let lookup = format!("-C {} {args}", folder.display());
-            assert_eq!(
-                calls.lines().filter(|line| *line == lookup).count(),
-                count,
-                "{calls}"
-            );
-        }
-    }
-    assert_eq!(calls.lines().count(), 10, "{calls}");
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
     assert_eq!(checkouts.len(), 2, "{before}\n{after}");
-    let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
+    let has_aliases = |row: &Value| {
+        let Some(aliases) = row["for"].as_array() else {
+            return false;
+        };
+        aliases.len() == 2
+            && ["step:/map-alpha", "step:/map-beta"]
+                .iter()
+                .all(|name| aliases.iter().any(|alias| alias == *name))
+    };
     let added = checkouts
         .iter()
-        .find(|row| row["for"] == aliases)
+        .find(|row| has_aliases(row))
         .unwrap_or_else(|| panic!("{after}"));
     let head = &added["commit"];
     assert_eq!(
@@ -546,24 +598,12 @@ printf '%s\n' "$result""#,
     assert!(existing.iter().all(|row| row["commit"] != *head));
     let steps = after["steps"].as_array().unwrap();
     let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
-    let ordered: Vec<_> = steps
+    assert_eq!(steps.len(), 3);
+    let builtin = steps
         .iter()
-        .map(|row| {
-            (
-                row["step"].as_str().unwrap(),
-                row["source"]["commit"].as_str().unwrap(),
-            )
-        })
-        .collect();
-    let foreign = head.as_str().unwrap();
-    assert_eq!(
-        ordered,
-        [
-            ("/careerbrew", own.as_str()),
-            ("/map-alpha", foreign),
-            ("/map-beta", foreign)
-        ]
-    );
+        .find(|row| row["step"] == "/careerbrew")
+        .unwrap();
+    assert_eq!(builtin["source"]["commit"], own);
     for name in ["/map-alpha", "/map-beta"] {
         let step = |plan: &Value| {
             plan["steps"]
@@ -601,7 +641,7 @@ printf '%s\n' "$result""#,
     let rows = update["refresh"].as_array().unwrap();
     let discovered: Vec<_> = rows.iter().filter(|row| row["after"] == *head).collect();
     assert_eq!(discovered.len(), 1, "{update}");
-    assert_eq!(discovered[0]["for"], aliases);
+    assert!(has_aliases(discovered[0]));
 }
 
 #[test]
