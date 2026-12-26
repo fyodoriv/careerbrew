@@ -8,9 +8,7 @@ mod common;
 mod oracle;
 use oracle::{assert_same, compare_live, prepare_setup};
 
-use common::{
-    assert_refused_unwritten, fake_tools, strict, synthetic_index, with_env, Home, Setup,
-};
+use common::{fake_tools, observe, strict, synthetic_index, with_env, Home, Setup, Side};
 
 const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -230,27 +228,119 @@ fn day_send_with_an_impact_record_matches_python() {
     );
 }
 
-/// An impact whose values the draft could print another way goes to Python
-/// before anything is written.
-#[test]
-fn day_send_hands_over_an_impact_that_is_not_text_before_any_write() {
-    strict(NOW);
-    for (id, value) in [
-        ("h2171-impact-time", "{at: 2026-11-30T08:30:00+00:00}"),
-        ("h2171-impact-date", "{at: 2026-11-30}"),
-        ("h2171-impact-inf", "{result: .inf}"),
-        ("h2171-impact-nan", "{result: .nan}"),
-        ("h2171-impact-text", "fewer synthetic pages"),
-    ] {
-        let tasks = format!(
-            "tasks:\n- {{id: t001, title: Ship the synthetic report, status: open, impact: 3, \
+/// One open task of the plan and one measured today, with the given records.
+fn impact_home(id: &'static str, expected: &str, measured: &str) -> common::Home {
+    let task = |id: &str, status: &str, record: String| {
+        format!(
+            "- {{id: {id}, title: Ship the synthetic report {id}, status: {status}, impact: 3, \
              urgency: 3, estimate_h: 1.0, competencies: [], due: null, source: user, why: '', \
-             added_at: '2026-11-27T09:00:00+00:00', links: [], expected_impact: {value}}}\n"
-        );
-        let files: &'static [(&'static str, &'static str)] =
-            Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
-        let h = home(id, &[], files);
-        assert_refused_unwritten(&h, &["day", "send"], value);
-        assert_refused_unwritten(&h, &["day", "send", "--yes"], value);
+             added_at: '2026-11-27T09:00:00+00:00', links: [], {record}}}\n"
+        )
+    };
+    let tasks = format!(
+        "tasks:\n{}{}",
+        task("t001", "open", format!("expected_impact: {expected}")),
+        task("t002", "done", format!("measured_impact: {measured}")),
+    );
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+    home(id, &[], files)
+}
+
+/// The report prints `str()` of each value it reads (day/log.py, `_why`), so
+/// a number, a date, a list or a map is served as Python prints it.
+#[test]
+fn day_send_prints_an_impact_that_is_not_text_as_python_does() {
+    strict(NOW);
+    let measured = "{result: pages fell, evidence: [a], at: '2026-11-30T08:30:00+00:00'}";
+    for (number, (expected, measured)) in [
+        ("{at: 2026-11-30T08:30:00+00:00}", measured),
+        (
+            "{who: [the team, 2, 1.5, true, null, 2026-12-01]}",
+            measured,
+        ),
+        (
+            "{who: {b: 1, a: it's}, hypothesis: 0.1, metric: 2027-01-01}",
+            measured,
+        ),
+        ("{who: 12, hypothesis: .inf, metric: .nan}", measured),
+        ("{who: false, hypothesis: [], metric: 0}", measured),
+        ("null", "{result: 7, evidence: [a], at: 2026-01-01}"),
+        (
+            "null",
+            "{result: pages fell, evidence: abc, at: 2026-11-30}",
+        ),
+        (
+            "null",
+            "{result: pages fell, evidence: {a: 1, b: 2}, at: 2026-11-30 08:30:00}",
+        ),
+        ("[]", "''"),
+        (
+            "{who: [2026-12-01 08:30:00, 2026-12-01T08:30:05.5Z], \
+             hypothesis: {from: 2026-12-01T08:00:00+05:30}, metric: [2026-12-01T00:00:00-05:00]}",
+            measured,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = Box::leak(format!("h2171-impact-{number}").into_boxed_str());
+        let h = impact_home(id, expected, measured);
+        assert_same(&h, &["day", "send"], true, expected);
+        assert_same(&h, &["day", "send", "--yes"], true, expected);
+    }
+}
+
+/// `.get` on a text, `len` of a number and `join` of a number each stop
+/// Python, so native names the record and sends nothing.
+#[test]
+fn day_send_names_an_impact_record_python_stops_on() {
+    strict(NOW);
+    let today = "'2026-11-30T08:30:00+00:00'";
+    for (number, (expected, measured)) in [
+        ("fewer synthetic pages", "null".to_owned()),
+        ("null", "[1]".to_owned()),
+        ("null", format!("{{result: 7, at: {today}}}")),
+        (
+            "null",
+            format!("{{result: fell, evidence: 3, at: {today}}}"),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = Box::leak(format!("h2171-crash-{number}").into_boxed_str());
+        let h = impact_home(id, expected, &measured);
+        for args in [&["day", "send"][..], &["day", "send", "--yes"]] {
+            assert_ne!(
+                oracle::control(&h, args).code,
+                Some(0),
+                "{expected} {measured}"
+            );
+            let native = observe(&h, args, &Side::Native);
+            assert_eq!(
+                native.code,
+                Some(2),
+                "{expected} {measured}: {}",
+                native.stdout
+            );
+            assert!(
+                native
+                    .stdout
+                    .contains("expected_impact or measured_impact that the day report cannot read")
+                    && native.stdout.contains("nothing was sent"),
+                "{expected} {measured}: {}",
+                native.stdout
+            );
+            // No day log, no plan and no send mark.
+            assert!(
+                !native
+                    .files
+                    .iter()
+                    .any(|row| row.starts_with("day/work-") || row.starts_with("day/pm-sent-")),
+                "{expected} {measured}: {:?}",
+                native.files
+            );
+        }
     }
 }

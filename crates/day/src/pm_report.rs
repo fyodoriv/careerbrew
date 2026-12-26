@@ -6,6 +6,7 @@
 //! No state: each call reads its arguments and the data root. `report`
 //! writes what Python writes: the day's shown draft, after every check, so
 //! an error leaves no file.
+use crate::impact;
 use crate::log_detail::{self, Group};
 use crate::pm_text::{self, Ticket};
 use crate::promises::view::{self, Workdays};
@@ -14,7 +15,7 @@ use crate::{
     store_read_text, strip, text, truthy, value_error, Result,
 };
 use careerbrew_career::py::Re;
-use careerbrew_projects::{priorities, projects};
+use careerbrew_projects::projects;
 use chrono::NaiveDate;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,6 +74,15 @@ fn hand_over(what: &str) -> crate::DayError {
 
 fn raises(what: &str) -> crate::DayError {
     crate::DayError::new(PYTHON_RAISES, format!("Python raises on {what}"))
+}
+
+pub(crate) fn impact_raises() -> crate::DayError {
+    raises(impact::CRASH)
+}
+
+/// True when Python would raise on a task's impact record.
+pub fn is_impact_crash(error: &crate::DayError) -> bool {
+    error.message.contains(impact::CRASH)
 }
 
 /// Python cannot iterate null, a number or a bool: a TypeError.
@@ -330,7 +340,7 @@ fn build_in(
     let task_rows = if let Some(tasks) = staged.tasks {
         tasks
     } else {
-        saved_tasks = priorities::load(root)?;
+        saved_tasks = impact::tasks(root)?;
         &saved_tasks
     };
     for task in task_rows {
@@ -418,10 +428,10 @@ fn build_in(
     let day = day_of(d)?;
     if let Some(day) = day {
         let wanted = day.to_string();
-        for t in priorities::load(root)? {
+        for t in impact::tasks(root)? {
             let measured = map(&t, "measured_impact");
             if truthy(Some(measured)) && !measured.is_object() {
-                return Err(hand_over("measured_impact"));
+                return Err(raises(impact::CRASH));
             }
             let at = field(measured, "at").map_or(Ok(String::new()), |at| shown(Some(at)))?;
             if at.chars().take(10).collect::<String>() != wanted
@@ -432,6 +442,10 @@ fn build_in(
             let title = need_str(&t, "title")?;
             let label = pm_text::label(&json!({"project": ""}), title, &ticket);
             let line = groups.at(label);
+            // Python joins the results of a line, so each must be text.
+            if field(measured, impact::NOT_TEXT).is_some() {
+                return Err(raises(impact::CRASH));
+            }
             line.parts
                 .impact
                 .push(need_str(measured, "result")?.to_owned());

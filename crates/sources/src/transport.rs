@@ -829,18 +829,32 @@ fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq:
 
 /// `tunnel_rule` over this process and this machine.
 fn tunnel_for(authority: &str) -> std::result::Result<Option<String>, ProxyProblem> {
+    let env = proxy_variables(std::env::vars_os())?;
+    tunnel_rule(&env, &system_settings, authority)
+}
+
+/// The `*_proxy` variables. Only the two that an https page reads must be
+/// UTF-8: another one counts as set, whatever its bytes are.
+fn proxy_variables(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+) -> std::result::Result<Vec<(String, String)>, ProxyProblem> {
     let mut env = Vec::new();
-    for (name, value) in std::env::vars_os() {
+    for (name, value) in vars {
         let Ok(name) = name.into_string() else {
             continue;
         };
-        if !name.to_ascii_lowercase().ends_with("_proxy") {
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with("_proxy") {
             continue;
         }
-        let value = value.into_string().map_err(|_| ProxyProblem::Unknown)?;
+        let value = if matches!(lower.as_str(), "https_proxy" | "no_proxy") {
+            value.into_string().map_err(|_| ProxyProblem::Unknown)?
+        } else {
+            value.to_string_lossy().into_owned()
+        };
         env.push((name, value));
     }
-    tunnel_rule(&env, &system_settings, authority)
+    Ok(env)
 }
 
 /// Why a proxy setting cannot be used for a page.
@@ -967,18 +981,13 @@ fn tunnel_address(value: &str) -> std::result::Result<String, ProxyProblem> {
             format!("z{}", bytes.collect::<String>())
         });
         format!("{:032x}{zone}{IPV6_NAME}", u128::from(ip))
-    } else if inner.is_some() {
-        match name.parse::<std::net::Ipv4Addr>() {
-            Ok(ip) => ip.to_string(),
-            Err(_) => return Err(ProxyProblem::Unknown),
-        }
-    } else if server.is_empty() && cfg!(target_os = "macos") {
+    } else if name.is_empty() && cfg!(target_os = "macos") {
         // macOS resolves an empty host to this machine.
         "localhost".to_owned()
-    } else if server.is_empty() || server.contains([':', '[', '/']) {
+    } else if name.is_empty() || name.contains([':', '[', '/']) {
         return Err(ProxyProblem::Unknown);
     } else {
-        server.to_owned()
+        name.to_owned()
     };
     // `urllib` sends credentials only with a user and a password.
     let login = match credentials.and_then(|text| text.split_once(':')) {
@@ -2011,6 +2020,7 @@ mod tests {
                 "fe800000000000000000000000000001z656e30.ipv6.invalid:8080",
             ),
             ("[127.0.0.1]:1", "127.0.0.1:1"),
+            ("http://[localhost]:8080", "localhost:8080"),
             // `int()` reads spaces, a sign and `_`.
             ("http://127.0.0.1: +0_9 ", "127.0.0.1:9"),
         ] {
@@ -2044,6 +2054,21 @@ mod tests {
             resolve("00000000000000000000000000000001.ipv6.invalid:8080").unwrap(),
             ["[::1]:8080".parse().unwrap()]
         );
+    }
+
+    #[test]
+    fn only_the_proxy_variables_a_page_reads_must_be_utf8() {
+        use std::os::unix::ffi::OsStringExt;
+        let read = |name: &str| {
+            let value = std::ffi::OsString::from_vec(vec![0xff]);
+            proxy_variables(std::iter::once((name.into(), value)))
+        };
+        assert_eq!(
+            read("FTP_PROXY"),
+            Ok(vec![("FTP_PROXY".to_owned(), "\u{fffd}".to_owned())])
+        );
+        assert_eq!(read("https_proxy"), Err(ProxyProblem::Unknown));
+        assert_eq!(read("NO_PROXY"), Err(ProxyProblem::Unknown));
     }
 
     /// `_scproxy` needs no port and no tool, and takes any host name.
