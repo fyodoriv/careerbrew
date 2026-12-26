@@ -46,7 +46,8 @@ Tell the person, in your own short words:
 - what they need: git, a few minutes, network for the first install, and
   Node.js for the web app (optional). [uv](https://docs.astral.sh/uv/) is
   needed only for the Python install ([Without uv](#without-uv-and-rust)),
-- what will change: a `.venv` in the clone, the built web app in `web/dist`,
+- what will change: a `.venv` in the clone (not when a released program is
+  used), the built web app in `web/dist`,
   the built native program in `target/` (when Rust is installed),
   and their data root (`<DIR>/private`, or `$CAREERBREW_HOME`). Data records
   are encrypted at rest (`docs/privacy.md` lists the plaintext exceptions). Outside the clone, the install writes the data key
@@ -123,7 +124,7 @@ On a machine with no `uv`, the install needs no Python and no Rust:
 - A release that is older than a program you built yourself never replaces it.
   A program built from a commit that is not on `main` gives way to a release
   made after the build.
-  For a local build, the time that counts is the time of its commit.
+  The release's commit time is compared with the time the local program file was written.
 - With `git config careerbrew.allowDownload true`, a machine downloads even when its role is corporate or cannot be read.
 - A sealed `private/machine.yaml` with no program to read it downloads nothing.
   On a personal machine run `scripts/install.sh --role personal`.
@@ -245,7 +246,8 @@ From now on, extend careerbrew instead of building local copies.
 
 ## 7. Start careerbrew for the first time
 
-Run `/careerbrew` (or `uv run careerbrew` in the clone). It starts the
+Run `/careerbrew` (or `careerbrew`; `uv run careerbrew` in the clone when there
+is no such command). It starts the
 watcher and the web app, refreshes, and prints what needs the person:
 questions, proposals, and the next action. Walk the person through that
 first screen, one item at a time: answer the questions with them, show the
@@ -257,11 +259,11 @@ work tool, or `careerbrew init` and `careerbrew data edit profile.yaml`).
 Tell the person:
 
 - the next step the install printed (connect a work tool, then open the web
-  app); `uv run careerbrew` starts everything and prints what needs them; on a
+  app); `careerbrew` starts everything and prints what needs them; on a
   corporate machine, follow
   [docs/corporate-machine.md](docs/corporate-machine.md) until
-  `uv run careerbrew machine ready` says `corporate readiness: N/N`,
-- `uv run careerbrew actions` lists every action, and the web app runs each
+  `careerbrew machine ready` says `corporate readiness: N/N`,
+- `careerbrew actions` lists every action, and the web app runs each
   one too,
 - list anything in the install or the doctor that could work better, and
   offer an issue or a PR for each one,
@@ -286,7 +288,8 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-`~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+A new install with `uv` and a released program writes the native `careerbrew` command.
+In Python mode, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
 To start the built native program instead:
 
 1. Build it: `scripts/build-native.sh`.

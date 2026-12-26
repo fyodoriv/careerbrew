@@ -857,6 +857,19 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
                 }
+                // 64: the program hands this refresh to Python (#2482).
+                if !good
+                    && name == "plugins"
+                    && program_only
+                    && detail.starts_with("exit code 64")
+                    && which("uv").is_some()
+                {
+                    let python = ["uv", "run", "careerbrew", "plugin", "refresh"];
+                    (good, detail) = careerbrew_setup::preflight::repair_detail(
+                        &python.map(String::from),
+                        &repo,
+                    );
+                }
                 repairs.push((name.to_owned(), good, detail));
                 // The day runs without a new program or new pages.
                 if !good && !optional(name) {

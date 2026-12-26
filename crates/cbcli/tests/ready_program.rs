@@ -651,14 +651,17 @@ fn a_normal_install_and_its_refresh_run_nothing_through_uv() {
     machine.install();
     let calls = || std::fs::read_to_string(&log).unwrap_or_default();
     assert_eq!(calls(), "");
-    let done = machine
-        .command(machine.checkout.join("target/release/careerbrew-native"))
-        .args(["day", "start", "--update-only", "--json"])
-        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
+    // A new person gets the program's own launcher, so the routes that the
+    // install names need no uv either.
+    machine
+        .command("bash")
+        .arg("scripts/doctor.sh")
         .output()
         .unwrap();
-    let said = text(&done);
-    assert!(done.status.success(), "{said}");
+    assert!(std::fs::read_to_string(machine.launcher())
+        .unwrap()
+        .contains("\nmode=native\n"));
+    let said = machine.careerbrew(&["day", "start", "--update-only", "--json"]);
     assert!(
         said.contains("\"check\": \"plugins\", \"ok\": true"),
         "{said}"
@@ -694,6 +697,14 @@ fn a_download_that_stops_halfway_is_fetched_again() {
         .join("target/release/careerbrew-native")
         .exists());
     std::fs::remove_file(mv).unwrap();
+    // Newer than every release, as a program built here would be: only the
+    // marker can say that it is a download.
+    std::fs::File::options()
+        .write(true)
+        .open(machine.checkout.join("target/release/careerbrew-native"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(86_400))
+        .unwrap();
     let done = get();
     assert!(done.status.success(), "{}", text(&done));
     assert!(
