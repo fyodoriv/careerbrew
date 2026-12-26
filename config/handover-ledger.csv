@@ -843,6 +843,7 @@ start,"Start in a home whose settings hold the PM email, your own /work steps or
 start;day.watch,"A start or a watcher turn in a home with an active job search (jobs/search.json).",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#1995
 work.focus;day.pm-grade;day.send,"A saved goal, calendar, project, task, evidence note, plan, day log or work-day record of these commands is damaged, or work focus has a level the ladder does not have, so Python stops on it or reads it another way.",crates/cbcli/src/steps/rust28c_inputs.rs::readable,state,port,#2073
 day.next;day.plan;day.log;day.end,"A saved evidence, task, goal, project, inbox, handoff, session or plan file holds a value Python stops on, so fix the named file with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust28c.rs::day_input_stop,rare,refuse,
+day.plan;day.next,The data folder does not exist yet.,crates/cbcli/src/steps/rust16.rs::short_home,state,done,#2512
 day.start;day.run,"goals.yaml holds a queue that is not a list of goals, so fix it with careerbrew data edit goals.yaml or restore it from a good backup.",crates/cbcli/src/steps/rust29o_day_run.rs::goals_stop,rare,refuse,
 day.inbox,"List the inbox with inbox_expire_done set in settings.yaml.",crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2208
 day.inbox,"List the inbox with a plugin suggestion that is done elsewhere.",crates/cbcli/src/steps/rust13.rs::complete_proposals,normal,done,#2208
