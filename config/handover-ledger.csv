@@ -572,7 +572,7 @@ GET /api/time-saved,"Time saved cannot be counted, so check settings.yaml and lo
 POST /api/actions/*,"The careerbrew program beside the web server cannot start, so reinstall careerbrew.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/actions/*,"The action stopped before it finished, so check what it changed before you run it again.",crates/web/src/actions_run.rs::post,state,refuse,
 POST /api/config,"A hand-made request sends a decimal, list or object, so send the setting key and value as text.",crates/web/src/views.rs::config_post,rare,refuse,
-POST /api/config,"A hand-typed work_steps JSON list does not parse, so correct it and save it again.",crates/web/src/views.rs::config_post,rare,done,#2088
+POST /api/config,"A hand-typed work_steps JSON list does not parse, so correct it and save it again.",crates/web/src/views.rs::config_post,rare,refuse,
 day.sessions-page,"The sessions page cannot be built or saved, so check settings.yaml, the day folder, out/reports and installed plugins with careerbrew data show.",crates/cbcli/src/steps/rust28e2.rs::run,rare,refuse,
 day.sessions-page,"input: holds a control character, a repeated key or an unreadable number, so remove it and retry.",crates/cbcli/src/steps/rust28e2.rs::run,rare,refuse,
 metrics.field,"The field report cannot be built, so check settings.yaml, logs/events.jsonl, field-salt and out/field.json with careerbrew data show.",crates/cbcli/src/steps/rust28e.rs::run,rare,refuse,

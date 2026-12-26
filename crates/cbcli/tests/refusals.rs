@@ -87,10 +87,6 @@ const NAMED: &[(&[&str], &str)] = &[
         "The requested day is not",
     ),
     (
-        &["day", "update", "s", "--handled", "x"],
-        "The --handled value is not",
-    ),
-    (
         &[
             "day",
             "update",

@@ -276,6 +276,18 @@ fn legacy_home() -> (Home, String, std::path::PathBuf) {
 }
 
 #[test]
+fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
+    let (home, path, _) = legacy_home();
+    fs::write(home.base.join("refuse"), "").unwrap();
+    let source = home.base.join("source");
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("could not finish installing"), "{out}{err}");
+    assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
+}
+
+#[test]
 fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     let (home, path, legacy) = legacy_home();
     let env = [
@@ -296,12 +308,7 @@ fn an_old_command_copy_is_archived_only_when_its_source_proves_it() {
     let add = ["plugin", "add", source.to_str().unwrap()];
     let refresh = ["plugin", "refresh"];
     let remove = ["plugin", "remove", "acme"];
-    let refuse = home.base.join("refuse");
 
-    // A deployer that fails is not a success of the plugin.
-    fs::write(&refuse, "").unwrap();
-    run(&add, "common command sync failed");
-    fs::remove_file(&refuse).unwrap();
     run(&add, "");
 
     let installed = home.data.join("plugins/acme/commands/acme-checkup.md");
