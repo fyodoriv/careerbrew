@@ -15052,3 +15052,12 @@ A file that cannot be opened and is no folder, such as one with no read permissi
 - **Pivot**: more than 40 net lines of product code; then keep the hand-over.
 - **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Weekly numbers over evidence with no time (#1835)
+
+A plugin command can write an evidence row with no `at`.
+When every kept row lacks one, Python's review raises `ValueError` on the evidence freshness.
+The watcher catches it, logs `metrics.weekly.skip` and writes the week's numbers with no KEEP share.
+The watcher turn now does the same natively.
+It first reads every metric that Python computes before the freshness, so no other error is named `ValueError`.
+`careerbrew review` itself still hands this input over.

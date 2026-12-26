@@ -20,7 +20,7 @@ use careerbrew_reports::review::{
     get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
     Iso, Num, Pairs, Reader,
 };
-use careerbrew_reports::run::{evaluate, record};
+use careerbrew_reports::run::{evaluate, raises_on_untimed_evidence, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -128,7 +128,9 @@ fn review(
 ) -> Option<Option<Num>> {
     let Some(review) = evaluate(r, vault, clock, repo) else {
         // Left out only where Python leaves it out; any other input stops.
-        let error = review_error(r, repo)?;
+        let error = review_error(r, repo).or_else(|| {
+            raises_on_untimed_evidence(r, vault, clock, repo).then_some("ValueError")
+        })?;
         if effects {
             careerbrew_tutor::emit(
                 &r.root,

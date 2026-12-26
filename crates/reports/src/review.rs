@@ -483,7 +483,26 @@ fn target_level(r: &Reader, vault: &Context) -> Option<String> {
 /// `promo_coverage`, `gap_closure`, `estimate_ratio` and
 /// `evidence_freshness_days`, from `metrics.jsonl` and the evidence log.
 pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
-    let at = clock.at;
+    match freshness(r, clock, upkeep_rows(r, clock)?)? {
+        Freshness::Metrics(out) => Some(out),
+        Freshness::Untimed => None,
+    }
+}
+
+/// Whether kept evidence rows exist and all lack a time, with every metric
+/// before theirs readable: Python's `max` of no time raises ValueError.
+pub fn untimed_evidence(r: &Reader, clock: &Clock) -> bool {
+    let read = upkeep_rows(r, clock).and_then(|out| freshness(r, clock, out));
+    matches!(read, Some(Freshness::Untimed))
+}
+
+enum Freshness {
+    Metrics(Metrics),
+    Untimed,
+}
+
+/// The upkeep metrics that come before the evidence freshness.
+fn upkeep_rows(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let mut out = Metrics::new();
     let metric_rows = r.rows(&r.path("metrics.jsonl"))?;
     let of = |name: &str| {
@@ -530,7 +549,11 @@ pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
         }
     }
     out.push(("estimate_ratio", median(&mut ratios)));
+    Some(out)
+}
 
+fn freshness(r: &Reader, clock: &Clock, mut out: Metrics) -> Option<Freshness> {
+    let at = clock.at;
     let evidence = r.rows(&r.path("work/evidence.jsonl"))?;
     let freshness = if evidence.is_empty() {
         None
@@ -547,9 +570,12 @@ pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
                 Some(_) => return None,
             }
         }
-        let micros = (at - latest?).num_microseconds()?;
+        let Some(latest) = latest else {
+            return Some(Freshness::Untimed);
+        };
+        let micros = (at - latest).num_microseconds()?;
         Some(Num::Float(round(micros as f64 / 1e6 / 86400.0, 1)))
     };
     out.push(("evidence_freshness_days", freshness));
-    Some(out)
+    Some(Freshness::Metrics(out))
 }
