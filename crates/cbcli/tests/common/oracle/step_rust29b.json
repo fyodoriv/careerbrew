@@ -220,7 +220,7 @@
       "served": true,
       "start": "a32a28ec2a3825cb4383d5e2d9939014125f341d32009947b983aaf8eb2ca043"
     },
-    "device_sign_in_and_feed_rules_stay_with_python#0": {
+    "device_sign_in_and_feed_rules_run_natively#0": {
       "args": [
         "work",
         "collect"
@@ -245,7 +245,7 @@
       "served": true,
       "start": "31e9f4ba2a380c4a36808edaa9dd573c2bca960cbf8dce8ca7c4a040e2eced24"
     },
-    "device_sign_in_and_feed_rules_stay_with_python#1": {
+    "device_sign_in_and_feed_rules_run_natively#1": {
       "args": [
         "work",
         "collect"
