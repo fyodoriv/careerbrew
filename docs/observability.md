@@ -405,7 +405,8 @@ The shell checkup reads telemetry through `__telemetry-brief` even when a projec
 It uses the release program for the page setting and HTML, with `scripts/native.sh` as the native fallback for an absent or older program.
 A failed HTML write is final. Only exit 64 permits another renderer attempt.
 The launcher skips the release that returned 64. With no pinned Rust, set `CAREERBREW_NATIVE_BIN` to a compatible installed build or update with `scripts/native-program.sh`.
-The report scripts do not install updates. If no renderer can run, the checkup prints its sections as text.
+The report scripts do not install updates. If the native launcher also exits 64, the requested HTML file contains recovery steps without any log or title text.
+This plain page does not enter the report history. A write error still makes the checkup print the sections as text.
 The shell cases in `map_2531_run_pages.rs` cover page output, P0 lookup failures, wrap-up actions, text mode and telemetry privacy.
 
 For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.

@@ -21,4 +21,19 @@ if [ -x "$native" ]; then
   [ "$code" = 64 ] || exit "$code"
   export CAREERBREW_REJECTED_RENDERER="$native"
 fi
-exec bash "$root/scripts/native.sh" __report-html html "$@"
+code=0
+bash "$root/scripts/native.sh" __report-html html "$@" || code=$?
+[ "$code" = 64 ] || exit "$code"
+[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || exit 2
+
+# Both renderers declined before writing. Never copy unredacted input into this page.
+mkdir -p -- "$(dirname -- "$3")"
+cat >"$3" <<'HTML'
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Checkup report unavailable</title>
+<h1>Checkup report unavailable</h1>
+<p>No compatible renderer could produce the full report. The installed program may be too old or the home folder may be unknown.</p>
+<p>Check HOME and CAREERBREW_HOME, run <code>scripts/native-program.sh</code> to update the program, then repeat the checkup.</p>
+</html>
+HTML
+printf 'page: %s\nFull report unavailable. See the page for recovery steps.\n' "$3"

@@ -467,21 +467,25 @@ fn the_script_retries_only_an_early_handoff_through_the_native_launcher() {
             .env("RELEASE_CODE", code)
             .args([
                 "scripts/report-html.sh",
-                "test report",
+                "private-title-canary",
                 "run.log",
-                "copy.html",
+                "out/copy.html",
             ])
             .output()
             .unwrap()
     };
     assert_eq!(render("1", true).status.code(), Some(1));
+    assert!(!home.path("repo/out/copy.html").exists());
     let refused = render("64", false);
-    assert_eq!(refused.status.code(), Some(64), "{refused:?}");
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("scripts/native-program.sh"));
-    assert!(!home.path("repo/copy.html").exists());
+    assert!(refused.status.success(), "{refused:?}");
+    assert!(said(&refused).starts_with("page: out/copy.html\n"));
+    let recovery = home.read("repo/out/copy.html");
+    assert!(recovery.contains("No compatible renderer"));
+    assert!(recovery.contains("scripts/native-program.sh"));
+    assert!(!recovery.contains("private-title-canary") && !recovery.contains("checkup: healthy"));
     let output = render("64", true);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert!(home.read("repo/copy.html").contains("status-ok"));
+    assert!(home.read("repo/out/copy.html").contains("status-ok"));
     assert!(!home.path("repo/unexpected").exists());
     assert_eq!(home.read("repo/attempts"), "call\ncall\ncall\n");
 }
