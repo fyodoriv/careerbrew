@@ -778,6 +778,7 @@ changes,"A promotion replan with a model route, ladder name or plugin file outsi
 changes,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes;work.promo,"A promotion replan or work promo with a ladder that writes window_months, expect or effort as text",crates/cbcli/src/steps/rust25.rs::document_ladder,state,done,#1835
+changes,"A promotion replan with a ladder name that holds a slash, or a ladder text field written as a list or a decimal number",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
 changes,"A promotion replan with a ladder name that holds a slash, or a ladder field in another form that the native checks refuse",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
 changes,"A promotion replan whose ladder or level name holds spaces or brackets",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
@@ -814,6 +815,7 @@ checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_ch
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#1835
 work.project.check,"Run check --since on a source saved as a link with a /. or %2e path, a backslash, two #, non-ASCII text, a character the sender encodes, a user name or an unusual host, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
+work.project.check,"Run check --since, with no --ref or the exact saved ref, on a source saved as a link with letters outside ASCII after the host, or a path part that only starts with a dot",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,done,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835

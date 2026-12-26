@@ -3074,6 +3074,27 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
+/// False when a mapping anywhere in `value` has more than one key.
+fn one_order(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Array(items) => items.iter().all(one_order),
+        Value::Object(map) => map.len() <= 1 && map.values().all(one_order),
+        _ => true,
+    }
+}
+
+/// Every mapping key in the value is text.
+fn text_keys(value: &Canon) -> bool {
+    match value {
+        Canon::List(items) => items.iter().all(text_keys),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && text_keys(value)),
+        _ => true,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -3086,18 +3107,20 @@ fn document_ladder(
 ) -> std::result::Result<serde_json::Value, Option<&'static str>> {
     use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
-    // `str(value)`.
-    // A float, a list or a mapping prints in another way here, so Python
-    // keeps it.
+    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
+    // `str(value)`. A mapping of two or more keys loses its order here, and an
+    // empty value counts as no text to Python's `or`, so Python keeps those.
     let said = |value: &Value| match value {
         Value::String(text) => Ok(text.clone()),
         Value::Null => Ok("None".to_owned()),
         Value::Bool(true) => Ok("True".to_owned()),
         Value::Bool(false) => Ok("False".to_owned()),
         Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
+        other if !falsy(other) && one_order(other) => Ok(super::rust19levels::py_str(
+            &careerbrew_setup::value::to_canon(other),
+        )),
         _ => Err(None),
     };
-    let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
     // `int` and `float` stop on these.
     let no_number =
         |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
@@ -3110,6 +3133,21 @@ fn document_ladder(
         let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
         if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
             return Err(None);
+        }
+        // `from_canon` writes every key as text, and Python prints the key
+        // as it is.
+        for (_, value) in pairs.iter().filter(|(key, _)| comps(key)) {
+            let Canon::List(list) = value else { continue };
+            for comp in list {
+                let Canon::Map(fields) = comp else { continue };
+                let printed = |key: &Canon| matches!(key, Canon::Str(key) if ["how_to_close", "descriptions", "examples"].contains(&key.as_str()));
+                if fields
+                    .iter()
+                    .any(|(key, value)| printed(key) && !text_keys(value))
+                {
+                    return Err(None);
+                }
+            }
         }
     }
     let mut data = from_canon(&record.data);

@@ -1198,6 +1198,7 @@ fn read_error(kind: &str, error: &careerbrew_sources::SourceError) -> String {
 /// One request at a time, each with its own time limit.
 struct Api {
     transport: careerbrew_sources::transport::Transport,
+    address: String,
     allowed: Option<Vec<String>>,
     auth: String,
 }
@@ -1210,9 +1211,19 @@ impl Api {
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         Some(Self {
             transport,
+            address: address.to_owned(),
             allowed,
             auth,
         })
+    }
+
+    /// The reason for a link `urllib` cannot send: the host policy is
+    /// checked first, then `http.client` raises `class`.
+    fn unsent(&self, kind: &str, class: &str) -> String {
+        match careerbrew_sources::http::check_host(&self.address, self.allowed.as_deref()) {
+            Ok(()) => format!("{kind} could not be read ({class})"),
+            Err(error) => read_error(kind, &error),
+        }
     }
 
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
@@ -1860,29 +1871,52 @@ fn saved_url_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     {
         return None;
     }
-    // `http.client` refuses a space in a path before it sends.
-    let unsent =
-        (path && sent.contains(' ')).then(|| format!("{kind} could not be read (InvalidURL)"));
+    // `http.client` refuses a space in a path, then a letter outside ASCII,
+    // before it sends.
+    let refused = if !path {
+        None
+    } else if sent.contains(' ') {
+        Some("InvalidURL")
+    } else {
+        (!sent.is_ascii()).then_some("UnicodeEncodeError")
+    };
     if kind == "repo" {
         return Some(match repo_source_target(vault, reference)? {
-            Ok(target) => repo_read(target, unsent, stamp),
+            Ok(target) => match refused {
+                Some(class) => unread(target.api.unsent(kind, class)),
+                None => repo_read(target, stamp),
+            },
             Err(reason) => unread(reason),
         });
     }
     Some(match source_target(vault, kind, reference)? {
-        Ok(target) => match unsent {
-            Some(reason) => unread(reason),
+        Ok(target) => match refused {
+            Some(class) => unread(target.api.unsent(kind, class)),
             None => item_read(target, stamp),
         },
         Err(reason) => unread(reason),
     })
 }
 
+/// The link as the sign-in rules read it. They decide by the host, so a letter
+/// outside ASCII after the host does not change their answer.
+fn checkable_link(reference: &str) -> std::borrow::Cow<'_, str> {
+    let Some(start) = reference.find("://").map(|at| at + 3) else {
+        return reference.into();
+    };
+    let path = reference[start..]
+        .find(['/', '?', '#'])
+        .map_or(reference.len(), |at| start + at);
+    let (host, rest) = reference.split_at(path);
+    let rest = rest.replace(|c: char| !c.is_ascii(), "_");
+    format!("{host}{rest}").into()
+}
+
 /// [`saved_url_since`] for a source saved as a key or an `owner/name`.
 fn saved_key_since(vault: &Context, kind: &str, reference: &str, stamp: &str) -> Option<SinceRead> {
     Some(if kind == "repo" {
         match repo_target(vault, reference)? {
-            Ok(target) => repo_read(target, None, stamp),
+            Ok(target) => repo_read(target, stamp),
             Err(reason) => unread(reason),
         }
     } else {
@@ -1893,12 +1927,9 @@ fn saved_key_since(vault: &Context, kind: &str, reference: &str, stamp: &str) ->
     })
 }
 
-fn repo_read(target: RepoTarget, unsent: Option<String>, stamp: &str) -> SinceRead {
+fn repo_read(target: RepoTarget, stamp: &str) -> SinceRead {
     let stamp = stamp.to_owned();
-    match unsent {
-        Some(reason) => unread(reason),
-        None => Box::new(move || count_updated(target.send(), &stamp)),
-    }
+    Box::new(move || count_updated(target.send(), &stamp))
 }
 
 fn item_read(target: NetworkTarget, stamp: &str) -> SinceRead {
@@ -1950,13 +1981,19 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        if !printable(kind) || !printable(reference) {
+        // A link may hold letters outside ASCII. A key, a name or a path
+        // with them is Python's.
+        if !printable(kind)
+            || reference.chars().any(char::is_control)
+            || (!reference.contains("://") && !printable(reference))
+        {
             return None;
         }
+        let link = checkable_link(reference);
         let reason = match get(row, "reference") {
             Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
             Some(Canon::Bool(false)) => String::new(),
-            None | Some(Canon::Null) => reading.unreadable_reason(reference, kind)?,
+            None | Some(Canon::Null) => reading.unreadable_reason(&link, kind)?,
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
@@ -1987,12 +2024,12 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                     format!("why: {}", careerbrew_memory::research::READING_OFF),
                 )
             } else if let Some(why) =
-                Some(reading.unreadable_reason(reference, kind)?).filter(|why| !why.is_empty())
+                Some(reading.unreadable_reason(&link, kind)?).filter(|why| !why.is_empty())
             {
                 // `research.read` refuses a sign-in link before any request,
                 // also one that the person chose to track.
                 Since::Known("unknown", format!("why: {why}"))
-            } else if reading.reader(kind, reference)? == "agent" {
+            } else if reading.reader(kind, &link)? == "agent" {
                 Since::Known("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
                 let send = if reference.contains("://") {

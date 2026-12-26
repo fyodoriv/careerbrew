@@ -14678,13 +14678,15 @@ These four no longer hand over to Python:
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link whose sent part holds `/.`, `%2e`, a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link whose sent part holds a `.` or `..` path part (also written `%2e`), a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
-- Any link with a character outside printable ASCII.
+- Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
 
 Python drops the `#fragment` before it sends, and so does native.
 A space before the `#` is refused unsent, as Python does.
+A letter outside ASCII there is refused unsent too (`UnicodeEncodeError`); a chat link is encoded and read.
+A name that starts with a dot, such as `.github`, is read.
 Chat links and Jira JQL are encoded like `urllib.parse.quote`, which keeps `/`.
 Every source is decided before the first request, so a link that only Python reads hands over before anything is sent.
 A reply of an unexpected shape still hands over after its request, and Python then sends it again.
