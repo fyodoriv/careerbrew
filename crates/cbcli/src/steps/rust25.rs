@@ -212,8 +212,13 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     // Settings that cannot be read hand over before the lock makes a file.
     token::settings(&vault)?;
-    // A token age Rust cannot print as Python does is also read first.
-    let days = token::token_days_text(&vault)?;
+    // Python writes the token and then raises on infinity: refuse first.
+    let Some(days) = token::token_days_text(&vault) else {
+        return ok(
+            "error: The web_token_max_days setting is infinity, so the token did not change; set it to a number of days and run the command again.\n".to_owned(),
+            2,
+        );
+    };
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()

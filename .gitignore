@@ -800,3 +800,4 @@ __pycache__/
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs
+!/crates/cbcli/tests/web_rows_server.rs

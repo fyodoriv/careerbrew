@@ -166,6 +166,14 @@ pub(crate) const WARM_READERS: &[&str] = &[
     "/api/focus/stale",
 ];
 
+/// True for a view the warmer keeps built. A changed query is another view.
+pub(crate) fn warmed(target: &str) -> bool {
+    WARM_WRITERS
+        .iter()
+        .chain(WARM_READERS)
+        .any(|view| *view == target)
+}
+
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
@@ -273,8 +281,8 @@ impl ResponseCache {
     }
 
     /// Builds each warm view for data that is new since `last`: how many it
-    /// rebuilt and how many failed. A view the front cannot answer is left to
-    /// its request. `None` when nothing was to do.
+    /// rebuilt and how many failed. A view the front cannot build counts as
+    /// failed; its request still hands over. `None` when nothing was to do.
     pub(crate) fn warm_views_if_changed(
         &self,
         ctx: &Context,
@@ -293,8 +301,8 @@ impl ResponseCache {
                 if let Some(view) = View::from_path(path) {
                     match self.respond(ctx, view, dist, target) {
                         Some(Ok((_, hit))) => rebuilt += i64::from(!hit),
-                        Some(Err(_)) => failed += 1,
-                        None => {}
+                        // A hand-over builds nothing: the view failed.
+                        Some(Err(_)) | None => failed += 1,
                     }
                 }
             };
