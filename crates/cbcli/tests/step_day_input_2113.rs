@@ -9,7 +9,7 @@ mod seed;
 use common::{observe_current, strict, Setup, Side};
 use oracle::compare_live;
 use seed::prepare_setup;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 const CHECK: &[&str] = &["day", "check", "--json"];
@@ -105,20 +105,41 @@ fn metadata(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, u32, u64, i64, i64)
     out.sort();
 }
 
+/// Each file under the log folder, with its bytes.
+fn log_files(dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            log_files(&path, out);
+        } else {
+            out.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+}
+
 /// The refusal changes no metadata and writes one `cli.error` event.
 fn assert_only_the_event(h: &common::Home, args: &[&str], id: &str) {
     common::restore(h);
     let seen = || {
         let mut out = Vec::new();
         metadata(&h.data, &h.data, &mut out);
-        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
-        (out, events)
+        let mut logs = std::collections::BTreeMap::new();
+        log_files(&h.data.join("logs"), &mut logs);
+        (out, logs)
     };
-    let (before, old) = seen();
+    let (before, mut old) = seen();
     observe_current(h, args, &Side::Native);
-    let (after, new) = seen();
+    let (after, mut new) = seen();
     assert_eq!(after, before, "{id}: {args:?}");
-    let added: Vec<&str> = new.strip_prefix(&old).unwrap().lines().collect();
+    let events = h.data.join("logs/events.jsonl");
+    let was = old.remove(&events).unwrap_or_default();
+    let now = new.remove(&events).unwrap_or_default();
+    assert_eq!(new, old, "{id}: {args:?}");
+    let added = String::from_utf8(now.strip_prefix(&was[..]).unwrap().to_vec()).unwrap();
+    let added: Vec<&str> = added.lines().collect();
     assert_eq!(added.len(), 1, "{id}: {added:?}");
     assert!(added[0].contains("cli.error"), "{id}: {added:?}");
 }
@@ -131,6 +152,7 @@ fn an_invalid_plugin_step_stops_day_check_and_update_by_name() {
         ("plugin-null-scope", "scope:", Some("scope")),
         ("plugin-null-uses", "uses:", Some("uses")),
         ("plugin-null-watch", "watch:", Some("watch")),
+        ("plugin-two-null", "scope:\n    uses:", Some("uses")),
         ("plugin-bad-verify", "verify: ''", None),
         ("plugin-bad-timeout", "timeout: 0", None),
     ] {
@@ -210,4 +232,26 @@ fn day_check_and_update_match_python_on_invalid_steps() {
             assert!(!h.data.join("day/work-2026-11-20.json").exists());
         }
     }
+}
+
+/// The probe alone sets no mode: each CLI run does, so only a direct call shows it.
+#[test]
+fn the_manifest_probe_leaves_the_data_folder_mode() {
+    let h = plugin_home("plugin-probe-mode", "    after:\n");
+    common::restore(&h);
+    std::fs::set_permissions(&h.data, std::fs::Permissions::from_mode(0o750)).unwrap();
+    let mut before = Vec::new();
+    metadata(&h.data, &h.data, &mut before);
+    std::env::set_var("CAREERBREW_HOME", &h.data);
+
+    let context = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let refused = careerbrew_setup::plugins::refused_manifest(&context);
+
+    assert_eq!(refused.and_then(|refused| refused.field), Some("after"));
+    let mode = std::fs::metadata(&h.data).unwrap().mode() & 0o777;
+    assert_eq!(mode, 0o750);
+    let mut after = Vec::new();
+    metadata(&h.data, &h.data, &mut after);
+    assert_eq!(after, before);
+    assert!(!h.data.join("logs/events.jsonl").exists());
 }

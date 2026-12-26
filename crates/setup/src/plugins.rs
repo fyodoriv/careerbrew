@@ -760,8 +760,6 @@ const ALIASES: [(&str, &str); 2] = [
     ("operatorTurn", "operator_turn"),
 ];
 
-const LIST_FIELDS: [&str; 4] = ["scope", "after", "uses", "watch"];
-
 fn list_field(value: Option<&Value>, field: &str, where_: &str) -> Result<()> {
     for item in step_strings(value, field)? {
         if field == "after" {
@@ -828,135 +826,155 @@ pub fn refused_manifest(ctx: &Context) -> Option<RefusedManifest> {
     for name in lock_entries(&lock).ok()?.keys() {
         let root = ctx.root.join("plugins").join(name);
         let manifest = read_manifest(ctx, &root, false).ok()?;
-        if validate_manifest(&manifest, &root).is_ok() {
-            continue;
-        }
-        let steps = manifest.get("work_steps").and_then(Value::as_array);
-        let field = steps.into_iter().flatten().find_map(|step| {
-            LIST_FIELDS
-                .into_iter()
-                .find(|field| list_field(step.get(field), field, "").is_err())
+        let field = std::cell::Cell::new(None);
+        let steps = |raw: Option<&Value>, origin: &str| {
+            let mut at = None;
+            let problem = check_work_steps(raw, origin, &mut at)
+                .err()
+                .map(|error| error.message);
+            field.set(at);
+            problem
+        };
+        let facts = manifest_facts(&manifest, &root);
+        let checked = facts.and_then(|facts| {
+            let version = careerbrew_vault::events::project_version();
+            validate_manifest_data(&manifest, &facts, version, &steps)
         });
-        return Some(RefusedManifest { field });
+        if checked.is_err() {
+            return Some(RefusedManifest { field: field.get() });
+        }
     }
     None
 }
 
-/// Real provider for the pure manifest decision; no work-step field is ignored.
-pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
-    fn validate(raw: Option<&Value>, origin: &str) -> Result<()> {
-        let Some(raw) = raw.filter(|value| !value.is_null()) else {
-            return Ok(());
-        };
-        if raw.as_str() == Some("") {
-            return Ok(());
-        }
-        let entries = raw.as_array().ok_or_else(|| {
-            error(format!(
-                "work_steps from {origin} must be a list of step names"
-            ))
-        })?;
-        if entries.len() > 30 {
-            return Err(error(format!("work_steps from {origin}: at most 30 steps")));
-        }
-        for entry in entries {
-            let (raw_name, fields) = match entry {
-                Value::String(name) => (name.clone(), Map::new()),
-                Value::Object(fields) => {
-                    let Some(name) = fields.get("step").and_then(Value::as_str) else {
-                        return Err(error(format!(
-                            "a work step from {origin} needs a text `step:`"
-                        )));
-                    };
-                    (name.to_owned(), fields.clone())
-                }
-                _ => {
+/// `field` is set when a list field is the fault.
+fn check_work_steps(
+    raw: Option<&Value>,
+    origin: &str,
+    field: &mut Option<&'static str>,
+) -> Result<()> {
+    let Some(raw) = raw.filter(|value| !value.is_null()) else {
+        return Ok(());
+    };
+    if raw.as_str() == Some("") {
+        return Ok(());
+    }
+    let entries = raw.as_array().ok_or_else(|| {
+        error(format!(
+            "work_steps from {origin} must be a list of step names"
+        ))
+    })?;
+    if entries.len() > 30 {
+        return Err(error(format!("work_steps from {origin}: at most 30 steps")));
+    }
+    for entry in entries {
+        let (raw_name, fields) = match entry {
+            Value::String(name) => (name.clone(), Map::new()),
+            Value::Object(fields) => {
+                let Some(name) = fields.get("step").and_then(Value::as_str) else {
                     return Err(error(format!(
-                        "a work step from {origin} must be a name or a mapping with `step:`"
-                    )))
-                }
-            };
-            let step = step_name(&raw_name)?;
-            let where_ = format!("work step {step} from {origin}");
-            let mut normalized = Map::new();
-            for (key, value) in fields {
-                if key.as_str() == "step" {
-                    continue;
-                }
-                let key = ALIASES
-                    .iter()
-                    .find_map(|(old, new)| (key.as_str() == *old).then_some(*new))
-                    .unwrap_or(key.as_str());
-                normalized.insert(key.to_owned(), value);
+                        "a work step from {origin} needs a text `step:`"
+                    )));
+                };
+                (name.to_owned(), fields.clone())
             }
-            const FIELDS: &[&str] = &[
-                "scope",
-                "after",
-                "long_running",
-                "uses",
-                "verify",
-                "timeout",
-                "cycle",
-                "review_ask_cycle",
-                "watch",
-                "about",
-                "operator_turn",
-            ];
-            if let Some(unknown) = normalized
-                .keys()
-                .find(|key| !FIELDS.contains(&key.as_str()))
-            {
-                return Err(error(format!("{where_}: unknown field(s) {unknown}")));
+            _ => {
+                return Err(error(format!(
+                    "a work step from {origin} must be a name or a mapping with `step:`"
+                )))
             }
-            let long = normalized
-                .get("long_running")
-                .unwrap_or(&Value::Bool(false));
-            if !long.is_boolean() {
-                return Err(error(format!("{where_}: `longRunning` is true or false")));
+        };
+        let step = step_name(&raw_name)?;
+        let where_ = format!("work step {step} from {origin}");
+        let mut normalized = Map::new();
+        for (key, value) in fields {
+            if key.as_str() == "step" {
+                continue;
             }
-            let operator = normalized
-                .get("operator_turn")
-                .unwrap_or(&Value::Bool(false));
-            if !operator.is_boolean()
-                || (operator == &Value::Bool(true) && long == &Value::Bool(true))
+            let key = ALIASES
+                .iter()
+                .find_map(|(old, new)| (key.as_str() == *old).then_some(*new))
+                .unwrap_or(key.as_str());
+            normalized.insert(key.to_owned(), value);
+        }
+        const FIELDS: &[&str] = &[
+            "scope",
+            "after",
+            "long_running",
+            "uses",
+            "verify",
+            "timeout",
+            "cycle",
+            "review_ask_cycle",
+            "watch",
+            "about",
+            "operator_turn",
+        ];
+        if let Some(unknown) = normalized
+            .keys()
+            .find(|key| !FIELDS.contains(&key.as_str()))
+        {
+            return Err(error(format!("{where_}: unknown field(s) {unknown}")));
+        }
+        let long = normalized
+            .get("long_running")
+            .unwrap_or(&Value::Bool(false));
+        if !long.is_boolean() {
+            return Err(error(format!("{where_}: `longRunning` is true or false")));
+        }
+        let operator = normalized
+            .get("operator_turn")
+            .unwrap_or(&Value::Bool(false));
+        if !operator.is_boolean() || (operator == &Value::Bool(true) && long == &Value::Bool(true))
+        {
+            return Err(error(format!(
+                "{where_}: operatorTurn cannot be longRunning"
+            )));
+        }
+        // Python's order: the first fault is the one named.
+        let mut list = |name: &'static str| {
+            list_field(normalized.get(name), name, &where_).inspect_err(|_| *field = Some(name))
+        };
+        list("uses")?;
+        command_line(normalized.get("verify"), "verify")?;
+        if let Some(about) = normalized.get("about") {
+            let about = about
+                .as_str()
+                .ok_or_else(|| error(format!("{where_}: `about` must be text")))?;
+            if about.trim().is_empty()
+                || about.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
+                || about.split_whitespace().count() > 15
             {
                 return Err(error(format!(
-                    "{where_}: operatorTurn cannot be longRunning"
+                    "{where_}: `about` is one plain line of at most 15 words"
                 )));
             }
-            for field in LIST_FIELDS {
-                list_field(normalized.get(field), field, &where_)?;
-            }
-            for field in ["verify", "cycle", "review_ask_cycle"] {
-                command_line(normalized.get(field), field)?;
-            }
-            if let Some(about) = normalized.get("about") {
-                let about = about
-                    .as_str()
-                    .ok_or_else(|| error(format!("{where_}: `about` must be text")))?;
-                if about.trim().is_empty()
-                    || about.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
-                    || about.split_whitespace().count() > 15
-                {
-                    return Err(error(format!(
-                        "{where_}: `about` is one plain line of at most 15 words"
-                    )));
-                }
-            }
-            if let Some(timeout) = normalized.get("timeout").filter(|value| !value.is_null()) {
-                if long == &Value::Bool(true)
-                    || timeout.is_boolean()
-                    || !timeout
-                        .as_u64()
-                        .is_some_and(|minutes| (1..=1440).contains(&minutes))
-                {
-                    return Err(error(format!("{where_}: `timeout` is whole minutes from 1 to 1440 and never applies to a long-running step")));
-                }
+        }
+        if let Some(timeout) = normalized.get("timeout").filter(|value| !value.is_null()) {
+            if long == &Value::Bool(true)
+                || timeout.is_boolean()
+                || !timeout
+                    .as_u64()
+                    .is_some_and(|minutes| (1..=1440).contains(&minutes))
+            {
+                return Err(error(format!("{where_}: `timeout` is whole minutes from 1 to 1440 and never applies to a long-running step")));
             }
         }
-        Ok(())
+        list("scope")?;
+        list("after")?;
+        for name in ["cycle", "review_ask_cycle"] {
+            command_line(normalized.get(name), name)?;
+        }
+        list("watch")?;
     }
-    validate(raw, origin).err().map(|error| error.message)
+    Ok(())
+}
+
+/// Real provider for the pure manifest decision; no work-step field is ignored.
+pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
+    check_work_steps(raw, origin, &mut None)
+        .err()
+        .map(|error| error.message)
 }
 
 pub fn validate_manifest(data: &Value, root: &Path) -> Result<Value> {
