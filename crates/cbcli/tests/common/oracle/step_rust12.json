@@ -72,9 +72,10 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 159 aa19241d75f8386d",
           "learn/alpha/srs/decks/concepts.yaml 39 c2b0e54c7236233f"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
       },
       "start": "225d6ce546fc7944dfb7253f9965a02fd52b39eed93358646cf8e597f5b700c5"
     },
@@ -87,9 +88,10 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 174 84981f37e1081f16",
           "learn/alpha/srs/decks/concepts.yaml 52 4b83015358975f49"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
       },
       "start": "715d60aa5eca919cdf96c57d571b720058c4ba6390c780a8ac7fdf893333da38"
     },
@@ -102,9 +104,10 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 164 4bcb51259a76ee9b",
           "learn/alpha/srs/decks/concepts.yaml 40 b9fcd52a8fbb4dd3"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
       },
       "start": "3d4c56486d345be33ce4bf3abd819a976bea88e84cabc7c235d3e3a330f6a6fa"
     },
@@ -132,9 +135,10 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 168 cd7064ad944e3aa6",
           "learn/alpha/srs/decks/concepts.yaml 48 bba579b27f5e24fc"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
       },
       "start": "fcfdc9dee3d20b771227cf22c61bdd6fb4d0e11383f19a2c103f375eb833bb70"
     },
