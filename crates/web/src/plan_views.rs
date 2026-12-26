@@ -280,15 +280,12 @@ pub(crate) fn query_value(target: &str, field: &str) -> Option<Option<String>> {
 }
 
 /// The day count, as `parse_qs` and Python's `int` read it.
-fn asked_days(target: &str) -> Option<i64> {
+pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
     let value = query_value(target, "days");
     let Some(value) = value else {
-        return Some(7);
+        return Some(Ok(7));
     };
     let value = value?;
-    if let Some(days) = token::py_int(&value) {
-        return Some(days.clamp(1, 14));
-    }
     let raw = value.trim();
     let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
     if digits.is_empty()
@@ -296,22 +293,32 @@ fn asked_days(target: &str) -> Option<i64> {
         || digits.ends_with('_')
         || digits.contains("__")
         || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-        || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
     {
         // Python's `int` also reads digits outside ASCII, so no one cause.
         if !value.is_ascii() {
             return None;
         }
-        return crate::blame::blame("days value is not a whole number");
+        let shown = careerbrew_career::py::repr(&value);
+        let error = format!("bad request: invalid literal for int() with base 10: {shown}");
+        return Some(Err(error.chars().take(300).collect()));
+    }
+    let count = digits.bytes().filter(u8::is_ascii_digit).count();
+    if count > 4300 {
+        return Some(Err(format!(
+            "bad request: Exceeds the limit (4300 digits) for integer string conversion: value has {count} digits; use sys.set_int_max_str_digits() to increase the limit"
+        )));
+    }
+    if let Some(days) = token::py_int(&value) {
+        return Some(Ok(days.clamp(1, 14)));
     }
     let days = digits
         .replace('_', "")
         .parse::<num_bigint::BigUint>()
         .ok()?;
     if raw.starts_with('-') {
-        Some(1)
+        Some(Ok(1))
     } else {
-        Some(days.try_into().unwrap_or(14_i64).clamp(1, 14))
+        Some(Ok(days.try_into().unwrap_or(14_i64).clamp(1, 14)))
     }
 }
 
@@ -581,8 +588,7 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
 }
 
 /// The body of `GET /api/week`, or None to forward.
-pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
-    let days = asked_days(target)?;
+pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;

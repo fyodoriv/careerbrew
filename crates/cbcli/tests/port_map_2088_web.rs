@@ -390,6 +390,100 @@ fn malformed_task_requests_reply_400_without_writing() {
 }
 
 #[test]
+fn bad_task_dates_and_week_counts_answer_natively() {
+    let (_env, _home, ctx) = home();
+    let state = server(&ctx);
+    for (method, path, body, want) in [
+        (
+            "POST",
+            "/api/tasks",
+            r#"{"title":"Synthetic","due":"notadate"}"#,
+            "due must be a date like 2026-10-21, not 'notadate'",
+        ),
+        (
+            "GET",
+            "/api/week?days=abc",
+            "",
+            "bad request: invalid literal for int() with base 10: 'abc'",
+        ),
+    ] {
+        let reply = request(&state, method, path, body.as_bytes(), true);
+        assert_eq!(reply.status, 400, "{path}");
+        assert_eq!(json(&reply)["error"], want, "{path}");
+        assert!(!ctx.root.join("work/tasks.yaml").exists(), "{path}");
+    }
+}
+
+#[test]
+fn concurrent_ladder_blocks_use_the_same_assessment() {
+    let (_env, _home, ctx) = home();
+    let evidence = ctx.root.join("work/evidence.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let tags = [
+        "delivery",
+        "quality",
+        "impact",
+        "design",
+        "ownership",
+        "leadership",
+        "collaboration",
+    ];
+    let row = |tags| {
+        serde_json::json!({
+            "title": "Synthetic",
+            "tags": tags,
+            "at": "2026-10-18T10:00:00+00:00"
+        })
+        .to_string()
+    };
+    let before = row(tags.map(|tag| "z".repeat(tag.len())));
+    let after = row(tags.map(str::to_owned));
+    assert_eq!(before.len(), after.len());
+    std::fs::write(&evidence, before).unwrap();
+    let get = |state: &State, block| request(state, "GET", block, b"", true);
+    let paths = [
+        "/api/focus/quarter",
+        "/api/focus/year",
+        "/api/focus/company",
+    ];
+    let first = server(&ctx);
+    let expected = paths.map(|path| json(&get(&first, path)));
+    let shared = server(&ctx);
+    // Prime only the shared assessment. The ordinary route keys are still cold.
+    assert_eq!(get(&shared, "/api/focus/quarter?seed=1").status, 200);
+    let modified = std::fs::metadata(&evidence).unwrap().modified().unwrap();
+    std::fs::write(&evidence, after).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&evidence)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let fresh = server(&ctx);
+    let mut changed = 0;
+    for (i, path) in paths.iter().enumerate() {
+        changed += usize::from(json(&get(&fresh, path)) != expected[i]);
+    }
+    assert!(
+        changed >= 2,
+        "the rewritten evidence must change the fresh blocks"
+    );
+    let start = std::sync::Barrier::new(paths.len());
+    std::thread::scope(|scope| {
+        for (path, expected) in paths.into_iter().zip(expected) {
+            let (start, shared, get) = (&start, &shared, &get);
+            scope.spawn(move || {
+                start.wait();
+                let reply = get(shared, path);
+                assert_eq!(reply.status, 200);
+                assert_eq!(reply.header("X-Careerbrew-Cache"), Some("miss"));
+                assert_eq!(json(&reply), expected, "{path}");
+            });
+        }
+    });
+}
+
+#[test]
 fn an_unmodelled_pay_condition_is_detected_even_when_place_is_modelled() {
     use careerbrew_career::profession_rules::unmodelled;
 

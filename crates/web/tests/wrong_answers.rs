@@ -70,8 +70,7 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
             r#"{"title":"x","due":"next week"}"#,
             Some(400),
         ),
-        // Eight characters could be `YYYYMMDD`, so Python reads it.
-        ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, None),
+        ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":-3}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":0}"#, Some(400)),
         // A body that is not an object is refused, as in Python.
@@ -80,7 +79,7 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
         assert_eq!(send(&state, "POST", target, body), want, "{target} {body}");
     }
     assert_eq!(std::fs::read_to_string(&tasks).unwrap(), task);
-    assert_eq!(send(&state, "GET", "/api/week?days=abc", ""), None);
+    assert_eq!(send(&state, "GET", "/api/week?days=abc", ""), Some(400));
     // An older task's due date that is not a date does not stop the planner.
     std::fs::write(&tasks, task.replace("open}", "open, due: notadate}")).unwrap();
     assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));

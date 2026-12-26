@@ -441,27 +441,6 @@ fn iso_date(value: &str) -> bool {
         && chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
 }
 
-/// A text Python 3.12's `date.fromisoformat` surely refuses: ASCII with no
-/// `W` (no ISO week form), and either a length no form has or the
-/// `YYYY-MM-DD` shape with a date that does not exist.
-fn bad_date(value: &str) -> bool {
-    let b = value.as_bytes();
-    // Only an upper-case `W` starts the week form.
-    if !value.is_ascii() || value.contains('W') {
-        return false;
-    }
-    if ![7, 8, 10].contains(&b.len()) {
-        return true;
-    }
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-        && !iso_date(value)
-}
-
 /// `priorities.load()` for a task file PyYAML wrote: each task a map with
 /// an `id` and no legacy `link`. Any other shape returns None, and so does
 /// text PyYAML would not write back the same way.
@@ -581,10 +560,10 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
     let due = match body.get("due") {
         None | Some(Value::Null) => Canon::Null,
         Some(Value::String(s)) if s.is_empty() || iso_date(s) => text(s),
-        Some(Value::String(s)) if bad_date(s) => {
+        Some(Value::String(s)) if crate::day_views::due_is_no_date(s) => {
             return Some(bad_request(&format!(
                 "due must be a date like 2026-10-21, not {}",
-                plain_repr(s)?
+                careerbrew_career::py::repr(s)
             )))
         }
         Some(_) => return None,

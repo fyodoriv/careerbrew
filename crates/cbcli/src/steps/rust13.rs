@@ -4220,24 +4220,9 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let (Some(impact), Some(urgency)) = (args.int("impact"), args.int("urgency")) else {
         return None;
     };
-    let crate::args::Value::Number(hours) = args.get("hours") else {
+    let crate::args::Value::Number(raw_hours) = args.get("hours") else {
         return None;
     };
-    // Python checks the due date before the hours.
-    if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
-        return blame("due date is not a real date");
-    }
-    let raw = hours;
-    let hours: f64 = hours.parse().ok()?;
-    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
-        // Python also warns about links before it refuses.
-        if args.list("link").is_empty() {
-            if let Err(message) = super::rust09::hours(raw)? {
-                return super::rust09::cli_error(ctx, "work.task", "valueerror", &message);
-            }
-        }
-        return blame("hours are outside 0.05 to 200");
-    }
     let given = args.list("link");
     let mut links = Vec::new();
     let mut stdout = String::new();
@@ -4261,6 +4246,25 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     links.truncate(8);
+    // The CLI warns about links before priorities.add checks the date and hours.
+    let reject = |message: &str| {
+        let mut out = cli_error(ctx, "work.task", "valueerror", message)?;
+        out.stdout.insert_str(0, &stdout);
+        Some(out)
+    };
+    if let Some(due) = due.filter(|d| !d.is_empty() && !plain_date(d)) {
+        if !careerbrew_web::day_views::due_is_no_date(due) {
+            return blame("due date uses a compact or week form");
+        }
+        return reject(&format!(
+            "due must be a date like 2026-10-21, not {}",
+            careerbrew_career::py::repr(due)
+        ));
+    }
+    let hours = match super::rust09::hours(raw_hours)? {
+        Ok(hours) => hours,
+        Err(message) => return reject(&message),
+    };
     let context = vault_context()?;
     let store = context.store();
     let root = ctx.root.as_path();
