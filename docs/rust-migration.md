@@ -11,7 +11,7 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Measurement: Run `careerbrew-xtask check-unit-test-map` and the draft checks. Compare `git ls-tree -r --name-only HEAD | grep -c '\.py$'` with the train.
 - Success: 11 fewer Python files and 0 failed checks.
 - Pivot: If more than 3 rows need major product changes, keep the affected Python files.
-- Anchor: [Audit #2276](https://github.com/fyodoriv/careerbrew/issues/2276).
+- Anchor: Audit #2276.
 
 ## Follow-up audit of native tests (#2276)
 
