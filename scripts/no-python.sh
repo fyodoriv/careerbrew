@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# rust-tooling: measure hosted gate dependencies after the runner build.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${REHEARSAL_RUNNER:-} == github-hosted &&
+   ${RUNNER_OS:-} == Linux && ${GITHUB_EVENT_NAME:-} == workflow_dispatch ]] || exit 2
+report="$RUNNER_TEMP/no-python"
+finish() {
+  [[ -d $report ]] || return 0
+  if [[ -d $report/venv ]]; then
+    mv .venv "$report/stubs"
+    mv "$report/venv" .venv
+  fi
+  while read -r target; do sudo -n umount "$target"; done < "$report/mounts"
+  echo "no-python: blocked calls (count, step, case, caller chain, arguments)"
+  sort "$report/calls" | uniq -c | sed 's/^/blocked /'
+  echo "no-python: total $(wc -l < "$report/calls")"
+  rm -rf "$report"
+}
+
+start() {
+  mkdir "$report"
+  : > "$report/mounts"
+  : > "$report/calls"
+  echo replay > "$report/step"
+  trap finish EXIT
+  stub="$report/stand-in"
+  {
+    printf '#!/bin/bash\nreport=%q\n' "$report"
+    cat scripts/no-python-call.sh
+  } > "$stub"
+  chmod +x "$stub"
+
+  # Cover absolute paths and cleared environments. Mount over the canonical
+  # file once, so aliases also fail. Unmount before setup or cache cleanup.
+  IFS=: read -ra dirs <<< "$PATH"
+  dirs+=(/usr/bin /usr/local/bin /opt/hostedtoolcache/Python/*/*/bin
+    "${UV_PYTHON_INSTALL_DIR:-$HOME/.local/share/uv/python}"/*/bin "$HOME/.local/bin")
+  declare -A seen=()
+  for dir in "${dirs[@]}"; do
+    for file in "$dir"/{python,python[0-9]*,uv,uvx}; do
+      [[ -x $file && -f $file && $file != *-config ]] || continue
+      target=$(realpath "$file")
+      [[ ! ${seen[$target]+set} ]] || continue
+      seen[$target]=1
+      sudo -n mount --bind "$stub" "$target"
+      echo "$target" >> "$report/mounts"
+    done
+  done
+  if [[ -d .venv ]]; then
+    mv .venv "$report/venv"
+    mkdir -p .venv/bin
+    for file in "$report"/venv/bin/* python python3 uv uvx careerbrew; do
+      cp "$stub" ".venv/bin/${file##*/}"
+    done
+  fi
+  # A successful parent must not hide a blocked child. Exclude these controls.
+  for file in python python3 uv uvx .venv/bin/python; do
+    command -v "$file" >/dev/null || continue
+    status=0
+    "$file" --version || status=$?
+    [[ $status == 127 && -s $report/calls ]] || exit 1
+    : > "$report/calls"
+    echo "no-python: blocked control $file"
+  done
+}
+
+case $1 in
+  start) start; trap - EXIT ;;
+  finish) finish ;;
+  gate)
+    start
+    # Run the same named steps independently. A missing tool in one step
+    # must not suppress the next measurement.
+    export NO_CACHE=1 NEXTEST_STATUS_LEVEL=pass CARGO_TERM_COLOR=never
+    for step in ${CHECK_STEPS:?}; do
+      echo "$step" > "$report/step"
+      status=0
+      CHECK_STEPS="$step" scripts/check.sh || status=$?
+      echo "no-python: $step exit $status"
+    done
+    ;;
+  *) exit 2 ;;
+esac
