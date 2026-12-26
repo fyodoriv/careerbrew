@@ -1336,7 +1336,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
     let gate = position("name", "Gate part (scripts/check.sh)");
 
     assert!(plain < rust && rust < yaml && yaml < gate && gate < steps.len() - 1);
-    let cli_only = Some("inputs.rust_group == 'cli-replay' || inputs.suites != ''");
+    let cli_only = Some(
+        "inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''",
+    );
     assert_eq!(steps[plain]["if"].as_str(), cli_only);
     assert!(steps[plain]["continue-on-error"].is_badvalue());
     let guard = text(&steps[plain]["run"]);
@@ -1351,7 +1353,9 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         ),
         (
             &steps[yaml],
-            Some("inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter')"),
+            Some(
+                "inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')",
+            ),
             "scripts/yaml-oracle.sh replay",
         ),
     ] {
