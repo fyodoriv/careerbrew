@@ -405,6 +405,16 @@ fn with_source(kind: &str, reference: &str) -> Home {
     home
 }
 
+/// A project whose saved ref is `saved`, as Python adds it: the native
+/// `work project source` hands a ref outside ASCII to Python.
+fn with_saved(kind: &str, added: &str, saved: &str) -> Home {
+    let home = with_source(kind, added);
+    let ledger = home.read(LEDGER);
+    assert!(ledger.contains(added), "{ledger}");
+    home.write(LEDGER, &ledger.replace(added, saved));
+    home
+}
+
 const PAGE: &str = "<html><head><title>Plan</title></head><body>\n<p>Decision: ship the synthetic plan</p>\n<p>Nothing here</p>\n<p>Caf\u{e9} launch</p>\n</body></html>\n<script launch: synthetic unclosed\n";
 
 #[test]
@@ -773,7 +783,7 @@ fn an_address_is_read_as_urllib_reads_it() {
         ),
     ] {
         let (address, asked) = proxy(|_| PAGE);
-        let home = with_source("url", reference);
+        let home = with_saved("url", "http://pages.example.net/added", reference);
         let address = address.replace("http://", &format!("{scheme}://"));
         assert_eq!(said(&home, &[("http_proxy", &address)]), want, "{reference} {scheme}");
         let asked = asked.lock().unwrap();
@@ -810,11 +820,14 @@ fn a_local_file_source_is_read_in_any_shape_python_reads() {
     )
     .unwrap();
     std::os::unix::fs::symlink(base.join("bad.md"), base.join("link.md")).unwrap();
+    std::fs::write(base.join("plain.md"), "").unwrap();
+    let added = base.join("plain.md");
     for (name, want) in [
         ("caf\u{e9}.md", "refreshed: 1 note(s)"),
         ("link.md", "refreshed: 3 note(s)"),
     ] {
-        let home = with_source("doc", base.join(name).to_str().unwrap());
+        let saved = base.join(name);
+        let home = with_saved("doc", added.to_str().unwrap(), saved.to_str().unwrap());
         assert_eq!(said(&home, &[]), want, "{name}");
     }
 }
