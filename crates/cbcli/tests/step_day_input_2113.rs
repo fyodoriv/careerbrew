@@ -9,6 +9,8 @@ mod seed;
 use common::{observe_current, strict, Setup, Side};
 use oracle::compare_live;
 use seed::prepare_setup;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 
 const CHECK: &[&str] = &["day", "check", "--json"];
 const UPDATE: &[&str] = &["day", "update", "/careerbrew", "--status", "running"];
@@ -51,41 +53,115 @@ fn day_verify_preserves_unicode_and_control_characters_in_arguments() {
     assert_eq!(row["verify"], "pass");
 }
 
+/// A home with one installed plugin whose step `/a` holds `fields`, and one
+/// overdue row, which `day check` would rewrite.
+fn plugin_home(id: &'static str, fields: &str) -> common::Home {
+    let manifest = format!("name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n{fields}");
+    // The home is restored before each command, so the manifest is one of its
+    // files.
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                Box::leak(manifest.into_boxed_str()),
+            ),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[{"step":"/a","status":"running","started":"2026-11-20T07:00:00+00:00","attempt":0}]}"#,
+            ),
+        ])),
+    })
+}
+
+/// Mode, size and change time of each entry under the data folder. The root is
+/// left out: each run sets its mode, as Python's `data_root` does. So are the
+/// logs, which the caller counts.
+fn metadata(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, u32, u64, i64, i64)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let found = std::fs::symlink_metadata(&path).unwrap();
+        let name = path.strip_prefix(root).unwrap().to_path_buf();
+        if name == Path::new("logs") {
+            continue;
+        }
+        out.push((
+            name,
+            found.mode(),
+            found.size(),
+            found.mtime(),
+            found.mtime_nsec(),
+        ));
+        if found.is_dir() {
+            metadata(root, &path, out);
+        }
+    }
+    out.sort();
+}
+
+/// The refusal changes no metadata and writes one `cli.error` event.
+fn assert_only_the_event(h: &common::Home, args: &[&str], id: &str) {
+    common::restore(h);
+    let seen = || {
+        let mut out = Vec::new();
+        metadata(&h.data, &h.data, &mut out);
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
+        (out, events)
+    };
+    let (before, old) = seen();
+    observe_current(h, args, &Side::Native);
+    let (after, new) = seen();
+    assert_eq!(after, before, "{id}: {args:?}");
+    let added: Vec<&str> = new.strip_prefix(&old).unwrap().lines().collect();
+    assert_eq!(added.len(), 1, "{id}: {added:?}");
+    assert!(added[0].contains("cli.error"), "{id}: {added:?}");
+}
+
 #[test]
 fn an_invalid_plugin_step_stops_day_check_and_update_by_name() {
     strict("2026-11-20T09:00:00+00:00");
-    for (id, field) in [
-        ("plugin-null-after", "after:"),
-        ("plugin-bad-verify", "verify: ''"),
-        ("plugin-bad-timeout", "timeout: 0"),
+    for (id, line, field) in [
+        ("plugin-null-after", "after:", Some("after")),
+        ("plugin-null-scope", "scope:", Some("scope")),
+        ("plugin-null-uses", "uses:", Some("uses")),
+        ("plugin-null-watch", "watch:", Some("watch")),
+        ("plugin-bad-verify", "verify: ''", None),
+        ("plugin-bad-timeout", "timeout: 0", None),
     ] {
-        // The home is restored before each command, so the manifest is one of
-        // its files.
-        let manifest =
-            format!("name: sample\nversion: '1'\nwork_steps:\n  - step: /a\n    {field}\n");
-        let h = prepare_setup(&Setup {
-            id,
-            cli: &[],
-            files: Box::leak(Box::new([
-                (".plaintext", ""),
-                (
-                    "plugins.lock.json",
-                    r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
-                ),
-                (
-                    "plugins/sample/careerbrew-plugin.yaml",
-                    Box::leak(manifest.into_boxed_str()),
-                ),
-            ])),
-        });
+        let h = plugin_home(id, &format!("    {line}\n"));
         for args in [CHECK, UPDATE] {
             // A named stop logs its error event and writes nothing else.
             common::assert_refused_unwritten(&h, args, id);
+            assert_only_the_event(&h, args, id);
             let got = observe_current(&h, args, &Side::Native);
             assert!(common::named_refusal(&got), "{id}: {got:?}");
             assert_eq!(got.code, Some(2), "{id}: {got:?}");
+            match field {
+                Some(field) => assert!(
+                    got.stdout.contains(&format!("(field `{field}`; fix:")),
+                    "{id}: {got:?}"
+                ),
+                None => assert!(!got.stdout.contains("(field "), "{id}: {got:?}"),
+            }
         }
     }
+}
+
+#[test]
+fn the_later_spelling_of_a_plugin_field_wins() {
+    strict("2026-11-20T09:00:00+00:00");
+    let h = plugin_home(
+        "plugin-aliases",
+        "    longRunning: true\n    operator_turn: true\n    operatorTurn: false\n",
+    );
+    let got = observe_current(&h, CHECK, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
 }
 
 #[test]

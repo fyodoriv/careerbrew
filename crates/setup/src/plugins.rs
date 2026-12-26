@@ -755,6 +755,93 @@ fn command_line(value: Option<&Value>, field: &str) -> Result<()> {
     Ok(())
 }
 
+const ALIASES: [(&str, &str); 2] = [
+    ("longRunning", "long_running"),
+    ("operatorTurn", "operator_turn"),
+];
+
+const LIST_FIELDS: [&str; 4] = ["scope", "after", "uses", "watch"];
+
+fn list_field(value: Option<&Value>, field: &str, where_: &str) -> Result<()> {
+    for item in step_strings(value, field)? {
+        if field == "after" {
+            step_name(&item)?;
+            continue;
+        }
+        let kinds: &[&str] = match field {
+            "uses" => &["browser", "slack-draft", "file", "checkout"],
+            "watch" => &["repo", "feed", "file"],
+            _ => continue,
+        };
+        if !kinds
+            .iter()
+            .any(|kind| item.starts_with(&format!("{kind}:")) && item.len() > kind.len() + 1)
+        {
+            return Err(error(format!("{where_}: invalid `{field}` entry")));
+        }
+    }
+    Ok(())
+}
+
+/// A work step can spell a field both ways. Python takes the one written later,
+/// and only the YAML value still has that order.
+fn later_aliases(mut manifest: Canon) -> Canon {
+    let at = |pairs: &[(Canon, Canon)], name: &str| {
+        pairs
+            .iter()
+            .position(|(key, _)| matches!(key, Canon::Str(key) if key == name))
+    };
+    if let Canon::Map(top) = &mut manifest {
+        let steps = top
+            .iter_mut()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "work_steps"));
+        if let Some((_, Canon::List(steps))) = steps {
+            for step in steps {
+                let Canon::Map(pairs) = step else { continue };
+                for (old, new) in ALIASES {
+                    if let (Some(a), Some(b)) = (at(pairs, old), at(pairs, new)) {
+                        pairs.remove(a.min(b));
+                    }
+                }
+            }
+        }
+    }
+    manifest
+}
+
+fn read_manifest(ctx: &Context, root: &Path, create_key: bool) -> Result<Value> {
+    let manifest =
+        ctx.store()
+            .read_yaml(&root.join(MANIFEST), Canon::Map(Vec::new()), create_key)?;
+    Ok(value::from_canon(&later_aliases(manifest)))
+}
+
+/// An installed manifest that the validator refuses.
+pub struct RefusedManifest {
+    /// The list field at fault, when one is. Never its value.
+    pub field: Option<&'static str>,
+}
+
+/// The first refused manifest, read without a key, folder or mode change.
+pub fn refused_manifest(ctx: &Context) -> Option<RefusedManifest> {
+    let lock = read_lock(ctx, false).ok()?;
+    for name in lock_entries(&lock).ok()?.keys() {
+        let root = ctx.root.join("plugins").join(name);
+        let manifest = read_manifest(ctx, &root, false).ok()?;
+        if validate_manifest(&manifest, &root).is_ok() {
+            continue;
+        }
+        let steps = manifest.get("work_steps").and_then(Value::as_array);
+        let field = steps.into_iter().flatten().find_map(|step| {
+            LIST_FIELDS
+                .into_iter()
+                .find(|field| list_field(step.get(field), field, "").is_err())
+        });
+        return Some(RefusedManifest { field });
+    }
+    None
+}
+
 /// Real provider for the pure manifest decision; no work-step field is ignored.
 pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
     fn validate(raw: Option<&Value>, origin: &str) -> Result<()> {
@@ -791,16 +878,12 @@ pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
             };
             let step = step_name(&raw_name)?;
             let where_ = format!("work step {step} from {origin}");
-            let aliases = [
-                ("longRunning", "long_running"),
-                ("operatorTurn", "operator_turn"),
-            ];
             let mut normalized = Map::new();
             for (key, value) in fields {
                 if key.as_str() == "step" {
                     continue;
                 }
-                let key = aliases
+                let key = ALIASES
                     .iter()
                     .find_map(|(old, new)| (key.as_str() == *old).then_some(*new))
                     .unwrap_or(key.as_str());
@@ -841,26 +924,8 @@ pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
                     "{where_}: operatorTurn cannot be longRunning"
                 )));
             }
-            for field in ["scope", "after", "uses", "watch"] {
-                for item in step_strings(normalized.get(field), field)? {
-                    if field == "after" {
-                        step_name(&item)?;
-                    } else if field == "uses"
-                        && !["browser", "slack-draft", "file", "checkout"]
-                            .iter()
-                            .any(|kind| {
-                                item.starts_with(&format!("{kind}:")) && item.len() > kind.len() + 1
-                            })
-                    {
-                        return Err(error(format!("{where_}: invalid `uses` entry")));
-                    } else if field == "watch"
-                        && !["repo", "feed", "file"].iter().any(|kind| {
-                            item.starts_with(&format!("{kind}:")) && item.len() > kind.len() + 1
-                        })
-                    {
-                        return Err(error(format!("{where_}: invalid `watch` entry")));
-                    }
-                }
+            for field in LIST_FIELDS {
+                list_field(normalized.get(field), field, &where_)?;
             }
             for field in ["verify", "cycle", "review_ask_cycle"] {
                 command_line(normalized.get(field), field)?;
@@ -1587,11 +1652,7 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = plugins_dir(ctx)?.join(name);
-        let manifest = value::from_canon(&ctx.store().read_yaml(
-            &root.join(MANIFEST),
-            careerbrew_vault::canon::Canon::Map(Vec::new()),
-            true,
-        )?);
+        let manifest = read_manifest(ctx, &root, true)?;
         if check {
             validate_manifest(&manifest, &root).map_err(|e| {
                 error(format!(
@@ -1656,11 +1717,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
         if !manifest_path.exists() {
             return Err(error("no careerbrew-plugin.yaml at the plugin root"));
         }
-        let manifest = value::from_canon(&ctx.store().read_yaml(
-            &manifest_path,
-            careerbrew_vault::canon::Canon::Map(Vec::new()),
-            true,
-        )?);
+        let manifest = read_manifest(&ctx, &candidate, true)?;
         validate_manifest(&manifest, &candidate)?;
         Ok(manifest)
     };
