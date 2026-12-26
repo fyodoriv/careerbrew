@@ -734,7 +734,7 @@
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            "cache/entry",
+            "cache/entry {\"value\":[{\"added\":1,\"at\":\"2026-11-30T08:00:00-05:00\",\"deleted\":0,\"files\":1,\"id\":\"git:sample-repo:75dca95026d0\",\"kind\":\"commit\",\"repo\":\"sample-repo\",\"title\":\"feat: ship the parser cleanup (#7)\"}]}",
             "changes/snapshot.json 284 1cfb720017d9cd61",
             "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
             "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
