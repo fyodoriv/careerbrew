@@ -1,11 +1,51 @@
 // Named exception to clippy.toml: a test checks that a written stamp is strict RFC 3339 (#2095).
 #![allow(clippy::disallowed_methods)]
-//! rust-14 native handlers against Python: `work live stop`, `notify list`,
-//! `notify status`, `notify act`, `work session list` and the argument
-//! error of `work session end`, in synthetic homes (`common`).
+//! rust-14 native handlers against recorded Python answers: `work live stop`,
+//! `notify list`, `notify status`, `notify act`, `work session list` and the
+//! argument error of `work session end`, in synthetic homes (`common`).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{answer, assert_same, compare_live, control, next_case, observed, result, start};
+use serde_json::json;
+use terminal::{assert_same_tty, observe_tty};
+
+/// The recorded setup with the `PATH` of a replay: `cat`, `dirname` and `git`.
+/// No system notifier is on it, so macOS and Linux answer the same.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    let tools = home._dir.path().join("few-tools");
+    std::fs::create_dir(&tools).unwrap();
+    let path = std::env::var("CAREERBREW_TEST_TOOL_PATH").unwrap_or("/usr/bin:/bin".into());
+    for tool in ["cat", "dirname", "git"] {
+        let found = path
+            .split(':')
+            .map(|dir| std::path::Path::new(dir).join(tool))
+            .find(|file| file.is_file())
+            .unwrap();
+        std::os::unix::fs::symlink(found, tools.join(tool)).unwrap();
+    }
+    with_env(&mut home, "PATH", tools.to_str().unwrap());
+    home
+}
+
+/// A source file at a fixed path: a saved source identity holds the path, so a
+/// random one would not replay. Its modification time is the fetch time.
+fn fixed_reply(home: &mut Home, name: &str, text: &str) -> std::path::PathBuf {
+    let path = std::path::PathBuf::from(format!("/tmp/careerbrew-rust14-{name}.json"));
+    std::fs::write(&path, text).unwrap();
+    let fetched = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140);
+    std::fs::File::open(&path)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(fetched))
+        .unwrap();
+    home.oracle_inputs.push(path.clone());
+    path
+}
 
 const LIVE_STOP: &str = "work.live.stop";
 
@@ -259,7 +299,7 @@ fn the_comparison_detects_a_planted_difference() {
         ],
     });
     let open = observe(&rows, &["notify", "list"], &Side::Native);
-    let every = observe(&rows, &["notify", "list", "--all"], &Side::Python);
+    let every = control(&rows, &["notify", "list", "--all"]);
     assert_ne!(open, every);
     assert!(open.stdout.contains("n-0001 [new] p3"), "{}", open.stdout);
     assert!(!open.stdout.contains("n-0005"), "{}", open.stdout);
@@ -279,7 +319,7 @@ fn the_comparison_detects_a_planted_difference() {
         files: &[],
     });
     let stopped = observe(&running, &["work", "live", "stop"], &Side::Native);
-    let idle = observe(&never, &["work", "live", "stop"], &Side::Python);
+    let idle = control(&never, &["work", "live", "stop"]);
     assert_ne!(stopped, idle);
     assert!(stopped
         .stdout
@@ -1169,7 +1209,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[],
     });
     let native = observe(&off, &["notify", "status"], &Side::Native);
-    let python = observe(&on, &["notify", "status"], &Side::Python);
+    let python = control(&on, &["notify", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("notifications: off"));
     let rows = prepare_setup(&Setup {
@@ -1178,11 +1218,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("day/notifications.json", NOTIFICATIONS)],
     });
     let read = observe(&rows, &["notify", "act", "n-0004", "read"], &Side::Native);
-    let dismiss = observe(
-        &rows,
-        &["notify", "act", "n-0004", "dismiss"],
-        &Side::Python,
-    );
+    let dismiss = control(&rows, &["notify", "act", "n-0004", "dismiss"]);
     assert_ne!(read, dismiss);
     assert_eq!(read.stdout, "n-0004: read\n");
     let every = prepare_setup(&Setup {
@@ -1191,7 +1227,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("work/sessions.json", SESSIONS)],
     });
     let open = observe(&every, &["work", "session", "list"], &Side::Native);
-    let all = observe(&every, &["work", "session", "list", "--all"], &Side::Python);
+    let all = control(&every, &["work", "session", "list", "--all"]);
     assert_ne!(open, all);
     assert!(all.stdout.contains("ended  sess-done"), "{}", all.stdout);
     assert!(!open.stdout.contains("sess-done"), "{}", open.stdout);
@@ -1423,15 +1459,7 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
             ("work/live/state.json", STARTED_NO_SOURCES),
         ],
     });
-    let reply = home._dir.path().join("reply.json");
-    std::fs::write(&reply, r#"{"messages":[]}"#).unwrap();
-    let acquired_at = chrono::DateTime::parse_from_rfc3339("2026-11-20T08:59:00+00:00").unwrap();
-    std::fs::File::open(&reply)
-        .unwrap()
-        .set_times(std::fs::FileTimes::new().set_modified(
-            std::time::UNIX_EPOCH + std::time::Duration::from_secs(acquired_at.timestamp() as u64),
-        ))
-        .unwrap();
+    let reply = fixed_reply(&mut home, "fraction", r#"{"messages":[]}"#);
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1455,14 +1483,16 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
             saved("work/live/state.json"),
         )
     };
-    let (python, python_cycle, python_state) = run(Side::Python);
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let (python, cycle, state) = run(Side::Python);
+        json!({"result": result(&python), "cycle": cycle, "state": state})
+    });
     let (native, native_cycle, native_state) = run(Side::Native);
-    assert_eq!(python.code, Some(0), "{python:?}");
-    assert_eq!(native.code, python.code);
-    assert_eq!(native.stdout, python.stdout);
-    assert_eq!(native.events, python.events);
-    assert_eq!(native_cycle, python_cycle);
-    assert_eq!(native_state, python_state);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert_eq!(result(&native), saved["result"]);
+    assert_eq!(native_cycle, saved["cycle"]);
+    assert_eq!(native_state, saved["state"]);
     assert_eq!(native_cycle["sources"]["chat"]["health"], "healthy");
     assert_eq!(native_cycle["at"], clock);
     assert_eq!(native_state["last"]["at"], clock);
@@ -1471,7 +1501,7 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
 #[test]
 fn live_cycle_reuses_the_python_inbox_fingerprint() {
     strict("2026-11-20T09:00:00+00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "live-cycle-python-fingerprint",
         cli: &[],
         files: &[
@@ -1479,8 +1509,7 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
             ("work/live/state.json", STARTED_NO_SOURCES),
         ],
     });
-    let inbox = home._dir.path().join("reply.json");
-    std::fs::write(&inbox, r#"{"messages":[]}"#).unwrap();
+    let inbox = fixed_reply(&mut home, "fingerprint", r#"{"messages":[]}"#);
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1490,9 +1519,18 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
     )
     .unwrap();
     let args = ["work", "live", "cycle"];
-    let first = observe(&home, &args, &Side::Python);
+    let key = next_case();
+    let saved = answer(&key, start(&home, &args), || {
+        let first = observe(&home, &args, &Side::Python);
+        let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+        json!({"result": result(&first), "state": state})
+    });
+    let first = observed(saved["result"].clone());
     assert_eq!(first.code, Some(0), "{first:?}");
     assert!(first.stdout.contains("0 item(s), 0 new"));
+    restore(&home);
+    let state = saved["state"].as_str().unwrap();
+    std::fs::write(home.data.join("work/live/state.json"), state).unwrap();
     let second = observe_current(&home, &args, &Side::Native);
     assert_eq!(second.code, Some(0), "{second:?}");
     assert!(second.stdout.contains("no new intake"), "{second:?}");
@@ -1640,20 +1678,11 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
             ),
         ],
     });
-    let reply = home._dir.path().join("reply.json");
-    std::fs::write(
-        &reply,
+    let reply = fixed_reply(
+        &mut home,
+        "links",
         r#"[{"id":"link-demo","at":"2026-11-20T08:50:00Z","title":"Synthetic links","source":"chat","kind":"message","text":"Read https://1.1.1.1/budget and http://127.0.0.1/status"}]"#,
-    )
-    .unwrap();
-    std::fs::File::open(&reply)
-        .unwrap()
-        .set_times(
-            std::fs::FileTimes::new().set_modified(
-                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140),
-            ),
-        )
-        .unwrap();
+    );
     std::fs::write(
         home._dir.path().join("snap/data/work/live-sources.yaml"),
         format!(
@@ -1811,7 +1840,7 @@ fn enabled_idle_check_never_launches_the_notifier() {
     });
     fake_tools(
         &mut home,
-        &[("alerter", "touch \"$CAREERBREW_HOME/unsolicited\"")],
+        &[("alerter", ": > \"$CAREERBREW_HOME/unsolicited\"")],
     );
     for args in [&["notify", "check"][..], &["notify", "check", "--wait"][..]] {
         assert_same(&home, args, true, NOTIFY_CHECK);
@@ -1849,7 +1878,7 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
     });
     fake_tools(
         &mut home,
-        &[("alerter", "touch \"$CAREERBREW_HOME/notification-shown\"")],
+        &[("alerter", ": > \"$CAREERBREW_HOME/notification-shown\"")],
     );
     let out = observe(&home, &["notify", "check"], &Side::Native);
     assert_eq!(out.code, Some(0), "{out:?}");
@@ -1875,18 +1904,16 @@ fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observe
 }
 
 fn assert_piped_parity(home: &Home, args: &[&str], body: &str) {
-    let want = observe_piped(home, args, body, &Side::Python);
-    assert_eq!(want.code, Some(0), "{args:?}: {want:?}");
-    assert_eq!(
-        observe_piped(home, args, body, &Side::Native),
-        want,
-        "{args:?}"
-    );
-    assert_eq!(
-        observe_piped(home, args, body, &Side::Console),
-        want,
-        "{args:?}"
-    );
+    let key = next_case();
+    let saved = answer(&key, json!([start(home, args), body]), || {
+        let want = observe_piped(home, args, body, &Side::Python);
+        let console = observe_piped(home, args, body, &Side::Console);
+        assert_eq!(console, want, "{args:?}");
+        result(&want)
+    });
+    assert_eq!(saved["code"], 0, "{args:?}: {saved}");
+    let native = observe_piped(home, args, body, &Side::Native);
+    assert_eq!(result(&native), saved, "{args:?}");
 }
 
 #[test]
@@ -1971,17 +1998,22 @@ fn stdin_reaches_python_after_native_validation_refuses() {
     assert_eq!(native.code, Some(64), "{native:?}");
     assert!(native.events.is_empty());
     assert!(!home.data.join("work/feed").exists());
-    let want = observe_piped(&home, &args, body, &Side::Python);
+    let key = next_case();
+    let saved = answer(&key, json!([start(&home, &args), body]), || {
+        let want = observe_piped(&home, &args, body, &Side::Python);
+        let mut console = observe_piped(&home, &args, body, &Side::Console);
+        let handover = console
+            .events
+            .iter()
+            .position(|row| row.contains("cli.native_unsupported"))
+            .unwrap();
+        console.events.remove(handover);
+        assert_eq!(console, want);
+        result(&want)
+    });
+    let want = observed(saved);
     assert_eq!(want.code, Some(0), "{want:?}");
     assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
-    let mut console = observe_piped(&home, &args, body, &Side::Console);
-    let handover = console
-        .events
-        .iter()
-        .position(|row| row.contains("cli.native_unsupported"))
-        .unwrap();
-    console.events.remove(handover);
-    assert_eq!(console, want);
 }
 
 #[test]
@@ -2076,7 +2108,7 @@ fn the_comparison_detects_planted_differences_in_wave_four() {
         files: &[("work/live/state.json", STARTED_NO_SOURCES)],
     });
     let native = observe(&empty, &["work", "live", "status"], &Side::Native);
-    let python = observe(&started, &["work", "live", "status"], &Side::Python);
+    let python = control(&started, &["work", "live", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("live feed: stopped; 0 cycle(s)"));
     let start = observe(&empty, &["work", "live", "start"], &Side::Native);
@@ -2661,8 +2693,11 @@ fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
         "ana-dev\nretry This PR needs\n",
     )
     .unwrap();
-    for side in [Side::Native, Side::Console] {
-        let out = observe(&home, &args, &side);
+    let key = next_case();
+    let console = observed(answer(&key, start(&home, &args), || {
+        result(&observe(&home, &args, &Side::Console))
+    }));
+    for out in [observe(&home, &args, &Side::Native), console] {
         assert_eq!(out.code, clean.code, "{out:?}");
         let without_terms = |files: &[String]| {
             files
@@ -2837,15 +2872,18 @@ fn adding_a_teammate_reloads_the_roster_under_its_lock() {
         drop(lock);
         observation(&home, child.wait_with_output().unwrap())
     };
-    let mut python = python(&home, &args);
-    python.env("CAREERBREW_NATIVE", "off");
-    let expected = run(python);
+    let key = next_case();
+    let expected = observed(answer(&key, start(&home, &args), || {
+        let mut python = python(&home, &args);
+        python.env("CAREERBREW_NATIVE", "off");
+        result(&run(python))
+    }));
     let mut actual = Command::new(BIN);
     actual.args(args);
     base(&mut actual, &home);
     let actual = run(actual);
     assert_eq!(expected.code, Some(0), "{expected:?}");
-    assert_eq!(actual, expected);
+    assert_eq!(result(&actual), result(&expected));
     let saved = std::fs::read_to_string(home.data.join("work/team.yaml")).unwrap();
     assert!(saved.contains("Second Person"));
     assert!(saved.contains("Third Person"));
