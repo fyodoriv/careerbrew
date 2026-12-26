@@ -1426,6 +1426,47 @@
       "answer": "Daily job scan: 2 new posting(s) passed your filters. Score them: careerbrew ops mode pipeline",
       "start": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"
     },
+    "turn/a note with no title": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "c7d6c27c18e3fd8a4307722c57334beff51235f56ecc63ce059ccf95b715d236"
+    },
     "turn/bare evidence rows": {
       "answer": {
         "code": 0,
@@ -3109,6 +3150,88 @@
       },
       "start": "d30bfcbdf9380a133f8642f5b140b6ac0cb4fb36ebe803e0f0e1e8816b50ac38"
     },
+    "turn/rust29f-pid-text": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "c2f68a273d3de69ae56b7f3310fe5f4d18240971faf4c3ab089f8992b5200cdb"
+    },
+    "turn/rust29f-pid-zero": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "1273cd1eea09587af0cf79a60917ac292545c2e8c30c3b2dae660f9a5aa1ce80"
+    },
     "turn/rust29f-projects": {
       "answer": {
         "code": 0,
@@ -4494,6 +4617,88 @@
       },
       "start": "81ad58788294b2b1cc026e2653a5bc59f6fb2d72765c4bc84464752b1ef53028"
     },
+    "turn/rust29f-version-bool": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "656eb59d18de50be28141733dbdf7cecbcb106dbff5eff0fcf9b78be92aa6710"
+    },
+    "turn/rust29f-version-float": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "72ae12417111db88e07a33c6d75dd678d529b6e7d2ba8510178fe8a55f7d5b00"
+    },
     "turn/rust29f-weekly": {
       "answer": {
         "code": 0,
@@ -5099,6 +5304,88 @@
         "stdout": ""
       },
       "start": "6c28291553677598ba86552a56a42a38409ab1d4fce4913ec6af12da7f6ca148"
+    },
+    "turn/work/evidence.jsonl": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "ec848d16c0b59ab4b6472a897b851688fba0b94803ce51871c1aac98fb2c0633"
+    },
+    "turn/work/feed/events.jsonl": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.feed.pull\";new\": 0;sources\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"none\";status\": \"off\";v\": \"0.1.0\";",
+          "added\": 0;cpu_ms\": *;event\": \"day.cycle\";rss_mb\": *.*;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "changes/snapshot.json 284 1cfb720017d9cd61",
+          "day/.2026-11-30.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-29.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-30.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/cursors.json {\"calendar\":{\"at\":\"<at>\",\"ok\":true},\"changes\":{\"at\":\"<at>\",\"ok\":true},\"evidence\":{\"at\":\"<at>\",\"ok\":true},\"feed\":{\"at\":\"<at>\",\"ok\":true},\"mail\":{\"at\":\"<at>\",\"last_good\":\"<last_good>\",\"ok\":true},\"memory\":{\"at\":\"<at>\",\"ok\":true}}",
+          "day/inbox.json 589 c6991b4de1cf264a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/watch.json {\"cpu_history\":[0,0],\"last_cycle\":{\"added\":0,\"at\":\"<at>\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"1:0\",\"last_plan_day\":\"2026-11-30\",\"reloads\":0,\"state\":\"on\",\"version\":2}",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5207 8afcf6231519d883",
+          "out/reports/latest.json 1284 a9dd4afe9ff96b81",
+          "out/reports/start-20261130-090000.html 5207 8afcf6231519d883",
+          "out/reports/start-20261130-090000.json 1284 a9dd4afe9ff96b81",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": ""
+      },
+      "start": "ff0e15a94bef93bdf0185b59e974b3ff15309262c6876a86a96e89371b02eb3f"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
