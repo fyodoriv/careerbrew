@@ -104,8 +104,17 @@ pub(crate) fn shown(path: &str) -> String {
     }
 }
 
+/// `start.CheckoutLookup`: the roots one command has asked git for, by folder.
+/// It lives for one command, so the next one finds a new checkout.
+pub(crate) type CheckoutLookup = std::collections::HashMap<PathBuf, Option<String>>;
+
 /// `start.toplevel`: the git checkout that holds `path`, or None.
 pub(crate) fn toplevel(path: &Path) -> Option<String> {
+    toplevel_in(path, &mut CheckoutLookup::new())
+}
+
+/// [`toplevel`] that asks git once for each folder of `lookup`.
+pub(crate) fn toplevel_in(path: &Path, lookup: &mut CheckoutLookup) -> Option<String> {
     let real = careerbrew_setup::resolved(path);
     let where_ = if real.is_dir() {
         real
@@ -115,8 +124,13 @@ pub(crate) fn toplevel(path: &Path) -> Option<String> {
     if !where_.is_dir() {
         return None;
     }
+    if let Some(found) = lookup.get(&where_) {
+        return found.clone();
+    }
     let (rc, out) = git(&where_, &["rev-parse", "--show-toplevel"], 10);
-    (rc == 0 && !out.is_empty()).then_some(out)
+    let top = (rc == 0 && !out.is_empty()).then_some(out);
+    lookup.insert(where_, top.clone());
+    top
 }
 
 pub(crate) fn commit(top: &Path) -> String {
@@ -658,7 +672,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     add(toplevel(Path::new(&path)), format!("uses:{name}"));
                 }
             }
-            let source = crate::steps::rust15::step_source(&ctx.root, step, &plugins)?;
+            let source = crate::steps::rust15::step_source(
+                &ctx.root,
+                step,
+                &plugins,
+                &mut Default::default(),
+            )?;
             add(source, format!("step:{name}"));
         }
     }
@@ -1045,7 +1064,9 @@ mod start_of_day_tests {
             root: root.join("plugins/start-co"),
         }];
         std::fs::create_dir_all(&installed[0].root).unwrap();
-        let source = |step| crate::steps::rust15::step_source(&root, &step, &installed);
+        let source = |step| {
+            crate::steps::rust15::step_source(&root, &step, &installed, &mut Default::default())
+        };
         let file = |path: &str| {
             std::fs::write(root.join(path), "# synthetic\n").unwrap();
             json!({"from": "settings", "path": root.join(path)})

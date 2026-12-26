@@ -1828,7 +1828,11 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 expand(path, &home)?;
             }
         }
-        sources.push((name, outs, step_source(root, step, &plan.installed)?));
+        sources.push((
+            name,
+            outs,
+            step_source(root, step, &plan.installed, &mut Default::default())?,
+        ));
     }
     projects_ok(root)?;
     machine_ok(root)?;
