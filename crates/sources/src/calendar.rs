@@ -464,6 +464,13 @@ pub fn upper_names(unfolded: &str) -> String {
         .collect()
 }
 
+/// `source` is a calendar that both readers parse. Python walks a calendar's
+/// `me` only after this; an empty, HTML or broken file is an error it catches.
+pub fn is_calendar(source: &str) -> bool {
+    let unfolded = upper_names(&unfold(source));
+    unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
+}
+
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;

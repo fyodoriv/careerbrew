@@ -1953,8 +1953,6 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // Open the plan's sent-day and feed lock files before reconciling promises.
     // Once reconciliation starts, Python must not repeat the command.
     plan_locks_ready(root, &plan)?;
-    // The first write. Every hand-over is above it.
-    crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     if !need_signin.is_empty() && !probe.is_empty() {
         // `questions.record` must take the ask (its text has a length limit).
         let text = SIGNIN_ASK.replace("{steps}", &need_signin.join(", "));
@@ -1970,6 +1968,8 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         )
         .ok()?;
     }
+    // The first write. Every hand-over is above it.
+    crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
     plan_locks(root, &plan)?;
     {

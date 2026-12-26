@@ -319,7 +319,10 @@ pub(in crate::steps) fn python_stops_on(
         }
     }
     let calendars = "day/calendars.yaml";
+    // Python's `day end` of an ended day reads no calendar.
+    let ended = command == DayCommand::End && day_ended(store, root, day);
     if matches!(command, DayCommand::Log | DayCommand::End)
+        && !ended
         && saved(store, root, calendars)
             .flatten()
             .is_some_and(|file| owner_stops(&file))
@@ -341,8 +344,15 @@ pub(in crate::steps) fn python_stops_on(
     None
 }
 
-/// Python walks an ics calendar's `me` and stops on a number (#2262). It reads
-/// the calendar text first, so only a readable local calendar gets there.
+/// The day's work record holds its end.
+fn day_ended(store: &Store<'_>, root: &Path, day: &str) -> bool {
+    saved(store, root, &format!("day/work-{day}.json"))
+        .flatten()
+        .is_some_and(|record| get(&record, "end").is_some_and(|end| !falsy(end)))
+}
+
+/// Python walks an ics calendar's `me` and stops on a number (#2262). It parses
+/// the calendar first, so only a local file that parses gets there.
 fn owner_stops(file: &Canon) -> bool {
     let text = |row: &Canon, key: &str| match get(row, key) {
         Some(Canon::Str(text)) => Some(text.clone()),
@@ -358,7 +368,8 @@ fn owner_stops(file: &Canon) -> bool {
             (Some(rest), Ok(home)) => Path::new(&home).join(rest),
             _ => path.into(),
         };
-        std::fs::read_to_string(path).is_ok()
+        std::fs::read_to_string(path)
+            .is_ok_and(|text| careerbrew_sources::calendar::is_calendar(&text))
     };
     matches!(get(file, "calendars"), Some(Canon::List(rows)) if rows.iter().any(|row| {
         text(row, "kind").as_deref() == Some("ics")
