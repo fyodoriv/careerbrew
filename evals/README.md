@@ -88,8 +88,7 @@ own call). Code: `crates/voice/src/judge.rs`.
   labels on at least 85% of at least 20 labeled cases. Until then they are
   listed with `[judge not trusted yet]`. Below 70%, switch to code graders.
 - `evals/run.sh` uses the Rust runner for regression and owner commands.
-  With no arguments it runs CLI cases through the checkout's native program,
-  and through Python for a case that the program hands over (`evals/cli.sh`).
+  With no arguments it runs CLI cases through the checkout's usual CLI.
   Set `EVALS_CLI_BIN` to select another CLI executable for those cases.
   Use `EVALS_BIN` to select a built `eval-cases` binary.
 - **Label** (you, the owner): `evals/run.sh show` prints the next unlabeled
