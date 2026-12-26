@@ -369,7 +369,7 @@ fn a_cycle_records_a_failed_connector_read_and_a_pipe_hides_its_text() {
     let why = source["error"].as_str().unwrap();
     let class = source["error_kind"].as_str().unwrap();
     assert!(why.contains("503"), "{rec}");
-    assert!(!["", "LiveError", "FeedError"].contains(&class), "{rec}");
+    assert_eq!(class, "HTTPError", "{rec}");
     assert_eq!(rec["not_stored"], json!(["chat"]));
     let (code, out) = cli::cycle_output(&rec, &live::sources(&h.root).unwrap());
     assert_eq!(code, 1, "{out}");
