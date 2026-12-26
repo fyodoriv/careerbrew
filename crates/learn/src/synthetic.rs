@@ -872,3 +872,36 @@ fn reading_a_touched_checkout_keeps_the_index() {
     assert_eq!(diff.stdout, b"README.md\n");
     assert_eq!(state(), before, "git diff after a content change");
 }
+
+#[cfg(all(test, unix))]
+#[test]
+fn tour_detects_a_same_size_edit_in_the_index_tick() {
+    use std::fs::File;
+    use std::time::{Duration, SystemTime};
+    let base = tempfile::tempdir().unwrap();
+    let repo = replay_repo(base.path()).unwrap();
+    // Model a filesystem where ctime cannot distinguish the two writes.
+    git(&repo, &["config", "core.trustctime", "false"]).unwrap();
+    let path = repo.join("README.md");
+    let tick = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    let write = |bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        File::open(&path).unwrap().set_modified(tick).unwrap();
+    };
+    write(b"first\n");
+    git(&repo, &["add", "README.md"]).unwrap();
+    git(&repo, &["commit", "-qm", "docs: initial tour step"]).unwrap();
+    let index = repo.join(".git/index");
+    File::open(&index).unwrap().set_modified(tick).unwrap();
+    let before = std::fs::read(&index).unwrap();
+    let saved = path.metadata().unwrap();
+    write(b"other\n");
+    let edited = path.metadata().unwrap();
+    assert_eq!(edited.len(), saved.len());
+    assert_eq!(edited.modified().unwrap(), saved.modified().unwrap());
+    let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
+    assert!(diff.status.success());
+    assert_eq!(diff.stdout, b"README.md\n");
+    assert_eq!(std::fs::read(&index).unwrap(), before);
+    assert_eq!(index.metadata().unwrap().modified().unwrap(), tick);
+}
