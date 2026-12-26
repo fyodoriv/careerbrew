@@ -641,6 +641,19 @@ fn a_late_accept_on_a_pop_up_dismissed_elsewhere_plans_nothing() {
     let events = desk.home.read("logs/events.jsonl");
     assert!(events.contains("notify.check"));
     assert!(!events.contains("notify.act"), "{events}");
+
+    // The command says so too.
+    let desk = Desk::new("notify_min_priority: 3");
+    desk.propose();
+    desk.check(NOW);
+    for (name, text) in dismissed_in_today(&desk) {
+        desk.home.write(name, &text);
+    }
+    let id = desk.items()[0]["id"].as_str().unwrap().to_owned();
+    let (code, out, err) = desk.run(NOW, &[], &["notify", "act", &id, "accept"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("already decided in the inbox"), "{out}{err}");
+    assert_eq!(desk.task_status(), "dismissed");
 }
 
 #[test]
