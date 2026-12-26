@@ -751,12 +751,19 @@ pub fn observe_configured(
             let mut cmd = python(home, args);
             if matches!(side, Side::Python) {
                 cmd.env("CAREERBREW_NATIVE", "off");
-                // Each side expects its own checkout (`update_checkout`).
-                if let Some((_, top)) = home.env.iter().find(|(key, _)| key == "PYTHON_TOP") {
-                    cmd.env("FAKE_TOP", top);
-                }
             } else {
                 cmd.env("CAREERBREW_NATIVE_BIN", &home.console_bin);
+            }
+            // The console script runs a forced or update-only start itself.
+            let python_runs = matches!(side, Side::Python)
+                || (args.starts_with(&["day", "start"])
+                    && args
+                        .iter()
+                        .any(|a| matches!(*a, "--update-only" | "--force")));
+            // Each side expects its own checkout (`update_checkout`).
+            let top = home.env.iter().find(|(key, _)| key == "PYTHON_TOP");
+            if let Some((_, top)) = top.filter(|_| python_runs) {
+                cmd.env("FAKE_TOP", top);
             }
             cmd
         }

@@ -11,7 +11,7 @@ use std::path::Path;
 /// checkout.
 pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
     // While answers are recorded, the recorded console script names its own
-    // tree for the native child. This launcher restores the folder set below.
+    // tree for a native child. This launcher restores the folder set below.
     super::common::native_checkout(h);
     let top = h._dir.path().join("checkout");
     std::fs::create_dir_all(&top).unwrap();
