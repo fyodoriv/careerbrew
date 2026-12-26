@@ -1,8 +1,0 @@
-name: demo-drill-rubric-z
-version: 1.0.0
-requires: ">=0.1.0"
-description: Synthetic duplicate item and rubric for native drill parity.
-provides:
-  knowledge: item.yaml
-  rubrics: rubric.yaml
-sensitive_terms: terms.txt

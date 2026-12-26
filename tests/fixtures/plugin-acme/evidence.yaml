@@ -1,2 +1,0 @@
-sources:
-  - {kind: command, run: "careerbrew-fixture-tickets"}

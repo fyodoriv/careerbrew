@@ -1,7 +1,0 @@
-name: demo-business
-version: 1.0.0
-requires: ">=0.1.0"
-description: Synthetic business-reading grant for native CLI parity.
-sensitive_terms: terms.txt
-policy:
-  agent_may_read_business: true

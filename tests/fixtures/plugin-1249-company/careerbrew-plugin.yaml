@@ -1,7 +1,0 @@
-name: demo-company-loop
-version: 1.0.0
-requires: ">=0.1.0"
-description: Synthetic company knowledge for interview parity.
-provides:
-  knowledge: company-grove.yaml
-sensitive_terms: terms.txt

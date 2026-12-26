@@ -1,7 +1,0 @@
-items:
-  - id: beh-conflict-1
-    topic: behavioral
-    round: behavioral
-    rubric: behavioral
-    teach: Practice a synthetic review.
-    prompt: Describe a synthetic review.

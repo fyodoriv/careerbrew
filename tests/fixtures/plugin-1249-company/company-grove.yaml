@@ -1,6 +1,0 @@
-id: synthetic-grove
-name: Synthetic Grove
-complete: true
-loop:
-  - step: recruiter-screen
-    notes: Review the rehearsal notes.
