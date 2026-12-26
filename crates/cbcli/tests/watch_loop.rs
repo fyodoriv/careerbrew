@@ -502,10 +502,10 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a setting the turn reads and does not serve",
+            "a setting of another type",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("settings.yaml", "notify_events: true\n".to_owned()),
+                ("settings.yaml", "notify_events: 'yes'\n".to_owned()),
             ],
         ),
         (
@@ -1624,7 +1624,7 @@ fn a_watcher_turn_makes_the_daily_send() {
 /// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
 /// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
 /// with the reason it hands over. Else one saved value keeps every later turn
-/// on Python (#1835). `notify_events: true` hands over by value.
+/// on Python (#1835).
 #[test]
 fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
     const HANDED_OVER: &[&str] = &[];

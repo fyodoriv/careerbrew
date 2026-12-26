@@ -962,6 +962,7 @@ const START_KEYS: &[&str] = &[
     "pm_email",
     "work_steps",
     "feed_tool_sources",
+    "notify_events",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -997,6 +998,8 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             // The saved answer of the one-time question.
             ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
             ("telemetry", Canon::Bool(_)) => true,
+            // The start's refresh sends the pop-ups (`rust14::notify_turn`).
+            ("notify_events", Canon::Bool(_)) => true,
             // Saved by daily use; a start reads none of them.
             ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
             ("pm_email", Canon::Str(_)) => true,
