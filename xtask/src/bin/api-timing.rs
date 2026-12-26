@@ -237,7 +237,19 @@ impl Seed {
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
-        Group::launch(&mut cmd)?.finish()
+        // Temporary probe: the made-up seed home holds synthetic records only.
+        let out = cmd.output().map_err(|_| "cannot start seed command")?;
+        eprintln!(
+            "probe {args:?}: {:?} {} {}",
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err("seed command failed")
+        }
     }
 
     fn get(&self, path: &str) -> Result<Reply> {
