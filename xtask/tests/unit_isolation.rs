@@ -9,8 +9,18 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-const PROBE: &str =
-    "tests/unit/test_issues_43_46.py::test_doctor_catches_venv_scripts_from_an_old_folder";
+const PROBE: &str = "tests/unit/test_probe.py";
+/// The probe starts the doctor twice, each time from a fresh shell.
+const PROBE_TEST: &str = r#"import subprocess
+
+
+def test_doctor_runs_twice(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "doctor.sh").write_bytes(open("scripts/doctor.sh", "rb").read())
+    for _ in range(2):
+        out = subprocess.run(["bash", "scripts/doctor.sh"], cwd=tmp_path, capture_output=True, check=False)
+        assert out.stdout
+"#;
 const OBSERVE: &str = r#"printf '%s %s %s %s\n' "${UV_PYTHON_DOWNLOADS-unset}" "${CHECK_EVALS-unset}" "${BASH_ENV-unset}" "${ENV-unset}" >> "$OBSERVED""#;
 
 fn exercise(before: bool, edit: &str, expected: Option<&str>) {
@@ -24,11 +34,11 @@ fn exercise(before: bool, edit: &str, expected: Option<&str>) {
     if before {
         fs::write(&cfg, "home = /opt/python/bin\n").unwrap();
     }
-    // This existing test starts Bash twice under the real autouse fixtures.
+    // The probe starts Bash twice under the real autouse fixtures.
     // Instrument only the scratch doctor's entry, before it runs its checks.
-    for name in ["tests/unit/conftest.py", "tests/unit/test_issues_43_46.py"] {
-        fs::copy(repo.join(name), root.join(name)).unwrap();
-    }
+    let conftest = "tests/unit/conftest.py";
+    fs::copy(repo.join(conftest), root.join(conftest)).unwrap();
+    fs::write(root.join(PROBE), PROBE_TEST).unwrap();
     let doctor = fs::read_to_string(repo.join("scripts/doctor.sh")).unwrap();
     fs::write(
         root.join("scripts/doctor.sh"),

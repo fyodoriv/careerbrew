@@ -28,6 +28,6 @@ expect "$(cb jobs strategy)" "tiers: dream=0" "a rejection after a screen spends
 refute "$(cat "$plan")" "| Example Shop |" "a company whose loop is spent leaves the plan"
 # Issue #721: Job hunt reads the reports as they stand now, so a report scored after the last `jobs strategy` is
 # choosable from the web, and a posting career-ops's liveness check found closed is never suggested.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_721.py 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
-expect "$out" " passed" "a new report is suggested with no CLI call; a closed posting is never suggested"
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_jobs 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
+expect "$out" "test result: ok" "a new report is suggested with no CLI call; a closed posting is never suggested"
 echo "ok US-04 strategy"

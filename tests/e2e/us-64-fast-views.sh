@@ -7,7 +7,11 @@ source "$(dirname "$0")/lib.sh"
 # 1. The rules, against a real server: hit on repeat, miss after a write, a setting, the clock, or a POST;
 #    the cached-repeat time limit for /api/daylog; the content-free web.api event; an idle watcher cycle
 #    moves no version, and a cycle that adds a result or a notification still does.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_api_cache.py tests/unit/test_watch_idle.py tests/unit/test_web_blocks.py 2>&1)" || { echo "$out"; fail "response cache tests"; }
+out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-web --test response_cache &&
+  cargo test --locked -p careerbrew-web --lib response_cache &&
+  cargo test --locked -p careerbrew-cli --test port_api_cache; } 2>&1)" || { echo "$out"; fail "native response cache tests"; }
+expect "$out" "test result: ok" "cache hits, invalidation, the clock key, and the content-free event"
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_watch_idle.py tests/unit/test_web_blocks.py 2>&1)" || { echo "$out"; fail "response cache tests"; }
 expect "$out" " passed" "cache hits, invalidation, the cached-repeat limit, idle watcher cycles, block endpoints, the warmer, and the tab key"
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
