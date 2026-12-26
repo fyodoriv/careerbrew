@@ -50,11 +50,12 @@
       "answer": {
         "body": null,
         "events": [
-          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
         ],
         "status": 200
       },
-      "start": "086bc07e24e69abf035c396214643f91a3c1e194352fc0c0288ee46d1392da17"
+      "start": "8629d588d92b3ea33610bb82f55fc054a3dfd52125503d969ba7a0aed0cb6ef9"
     },
     "the_guard_reads_the_role_as_python_does#14": {
       "answer": {
@@ -64,17 +65,18 @@
         ],
         "status": 200
       },
-      "start": "549ac0532610a2dc15b36228b3b489c5ee2da2c0e3b9c2b07de2f212862b020e"
+      "start": "086bc07e24e69abf035c396214643f91a3c1e194352fc0c0288ee46d1392da17"
     },
     "the_guard_reads_the_role_as_python_does#15": {
       "answer": {
         "body": null,
         "events": [
-          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
         ],
         "status": 200
       },
-      "start": "a7be01728f3710dd2d23e4af538c3154979e66f9e75ffa20a1fde5378504e914"
+      "start": "f17b28097967f7b25cf535558d2aed88be3ed9449b63c838b18423db44959b4b"
     },
     "the_guard_reads_the_role_as_python_does#16": {
       "answer": {
@@ -84,17 +86,18 @@
         ],
         "status": 200
       },
-      "start": "17e305b235c90f534748d2940691e51773eef0aa7a3198bf626b903817d14894"
+      "start": "549ac0532610a2dc15b36228b3b489c5ee2da2c0e3b9c2b07de2f212862b020e"
     },
     "the_guard_reads_the_role_as_python_does#17": {
       "answer": {
         "body": null,
         "events": [
-          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
         ],
         "status": 200
       },
-      "start": "e8634e705513487521ce4c75b436932896ee736ddaef093a6bd098e415dd282d"
+      "start": "222eda60eb1526381635b8e2ae588d911c426099c2776d43876cbee5dd57cab4"
     },
     "the_guard_reads_the_role_as_python_does#18": {
       "answer": {
@@ -104,17 +107,18 @@
         ],
         "status": 200
       },
-      "start": "cee8041f94e4cc887d09fdb4c34b1cc828373523c24c50becf6717dd32ba2263"
+      "start": "a7be01728f3710dd2d23e4af538c3154979e66f9e75ffa20a1fde5378504e914"
     },
     "the_guard_reads_the_role_as_python_does#19": {
       "answer": {
         "body": null,
         "events": [
-          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
         ],
         "status": 200
       },
-      "start": "167fe04bb13bcad1a386642ce764a116b7aad3e8b6fec7fa107ff67a1691f67f"
+      "start": "23dff08586aee27e30b35207559dae3702ac5b4f431032777c1a7ee6bfbaa1b5"
     },
     "the_guard_reads_the_role_as_python_does#2": {
       "answer": {
@@ -128,33 +132,87 @@
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
         ],
-        "status": 500
+        "status": 200
       },
-      "start": "6b0de2a051e78397ebd9542d908881f92adc0618afe7cb16ea9e876faf0dd8ce"
+      "start": "17e305b235c90f534748d2940691e51773eef0aa7a3198bf626b903817d14894"
     },
     "the_guard_reads_the_role_as_python_does#21": {
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
         ],
-        "status": 500
+        "status": 200
       },
-      "start": "2403979661861c9fa71f93fe15a53ffe53ba83d4fd276b968b4bd156ad86e573"
+      "start": "dae605fb3ba264eabb70c43187a710eb8bb396f85e0a566c490662ddd6f89b24"
     },
     "the_guard_reads_the_role_as_python_does#22": {
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"config\";status\": \"error\";"
+          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
         ],
-        "status": 500
+        "status": 200
       },
-      "start": "904154cf51339174a0a799545b4973f1cf2417cba6113f405867b3563f04d7db"
+      "start": "e8634e705513487521ce4c75b436932896ee736ddaef093a6bd098e415dd282d"
     },
     "the_guard_reads_the_role_as_python_does#23": {
+      "answer": {
+        "body": null,
+        "events": [
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
+        ],
+        "status": 200
+      },
+      "start": "eaeabf892d206cbbad420382b30d67f2e6addf2d1468121cfb47b615cf39b119"
+    },
+    "the_guard_reads_the_role_as_python_does#24": {
+      "answer": {
+        "body": null,
+        "events": [
+          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+        ],
+        "status": 200
+      },
+      "start": "cee8041f94e4cc887d09fdb4c34b1cc828373523c24c50becf6717dd32ba2263"
+    },
+    "the_guard_reads_the_role_as_python_does#25": {
+      "answer": {
+        "body": null,
+        "events": [
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
+        ],
+        "status": 200
+      },
+      "start": "3b39c94ecf4d343bce549a08933cd49ad68163be62ba9234fa0238d2dc26a972"
+    },
+    "the_guard_reads_the_role_as_python_does#26": {
+      "answer": {
+        "body": null,
+        "events": [
+          "cached\": false;event\": \"web.api\";route\": \"tab-key\";status\": \"ok\";"
+        ],
+        "status": 200
+      },
+      "start": "167fe04bb13bcad1a386642ce764a116b7aad3e8b6fec7fa107ff67a1691f67f"
+    },
+    "the_guard_reads_the_role_as_python_does#27": {
+      "answer": {
+        "body": null,
+        "events": [
+          "cached\": false;event\": \"web.api\";route\": \"jobs.search\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"jobs.search\";story\": \"us-89\";"
+        ],
+        "status": 200
+      },
+      "start": "c20992f6e5b1959bc05c541171faa58232557003d837107e2038ebf91b274367"
+    },
+    "the_guard_reads_the_role_as_python_does#28": {
       "answer": {
         "body": null,
         "events": [
@@ -164,7 +222,7 @@
       },
       "start": "956656d3bea9599ec312e7cfd8c96ed111aabf8d8b456a94538beab6bb43930d"
     },
-    "the_guard_reads_the_role_as_python_does#24": {
+    "the_guard_reads_the_role_as_python_does#29": {
       "answer": {
         "body": null,
         "events": [
@@ -173,52 +231,6 @@
         "status": 500
       },
       "start": "352677858a016dca04b4566f37d6c3690bcca1ed74bdf262eb574206f2d65736"
-    },
-    "the_guard_reads_the_role_as_python_does#25": {
-      "answer": {
-        "body": null,
-        "events": [],
-        "status": 400
-      },
-      "start": "e49e6a68548d40d9a423c5e9d809c4b4a734958ced26105e2279dbf6a394e056"
-    },
-    "the_guard_reads_the_role_as_python_does#26": {
-      "answer": {
-        "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "d516086074d5fbc6a666dbd0793b1428cc2a53c0ed3ac00f7a17d140d650fe5c"
-    },
-    "the_guard_reads_the_role_as_python_does#27": {
-      "answer": {
-        "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "e532fdb03c41e9396388e518ac735eb403650c816627cc7b6e66a58dc56d29cb"
-    },
-    "the_guard_reads_the_role_as_python_does#28": {
-      "answer": {
-        "body": null,
-        "events": [],
-        "status": 400
-      },
-      "start": "d4bc1652db004c2d48c7d28687926fe71a4b195579b5f99d8d4719c958aa4763"
-    },
-    "the_guard_reads_the_role_as_python_does#29": {
-      "answer": {
-        "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "7b5a9acbf52210afa99b0d67552fb4f432ef49db493db51a1294b20d4e2ed048"
     },
     "the_guard_reads_the_role_as_python_does#3": {
       "answer": {
@@ -233,24 +245,40 @@
     "the_guard_reads_the_role_as_python_does#30": {
       "answer": {
         "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
-        ],
-        "status": 500
+        "events": [],
+        "status": 400
       },
-      "start": "6ce08533716920a6d350feb86925f1d0c27a0c49e60407e8700859da627c61de"
+      "start": "e49e6a68548d40d9a423c5e9d809c4b4a734958ced26105e2279dbf6a394e056"
     },
     "the_guard_reads_the_role_as_python_does#31": {
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"config\";status\": \"error\";"
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
         ],
         "status": 500
       },
-      "start": "5827f22fb12eac5fd2c18610f7e9a94b3b79ebefc4d7b1e251bcaa4c02d1d983"
+      "start": "d516086074d5fbc6a666dbd0793b1428cc2a53c0ed3ac00f7a17d140d650fe5c"
     },
     "the_guard_reads_the_role_as_python_does#32": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "e532fdb03c41e9396388e518ac735eb403650c816627cc7b6e66a58dc56d29cb"
+    },
+    "the_guard_reads_the_role_as_python_does#33": {
+      "answer": {
+        "body": null,
+        "events": [],
+        "status": 400
+      },
+      "start": "d4bc1652db004c2d48c7d28687926fe71a4b195579b5f99d8d4719c958aa4763"
+    },
+    "the_guard_reads_the_role_as_python_does#34": {
       "answer": {
         "body": null,
         "events": [
@@ -260,7 +288,7 @@
       },
       "start": "a8b32d51c301bf3c546685a717f90a745b2a77bf546ed23ea7367d48660fabf2"
     },
-    "the_guard_reads_the_role_as_python_does#33": {
+    "the_guard_reads_the_role_as_python_does#35": {
       "answer": {
         "body": null,
         "events": [
@@ -270,7 +298,7 @@
       },
       "start": "bc950f3058be6c153f7714a8084bac2e5a0e8b541e421b40a7efd61ccf27481d"
     },
-    "the_guard_reads_the_role_as_python_does#34": {
+    "the_guard_reads_the_role_as_python_does#36": {
       "answer": {
         "body": null,
         "events": [],
@@ -278,7 +306,7 @@
       },
       "start": "ebaf01381575c9c83288c6062da6f89e590af9f8a0d240437dd05c46b31d058b"
     },
-    "the_guard_reads_the_role_as_python_does#35": {
+    "the_guard_reads_the_role_as_python_does#37": {
       "answer": {
         "body": null,
         "events": [
@@ -286,9 +314,9 @@
         ],
         "status": 500
       },
-      "start": "29c011e04d880b2c2d5b074f93f46c1b5aaefb87b3a00a8f2cb17294fc3b54ac"
+      "start": "83a859c472af10a6f23cdaa2a52ef68931baddcd81d65a989583f643d152845e"
     },
-    "the_guard_reads_the_role_as_python_does#36": {
+    "the_guard_reads_the_role_as_python_does#38": {
       "answer": {
         "body": null,
         "events": [
@@ -296,9 +324,9 @@
         ],
         "status": 500
       },
-      "start": "0203d88f31a80d20ef74d997eba1be4e0ff63050efb4f231dca67375b9d23cfe"
+      "start": "253f7e57d90d3dacc8452c1d3addbb2ba621bf5d6c9cf0d8dcf0e0452c47c9f8"
     },
-    "the_guard_reads_the_role_as_python_does#37": {
+    "the_guard_reads_the_role_as_python_does#39": {
       "answer": {
         "body": null,
         "events": [
@@ -306,27 +334,7 @@
         ],
         "status": 500
       },
-      "start": "5445e09644ad36f0e3a1a5636c4cafa1c23114f1f73ed44436f56d213ca2f131"
-    },
-    "the_guard_reads_the_role_as_python_does#38": {
-      "answer": {
-        "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "2e715d6229afa5b7ab5618d96a04db79fd8a0ec5dcb908760d572cb6bdf0ad1d"
-    },
-    "the_guard_reads_the_role_as_python_does#39": {
-      "answer": {
-        "body": null,
-        "events": [
-          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "f93f0b8abee5421018dd3f0e071bedfb98b63e20023a7f3e0eb62b4cb0621f61"
+      "start": "bfd20f3669428c4bf672b681db6667960c77e406f8cf5284654e0382846b8d5f"
     },
     "the_guard_reads_the_role_as_python_does#4": {
       "answer": {
@@ -340,23 +348,13 @@
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"config\";status\": \"error\";"
-        ],
-        "status": 500
-      },
-      "start": "25dfa40e9984a535616aa8281ac3cd63abfbe03ef06bc5ce4ee4cf93e1b40607"
-    },
-    "the_guard_reads_the_role_as_python_does#41": {
-      "answer": {
-        "body": null,
-        "events": [
           "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
         ],
         "status": 500
       },
-      "start": "83a859c472af10a6f23cdaa2a52ef68931baddcd81d65a989583f643d152845e"
+      "start": "6b0de2a051e78397ebd9542d908881f92adc0618afe7cb16ea9e876faf0dd8ce"
     },
-    "the_guard_reads_the_role_as_python_does#42": {
+    "the_guard_reads_the_role_as_python_does#41": {
       "answer": {
         "body": null,
         "events": [
@@ -364,17 +362,87 @@
         ],
         "status": 500
       },
-      "start": "253f7e57d90d3dacc8452c1d3addbb2ba621bf5d6c9cf0d8dcf0e0452c47c9f8"
+      "start": "2403979661861c9fa71f93fe15a53ffe53ba83d4fd276b968b4bd156ad86e573"
+    },
+    "the_guard_reads_the_role_as_python_does#42": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "7b5a9acbf52210afa99b0d67552fb4f432ef49db493db51a1294b20d4e2ed048"
     },
     "the_guard_reads_the_role_as_python_does#43": {
       "answer": {
         "body": null,
         "events": [
-          "event\": \"web.api\";route\": \"config\";status\": \"error\";"
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
         ],
         "status": 500
       },
-      "start": "bfd20f3669428c4bf672b681db6667960c77e406f8cf5284654e0382846b8d5f"
+      "start": "6ce08533716920a6d350feb86925f1d0c27a0c49e60407e8700859da627c61de"
+    },
+    "the_guard_reads_the_role_as_python_does#44": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "29c011e04d880b2c2d5b074f93f46c1b5aaefb87b3a00a8f2cb17294fc3b54ac"
+    },
+    "the_guard_reads_the_role_as_python_does#45": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "0203d88f31a80d20ef74d997eba1be4e0ff63050efb4f231dca67375b9d23cfe"
+    },
+    "the_guard_reads_the_role_as_python_does#46": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "2e715d6229afa5b7ab5618d96a04db79fd8a0ec5dcb908760d572cb6bdf0ad1d"
+    },
+    "the_guard_reads_the_role_as_python_does#47": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "f93f0b8abee5421018dd3f0e071bedfb98b63e20023a7f3e0eb62b4cb0621f61"
+    },
+    "the_guard_reads_the_role_as_python_does#48": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "2bb3c6240dd3908070f9bd9adb556819e0b1cad43dfaaae64e9517917f74a9e0"
+    },
+    "the_guard_reads_the_role_as_python_does#49": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "d7251642e3b084ca43f352116d6a36e8f73511ae92d96a72897cac41fffe274f"
     },
     "the_guard_reads_the_role_as_python_does#5": {
       "answer": {
@@ -385,6 +453,86 @@
         "status": 200
       },
       "start": "fdfb6a68cd534968576476e5861c6572d7ed8b5b2c709f3c41ca27b7a10a148c"
+    },
+    "the_guard_reads_the_role_as_python_does#50": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "af2c67567a9b25d959ac44cf09a417b8be918ce957f725bca90f2f82bae4730f"
+    },
+    "the_guard_reads_the_role_as_python_does#51": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "4e07b51ee3bad61a3753e2e25ef0e85033222b9e713d6af2edf72f99416ec9d2"
+    },
+    "the_guard_reads_the_role_as_python_does#52": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "5805c178ba0ea87c53936c9cad98a4ae7c8d400b91f778f5c21ab3350c3f0de1"
+    },
+    "the_guard_reads_the_role_as_python_does#53": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "15a5dbdce45ff4faf71ac3b117f5f96b3cea67a10480bde985a18babed2aee93"
+    },
+    "the_guard_reads_the_role_as_python_does#54": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "a5e2559ca0fe16de1dade0b90893c56d8c8d06ae7de03d43096e296e4f3b3fd6"
+    },
+    "the_guard_reads_the_role_as_python_does#55": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "79a25f0003fac83ed94b604202bde37586b59cde46a42d77554df0b57dc5ee13"
+    },
+    "the_guard_reads_the_role_as_python_does#56": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"jobs.search\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "9d1baa13bccdc1b462379f7a93b194bf945feda546796a7819f48fc4c1932c6d"
+    },
+    "the_guard_reads_the_role_as_python_does#57": {
+      "answer": {
+        "body": null,
+        "events": [
+          "event\": \"web.api\";route\": \"tab-key\";status\": \"error\";"
+        ],
+        "status": 500
+      },
+      "start": "1cf78062b68eaecb71026697fc9c4bdd89fd8b158ae00eba0ca758e027f831c7"
     },
     "the_guard_reads_the_role_as_python_does#6": {
       "answer": {
