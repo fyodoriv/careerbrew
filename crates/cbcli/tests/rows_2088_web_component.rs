@@ -9,7 +9,7 @@ use careerbrew_web::server::Outcome;
 use port_home::{Home, BIN};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 
@@ -632,11 +632,59 @@ fn team_home_actions_answer_and_save_with_the_team_hours() {
     }
 }
 
+/// The status of each GET from one `serve` process: some views run the CLI
+/// beside the server, which an in-process front does not have.
+fn served(home: &Home, paths: &[&str]) -> Vec<(String, String)> {
+    let token = "synthetic-served-token";
+    let mut child = Command::new(BIN)
+        .args(["serve", "--port", "0"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", &home.base)
+        .env("TZ", "UTC")
+        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
+        .env("CAREERBREW_NOW", NOW)
+        .env("CAREERBREW_SERVE_TOKEN", token)
+        .env("CAREERBREW_MODEL_SERVERS", "")
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+        .env("DO_NOT_TRACK", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    let port = line.split_once("http://127.0.0.1:").and_then(|(_, rest)| {
+        let port = rest.split('/').next()?;
+        port.parse::<u16>().ok()
+    });
+    let answers = paths
+        .iter()
+        .map(|path| {
+            let answer = port.and_then(|port| {
+                let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+                let request = format!(
+                    "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\n\r\n"
+                );
+                stream.write_all(request.as_bytes()).ok()?;
+                let mut answer = Vec::new();
+                stream.read_to_end(&mut answer).ok()?;
+                Some(String::from_utf8_lossy(&answer).into_owned())
+            });
+            ((*path).to_owned(), answer.unwrap_or_default())
+        })
+        .collect();
+    let _ = child.kill();
+    let _ = child.wait();
+    answers
+}
+
 #[test]
 fn every_get_view_of_a_team_home_is_served_natively() {
-    let _held = env();
     let home = team_home();
-    for path in [
+    let paths = [
         "/api/checks",
         "/api/overview",
         "/api/today",
@@ -687,11 +735,13 @@ fn every_get_view_of_a_team_home_is_served_natively() {
         "/api/mistakes",
         "/api/exercises",
         "/api/indie",
-    ] {
-        let (status, body) = home
-            .get(NOW, path)
-            .unwrap_or_else(|| panic!("{path} went to Python"));
-        assert!(status < 500, "{path}: {status} {body}");
+    ];
+    for (path, answer) in served(&home, &paths) {
+        let status = answer
+            .split(' ')
+            .nth(1)
+            .and_then(|code| code.parse::<u16>().ok());
+        assert!(status.is_some_and(|code| code < 500), "{path}: {answer}");
     }
 }
 
