@@ -86,6 +86,11 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         }
     }
     assert_eq!(placed, [json!("t002")], "{week}");
+    // This home has no calendar, and no day says that it has no meetings.
+    assert!(
+        days.iter().all(|day| day["calendar_connected"] == false),
+        "{week}"
+    );
     assert!(days.iter().any(|day| day["workday"] == false), "{week}");
     let big = json!([{"task": "t001", "minutes": 720, "title": "plan the Q1 platform roadmap"}]);
     assert_eq!(days.last().unwrap()["too_big"], big, "{week}");

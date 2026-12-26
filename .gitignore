@@ -317,6 +317,10 @@ __pycache__/
 !/crates/cbcli/tests/map_pm_sent_learn.rs
 !/crates/cbcli/tests/start_profile.rs
 !/crates/cbcli/tests/secret_terminal.rs
+!/crates/cbcli/tests/day_start_live.rs
+!/crates/cbcli/tests/work_day_live.rs
+!/crates/cbcli/tests/plugin_init_live.rs
+!/crates/cbcli/tests/plugin_init_native.rs
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/refusals.rs
 !/crates/cbcli/tests/board.rs
@@ -357,6 +361,7 @@ __pycache__/
 !/crates/cbcli/tests/rows_issue_276.rs
 !/crates/cbcli/tests/rows_issue_272.rs
 !/crates/cbcli/tests/rows_issue_239.rs
+!/crates/cbcli/tests/rows_issue_210_259.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_hand_over_writes.rs
@@ -505,6 +510,7 @@ __pycache__/
 !/xtask/src/bin/open-work.rs
 !/xtask/src/hosted_status.rs
 !/xtask/src/stories.rs
+!/xtask/src/project.rs
 !/xtask/src/bin/check-stories/
 !/xtask/src/bin/check-stories/main.rs
 !/xtask/src/workflows.rs
@@ -516,10 +522,6 @@ __pycache__/
 !/xtask/src/repository_checks.rs
 !/xtask/src/bin/ci-plan.rs
 !/xtask/src/python_source.rs
-!/xtask/src/bin/tests-affected/
-!/xtask/src/bin/tests-affected/main.rs
-!/xtask/src/bin/tests-affected/references.rs
-!/xtask/src/bin/tests-affected/runner.rs
 !/xtask/src/main.rs
 !/xtask/src/bin/manual-release.rs
 !/xtask/src/ci_minutes.rs
@@ -541,6 +543,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/project_identity.rs
 !/xtask/tests/web_answers.rs
 !/xtask/tests/policy_vectors.rs
 !/xtask/tests/activation_manifest.rs
@@ -555,7 +558,6 @@ __pycache__/
 !/xtask/tests/release_checks.rs
 !/xtask/tests/release_driver.rs
 !/xtask/tests/ci_planning.rs
-!/xtask/tests/affected.rs
 !/xtask/tests/browser_queue.rs
 !/xtask/tests/clock_reads.rs
 !/xtask/tests/push_context.rs
@@ -802,4 +804,5 @@ __pycache__/
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs
+!/crates/cbcli/tests/web_rows_server.rs
 !/crates/cbcli/tests/web_rows_views.rs

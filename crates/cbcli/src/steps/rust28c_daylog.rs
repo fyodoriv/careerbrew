@@ -69,7 +69,8 @@ pub(super) fn invalid_log_record(
     None
 }
 
-/// The data files the log reads besides the ones the planner checks.
+/// The data files a feed cycle writes and the data files the log reads
+/// besides the ones the planner checks.
 fn data_file(rel: &str) -> bool {
     matches!(
         rel,
@@ -78,6 +79,10 @@ fn data_file(rel: &str) -> bool {
             | "work/feed/originals.jsonl"
             | "work/feed-rules.yaml"
             | "work/checks.yaml"
+            | "work/live/state.json"
+            | "work/live/cycles.jsonl"
+            | "work/feed/direct-cycle.json"
+            | "work/feed/feed-cycle.json"
     ) || rel
         .strip_prefix("day/")
         .and_then(|name| name.strip_suffix(".jsonl"))
