@@ -60,7 +60,7 @@ pub fn load(root: &Path) -> Result<Value> {
             || text(field(session, "id")).is_empty()
             || text(field(session, "project")).is_empty()
             || claim_time(&text(field(session, "started")), *now().offset()).is_none()
-            || chrono::NaiveDate::parse_from_str(&text(field(session, "day")), "%Y-%m-%d").is_err()
+            || !canonical_day(&text(field(session, "day")))
             || (!text(field(session, "ended")).is_empty()
                 && claim_time(&text(field(session, "ended")), *now().offset()).is_none())
         {
@@ -268,6 +268,12 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
         ));
     }
     Ok(session)
+}
+
+/// `YYYY-MM-DD` with both zeros: chrono also reads `2026-10-7`.
+fn canonical_day(day: &str) -> bool {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == day)
 }
 
 fn load_loops(root: &Path) -> Result<Value> {

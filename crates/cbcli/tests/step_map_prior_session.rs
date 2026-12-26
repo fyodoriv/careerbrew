@@ -92,13 +92,6 @@ fn forget(h: &Home, key: &str) {
     h.write("work/projects.yaml", &(kept.join("\n") + "\n"));
 }
 
-/// Marks the second session ended: the command asks for a handoff first.
-fn end_without_handoff(h: &Home) {
-    let mut state = state(h);
-    state["sessions"][1]["ended"] = json!(DAY);
-    save(h, &state);
-}
-
 /// Makes the newest session a record from before the two identities.
 fn make_legacy(h: &Home) {
     let mut state = state(h);
@@ -188,8 +181,9 @@ fn a_restricted_open_prints_no_handoff() {
         shown.get("brief").is_none() && !out.contains(CANARY),
         "{out}"
     );
-    let lines = events(&h.data.join("logs"), "work.session");
-    assert!(!lines.is_empty() && lines.iter().all(|l| !l.contains(CANARY)));
+    let lines = events(&h.data.join("logs"), "");
+    assert!(lines.iter().any(|l| l.contains("work.session")));
+    assert!(lines.iter().all(|l| !l.contains(CANARY)), "{lines:?}");
 }
 
 #[test]
@@ -224,7 +218,6 @@ fn only_the_newest_session_of_yesterday_gives_a_brief() {
     let h = home();
     prior(&h, DAY);
     open(&h, DAY, "billing", "newer-session");
-    end_without_handoff(&h);
     open(&h, NEXT, "billing", "new-session");
     assert_eq!(brief(&h, "new-session"), "", "no older handoff returns");
 }
@@ -245,9 +238,18 @@ fn a_quiet_return_does_not_reach_past_the_current_choice() {
     quiet(&h, DAY, "2026-11-01");
     quiet(&h, DAY, "none");
     open(&h, DAY, "billing", "newer-session");
-    end_without_handoff(&h);
     open(&h, NEXT, "billing", "new-session");
     assert_eq!(brief(&h, "new-session"), "");
+
+    // The reused id is still live and holds its brief.
+    let h = home();
+    prior(&h, DAY);
+    let later = "2026-10-29T09:00:00+00:00";
+    open(&h, later, "billing", "old-session");
+    quiet(&h, later, "2026-11-01");
+    quiet(&h, later, "none");
+    assert!(open(&h, later, "billing", "old-session")["reused"] == true);
+    assert_eq!(brief(&h, "old-session"), "");
 }
 
 #[test]
@@ -355,7 +357,7 @@ fn two_opens_at_once_make_one_session() {
             let mut codes = each.map(|run| run.join().unwrap());
             codes.sort_unstable();
             assert_eq!(codes[0], 0, "{codes:?}");
-            assert_ne!(codes[1], 0, "{codes:?}");
+            assert_eq!(codes[1], 2, "{codes:?}");
         })
     };
     // One quiet return.
@@ -449,14 +451,20 @@ fn a_loop_of_another_kind_keeps_its_id() {
 fn a_late_stop_leaves_the_new_session_that_reuses_the_id() {
     let h = home();
     open(&h, DAY, "billing", "same-id");
-    let old = state(&h)["sessions"][0]["record_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    // An end stops the loop of its own record.
     finish(&h, DAY, "same-id", "SYNTHETIC-HANDOFF");
+    assert!(running(&h).is_empty());
     open(&h, DAY, "billing", "same-id");
-    let _library = in_process(&h);
-    watch::stop(&h.data, "same-id", &old, true).unwrap();
+    // The running loop now belongs to a newer record of this id.
+    let mut held = loops(&h);
+    let rows = held["loops"].as_array_mut().unwrap();
+    let row = rows.iter_mut().find(|row| row["stopped"] == "").unwrap();
+    row["session_record"] = json!("a".repeat(32));
+    h.write("day/loops.json", &held.to_string());
+    finish(&h, DAY, "same-id", "SYNTHETIC-LATE");
+    let held = state(&h);
+    let last = held["sessions"].as_array().unwrap().last().unwrap();
+    assert_ne!(last["ended"], "", "{held}");
     assert_eq!(running(&h), ["same-id"]);
 }
 
@@ -597,7 +605,7 @@ fn refuses_open(h: &Home, project: &str, id: &str) {
 
 #[test]
 fn a_damaged_session_record_stops_the_open() {
-    let damage: [fn(&mut Value); 7] = [
+    let damage: [fn(&mut Value); 8] = [
         |s| {
             let mut row = s["sessions"][0].clone();
             row["id"] = json!("other");
@@ -614,6 +622,7 @@ fn a_damaged_session_record_stops_the_open() {
         },
         |s| s["sessions"][0]["day"] = json!("2026-10-27T09:00:00"),
         |s| s["sessions"][0]["day"] = json!("20261027"),
+        |s| s["sessions"][0]["day"] = json!("2026-10-7"),
     ];
     for change in damage {
         let h = home();
