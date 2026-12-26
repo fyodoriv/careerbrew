@@ -73,7 +73,7 @@ if [ -f Cargo.toml ] && [ "$rust_ready" = 1 ]; then
   fi
 fi
 
-if [ -f Cargo.toml ] && [ -f scripts/build-native.sh ]; then
+if [ -x "$native" ] && [ -f Cargo.toml ] && [ -f scripts/build-native.sh ]; then
   if bash scripts/build-native.sh --check; then ok "native program built and as new as the source"
   elif [ "${SETUP_SKIP_DEPS:-0}" = 1 ] || [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "note  native program not built (setup skipped the build)"
   else fail "native program missing or older than the source" "scripts/native-program.sh"; fi
@@ -107,14 +107,17 @@ if [ -x .venv/bin/python ]; then
     *) fail "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
   esac
 fi
-if [ ! -x "$native" ]; then
-  fail "native program missing" "scripts/native-program.sh"
-  exit 1
-fi
 # The personal facts come from the built program, never from uv.
 cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }
 role=""
-if shown="$(cb machine show 2>/dev/null)"; then
+if [ ! -x "$native" ]; then
+  # The hosted quick job deliberately omits the release. Keep independent checks running.
+  if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; then
+    echo "note  native checks skipped by setup. Run scripts/native-program.sh for a full check."
+  else
+    fail "native program missing" "scripts/native-program.sh"
+  fi
+elif shown="$(cb machine show 2>/dev/null)"; then
   role="$(sed -nE 's/^role: *([a-z]+).*/\1/p' <<< "$shown")"  # machine.yaml is encrypted at rest
   ok "machine role: ${role:-personal (default)}"
 else
@@ -146,7 +149,7 @@ else
 fi
 # Which notifier shows pop-ups (issue #74). Optional: every notification is also in the web app.
 pop=""
-pop="$(cb notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
+[ ! -x "$native" ] || pop="$(cb notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
 ok "notifications: ${pop:-unknown (run: careerbrew notify status)}"
 if curl -s -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then ok "local model (ollama) reachable"; else ok "local model not running: LLM steps use deterministic fallbacks (optional: ollama serve)"; fi
 # A deployed /careerbrew-* command older than its source makes an agent follow old steps (task checkup-command-drift).
@@ -179,7 +182,7 @@ else
 fi
 # End deployed commands check.
 # Real hand-overs to Python on this machine (#1682): counts only, kept outside the data folder.
-echo "note  $(cb __handovers line 2>/dev/null)"
+if [ -x "$native" ]; then echo "note  $(cb __handovers line 2>/dev/null)"; fi
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

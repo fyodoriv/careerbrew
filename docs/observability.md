@@ -427,6 +427,8 @@ Both attempts use the same native path filter. Other failures do not trigger a s
 
 ### Native entry points (#2767, step 5)
 
+The doctor fails on a missing program during normal setup. When setup explicitly skips dependencies or the release build, the doctor reports the skipped native checks and still checks backup key permissions, deployment and tracked private files.
+
 - **Hypothesis**: Requiring a built program for reports, install telemetry, LinkedIn MCP and doctor prevents stale environments from running. Setup keeps its exit code.
 - **Measurement**: On hosted Linux run `cargo test --locked -p careerbrew-cli --test step_report_html --test step_map_telemetry_open --test ready_program --test step_linkedin_mcp --test map_2531_run_pages` with synthetic launchers.
 - **Success**: 0 interpreter starts and 0 failures across the five suites.
