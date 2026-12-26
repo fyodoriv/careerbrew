@@ -403,11 +403,17 @@ pub fn checkup_fixture(h: &mut Home) {
     ));
 }
 
+/// A clock pin without an offset takes the machine's zone. The answers
+/// must not depend on where they were recorded. A test that builds its home
+/// without `prepare_setup` calls this: it may run alone in its process.
+#[allow(dead_code)]
+pub fn pin_zone() {
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+}
+
 #[allow(dead_code)]
 pub fn prepare_setup(setup: &Setup) -> Home {
-    // A clock pin without an offset takes the machine's zone. The answers
-    // must not depend on where they were recorded.
-    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    pin_zone();
     isolated_setup(setup)
 }
 

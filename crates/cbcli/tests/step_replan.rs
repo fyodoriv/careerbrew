@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe,
-    observe_current, restore, strict, with_env, Home, Setup, Side,
+    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, base, observe,
+    observe_current, restore, strict, with_env, Home, Setup, Side, BIN,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -587,15 +587,26 @@ fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
     std::fs::create_dir_all(home.data.join("out")).unwrap();
     let document = home.data.join("out/promo-synthetic-ladder-two.md");
     std::fs::hard_link(&tasks, document).unwrap();
-    let seen = observe_current(&home, &["changes"], &Side::Native);
-    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
+    let (code, said) = refusal(&home);
+    assert_eq!(code, Some(1), "{said}");
     let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
-    assert!(seen.stdout.contains(named), "{}", seen.stdout);
+    assert!(said.contains(named), "{said}");
     assert_eq!(
         std::fs::read(&tasks).unwrap(),
         before,
         "the task list changed"
     );
+}
+
+/// A refusal is printed to stderr: the exit code and that text of `changes`.
+#[cfg(unix)]
+fn refusal(home: &Home) -> (Option<i32>, String) {
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.arg("changes");
+    base(&mut cmd, home);
+    let got = cmd.output().unwrap();
+    let said = String::from_utf8_lossy(&got.stderr).into_owned();
+    (got.status.code(), said)
 }
 
 /// The plan of today is replaced by a new file, so a hard link of it to the
@@ -664,7 +675,8 @@ fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
         let link = snap.join("data/out/promo-synthetic-ladder-two.md");
         std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
         assert_ended_unwritten(&home, &["changes"], 1, input);
-        let said = observe(&home, &["changes"], &Side::Native).stdout;
+        restore(&home);
+        let said = refusal(&home).1;
         let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
         assert!(said.contains(&named), "{input}: {said}");
         assert!(!made(&home, input), "native wrote {input}");

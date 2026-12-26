@@ -714,12 +714,14 @@ fn a_story_field_keeps_the_key_order_and_spacing_of_python() {
 }
 
 #[test]
-fn a_sentence_of_another_command_does_not_count() {
+fn only_a_complete_input_sentence_for_the_command_counts() {
     let ledger = "command,input,where\nwork.standup,\"A talk, refused.\",x\n*,No home.,x\n";
     let says = |shape, why| a_row_of_the_command_says(ledger, shape, why);
     assert!(says("work standup --talk", "A talk, refused."));
     assert!(says("web-seed work standup --rows", "A talk, refused."));
     assert!(says("work check", "No home."));
+    assert!(!says("work standup --talk", "A talk, refused"));
+    assert!(!says("work standup --talk", "work.standup"));
     assert!(!says("work check --talk", "A talk, refused."));
 }
 

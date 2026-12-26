@@ -389,7 +389,8 @@ fn answered(home: &Home, path: &str) -> (u16, Option<String>, serde_json::Value)
         panic!("{path} is not native");
     };
     let mark = response.header("X-Careerbrew-Cache").map(str::to_owned);
-    let body = serde_json::from_slice(&response.body).unwrap_or_default();
+    let body = serde_json::from_slice(&response.body)
+        .unwrap_or_else(|error| panic!("{path} gave no JSON: {error}"));
     (response.status, mark, body)
 }
 
@@ -427,10 +428,17 @@ fn the_shown_draft_on_disk_is_no_input_of_the_day_log() {
     let home = Home::new(&[]);
     native(&home, &["start", "--no-watch", "--no-web"]);
     home.write("work/tasks.yaml", TASKS);
+    let shown = format!("day/pm-shown-{TODAY}.json");
+    home.write(
+        &shown,
+        r#"{"raw": "First raw draft", "shown": "First draft"}"#,
+    );
     let (status, _, first) = answered(&home, "/api/daylog");
     assert_eq!(status, 200, "{first}");
-    let shown = format!("day/pm-shown-{TODAY}.json");
-    home.write(&shown, "{\"synthetic\": \"Another synthetic draft\"}");
+    home.write(
+        &shown,
+        r#"{"raw": "Other raw draft", "shown": "Other draft"}"#,
+    );
     let (status, _, second) = answered(&home, "/api/daylog");
     assert_eq!(status, 200, "{second}");
     assert_eq!(second, first, "the answer follows the draft on disk");

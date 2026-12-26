@@ -85,11 +85,15 @@ fn active() -> Result<()> {
 struct Group(Child);
 impl Group {
     fn launch(cmd: &mut Command) -> Result<Self> {
+        Self::launch_to(cmd, Stdio::null())
+    }
+
+    fn launch_to(cmd: &mut Command, stderr: Stdio) -> Result<Self> {
         active()?;
         cmd.process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(stderr)
             .spawn()
             .map(Self)
             .map_err(|_| "cannot start seed command")
@@ -238,7 +242,19 @@ impl Seed {
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
-        Group::launch(&mut cmd)?.finish()
+        // Its error text names the refused input, so a failed story needs no second run.
+        let log = self.temp.path().join("command.log");
+        let file = File::create(&log).map_err(|_| "cannot create the command log")?;
+        Group::launch_to(&mut cmd, file.into())?
+            .finish()
+            .inspect_err(|_| {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                eprintln!(
+                    "api-timing: {} failed:\n{}",
+                    args.join(" "),
+                    text.trim_end()
+                );
+            })
     }
 
     fn get(&self, path: &str) -> Result<Reply> {

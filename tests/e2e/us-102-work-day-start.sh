@@ -74,8 +74,15 @@ expect "$(cb plugin add "$SCRATCH/plugin-py" 2>&1 || true)" "names its interpret
 # Self-update runs the real CLI against a scratch checkout, never the owner launcher.
 mkdir -p "$SCRATCH/app/scripts" "$SCRATCH/app/commands" "$SCRATCH/update-bin"
 export UPDATE_VENV="$SCRATCH/update-venv"
-cp "$ROOT/scripts/install-launcher.sh" "$SCRATCH/app/scripts/install-launcher.sh"
+# Record each attempt before the real installer can return early.
+{
+  printf '%s\n' '#!/usr/bin/env bash' 'echo launcher >>"$UPDATE_LOG" || exit 1'
+  tail -n +2 "$ROOT/scripts/install-launcher.sh"
+} >"$SCRATCH/app/scripts/install-launcher.sh"
+chmod +x "$SCRATCH/app/scripts/install-launcher.sh"
 printf 'Current work instructions\n' >"$SCRATCH/app/commands/work.md"
+# Every real checkout holds this command; the native updater hands over a checkout without it.
+printf 'Start the day\n' >"$SCRATCH/app/commands/careerbrew.md"
 printf 'commands: [./commands]\n' >"$SCRATCH/app/Agentfile.yaml"
 # The native updater schedules dependency sync only for a checkout with a project file.
 printf '[project]\nname = "fixture"\nversion = "0.0.1"\n' >"$SCRATCH/app/pyproject.toml"
@@ -107,6 +114,7 @@ chmod +x "$SCRATCH/update-bin/uv" "$SCRATCH/update-bin/agentbrew"
   grep -qx sync "$UPDATE_LOG" || fail "dependency sync is called"
   expect "$(cat "$UPDATE_LOG")" 'run careerbrew plugin refresh' "installed plugins refresh in a fresh process"
   expect "$(cat "$UPDATE_LOG")" 'agentbrew sync' "configured agent commands sync outside the active virtual environment"
+  [ "$(grep -cx launcher "$UPDATE_LOG")" = 1 ] || fail "the launcher installer must run once"
   expect "$(cat "$SCRATCH/launcher/careerbrew")" '# careerbrew launcher' "a missing launcher is repaired"
   # A local edit refuses update before any repair command can run.
   echo edited >>"$SCRATCH/app/commands/work.md"
