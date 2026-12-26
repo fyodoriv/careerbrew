@@ -295,7 +295,7 @@ fn a_failed_read_back_of_a_new_archive_keeps_the_old_command_copy() {
     fs::write(home.data.join(".plaintext"), "").unwrap();
     let source = home.base.join("source");
     let key =
-        careerbrew_vault::synthetic::key_for_data(&home.data, &home.base.join("backup.key"), false)
+        careerbrew_vault::synthetic::key_for_data(&home.data, &home.base.join("backup.key"), true)
             .unwrap();
     let body = careerbrew_vault::seal(&key, b"# Other synthetic text\n").unwrap();
     let body = String::from_utf8(body).unwrap();
