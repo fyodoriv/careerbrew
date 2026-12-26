@@ -339,6 +339,7 @@ __pycache__/
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/map_policy_settings.rs
 !/crates/cbcli/tests/map_workday.rs
+!/crates/cbcli/tests/map_2088_telemetry.rs
 !/crates/cbcli/tests/map_2088_339.rs
 !/crates/cbcli/tests/map_2088_plugins_privacy.rs
 !/crates/cbcli/tests/open_rows_2064.rs
