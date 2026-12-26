@@ -2147,18 +2147,45 @@ fn plain_yaml(store: &Store, path: &Path) -> Option<()> {
     careerbrew_vault::json_yaml::plain_document(&text, &value).then_some(())
 }
 
+/// PyYAML's value of a file, when JSON holds it with the same types. None for
+/// text PyYAML raises on or may read otherwise, and for a date, a number
+/// that is not finite or a key that is not text.
+fn pyyaml_value(store: &Store, path: &Path) -> Option<serde_json::Value> {
+    fn holds(value: &Canon) -> bool {
+        match value {
+            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
+            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
+            Canon::Float(number) => number.is_finite(),
+            Canon::List(items) => items.iter().all(holds),
+            Canon::Map(pairs) => pairs
+                .iter()
+                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
+            Canon::Date(_) | Canon::DateTime(_) => false,
+        }
+    }
+    let text = String::from_utf8(store.read_bytes(path, false).ok()??).ok()?;
+    let value = careerbrew_vault::pyyaml_read::read(&text).ok()?;
+    holds(&value).then(|| careerbrew_setup::value::from_canon(&value))
+}
+
 /// The owner's feed rules as `signals.feed_rule_proposals` reads them. The
 /// inner None is Python's `FeedError`: no rule is proposed, and the inbox
 /// still works. The outer None hands over YAML that Rust may read in another
 /// way, or that stops Python.
+///
+/// YAML that the store reader refuses (a merge key, a repeated key) is read
+/// with the PyYAML reader.
 fn inbox_feed_rules(store: &Store, root: &Path) -> Option<Option<Vec<serde_json::Value>>> {
     const RULES: &str = "work/feed-rules.yaml";
     let path = root.join(RULES);
     if absent(&path) {
         return Some(Some(Vec::new()));
     }
-    plain_yaml(store, &path)?;
-    let Some(data) = load(store, root, RULES).ok()?.filter(filled) else {
+    let data = match plain_yaml(store, &path) {
+        Some(()) => load(store, root, RULES).ok()?,
+        None => Some(pyyaml_value(store, &path)?),
+    };
+    let Some(data) = data.filter(filled) else {
         return Some(Some(Vec::new()));
     };
     let Some(map) = data.as_object() else {

@@ -14853,7 +14853,9 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `ops coverage --checkout <folder> --write-lock` is native (#2355): it writes `config/career-ops-features.txt` in one rename.
 
-`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
+`day inbox` reads `work/feed-rules.yaml` natively (#1835).
+A merge key, a key written twice and an alias read as PyYAML reads them.
+Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
