@@ -3075,23 +3075,26 @@ fn dated(value: &Canon) -> bool {
     }
 }
 
-/// False when a mapping anywhere in `value` has more than one key.
-fn one_order(value: &serde_json::Value) -> bool {
-    use serde_json::Value;
-    match value {
-        Value::Array(items) => items.iter().all(one_order),
-        Value::Object(map) => map.len() <= 1 && map.values().all(one_order),
-        _ => true,
-    }
+/// Python's `str` of a ladder value. None where only Python may print it: a
+/// mapping of two or more keys with one that is no text, which it sorts its own
+/// way, and an empty list or mapping or `0.0`, which its `or` passes over.
+fn printed(value: &Canon) -> Option<String> {
+    let empty = match value {
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        Canon::Float(number) => *number == 0.0,
+        _ => false,
+    };
+    (!empty && sorted_alike(value)).then(|| super::rust19levels::py_str(value))
 }
 
-/// Every mapping key in the value is text.
-fn text_keys(value: &Canon) -> bool {
+fn sorted_alike(value: &Canon) -> bool {
     match value {
-        Canon::List(items) => items.iter().all(text_keys),
-        Canon::Map(pairs) => pairs
-            .iter()
-            .all(|(key, value)| matches!(key, Canon::Str(_)) && text_keys(value)),
+        Canon::List(items) => items.iter().all(sorted_alike),
+        Canon::Map(pairs) => {
+            (pairs.len() <= 1 || pairs.iter().all(|(key, _)| matches!(key, Canon::Str(_))))
+                && pairs.iter().all(|(_, value)| sorted_alike(value))
+        }
         _ => true,
     }
 }
@@ -3109,19 +3112,6 @@ fn document_ladder(
     use careerbrew_setup::value::from_canon;
     use serde_json::{json, Value};
     let falsy = |value: &Value| !careerbrew_career::truthy(Some(value));
-    // `str(value)`. A mapping of two or more keys loses its order here, and an
-    // empty value counts as no text to Python's `or`, so Python keeps those.
-    let said = |value: &Value| match value {
-        Value::String(text) => Ok(text.clone()),
-        Value::Null => Ok("None".to_owned()),
-        Value::Bool(true) => Ok("True".to_owned()),
-        Value::Bool(false) => Ok("False".to_owned()),
-        Value::Number(number) if !number.is_f64() => Ok(number.to_string()),
-        other if !falsy(other) && one_order(other) => Ok(super::rust19levels::py_str(
-            &careerbrew_setup::value::to_canon(other),
-        )),
-        _ => Err(None),
-    };
     // `int` and `float` stop on these.
     let no_number =
         |value: &Value| matches!(value, Value::Null | Value::Array(_) | Value::Object(_));
@@ -3134,21 +3124,6 @@ fn document_ladder(
         let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
         if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
             return Err(None);
-        }
-        // `from_canon` writes every key as text, and Python prints the key
-        // as it is.
-        for (_, value) in pairs.iter().filter(|(key, _)| comps(key)) {
-            let Canon::List(list) = value else { continue };
-            for comp in list {
-                let Canon::Map(fields) = comp else { continue };
-                let printed = |key: &Canon| matches!(key, Canon::Str(key) if ["how_to_close", "descriptions", "examples"].contains(&key.as_str()));
-                if fields
-                    .iter()
-                    .any(|(key, value)| printed(key) && !text_keys(value))
-                {
-                    return Err(None);
-                }
-            }
         }
     }
     let mut data = from_canon(&record.data);
@@ -3168,7 +3143,12 @@ fn document_ladder(
         .get_mut("competencies")
         .and_then(Value::as_array_mut)
         .ok_or(None)?;
-    for comp in comps {
+    // What Python prints comes from the ladder as YAML gave it, where each key
+    // keeps its kind and order.
+    let Some(Canon::List(written)) = get(&record.data, "competencies") else {
+        return Err(None);
+    };
+    for (comp, raw) in comps.iter_mut().zip(written) {
         let comp = comp.as_object_mut().ok_or(None)?;
         // A whole number is an id to Python too.
         if !comp
@@ -3199,8 +3179,8 @@ fn document_ladder(
             }
             comp.insert("effort".into(), json!(number));
         }
-        if let Some(how) = comp.get("how_to_close") {
-            let how = said(how)?;
+        if let Some(how) = get(raw, "how_to_close") {
+            let how = printed(how).ok_or(None)?;
             comp.insert("how_to_close".into(), json!(how));
         }
         if unused {
@@ -3232,12 +3212,14 @@ fn document_ladder(
         }
         if let Some(descriptions) = comp.get_mut("descriptions") {
             let map = descriptions.as_object_mut().ok_or(Some("descriptions"))?;
+            // A level written as a number is another key to Python.
+            let raw = get(raw, "descriptions").and_then(|all| get(all, level));
             match map.get(level) {
-                Some(value) if falsy(value) => {
+                Some(value) if falsy(value) || raw.is_none() => {
                     map.remove(level);
                 }
-                Some(value) => {
-                    let text = said(value)?;
+                Some(_) => {
+                    let text = raw.and_then(printed).ok_or(None)?;
                     map.insert(level.to_owned(), json!(text));
                 }
                 None => {}
@@ -3245,7 +3227,8 @@ fn document_ladder(
         }
         if let Some(examples) = comp.get_mut("examples") {
             let map = examples.as_object_mut().ok_or(Some("examples"))?;
-            if map.get(level).is_some_and(falsy) {
+            let raw = get(raw, "examples").and_then(|all| get(all, level));
+            if raw.is_none() || map.get(level).is_some_and(falsy) {
                 map.remove(level);
             }
             if let Some(shown) = map.get_mut(level) {
@@ -3255,8 +3238,12 @@ fn document_ladder(
                     match shown.get_mut(key) {
                         None | Some(Value::String(_)) => {}
                         Some(Value::Array(list)) => {
-                            for item in list {
-                                *item = json!(said(item)?);
+                            let Some(Canon::List(written)) = raw.and_then(|raw| get(raw, key))
+                            else {
+                                return Err(None);
+                            };
+                            for (item, raw) in list.iter_mut().zip(written) {
+                                *item = json!(printed(raw).ok_or(None)?);
                             }
                         }
                         // Python walks the keys of a mapping.
@@ -4235,24 +4222,18 @@ fn prepare_pivots(
     let store = files.vault.store();
     let stale = files.root.join("prep/stale.json");
     let log = files.root.join("changes/events.jsonl");
-    // Do not follow redirected output paths or replace a non-file.
-    for (path, directory) in [
+    // The run's own folders and files may be links: Python writes through
+    // them (#1995). A broken link or another kind of file stays with it.
+    if ![
         ("changes", true),
         ("prep", true),
         ("prep/stale.json", false),
-    ] {
-        if !ordinary_output(&files.root.join(path), directory) {
-            return None;
-        }
-    }
-    // The run's own files may be links: Python reads through them (#1995).
-    if ![
-        "changes/snapshot.json",
-        "changes/.events.jsonl.lock",
-        "changes/events.jsonl",
+        ("changes/snapshot.json", false),
+        ("changes/.events.jsonl.lock", false),
+        ("changes/events.jsonl", false),
     ]
     .iter()
-    .all(|path| output_ok(&files.root.join(path), false))
+    .all(|(path, directory)| output_ok(&files.root.join(path), *directory))
     {
         return None;
     }
@@ -4646,9 +4627,12 @@ fn ready_to_fetch(
     targets: &[(String, String)],
 ) -> Option<Option<LadderPivot>> {
     let mut prepared = None;
+    for (path, directory) in [("research", true), ("research/pages", true)] {
+        if !ordinary_output(&files.root.join(path), directory) {
+            return None;
+        }
+    }
     for (path, directory) in [
-        ("research", true),
-        ("research/pages", true),
         ("changes", true),
         ("prep", true),
         ("changes/snapshot.json", false),
@@ -4656,7 +4640,7 @@ fn ready_to_fetch(
         ("changes/events.jsonl", false),
         ("prep/stale.json", false),
     ] {
-        if !ordinary_output(&files.root.join(path), directory) {
+        if !output_ok(&files.root.join(path), directory) {
             return None;
         }
     }
