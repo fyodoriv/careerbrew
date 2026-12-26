@@ -1,6 +1,7 @@
 //! Work day cases that no recording can hold, so they still compare with live
 //! Python (#2247): a first `day end` prints the write time of a file that it
-//! has just made, and the GitHub recheck cases serve from a random local port.
+//! has just made, a `day run` prints the commit of its checkout, and
+//! the GitHub recheck cases serve from a random local port.
 mod common;
 #[path = "python_need/used.rs"]
 mod used;
@@ -670,5 +671,61 @@ fn the_day_end_serves_hand_written_files() {
         });
         plant(&home, rel, text);
         assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
+/// Python reads today's or yesterday's status file that is no map as empty
+/// (#2413).
+#[test]
+fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty() {
+    strict("2026-11-20T09:00:00+00:00");
+    for rel in ["day/work-2026-11-20.json", "day/work-2026-11-19.json"] {
+        for body in ["[\"not\", \"an\", \"object\"]", "null", "0"] {
+            let home = prepare_setup(&Setup {
+                id: "work-day-recent-no-map",
+                cli: &[],
+                files: Box::leak(Box::new([(".plaintext", ""), (rel, body)])),
+            });
+            for argv in [
+                &["day", "run"][..],
+                &["day", "update", "/careerbrew", "--status", "done"][..],
+            ] {
+                assert_same(&home, argv, true, "a recent day file that is not a map");
+            }
+        }
+    }
+}
+
+/// Python's shlex keeps a backslash in single quotes, and its limits count
+/// characters. A plugin that passes there is not refused (#2353).
+#[test]
+fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
+    strict("2026-11-20T09:00:00+00:00");
+    let manifest = format!(
+        "name: steps-co\nversion: '1'\nwork_steps:\n- step: /one\n  verify: grep 'x\\' notes\n- step: /two\n  verify: test {long}\n  scope: [{wide}]\n",
+        long = "\u{e9}".repeat(300),
+        wide = "\u{e9}".repeat(150),
+    );
+    let home = prepare_setup(&Setup {
+        id: "work-day-accepted-plugin",
+        cli: &[],
+        files: Box::leak(Box::new([
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"steps-co\": {\"name\": \"steps-co\", \"version\": \"1\", \"origin\": \"plugin:steps-co\"}}}",
+            ),
+            (
+                "plugins/steps-co/careerbrew-plugin.yaml",
+                &*Box::leak(manifest.into_boxed_str()),
+            ),
+        ])),
+    });
+    for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        let python = observe(&home, argv, &Side::Python);
+        assert_eq!(python.code, Some(0), "{argv:?}: {python:?}");
+        assert_same(&home, argv, false, "a plugin Python accepts");
+        let native = observe(&home, argv, &Side::Native);
+        assert!(!native.stdout.contains("invalid manifest"), "{native:?}");
     }
 }
