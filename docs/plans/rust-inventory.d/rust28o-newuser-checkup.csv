@@ -1,2 +1,2 @@
 crates/cbcli/src/steps/rust28b_newuser.rs,keep-native,rust-00,Set up one company plugin from an installed copy or a local folder or a Git source and finish locally after Git starts
-crates/cbcli/tests/step_rust28b_newuser.rs,keep-native,rust-00,Replay onboarding and prove one configured Git clone for command deployment and for failures after checkout
+crates/cbcli/tests/step_rust28b_newuser.rs,keep-native,rust-00,Replay onboarding and prove single-clone deployment with double-slash repo paths and Python boolean version text in the lock

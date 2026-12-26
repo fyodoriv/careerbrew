@@ -89,18 +89,7 @@ fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
 
 /// The spelling retained by Python's `Path` for a repository search root.
 fn repos_path(path: &str) -> Option<PathBuf> {
-    if path.contains('\0') || (path.starts_with("//") && !path.starts_with("///")) {
-        return None;
-    }
-    let normalized: PathBuf = Path::new(path)
-        .components()
-        .filter(|part| *part != std::path::Component::CurDir)
-        .collect();
-    Some(if normalized.as_os_str().is_empty() {
-        PathBuf::from(".")
-    } else {
-        normalized
-    })
+    (!path.contains('\0')).then(|| PathBuf::from(super::super::pathlib_str(path)))
 }
 
 /// `cli._git_config(key)`: `git config --get key`, stripped; None when git

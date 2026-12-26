@@ -470,10 +470,11 @@ fn new_user_inherits_git_config_and_finishes_after_one_clone() {
     use std::{fs, process::Command};
 
     strict(NOW);
-    for (extends, repos) in [
-        ("", "./apps"),
-        ("extends: missing-base\n", "./apps"),
-        ("", "//synthetic/apps"),
+    for (extends, repos, version_yaml, lock_version) in [
+        ("", None, "'1'", "1"),
+        ("extends: missing-base\n", Some("./apps"), "'1'", "1"),
+        ("", Some("//synthetic/apps"), "'1'", "1"),
+        ("", Some("./apps"), "true", "True"),
     ] {
         let mut h = common::prepare_step(
             &Setup {
@@ -490,7 +491,7 @@ fn new_user_inherits_git_config_and_finishes_after_one_clone() {
         let origin = h._dir.path().join("remote");
         fs::create_dir_all(origin.join("commands")).unwrap();
         let manifest = format!(
-            "name: demo-addon\nversion: '1'\n{extends}provides: {{commands: [commands/demo-hello.md]}}\n"
+            "name: demo-addon\nversion: {version_yaml}\n{extends}provides: {{commands: [commands/demo-hello.md]}}\n"
         );
         fs::write(origin.join("careerbrew-plugin.yaml"), &manifest).unwrap();
         let command = "# Synthetic command\n";
@@ -558,9 +559,16 @@ exec /usr/bin/git "$@"
                 ("agentbrew", r#"printf '%s\n' "$*" >> "$HOME/command-sync""#),
             ],
         );
+        let search = h._dir.path().join("search");
+        let repo_path = search.join("sample");
+        let double_root = format!("/{}", search.display());
+        let repo_arg = repos.unwrap_or_else(|| {
+            fs::create_dir_all(repo_path.join(".git")).unwrap();
+            &double_root
+        });
         let got = observe(
             &h,
-            &args(&["--plugin", url, "--repos", repos]),
+            &args(&["--plugin", url, "--repos", repo_arg]),
             &Side::Native,
         );
         assert_eq!(
@@ -573,12 +581,6 @@ exec /usr/bin/git "$@"
             assert_eq!(
                 got.stdout,
                 "error: plugin demo-addon extends missing-base, which is not installed (fix: `careerbrew plugin add <missing-base repo>` first)\n"
-            );
-        } else if repos.starts_with("//") {
-            assert_eq!(got.code, Some(2), "{got:?}");
-            assert!(
-                got.stdout.contains("could not finish new-user setup"),
-                "{got:?}"
             );
         } else {
             assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
@@ -596,6 +598,21 @@ exec /usr/bin/git "$@"
                 lock["plugins"]["demo-addon"]["commands"],
                 serde_json::json!(["demo-hello.md"])
             );
+            assert_eq!(lock["plugins"]["demo-addon"]["version"], lock_version);
+            if repo_arg == "//synthetic/apps" {
+                assert!(got.stdout.contains("0 git repo(s)"), "{got:?}");
+                assert_eq!(
+                    fs::read_to_string(h.data.join("work/sources.yaml")).unwrap(),
+                    "sources: []\n"
+                );
+            }
+            if repos.is_none() {
+                let sources = fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+                assert!(
+                    sources.contains(&format!("path: /{}\n", repo_path.display())),
+                    "{sources}"
+                );
+            }
             assert_eq!(
                 fs::read_to_string(h.home.join("command-sync")).unwrap(),
                 "sync --only commands\n"

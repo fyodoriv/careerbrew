@@ -291,6 +291,7 @@ pub(super) fn prepare_source(
     let name = manifest.get("name")?.as_str()?.to_owned();
     let version = match manifest.get("version")? {
         Value::String(text) => text.clone(),
+        Value::Bool(flag) => if *flag { "True" } else { "False" }.to_owned(),
         // Outside this range Python and serde write a float differently.
         Value::Number(n)
             if n.is_i64()
