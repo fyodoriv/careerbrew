@@ -7605,14 +7605,20 @@ The next open-row pass (#2075) closed the teacher steps row with tests only, and
   Keep any file with a disputed proof or a caller outside normal pytest collection.
 - **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
-The native suites for this batch are in `crates/cbcli/tests/` unless a full path is shown.
+**Audit result (26 December 2026).** Keep the Python files. At least 3 of
+30 random rows in the [proof file at the audited revision](https://github.com/fyodoriv/careerbrew/blob/ad8f142cf00aac630705da1024d8e155e2f71572/docs/plans/unit-test-proofs.csv)
+missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
+313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
+1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.
 
-| Behaviour | Native tests |
+| Proof line | What the native test could miss |
 |---|---|
-| Indie dashboard facts, ordering and privacy | `web_indie_board.rs`, `step_map_d_more.rs`, `step_map_d_standup.rs` |
-| Morning handoff and unfinished items | `step_map_steps.rs`, `rows_issue_210_259.rs` |
-| Live feed cycle, roster and error reporting | `crates/live/tests/port_267.rs`, `map_406.rs` |
-| Sealed project logs, memory index refusal and missing replay keys | `sealing_boundary.rs` |
+| 950 | `six_companies_take_two_calls` supplies a token. It cannot catch an authorization header sent when no token was supplied. |
+| 1586 | `declared_own_sources_resolve_without_mirrors_and_do_not_widen` checks that lookup returns no path. The resolver could still read the undeclared sibling before returning. |
+| 1593 | `a_linked_folder_cannot_leave_the_declared_source` rejects the linked folder. Even the companion test for a changed link checks only the error. A read of the target before rejection would go undetected. |
+
+Before retrying, check the request headers without a token and observe which
+files the resolver opens. Repeat the sample against the updated proofs.
 
 #### Developer tool parity
 
