@@ -11,7 +11,6 @@ use careerbrew_sources::connectors::GRAPH_API;
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use chrono_tz::Tz;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -322,14 +321,20 @@ pub fn link_was_read() -> bool {
 }
 
 /// True when the parser reads every text on every planned day.
-fn readable(texts: &[&str], days: &std::ops::Range<i64>, zone: Tz) -> Option<()> {
+fn readable(
+    texts: &[&str],
+    days: &std::ops::Range<i64>,
+    parses: impl Fn(&str, chrono::NaiveDate) -> bool,
+) -> Option<()> {
     for day in days.clone() {
         let date = date_of(day)?;
         if !calendar::zone_blocks_hold(texts, date) {
             return None;
         }
         for text in texts {
-            calendar::parse_ics(text, date, zone, &[]).ok()?;
+            if !parses(text, date) {
+                return None;
+            }
         }
     }
     Some(())
@@ -630,7 +635,8 @@ pub fn load(
         }
     }
     // Each reason to hand over is checked before the first fetch of a link.
-    readable(&read_texts(&sources), &days, zone)?;
+    let parses = |text: &str, date| calendar::parse_ics(text, date, zone, &[]).is_ok();
+    readable(&read_texts(&sources), &days, parses)?;
     let mut linked = false;
     for source in &mut sources {
         let Source::Link(url) = source else {
@@ -655,7 +661,7 @@ pub fn load(
         // The time a link took is not the sign-in's.
         network = Transport::from_env().within(Duration::from_secs(30));
         // A feed the parser refuses stops before a token refresh writes.
-        readable(&read_texts(&sources), &days, zone)?;
+        readable(&read_texts(&sources), &days, parses)?;
     }
     enum CalendarFeed {
         Ics(String),
