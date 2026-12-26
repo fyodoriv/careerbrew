@@ -1,0 +1,4 @@
+crates/cbcli/tests/map_c_mcp_repair.rs,keep-native,rust-00,Part C native behavior proof (#2088)
+crates/cbcli/tests/map_c_plugin_commands.rs,keep-native,rust-00,Part C native behavior proof (#2088)
+crates/cbcli/tests/map_c_quiet.rs,keep-native,rust-00,Part C native behavior proof (#2088)
+crates/cbcli/tests/map_c_pm_receipts.rs,keep-native,rust-00,Part C native behavior proof (#2088)

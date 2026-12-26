@@ -63,7 +63,7 @@ const VECTORS: &[Vector] = &[
     ("uv", "run pyright", "python"),
     ("cargo", "xtask gen-registry --check", "python"),
     ("uv", "run pytest -q -n 0", "python"),
-    ("uv", "run careerbrew cards public-check", "python"),
+    ("native", "cards public-check", "python"),
     (
         "gitleaks",
         "git --no-banner --redact -l warn --log-opts=-20",
@@ -274,7 +274,7 @@ impl Case {
         for name in ["check-docs.sh", "leak-check.sh", "e2e.sh"] {
             stub(&repo.join("scripts").join(name), "exit 0");
         }
-        for tool in ["uv", "cargo", "gitleaks"] {
+        for tool in ["uv", "cargo", "gitleaks", "native"] {
             let mut script = r#"{ printf '%s\t%s\t%s' "$RUST_CACHE_NONCE" "TOOL" "$#"
 for value in "$@"; do printf '\t%s' "$value"; done
 printf '\n'; } >> "$RUST_CACHE_CALLS"
@@ -296,7 +296,12 @@ case "$*" in
 fi
 exit 0"#,
             );
-            stub(&bin.join(tool), &script);
+            // `native` is the checkout's scripts/native.sh, not a command on PATH.
+            let path = match tool {
+                "native" => repo.join("scripts/native.sh"),
+                _ => bin.join(tool),
+            };
+            stub(&path, &script);
         }
         for (name, contents) in [
             (".gitignore", ".metrics/\n"),

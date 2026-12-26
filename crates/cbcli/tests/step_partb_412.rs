@@ -171,6 +171,28 @@ fn invalid_updates_keep_the_profile() {
     }
 }
 
+/// Hand-written: with no Python, each profile the native writer cannot edit
+/// fails and keeps its bytes.
+#[test]
+fn an_unsupported_profile_fails_without_python_and_is_kept() {
+    strict(NOW);
+    for (id, text) in [
+        ("412-only-broken", "name: [broken\n"),
+        ("412-only-twice", "name: One\nname: Two\n"),
+        ("412-only-anchor", "name: &shared One\nemployer: *shared\n"),
+        ("412-only-block", "name: |\n  multiline\n"),
+    ] {
+        let shape = home(id, text);
+        let args = ["data", "set", "profile.yaml", "--name", "Synthetic"];
+        let got = program(&shape, &args)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .output()
+            .unwrap();
+        assert!(!got.status.success(), "{id}: {got:?}");
+        assert_eq!(profile(&shape), text, "{id}");
+    }
+}
+
 /// Hand-written: Python also leaves its lock file here, so no answer matches.
 #[test]
 fn a_symlinked_profile_is_not_read_or_replaced() {
@@ -249,6 +271,11 @@ fn errors_hide_values_and_a_keyless_write_keeps_the_file() {
         &["data", "set", "profile.yaml", "--unknown=SYNTHETIC-CANARY"],
     );
     assert!(!unknown.status.success());
+    assert_ne!(
+        unknown.status.code(),
+        Some(64),
+        "the native program answers"
+    );
     assert!(!String::from_utf8_lossy(&unknown.stderr).contains("SYNTHETIC-CANARY"));
     let saved = run(
         &plain,

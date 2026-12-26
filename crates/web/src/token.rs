@@ -76,6 +76,50 @@ pub fn token_days(ctx: &Context) -> i64 {
     }
 }
 
+/// `str(_token_days())`, for the line `web rotate-token` prints. Python's
+/// numbers have no size limit, so this is text. None where Rust cannot say
+/// what Python prints: digits outside ASCII, or infinity.
+pub fn token_days_text(ctx: &Context) -> Option<String> {
+    let saved = settings(ctx);
+    let default = DEFAULT_TOKEN_DAYS.to_string();
+    Some(match setting(&saved, "web_token_max_days") {
+        Some(Canon::Bool(_)) => "1".to_owned(),
+        Some(Canon::Int(v)) => at_least_one(&v.to_string()),
+        Some(Canon::Float(v)) if v.is_infinite() => return None,
+        Some(Canon::Float(v)) if !v.is_nan() => at_least_one(&format!("{:.0}", v.trunc())),
+        Some(Canon::Str(v)) if !v.is_ascii() => return None,
+        Some(Canon::Str(v)) => py_int_digits(v).map_or(default, |v| at_least_one(&v)),
+        _ => default,
+    })
+}
+
+/// `str(max(1, n))` for the decimal text of a whole number.
+fn at_least_one(number: &str) -> String {
+    let digits = number.trim_start_matches('0');
+    if number.starts_with('-') || digits.is_empty() {
+        "1".to_owned()
+    } else {
+        digits.to_owned()
+    }
+}
+
+/// Python `int(text)` for ASCII text of any size, as decimal text with its
+/// sign. None where Python raises ValueError: bad syntax, or more than 4300
+/// digits.
+fn py_int_digits(text: &str) -> Option<String> {
+    let t = text.trim_matches(|c| matches!(c, '\t'..='\r' | '\x1c'..=' '));
+    let (sign, digits) = match t.as_bytes().first() {
+        Some(b'-') => ("-", &t[1..]),
+        Some(b'+') => ("", &t[1..]),
+        _ => ("", t),
+    };
+    let grouped = digits
+        .split('_')
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+    let digits = digits.replace('_', "");
+    (grouped && digits.len() <= 4300).then(|| format!("{sign}{}", digits.trim_start_matches('0')))
+}
+
 /// The expiry for the server response cache. Zero disables it.
 pub(crate) fn cache_seconds(ctx: &Context) -> u64 {
     setting(&settings(ctx), "web_cache_seconds")

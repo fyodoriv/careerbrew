@@ -73,6 +73,9 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
     let inbox_file = json!({"items": [
         {"id": "a", "type": "proposal", "kind": "agent-task", "status": "open",
          "text": "Plan t001", "why": "w", "data": {"task": "t001", "source": "agent"}},
+        {"id": "unranked", "type": "proposal", "kind": "agent-task", "status": "open",
+         "text": "Plan t002", "why": "Tidy the notes",
+         "data": {"task": "t002", "source": "agent", "title": "Tidy the synthetic notes"}},
         {"id": "b", "type": "proposal", "kind": "source", "status": "open",
          "text": "Add tracker PROJ-101", "why": "w",
          "data": {"kind": "tracker", "ref": "PROJ-101", "parent": "PROJ-7",
@@ -91,7 +94,8 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
             (
                 "work/tasks.yaml",
                 "tasks:\n- id: t001\n  title: Close SYN-12 before the cutover\n  status: proposed\n  \
-                 source: agent\n  links:\n  - {label: ticket, url: 'https://tickets.example.com/browse/SYN-1'}\n",
+                 source: agent\n  links:\n  - {label: ticket, url: 'https://tickets.example.com/browse/SYN-1'}\n\
+                 - id: t002\n  title: Tidy the synthetic notes\n  status: proposed\n  source: agent\n",
             ),
             (
                 "work/connectors.yaml",
@@ -100,9 +104,11 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
         ],
     );
     let rows = open_rows(&root);
-    let [task, source] = rows.as_slice() else {
-        panic!("{rows:?}");
-    };
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let row = |id: &str| rows.iter().find(|row| row["id"] == id).expect(id);
+    let task = row("a");
+    let source = row("b");
+    let unranked = row("unranked");
     assert_eq!(task["added_by"], "an agent");
     assert_eq!(
         task["links"],
@@ -113,6 +119,8 @@ fn inbox_rows_explain_links_and_rank(home: &Path) {
         (&task["project"], &task["priority"]),
         (&json!("syn-platform"), &json!(1))
     );
+    assert_eq!(unranked["project"], "");
+    assert_eq!(unranked.get("priority"), Some(&Value::Null));
     assert!(task["accept"]
         .as_str()
         .unwrap()

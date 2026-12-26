@@ -1,4 +1,4 @@
-# Free sample of the maintained set. Same loop as knowledge/companies/gitlab.yaml plus a changelog; tests/unit/test_pro_data_sample.py keeps them equal.
+# Free sample of the maintained set. Same loop as knowledge/companies/gitlab.yaml plus a changelog; crates/cbcli/tests/pinned_outputs.rs keeps them equal.
 id: gitlab
 name: GitLab
 careers_url: https://about.gitlab.com/jobs/

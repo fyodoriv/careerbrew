@@ -390,3 +390,25 @@ fn project_writers_and_import_preserve_the_lock_holders_edit() {
         assert_eq!(sources[0]["status"], format!("seen by {name}"));
     }
 }
+
+/// The note write previews only the file it wrote (#2088): another
+/// project's memory file adds nothing to that preview.
+#[test]
+fn a_preview_of_one_memory_file_leaves_the_other_projects_alone() {
+    let w = workspace("off");
+    let folder = w.root.parent().unwrap();
+    for name in ["alpha", "beta"] {
+        projects::add(&w.root, name, Default::default()).unwrap();
+        let file = folder.join(format!("{name}.md"));
+        std::fs::write(&file, format!("- https://example.com/{name}\n")).unwrap();
+        let mut every = projects::load(&w.root).unwrap();
+        every[name]["memory"] = json!(file);
+        projects::save(&w.root, &every).unwrap();
+    }
+    let count = |every: &Value, name: &str| every[name]["sources"].as_array().unwrap().len();
+    let alpha = folder.join("alpha.md");
+    let one = memory_sync::preview_of(&w.root, alpha.to_str().unwrap()).unwrap();
+    assert_eq!((count(&one, "alpha"), count(&one, "beta")), (1, 0), "{one}");
+    let all = memory_sync::preview_in(&w.root).unwrap();
+    assert_eq!((count(&all, "alpha"), count(&all, "beta")), (1, 1), "{all}");
+}

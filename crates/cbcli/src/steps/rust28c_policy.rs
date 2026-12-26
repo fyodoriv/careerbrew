@@ -1,8 +1,7 @@
 //! Native CLI handlers owned by `rust-28c` (policy half, issue #388; see
 //! `steps/mod.rs`).
 //!
-//! Each command serves only the cases that make no network call and read
-//! no terminal:
+//! What each command serves:
 //! - `connect`: the plugin policy check (`plugins.effective_policy`, the
 //!   shared `careerbrew_setup::plugins::effective_policy`) runs first, as in
 //!   Python, before any argument error. A denied connector, host, or
@@ -11,8 +10,9 @@
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
 //!   pipe refusal and exits 3. An explicit secret reference runs the
 //!   who-am-I check over the bounded transport and saves only the reference.
-//!   Outlook device sign-in, interactive prompts, and connector defaults
-//!   outside the plain configuration shape go to Python.
+//!   On a terminal it asks for each missing field and for the token, which
+//!   goes to the Keychain once it passed. Connector defaults outside the
+//!   plain configuration shape go to Python.
 //! - `plugin new`: the two argument errors `wizard.scaffold` raises before
 //!   it writes (a company name with no plugin name, unknown `--connect`
 //!   tools), each a `PluginError`: `error: ...`, one `cli.error` row, exit 2.
@@ -182,7 +182,7 @@ fn plugin_defaults(kind: &str) -> Option<Vec<(String, String)>> {
 
 fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_sources::{http, transport};
-    use std::io::IsTerminal;
+    use std::io::{ErrorKind, IsTerminal};
     let kind = args.text("kind")?;
     let (page, looks_like, needs, scope) = guide(kind)?;
     // `plugins.effective_policy()` comes before any prompt, token read or
@@ -218,9 +218,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return outlook_device(args, ctx, terms, &policy);
     }
     args.accept(&["paste"]); // Only the Outlook sign-in has a paste form.
-    if reference.is_none() && std::io::stdin().is_terminal() {
-        return None;
-    }
+    let interactive = std::io::stdin().is_terminal();
     let defaults = plugin_defaults(kind)?;
     let default = |key: &str| {
         defaults
@@ -252,10 +250,22 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         args.text(key).is_some_and(|v| !v.is_empty()) || default(key).is_some()
     };
+    // Once a prompt is shown the run is never handed over: Python would ask
+    // again. So every check that could hand over runs before the first one.
+    let asks = interactive && (reference.is_none() || needs.iter().any(|need| !has(need)));
+    if asks {
+        ready_to_ask(args, &policy, reference)?;
+    }
+    let mut answers = Vec::new();
     for need in needs {
         if !has(need) {
-            if std::io::stdin().is_terminal() {
-                return None;
+            if interactive {
+                let prompt = format!("2. {}: ", need.replace('_', " "));
+                let Some(answer) = ask(&mut out, &prompt) else {
+                    return input_ended(out);
+                };
+                answers.push(((*need).to_owned(), Cfg::Text(answer.trim().to_owned())));
+                continue;
             }
             let flag = need.replace('_', "-");
             let example = match *need {
@@ -271,13 +281,13 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return served(out, 2);
         }
     }
-    let Some(reference) = reference else {
+    if reference.is_none() && !interactive {
         out.push_str(&super::say_text(
             "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:", terms,
         ));
         args.accept(&["no_verify"]); // Nothing to verify.
         return served(out, 3);
-    };
+    }
     // The config Python builds, in its key order: flags win, then the
     // plugin's defaults; a falsy value is left out.
     let mut cfg: Vec<(String, Cfg)> = vec![("kind".into(), Cfg::Text(kind.into()))];
@@ -297,39 +307,66 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             cfg.push((key.into(), Cfg::Text(text.into())));
         }
     }
-    // Check policy before resolving a reference. A denied backend never runs.
-    let backend = ["keychain", "op", "env"]
-        .into_iter()
-        .find(|kind| match *kind {
-            "op" => reference.starts_with("op://"),
-            _ => reference
-                .split_once(':')
-                .is_some_and(|(prefix, _)| prefix == *kind),
-        })?;
-    if let Some(allowed) = policy
-        .get("secret_backends")
-        .filter(|value| !value.is_null())
-    {
-        let allowed = allowed
-            .as_array()?
-            .iter()
-            .map(serde_json::Value::as_str)
-            .collect::<Option<Vec<_>>>()?;
-        if !allowed.contains(&backend) {
-            let list = repr_list(allowed.iter().copied())?;
-            out.push_str(&super::say_text(
-                &format!("error: secret backend {backend} is not allowed by plugin policy (allowed: {list})"),
-                terms,
-            ));
+    cfg.extend(answers);
+    // A new token never travels in the clear. A saved `http://` connector is
+    // read as before.
+    if (asks || !args.flag("no_verify")) && cfg.iter().any(clear_text_address) {
+        out.push_str(&super::say_text(HTTPS_ONLY, terms));
+        args.accept(&["no_verify"]); // Nothing to verify.
+        return served(out, 1);
+    }
+    let Some(reference) = reference else {
+        let prompt = format!("3. Paste the {kind} token (input hidden): ");
+        flush(&mut out);
+        let typed = rpassword::prompt_password(prompt);
+        // The rest of a pasted text must not reach the shell.
+        drop_typed_ahead();
+        let token = match typed {
+            Ok(token) => token,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::UnexpectedEof | ErrorKind::Interrupted
+                ) =>
+            {
+                super::rust04::error_row(ctx, "connect", "eoferror");
+                return input_ended(out);
+            }
+            Err(error) => {
+                out.push_str(&super::say_text(
+                    &format!("error: the hidden input could not be read ({error}), so nothing was saved (fix: run it in your terminal)"),
+                    terms,
+                ));
+                return failed(out);
+            }
+        };
+        // An empty answer must not replace a saved token. Python saves it.
+        if token.trim().is_empty() {
+            out.push_str(&super::say_text("no token typed, nothing was saved", terms));
             args.accept(&["no_verify"]); // Nothing to verify.
-            super::rust04::error_row(ctx, "connect", "secreterror");
-            return Some(Outcome {
-                stdout: out,
-                stderr: String::new(),
-                code: 2,
-                emit_event: false,
-            });
+            return served(out, 1);
         }
+        let done = check_and_save(
+            args,
+            ctx,
+            terms,
+            &policy,
+            kind,
+            cfg,
+            token.trim(),
+            None,
+            true,
+            &mut out,
+        );
+        return done.or_else(|| unreadable_answer(terms, kind, out));
+    };
+    // Check policy before resolving a reference. A denied backend never runs.
+    let backend = backend_of(reference)?;
+    if let Some(refused) = backend_refused(&policy, backend)? {
+        out.push_str(&super::say_text(&refused, terms));
+        args.accept(&["no_verify"]); // Nothing to verify.
+        super::rust04::error_row(ctx, "connect", "secreterror");
+        return failed(out);
     }
     let no_verify = args.flag("no_verify");
     if !no_verify && transport::Transport::from_env().requires_proxy_handoff() {
@@ -348,15 +385,51 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 &format!("error: {}", error.message),
                 terms,
             ));
-            return Some(Outcome {
-                stdout: out,
-                stderr: String::new(),
-                code: 2,
-                emit_event: false,
-            });
+            return failed(out);
+        }
+        Err(error) if asks => {
+            out.push_str(&super::say_text(
+                &format!("error: {}, so nothing was saved", error.message),
+                terms,
+            ));
+            return failed(out);
         }
         Err(_) => return None,
     };
+    let done = check_and_save(
+        args,
+        ctx,
+        terms,
+        &policy,
+        kind,
+        cfg,
+        &token,
+        Some((reference, backend)),
+        asks,
+        &mut out,
+    );
+    match done {
+        None if asks => unreadable_answer(terms, kind, out),
+        done => done,
+    }
+}
+
+/// The who-am-I check, then the save. With no `reference` the token was
+/// typed, and it goes to the Keychain once it passed.
+#[allow(clippy::too_many_arguments)]
+fn check_and_save(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    policy: &serde_json::Value,
+    kind: &str,
+    mut cfg: Vec<(String, Cfg)>,
+    token: &str,
+    reference: Option<(&str, &str)>,
+    asked: bool,
+    out: &mut String,
+) -> Option<Outcome> {
+    let no_verify = args.flag("no_verify");
     if !no_verify {
         let fixtures = std::env::var("CAREERBREW_HTTP_FIXTURES")
             .ok()
@@ -373,7 +446,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let check = verify(
             kind,
             &lookup,
-            &token,
+            token,
             fixtures.as_deref().map(Path::new),
             allowed.as_deref(),
         )?;
@@ -383,7 +456,7 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             terms,
         ));
         if !check.ok {
-            return served(out, 1);
+            return served(std::mem::take(out), 1);
         }
         if let Some(base) = check.base_url {
             match cfg.iter_mut().find(|(k, _)| k == "base_url") {
@@ -392,15 +465,173 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             }
         }
     }
-    cfg.push(("token".into(), Cfg::Text(reference.into())));
-    save_connector(kind, cfg)?;
+    let typed = reference.is_none();
+    let (reference, backend) = match reference {
+        Some((reference, backend)) => (reference.to_owned(), backend),
+        None => {
+            // `secrets.store_keychain`: the policy first, then the write.
+            if let Some(refused) = backend_refused(policy, "keychain")? {
+                out.push_str(&super::say_text(&refused, terms));
+                super::rust04::error_row(ctx, "connect", "secreterror");
+                return failed(std::mem::take(out));
+            }
+            let service = format!("careerbrew.{kind}");
+            if let Err(error) = careerbrew_sources::transport::store_keychain(&service, token) {
+                out.push_str(&super::say_text(
+                    &format!("error: {}", error.message),
+                    terms,
+                ));
+                super::rust04::error_row(ctx, "connect", &error.class.to_ascii_lowercase());
+                return failed(std::mem::take(out));
+            }
+            (format!("keychain:{service}"), "keychain")
+        }
+    };
+    cfg.push(("token".into(), Cfg::Text(reference.clone())));
+    if let Err(why) = save_connector(kind, cfg) {
+        // Without a prompt nothing is written yet, so Python takes the run.
+        if !asked {
+            return None;
+        }
+        let kept = if typed {
+            format!("the token is in the Keychain ({reference}), but ")
+        } else {
+            String::new()
+        };
+        out.push_str(&super::say_text(
+            &format!("error: {kept}the settings were not saved: {why} (fix that, then run connect again)"),
+            terms,
+        ));
+        super::rust04::error_row(ctx, "connect", "oserror");
+        return failed(std::mem::take(out));
+    }
     out.push_str(&super::say_text(
         &format!(
             "connector {kind} saved with secret reference {backend} (no token stored in files)"
         ),
         terms,
     ));
-    served(out, 0)
+    served(std::mem::take(out), 0)
+}
+
+fn failed(stdout: String) -> Option<Outcome> {
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
+fn backend_of(reference: &str) -> Option<&'static str> {
+    ["keychain", "op", "env"]
+        .into_iter()
+        .find(|kind| match *kind {
+            "op" => reference.starts_with("op://"),
+            _ => reference
+                .split_once(':')
+                .is_some_and(|(prefix, _)| prefix == *kind),
+        })
+}
+
+/// The line `secrets._check_policy` raises for a backend the policy leaves
+/// out, or `Some(None)` for an allowed one.
+fn backend_refused(policy: &serde_json::Value, backend: &str) -> Option<Option<String>> {
+    let Some(allowed) = policy
+        .get("secret_backends")
+        .filter(|value| !value.is_null())
+    else {
+        return Some(None);
+    };
+    let allowed = allowed
+        .as_array()?
+        .iter()
+        .map(serde_json::Value::as_str)
+        .collect::<Option<Vec<_>>>()?;
+    if allowed.contains(&backend) {
+        return Some(None);
+    }
+    let list = repr_list(allowed.iter().copied())?;
+    Some(Some(format!(
+        "error: secret backend {backend} is not allowed by plugin policy (allowed: {list})"
+    )))
+}
+
+/// Everything that could hand a prompted run over, decided before a prompt.
+fn ready_to_ask(args: &Parsed, policy: &serde_json::Value, reference: Option<&str>) -> Option<()> {
+    if !super::unowned::utf8_stdout() {
+        return None;
+    }
+    connectors_file()?;
+    backend_refused(policy, reference.map_or(Some("keychain"), backend_of)?)?;
+    if !args.flag("no_verify") {
+        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+            return None;
+        }
+        careerbrew_sources::allowed_hosts().ok()?;
+    }
+    Some(())
+}
+
+/// Show what is buffered now, so it is read before a prompt waits.
+fn flush(out: &mut String) {
+    use std::io::Write;
+    print!("{out}");
+    // A closed terminal shows nothing either way.
+    let _ = std::io::stdout().flush();
+    out.clear();
+}
+
+/// `input(prompt)`: None when the input ends.
+fn ask(out: &mut String, prompt: &str) -> Option<String> {
+    out.push_str(prompt);
+    flush(out);
+    let mut line = String::new();
+    match std::io::stdin().read_line(&mut line) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(line),
+    }
+}
+
+/// What a new connection says for a plain HTTP address (ledger row `connect`).
+const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).";
+
+/// True for an `http://` address that is not surely this machine: one that
+/// does not parse counts too.
+fn clear_text_address((key, value): &(String, Cfg)) -> bool {
+    let Cfg::Text(text) = value else {
+        return false;
+    };
+    matches!(key.as_str(), "base_url" | "api")
+        && text
+            .trim_start()
+            .to_ascii_lowercase()
+            .starts_with("http://")
+        && !careerbrew_sources::http::parse_url(text)
+            .is_ok_and(|url| matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1"))
+}
+
+/// Drop what was typed or pasted after the hidden line.
+fn drop_typed_ahead() {
+    use std::os::fd::AsRawFd;
+    if let Ok(terminal) = std::fs::File::open("/dev/tty") {
+        // SAFETY: the descriptor is open for this call.
+        unsafe { libc::tcflush(terminal.as_raw_fd(), libc::TCIFLUSH) };
+    }
+}
+
+fn input_ended(mut stdout: String) -> Option<Outcome> {
+    stdout.push_str("\nerror: the input ended, so nothing was saved\n");
+    served(stdout, 1)
+}
+
+/// After a prompt, an answer only Python reads cannot be handed over.
+fn unreadable_answer(terms: &[String], kind: &str, mut stdout: String) -> Option<Outcome> {
+    stdout.push_str(&super::say_text(
+        &format!("FAIL  {kind} gave an answer careerbrew cannot read, so nothing was saved (fix: check the address, then run connect again)"),
+        terms,
+    ));
+    served(stdout, 1)
 }
 
 fn outlook_device(
@@ -569,7 +800,7 @@ fn outlook_device(
         });
     }
     connector.push(("token".into(), Cfg::Text(format!("keychain:{SERVICE}"))));
-    if oauth::write_reconnect(false).is_err() || save_connector("outlook", connector).is_none() {
+    if oauth::write_reconnect(false).is_err() || save_connector("outlook", connector).is_err() {
         out.push_str(&say(
             "error: could not save the Outlook connection after storing the refresh token",
         ));
@@ -588,19 +819,44 @@ enum Cfg {
     Int(i64),
 }
 
-/// `_save_connector`: drop the old entry of this kind, append the new one,
-/// and write `work/connectors.yaml` with `store.write_yaml`. None when the
-/// file holds a shape Python would read another way.
-fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
+/// False when `work/connectors.yaml` is no file or has a shape only Python
+/// reads.
+fn connectors_file() -> Option<()> {
     use careerbrew_vault::canon::Canon;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let path = vault.root.join("work").join("connectors.yaml");
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        _ => return None,
+    }
+    let Canon::Map(top) = store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()? else {
+        return None;
+    };
+    top.iter()
+        .find(|(key, _)| matches!(key, Canon::Str(key) if key == "connectors"))
+        .is_none_or(|(_, items)| {
+            matches!(items, Canon::List(items) if items.iter().all(|item| matches!(item, Canon::Map(_))))
+        })
+        .then_some(())
+}
+
+/// `_save_connector`: drop the old entry of this kind, append the new one,
+/// and write `work/connectors.yaml` with `store.write_yaml`. Err says why
+/// nothing was written.
+fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Result<(), String> {
+    use careerbrew_vault::canon::Canon;
+    const SHAPE: &str = "work/connectors.yaml is not a file careerbrew can rewrite";
+    let vault = careerbrew_vault::transfer::Context::from_env()
+        .map_err(|error| format!("the data folder cannot be opened: {}", error.message))?;
+    let store = vault.store();
+    let path = vault.root.join("work").join("connectors.yaml");
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_file() => {}
+        Ok(_) => return Err(SHAPE.to_owned()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+        Err(error) => return Err(error.to_string()),
     }
     let empty = || {
         Canon::Map(vec![(
@@ -608,10 +864,12 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
             Canon::List(Vec::new()),
         )])
     };
-    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = store.read_yaml(&path, empty(), true).ok()?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).map_err(|error| error.to_string())?;
+    let data = store
+        .read_yaml(&path, empty(), true)
+        .map_err(store_reason)?;
     let Canon::Map(mut top) = data else {
-        return None;
+        return Err(SHAPE.to_owned());
     };
     let entry = Canon::Map(
         cfg.into_iter()
@@ -630,11 +888,11 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
     let mut kept = Vec::new();
     if let Some(at) = at {
         let Canon::List(items) = &top[at].1 else {
-            return None;
+            return Err(SHAPE.to_owned());
         };
         for item in items {
             let Canon::Map(pairs) = item else {
-                return None;
+                return Err(SHAPE.to_owned());
             };
             let same = pairs.iter().any(|(k, v)| {
                 matches!((k, v), (Canon::Str(k), Canon::Str(v)) if k == "kind" && v == kind)
@@ -650,14 +908,27 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
         None => top.push((Canon::Str("connectors".into()), Canon::List(kept))),
     }
     if store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true)
+            .map_err(store_reason)?;
     }
-    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::create_dir_all(path.parent().ok_or(SHAPE)?).map_err(|error| error.to_string())?;
     // `store.write_yaml` is `yaml.safe_dump(data, sort_keys=False,
     // allow_unicode=True)`: the PyYAML port, not the vault's own writer.
-    let text = crate::pyyaml::safe_dump(&Canon::Map(top))?;
-    store.write_text(&path, &text).ok()?;
-    Some(())
+    let text = crate::pyyaml::safe_dump(&Canon::Map(top)).ok_or(SHAPE)?;
+    store.write_text(&path, &text).map_err(store_reason)?;
+    Ok(())
+}
+
+/// A failed store call, in words.
+fn store_reason(error: careerbrew_vault::atomic::StoreError) -> String {
+    use careerbrew_vault::atomic::StoreError;
+    match error {
+        StoreError::NoKey => "the data key is missing".to_owned(),
+        StoreError::Vault => "the data key does not open this file".to_owned(),
+        StoreError::Utf8 => "the file is not UTF-8 text".to_owned(),
+        StoreError::Codec(what) => what.to_owned(),
+        StoreError::Io(error) => error.to_string(),
+    }
 }
 
 /// `connectors.verify`'s answer.
@@ -761,7 +1032,11 @@ fn name_in(
 ) -> Option<String> {
     match map.and_then(|m| m.get(key)) {
         None => Some(fallback.to_owned()),
-        Some(serde_json::Value::String(text)) if text.is_ascii() => Some(text.clone()),
+        Some(serde_json::Value::String(text))
+            if text.is_ascii() || super::unowned::utf8_stdout() =>
+        {
+            Some(text.clone())
+        }
         Some(_) => None,
     }
 }
@@ -943,7 +1218,11 @@ pub(super) fn slug(company: &str) -> Option<String> {
 
 /// True when `path` (absolute, not existing) is surely outside `root`.
 pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
-    let root = root.canonicalize().ok()?;
+    Some(!resolved(path)?.starts_with(root.canonicalize().ok()?))
+}
+
+/// The real path of `path`: the part that exists resolved, the rest kept.
+pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
     let mut base = path.to_path_buf();
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
     while !base.exists() {
@@ -954,7 +1233,7 @@ pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
     for part in rest.iter().rev() {
         full.push(part);
     }
-    Some(!full.starts_with(&root))
+    Some(full)
 }
 
 fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {

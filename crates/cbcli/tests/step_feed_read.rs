@@ -1,6 +1,13 @@
 //! `work feed show` and `work feed links` over stored events (#1730),
 //! compared with Python, piped and on a terminal.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
+
+use oracle::{assert_same, prepare_setup};
+use terminal::assert_same_tty;
 
 use common::*;
 
@@ -178,7 +185,7 @@ fn feed_show_with_a_saved_team_work_start_stays_with_python() {
 
 #[test]
 fn feed_show_with_an_unreadable_zone_stays_with_python() {
-    strict("2026-11-20T15:00:00+00:00");
+    strict("2026-11-20T15:00:00");
     let home = prepare_setup(&Setup {
         id: "feed-read-zone",
         cli: &[],

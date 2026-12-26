@@ -247,6 +247,14 @@ impl Ctx<'_> {
         terms
     }
 
+    /// The terms of the privacy scan, which runs even when `say_terms` refuses
+    /// for overlapping terms: no term is skipped. True asks for `redact_union`.
+    pub fn scan_terms(&self) -> Option<(Vec<String>, bool)> {
+        let terms = crate::all_terms(&self.root);
+        self.guard(terms.is_none(), "redaction");
+        terms
+    }
+
     /// `cli.main` on an error it catches: `error: <message>` as `say` prints
     /// it, one `cli.error` row, exit 2 and no `cli.run` row. None when the
     /// terms could read differently from Python.
@@ -280,24 +288,32 @@ impl Ctx<'_> {
     /// An interrupted plugin install must be repaired before feed commands
     /// can safely apply plugin policy or write records.
     pub(super) fn incomplete_feed_plugins(&self) -> bool {
+        self.plugin_installation_incomplete().unwrap_or(true)
+    }
+
+    /// None when the installation metadata cannot be read.
+    pub(super) fn plugin_installation_incomplete(&self) -> Option<bool> {
         if !self.plugins_present() {
-            return false;
+            return Some(false);
         }
-        let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
-            return true;
-        };
-        careerbrew_setup::plugins::incomplete_installation(&vault).unwrap_or(true)
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        careerbrew_setup::plugins::incomplete_installation(&vault).ok()
     }
 
     /// The answer for a half-installed plugin, before any read or write.
     /// Python stops on it too.
     pub(super) fn incomplete_plugin_stop(&self) -> Option<Outcome> {
-        self.incomplete_feed_plugins().then(|| Outcome {
+        self.incomplete_feed_plugins()
+            .then(Self::missing_plugin_files)
+    }
+
+    pub(super) fn missing_plugin_files() -> Outcome {
+        Outcome {
             stdout: String::new(),
             stderr: "error: an installed plugin has no readable files, so add it again with `careerbrew plugin add <folder>` or remove it with `careerbrew plugin remove <name>`.\n".into(),
             code: 2,
             emit_event: false,
-        })
+        }
     }
 
     /// Visibility for commands with both a full and a restricted renderer.

@@ -85,11 +85,12 @@ fn valid_source(source: &str) -> bool {
 }
 
 pub fn source_name(value: &str) -> Result<String> {
-    let source = value.trim().to_lowercase();
+    let source = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     if !valid_source(&source) {
+        let shown = source.chars().take(40).collect::<String>();
         return Err(FeedError::feed(format!(
-            "source {:?} must be a short lowercase name such as slack or jira",
-            source.chars().take(40).collect::<String>()
+            "source {} must be a short lowercase name such as slack or jira",
+            careerbrew_policy::approvals::py_repr(&shown)
         )));
     }
     Ok(source)
@@ -324,14 +325,23 @@ pub struct RuleProposal {
 /// a rule of the owner covers.
 pub fn rule_proposals(rows: &[Value], notices: &[Value], rules: &[Value]) -> Vec<RuleProposal> {
     let word = |row: &Value, name: &str| text(field(row, name));
+    // Python's `str(x or "")`: a false value reads as empty.
+    let said = |row: &Value, name: &str| {
+        let value = field(row, name);
+        if truthy(value) {
+            text(value)
+        } else {
+            String::new()
+        }
+    };
     let group = |row: &Value| {
-        let channel = word(row, "channel");
+        let channel = said(row, "channel");
         let (name, value) = if channel.is_empty() {
-            ("from", word(row, "from"))
+            ("from", said(row, "from"))
         } else {
             ("channel", channel)
         };
-        (word(row, "source"), name, value)
+        (said(row, "source"), name, value)
     };
     let not_marked = |row: &&Value| word(row, "ask_mark") != "not-ask";
     let by_id = rows
@@ -1237,9 +1247,11 @@ fn add_lines_inner(
         }
         format!("plugin:{plugin}")
     };
-    let raw = serde_json::from_str::<Value>(input)
-        .ok()
-        .and_then(|data| raw_events(&data, source).ok().flatten());
+    // A bad source name is refused here, not read as JSON lines.
+    let raw = match serde_json::from_str::<Value>(input) {
+        Ok(data) => raw_events(&data, source)?,
+        Err(_) => None,
+    };
     if let Some((mut events, skipped, source)) = raw {
         if !plugin.is_empty() {
             for event in &mut events {
@@ -1689,7 +1701,7 @@ pub fn open_asks_ranked(rows: &[Value], include_personal: bool, entries: &[Value
             let key = keys.get(&id).cloned().unwrap_or_default();
             let at = text(field(row, "at"));
             needs_user(row)
-                && text(field(row, "ask_mark")).is_empty()
+                && !truthy(field(row, "ask_mark"))
                 && (include_personal || !truthy(field(row, "personal")))
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })

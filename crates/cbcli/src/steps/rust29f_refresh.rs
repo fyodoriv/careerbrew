@@ -106,6 +106,53 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "indie_session_model",
     "indie_session_effort",
     "backup_icloud",
+    // Daily settings: `watch_loop::daily_setting` checks each one's type.
+    "work_wrap_minutes",
+    "live_source_max_age_minutes",
+    "feed_keep_days",
+    "feed_ask_overdue_hours",
+    "inbox_group_min",
+    "standup_minutes",
+    "standup_proof_minutes",
+    "agent_quiet_minutes",
+    "work_session_cap",
+    "growth_share_max",
+    "work_claim_minutes",
+    "agent_keep_days",
+    "work_step_timeout",
+    "work_slow_percent",
+    "notify_min_priority",
+    "notify_daily_cap",
+    "notify_batch_minutes",
+    "notify_snooze_minutes",
+    "time_baseline_pm_update",
+    "time_baseline_standup",
+    "time_baseline_day_log",
+    "time_baseline_day_plan",
+    "time_baseline_evidence",
+    "time_baseline_promo_doc",
+    "time_baseline_job_scan",
+    "time_baseline_inbox",
+    "pm_report_title",
+    "checkup_artifact_url",
+    "pro_data_url",
+    "standup_time",
+    "standup_tz",
+    "standup_window",
+    "outlook_client_id",
+    "outlook_tenant",
+    "notify_quiet_hours",
+    "work_signin_probe",
+    "inbox_expire_done",
+    "project_memory_sync",
+    "standup_me",
+    "work_checkouts",
+    "work_days",
+    "standup_days",
+    "questions_per_day",
+    "notify_events",
+    "notify_backend",
+    "project_priority",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
@@ -159,6 +206,8 @@ pub(super) struct Refresh {
     added: usize,
     /// The redacted pop-up about the changes.
     notice: Option<String>,
+    /// The meetings that ended today, and the note of each missing calendar.
+    meetings: (Vec<serde_json::Value>, Vec<String>),
     rebuild: Option<Inbox>,
     work: Option<Work>,
     /// The home has `work/projects.yaml`.
@@ -262,19 +311,25 @@ fn which(name: &str) -> Option<PathBuf> {
 }
 
 /// `notify.backend()[0]` with the default `notify_backend: auto`.
-fn backend() -> &'static str {
+fn backend(store: &Store<'_>) -> Option<&'static str> {
     if std::env::var("CAREERBREW_NOTIFY").as_deref() == Ok("off") {
-        return "none";
+        return Some("none");
     }
+    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+    let want = match crate::steps::rust28a::field(&settings, "notify_backend") {
+        Some(Canon::Str(want)) => want.as_str(),
+        _ => "auto",
+    };
     for kind in ["alerter", "terminal-notifier"] {
-        if which(kind).is_some() {
-            return kind;
+        if (want == "auto" || want == kind) && which(kind).is_some() {
+            return Some(kind);
         }
     }
-    if cfg!(target_os = "macos") && which("osascript").is_some() {
-        return "osascript";
+    let plain = want == "auto" || want == "osascript";
+    if plain && cfg!(target_os = "macos") && which("osascript").is_some() {
+        return Some("osascript");
     }
-    "none"
+    Some("none")
 }
 
 /// `watch.notify` shows a pop-up only on macOS with notifications on.
@@ -543,33 +598,11 @@ fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
 }
 
 /// The later steps of a turn read what the notes import saves, and by then
-/// the turn has written. So the import is previewed here: a new source or
-/// proposal outside printable ASCII, with a plugin a new link, and a record
-/// the refresh cannot read leave the whole turn to Python.
+/// the turn has written. So the import is previewed here: a record the
+/// refresh cannot read leaves the whole turn to Python.
 fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
     let now = careerbrew_projects::projects::load(root).ok()?;
     let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
-    let served = |reference: &str| {
-        crate::steps::rust24::printable(reference)
-            && !(ctx.plugins_present() && reference.contains("://"))
-    };
-    for (name, project) in next.as_object().into_iter().flatten() {
-        for list in ["sources", "proposed"] {
-            let saved = now[name.as_str()][list].as_array();
-            let known = |item: &serde_json::Value| {
-                saved.is_some_and(|saved| {
-                    saved
-                        .iter()
-                        .any(|old| old["kind"] == item["kind"] && old["ref"] == item["ref"])
-                })
-            };
-            for item in project[list].as_array().into_iter().flatten() {
-                if !known(item) && !item["ref"].as_str().is_some_and(served) {
-                    return None;
-                }
-            }
-        }
-    }
     if next == now {
         return Some(());
     }
@@ -670,6 +703,101 @@ pub(super) fn plan(
     plan_as(ctx, store, vault, watch_on, true)
 }
 
+/// `calendar.events_for(day)` for calendars that are local `.ics` files.
+pub(super) fn local_calendar(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Option<(Vec<careerbrew_sources::calendar::Event>, Vec<String>)> {
+    // No calendar needs no home folder and no zone.
+    if !careerbrew_day::meetings::any_configured(store, &ctx.root)? {
+        return Some((Vec::new(), Vec::new()));
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from)?;
+    let zone = crate::steps::rust18::zone_file_name(ctx)?;
+    careerbrew_day::meetings::local_events(store, &ctx.root, &home, &zone, day)
+}
+
+/// `watch._src_calendar`: one result for each busy meeting that ended today.
+/// None for a calendar or a team roster this cannot read as Python does.
+fn meetings(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
+    let root = ctx.root.as_path();
+    let (events, notes) = local_calendar(ctx, store, day)?;
+    let now = crate::steps::rust18::py_now(ctx)?;
+    let ended: Vec<_> = events
+        .into_iter()
+        .filter(|event| event.busy && event.end <= now)
+        .collect();
+    if ended.is_empty() {
+        return Some((Vec::new(), notes));
+    }
+    // A team roster adds its own matches to the feed rules.
+    if !absent(&root.join("work/team.yaml")) {
+        return None;
+    }
+    let rules = careerbrew_feed::feed::rules(root).ok()?;
+    // The owner's marks on feed events, by event id.
+    let marks: Vec<serde_json::Value> = store
+        .read_jsonl(&root.join("work/feed/events.jsonl"), false)
+        .ok()?
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect();
+    let mut rows = Vec::new();
+    for event in ended {
+        let start = event.start.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+        let end = event.end.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+        let title = careerbrew_vault::helpers::digest(&[key(&event.title)]).ok()?;
+        let id = format!("meeting:{start}:{}", title.get(..8)?);
+        let shown = if event.title.is_empty() {
+            "Meeting"
+        } else {
+            &event.title
+        };
+        let (mark_id, source) = if event.uid.is_empty() {
+            (&id, "calendar")
+        } else {
+            (&event.uid, "outlook")
+        };
+        let probe = serde_json::json!({
+            "id": mark_id, "at": start, "title": shown,
+            "text": event.title, "source": source, "kind": "meeting",
+        });
+        let mark = match marks
+            .iter()
+            .rev()
+            .find(|row| row["id"] == probe["id"] && row.get("marked").is_some())
+        {
+            Some(row) => Some(row["marked"].as_bool()?),
+            None => None,
+        };
+        let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
+        let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &[]);
+        let mut row = serde_json::json!({
+            "id": id, "at": end, "kind": "meeting",
+            "title": event.title, "source": "calendar", "origin": "user",
+        });
+        if !event.uid.is_empty() {
+            row["ref"] = event.uid.clone().into();
+        }
+        if event.personal || read["personal"].as_bool()? {
+            row["personal"] = true.into();
+        }
+        if event.led {
+            row["led"] = true.into();
+        }
+        if event.recurring {
+            row["recurring"] = true.into();
+        }
+        rows.push(row);
+    }
+    Some((rows, notes))
+}
+
 /// `quiet`: the rebuild and the page's goal of a home with no work.
 fn plan_as(
     ctx: &Ctx,
@@ -691,6 +819,14 @@ fn plan_as(
                 return None;
             }
         }
+    }
+    // A home with no work collects no source.
+    if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
+        return None;
+    }
+    // A home with no work builds its plan without reading a calendar.
+    if quiet && careerbrew_day::meetings::any_configured(store, root)? {
+        return None;
     }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
@@ -750,6 +886,11 @@ fn plan_as(
     } else {
         (None, None)
     };
+    let meetings = if runs.contains(&"calendar") {
+        meetings(ctx, store, day)?
+    } else {
+        (Vec::new(), Vec::new())
+    };
     // A home with no work and saved evidence or a feed hands over.
     let evidence = if !quiet && runs.contains(&"evidence") {
         evidence::plan(ctx, store, day)?
@@ -758,6 +899,18 @@ fn plan_as(
     };
     let mut notice = None;
     let mut added = evidence.added;
+    if !meetings.0.is_empty() {
+        let held = careerbrew_day::results::load(root, day).ok()?;
+        for row in &meetings.0 {
+            let same = |have: &serde_json::Value| {
+                have["id"] == row["id"]
+                    && careerbrew_day::results::VERSION_FIELDS
+                        .iter()
+                        .all(|field| have[*field] == row[*field])
+            };
+            added += usize::from(!held.iter().any(same));
+        }
+    }
     if let Some(pivots) = &pivots {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
@@ -819,10 +972,11 @@ fn plan_as(
         pivots,
         added,
         notice,
+        meetings,
         rebuild,
         work: None,
         projects: projects_ready(ctx, store, root)?,
-        backend: backend(),
+        backend: backend(store)?,
         goal,
     })
 }
@@ -992,7 +1146,7 @@ impl Refresh {
                         root,
                         "work.collect",
                         &[
-                            ("errors", canon_int(0)),
+                            ("errors", canon_int(self.evidence.failed())),
                             ("new", canon_int(new)),
                             ("status", key("ok")),
                         ],
@@ -1007,6 +1161,16 @@ impl Refresh {
                     touch(&root.join("work/.memory-sync.lock")).ok_or("refresh")?;
                     if self.projects {
                         failed = sync_memory(root).err().map(str::to_owned);
+                    }
+                }
+                "calendar" => {
+                    let (rows, notes) = &self.meetings;
+                    let notes = notes.iter().map(String::as_str);
+                    crate::steps::rust28c::calendar_note_events(ctx, notes);
+                    if !rows.is_empty() {
+                        let day = self.day.parse().map_err(|_| "refresh")?;
+                        added += careerbrew_day::results::append(root, rows, day)
+                            .map_err(|_| "refresh")?;
                     }
                 }
                 "changes" => {

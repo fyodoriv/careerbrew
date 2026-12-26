@@ -627,7 +627,12 @@ fn away(home: &Home, argv: &[&str], side: &Side) -> common::Observed {
         // Python runs in the made-up home: a file there is not a module.
         cmd.current_dir(&home.home)
             .env("PYTHONSAFEPATH", "1")
-            .env("PYTHONNOUSERSITE", "1");
+            .env("PYTHONNOUSERSITE", "1")
+            // Python asks the binary for its due-check lines.
+            .env(
+                "CAREERBREW_NATIVE_BIN",
+                env!("CARGO_BIN_EXE_careerbrew-native"),
+            );
     })
 }
 
@@ -926,6 +931,28 @@ pub fn run(case: &Case, homes: usize, build: &(dyn Fn() -> Home + Sync)) -> Run 
         .map(|(rel, label, ..)| (rel.display().to_string(), label.clone()))
         .collect();
     Run { all, tried, found }
+}
+
+/// Compare all copies of one file without taking a share of the nightly matrix.
+pub fn differences_for_file(home: &Home, case: &Case, file: &str) -> Vec<Difference> {
+    let _reopen = Reopen(home);
+    let argv = args(home, case);
+    let path = home.data.join(file);
+    let (text, seal) = source(home, &path);
+    damages(file, text.as_deref(), seal)
+        .into_iter()
+        .filter_map(|(label, copy)| {
+            let (outcome, python, rust) = differs(home, &words(&argv), &path, &copy, seal)?;
+            Some(Difference {
+                command: case.name,
+                file: file.to_owned(),
+                damage: label,
+                outcome,
+                python,
+                rust,
+            })
+        })
+        .collect()
 }
 
 /// Python answers the damaged copy as it answers the good home.

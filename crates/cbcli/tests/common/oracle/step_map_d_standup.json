@@ -1,0 +1,309 @@
+{
+  "cases": {
+    "standup-report": {
+      "answer": {
+        "counts": {
+          "actions": 9,
+          "by_group": [
+            [
+              "Tooling",
+              1
+            ],
+            [
+              "Reviews",
+              2
+            ],
+            [
+              "Other work",
+              3
+            ]
+          ],
+          "extra": 0,
+          "failed": 0,
+          "gated": false,
+          "hidden": 1,
+          "matched": 1,
+          "on_rows": 3,
+          "passed": 0,
+          "rows": 3,
+          "shown": 2,
+          "talked": 0,
+          "yours": 1
+        },
+        "groups": [
+          {
+            "actions": [
+              {
+                "at": "2026-10-16T13:00:00-04:00",
+                "extra": false,
+                "ids": [
+                  "git:tools:456def"
+                ],
+                "keys": [],
+                "kinds": [
+                  "commit"
+                ],
+                "nouns": [
+                  "commit"
+                ],
+                "project": "",
+                "repo": "tools",
+                "title": "feat: export tool",
+                "url": "",
+                "via": "repo tools",
+                "when": "Fri Oct 16, 13:00"
+              }
+            ],
+            "label": "Tooling",
+            "never_rows": true,
+            "talking_point": "Export tool (1 commit).",
+            "talking_points": [
+              "Export tool (1 commit)."
+            ]
+          },
+          {
+            "actions": [
+              {
+                "at": "2026-10-16T13:00:00-04:00",
+                "extra": false,
+                "ids": [
+                  "note:1"
+                ],
+                "keys": [],
+                "kinds": [
+                  "note"
+                ],
+                "nouns": [
+                  "note"
+                ],
+                "project": "",
+                "repo": "shop",
+                "title": "Reviewed a queue design",
+                "url": "",
+                "via": "word \"reviewed\"",
+                "when": "Fri Oct 16, 13:00"
+              },
+              {
+                "at": "2026-10-16T13:00:00-04:00",
+                "extra": false,
+                "ids": [
+                  "note:2"
+                ],
+                "keys": [],
+                "kinds": [
+                  "note"
+                ],
+                "nouns": [
+                  "note"
+                ],
+                "project": "",
+                "repo": "shop",
+                "title": "Reviewed a queue design",
+                "url": "",
+                "via": "word \"reviewed\"",
+                "when": "Fri Oct 16, 13:00"
+              }
+            ],
+            "label": "Reviews",
+            "never_rows": false,
+            "talking_point": "Reviewed a queue design and reviewed a queue design (2 notes).",
+            "talking_points": [
+              "Reviewed a queue design (1 note).",
+              "Reviewed a queue design (1 note)."
+            ]
+          },
+          {
+            "actions": [
+              {
+                "at": "2026-10-16T14:30:00-04:00",
+                "extra": false,
+                "ids": [
+                  "gh:3"
+                ],
+                "keys": [
+                  "PROJ-23"
+                ],
+                "kinds": [
+                  "feed"
+                ],
+                "nouns": [
+                  "event"
+                ],
+                "project": "",
+                "repo": "",
+                "title": "<script>SYNTHETIC</script>",
+                "url": "https://example.com/PROJ-23",
+                "via": "",
+                "when": "Fri Oct 16, 14:30"
+              },
+              {
+                "at": "2026-10-16T13:00:00-04:00",
+                "extra": false,
+                "ids": [
+                  "git:shop:111aaa"
+                ],
+                "keys": [],
+                "kinds": [
+                  "commit"
+                ],
+                "nouns": [
+                  "commit"
+                ],
+                "project": "",
+                "repo": "shop",
+                "title": "fix: decode UTF-8 files",
+                "url": "",
+                "via": "",
+                "when": "Fri Oct 16, 13:00"
+              },
+              {
+                "at": "2026-10-16T13:00:00-04:00",
+                "extra": false,
+                "ids": [
+                  "git:shop:222bbb"
+                ],
+                "keys": [],
+                "kinds": [
+                  "commit"
+                ],
+                "nouns": [
+                  "commit"
+                ],
+                "project": "",
+                "repo": "shop",
+                "title": "fix: decode UTF-8 files",
+                "url": "",
+                "via": "",
+                "when": "Fri Oct 16, 13:00"
+              }
+            ],
+            "label": "Other work",
+            "never_rows": false,
+            "talking_point": "<script>SYNTHETIC</script>, decode UTF-8 files, and 1 more (2 commits, 1 event).",
+            "talking_points": [
+              "<script>SYNTHETIC</script> (1 event).",
+              "Decode UTF-8 files (1 commit).",
+              "Decode UTF-8 files (1 commit)."
+            ]
+          }
+        ],
+        "has_rows": true,
+        "hidden": 1,
+        "rows": [
+          {
+            "actions": [
+              {
+                "at": "2026-10-16T14:30:00-04:00",
+                "extra": false,
+                "ids": [
+                  "pr:synthetic/shop#12",
+                  "git:shop:123abc",
+                  "gh:merge:12"
+                ],
+                "keys": [
+                  "PROJ-21"
+                ],
+                "kinds": [
+                  "pr",
+                  "commit",
+                  "feed"
+                ],
+                "nouns": [
+                  "PR",
+                  "commit",
+                  "event"
+                ],
+                "project": "",
+                "repo": "synthetic/shop",
+                "title": "PROJ-21 Add export endpoint",
+                "url": "https://github.example.com/synthetic/shop/pull/12",
+                "via": "ticket PROJ-21",
+                "when": "Fri Oct 16, 14:30"
+              },
+              {
+                "at": "2026-10-16T14:30:00-04:00",
+                "extra": false,
+                "ids": [
+                  "gh:1"
+                ],
+                "keys": [
+                  "PROJ-21"
+                ],
+                "kinds": [
+                  "feed"
+                ],
+                "nouns": [
+                  "event"
+                ],
+                "project": "",
+                "repo": "",
+                "title": "Moved a ticket to review",
+                "url": "https://example.com/PROJ-21",
+                "via": "ticket PROJ-21",
+                "when": "Fri Oct 16, 14:30"
+              }
+            ],
+            "agent_written": false,
+            "keys": [
+              "PROJ-21"
+            ],
+            "mine": true,
+            "owner": "Jane Doe",
+            "project": "",
+            "proofs": [],
+            "status": "In review",
+            "talking_point": "Add export endpoint and moved a ticket to review (1 PR, 1 event).",
+            "talking_points": [
+              "Add export endpoint (1 PR).",
+              "Moved a ticket to review (1 event)."
+            ],
+            "title": "Order <export>",
+            "url": ""
+          },
+          {
+            "actions": [
+              {
+                "at": "2026-10-16T14:30:00-04:00",
+                "extra": false,
+                "ids": [
+                  "gh:2"
+                ],
+                "keys": [
+                  "PROJ-22"
+                ],
+                "kinds": [
+                  "feed"
+                ],
+                "nouns": [
+                  "event"
+                ],
+                "project": "Billing",
+                "repo": "",
+                "title": "Moved a ticket to review",
+                "url": "https://example.com/PROJ-22",
+                "via": "project Billing",
+                "when": "Fri Oct 16, 14:30"
+              }
+            ],
+            "agent_written": false,
+            "keys": [],
+            "mine": false,
+            "owner": "Sam",
+            "project": "billing",
+            "proofs": [],
+            "status": "",
+            "talking_point": "Moved a ticket to review (1 event).",
+            "talking_points": [
+              "Moved a ticket to review (1 event)."
+            ],
+            "title": "Billing",
+            "url": ""
+          }
+        ],
+        "since": "Fri Oct 16, 10:00"
+      },
+      "start": "09ec7053d707b6d9c5a6153c68a521733a5fd1b46f4af84e67bb83930e8b02fe"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

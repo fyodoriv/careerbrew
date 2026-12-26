@@ -95,6 +95,7 @@ fn recheck(
     url: &str,
     cfg: &Canon,
     allowed: Option<&[String]>,
+    left: Option<Duration>,
 ) -> Option<(&'static str, &'static str)> {
     use careerbrew_sources::http::{check_host, parse_url};
 
@@ -112,11 +113,20 @@ fn recheck(
         return None;
     }
     check_host(api, allowed).ok()?;
-    let client = Transport::from_env();
+    // Both reads end with the time that is left (#2321).
+    let client = match left {
+        Some(left) => Transport::from_env().within(left),
+        None => Transport::from_env(),
+    };
     let Canon::Str(reference) = super::get(cfg, "token")? else {
         return None;
     };
-    let token = match careerbrew_sources::transport::secret(reference) {
+    let secret = match left {
+        // The token tool gets only the time that is left (#2321).
+        Some(left) => careerbrew_sources::transport::secret_within(reference, left),
+        None => careerbrew_sources::transport::secret(reference),
+    };
+    let token = match secret {
         Ok(token) => token,
         Err(error) => {
             if error.class == "MissingSecretError" {
@@ -222,12 +232,14 @@ impl RecheckProvider for Reviews {
         &self,
         root: &Path,
         url: &str,
-        _deadline: Option<f64>,
+        // The seconds that are left for this recheck.
+        deadline: Option<f64>,
     ) -> careerbrew_projects::Result<(String, String)> {
+        let left = deadline.map(|seconds| Duration::from_secs_f64(seconds.max(0.0)));
         let (state, why) = self
             .connector
             .as_ref()
-            .and_then(|cfg| recheck(root, url, cfg, self.allowed.as_deref()))
+            .and_then(|cfg| recheck(root, url, cfg, self.allowed.as_deref(), left))
             .unwrap_or(UNKNOWN);
         Ok((state.to_owned(), why.to_owned()))
     }
@@ -264,7 +276,9 @@ fn run_cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) -> Option
         };
         existing.insert(known);
         if text(&question, "step") == name && text(&question, "source") == source {
-            let (state, why) = questions::check_one(root, &question, reviews, None).ok()?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            let (state, why) =
+                questions::check_one(root, &question, reviews, Some(left.as_secs_f64())).ok()?;
             // A late answer is discarded and never closes a record.
             if Instant::now() >= deadline {
                 return None;
@@ -392,10 +406,16 @@ fn inventory(command: &str, deadline: Instant) -> Option<Vec<Value>> {
         }
     }
     // Stop the whole group: a step must not leave a child behind.
-    if let Ok(group) = libc::pid_t::try_from(child.id()) {
-        unsafe { libc::killpg(group, libc::SIGKILL) };
-    }
-    let _ = child.wait();
+    let group = libc::pid_t::try_from(child.id()).ok()?;
+    crate::review_inventory::stop_owned_group(&mut child, false, &mut || {
+        // SAFETY: killpg reads two integers and touches no memory.
+        if unsafe { libc::killpg(group, libc::SIGKILL) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    })
+    .ok()?;
     if !status?.success() {
         return None;
     }

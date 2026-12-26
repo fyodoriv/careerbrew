@@ -113,6 +113,11 @@ assert sys.argv[1:3] == ["privacy","scan"]
 sys.exit(cmd_privacy_scan(Namespace(repo=os.getcwd(),files=[],show=False,staged="--staged" in sys.argv)))
 "#,
         );
+        // leak-check.sh runs the scan through native.sh; this one reaches the handler above.
+        executable(
+            &root.join("scripts/native.sh"),
+            "#!/bin/sh\nexec \"$PWD/.venv/bin/careerbrew\" \"$@\"\n",
+        );
         executable(
             &root.join("bin/gitleaks"),
             r#"#!/bin/sh

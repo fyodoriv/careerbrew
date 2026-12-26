@@ -294,6 +294,10 @@ pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
 
 pub fn state(root: &Path) -> Result<Value> {
     let mut state = read_json(root, "work/live/state.json", json!({}))?;
+    // Python's `or {}`: a stored `[]`, `null` or `0` is an empty state.
+    if !truthy(Some(&state)) {
+        state = json!({});
+    }
     for (key, value) in [
         ("running", json!(false)),
         ("cursors", json!({})),
@@ -630,7 +634,9 @@ fn source_health(
         .cloned()
         .unwrap_or_else(|| json!({}));
     if text(field(&receipt, "identity")) != identity
-        || field(&receipt, "fingerprint") != field(row, "fingerprint")
+        // A connector row has no fingerprint: its saved `null` matches that.
+        || field(&receipt, "fingerprint").unwrap_or(&Value::Null)
+            != field(row, "fingerprint").unwrap_or(&Value::Null)
         || text(field(&receipt, "acquired_at")) != utc_iso(acquisition)
     {
         return Ok(());

@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_map_b2_remaining.rs,keep-native,rust-00,Part B native Git index and privacy proofs (#2088)
+crates/cbcli/tests/step_map_b2_profession_public.rs,keep-native,rust-00,reuse the web profession reader proof in focused hosted CLI checks (#2088)

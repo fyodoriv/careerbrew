@@ -158,6 +158,12 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if source.starts_with("https://docs.google.com/spreadsheets/d/") {
         let url = careerbrew_memory::project_import::sheet_csv_url(source).ok()?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
+        if let Err(blocked) = careerbrew_sources::http::check_host(&url, allowed.as_deref()) {
+            // Python's `http_get` stops here, before any request.
+            args.accept(&["dry_run"]);
+            under_lock(ctx, || ())?;
+            return command_error(ctx, "connectorerror", &blocked.message);
+        }
         let transport = careerbrew_sources::transport::Transport::from_env();
         return import_locked(args.flag("dry_run"), ctx, || {
             let fetched = transport
@@ -341,6 +347,11 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
 /// `cli.main` on a caught `ProjectError`: one `cli.error` row,
 /// `error: <message>`, exit 2, and no `cli.run` row.
 fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
+    command_error(ctx, "projecterror", message)
+}
+
+/// The same for another caught error class of a `work project` command.
+fn command_error(ctx: &Ctx, class: &str, message: &str) -> Option<Outcome> {
     if !message.split('\n').all(printable) {
         return None;
     }
@@ -349,7 +360,7 @@ fn project_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
         "cli.error",
         &[
             ("command", "work.project"),
-            ("error", "projecterror"),
+            ("error", class),
             ("via", ctx.env.caps.via),
         ],
     );

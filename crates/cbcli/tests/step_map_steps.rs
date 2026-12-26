@@ -68,7 +68,75 @@ fn blocked_and_failed_rows_need_their_reason_and_show_on_the_page() {
     update(&h, "/deploy", "failed", &[]);
     update(&h, "/deploy", "failed", &["--error-class", "network"]);
     step(&h, &["day", "render"]);
+    step(&h, &["report", "latest", "--json"]);
+    update(&h, "/deploy", "failed", &["--error-class", "cosmic"]);
     update(&h, "/deploy", "done", &[]);
+}
+
+/// Python refuses these; native leaves them to the ledger's `refuse` row.
+#[test]
+fn a_bad_verify_or_timeout_is_named() {
+    use serde_json::json;
+    for (field, value, said) in [
+        ("verify", json!(""), "`verify` must be a command"),
+        ("verify", json!("true\nrm -rf x"), "one line"),
+        ("verify", json!(3), "`verify` must be a command"),
+        ("verify", json!("sh -c 'exit 1"), "unclosed quote"),
+        ("timeout", json!(0), "`timeout` is whole minutes"),
+        ("timeout", json!("30m"), "`timeout` is whole minutes"),
+        ("timeout", json!(true), "`timeout` is whole minutes"),
+    ] {
+        let steps = json!([{"step": "/a", field: value}]);
+        let error = careerbrew_setup::plugins::work_step_error(Some(&steps), "plugin:t");
+        assert!(
+            error.as_deref().is_some_and(|e| e.contains(said)),
+            "{error:?}"
+        );
+        // The day commands read a step with `entry`.
+        let error = careerbrew_workday::steps::entry(&steps[0], "plugin:t").unwrap_err();
+        assert!(error.message.contains(said), "{error:?}");
+    }
+    let long = json!([{"step": "/f", "longRunning": true, "timeout": 5}]);
+    let error = careerbrew_setup::plugins::work_step_error(Some(&long), "plugin:t");
+    assert!(
+        error.as_deref().is_some_and(|e| e.contains("long-running")),
+        "{error:?}"
+    );
+    let error = careerbrew_workday::steps::entry(&long[0], "plugin:t").unwrap_err();
+    assert!(error.message.contains("long-running"), "{error:?}");
+}
+
+/// A check acts on the start time it read, so a step that restarted since then
+/// is left alone.
+#[test]
+fn a_check_leaves_a_step_that_restarted_since_it_read_the_rows() {
+    const STEPS: &str = "timezone: Etc/UTC\nwork_steps:\n- {step: /slow, timeout: 5}\n";
+    let h = home("map-restart", &[PLAIN, ("settings.yaml", STEPS)]);
+    restore(&h);
+    let run = |args: &[&str]| observe_current(&h, args, &Side::Native);
+    let start = ["day", "update", "/slow", "--status", "running"];
+    assert_eq!(run(&start).code, Some(0));
+    strict("2026-10-28T09:03:00+00:00");
+    assert_eq!(
+        run(&["day", "update", "/slow", "--status", "done"]).code,
+        Some(0)
+    );
+    assert_eq!(run(&start).code, Some(0));
+    for (key, value) in [
+        ("HOME", h.home.as_os_str()),
+        ("CAREERBREW_HOME", h.data.as_os_str()),
+        ("CAREERBREW_KEY_FILE", std::ffi::OsStr::new(&h.key)),
+    ] {
+        std::env::set_var(key, value);
+    }
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 28).unwrap();
+    let names = ["/slow".to_owned()];
+    let check = |started| {
+        careerbrew_workday::status::timed_out(&h.data, "/slow", &names, started, day).unwrap()
+    };
+    assert_eq!(check("2026-10-28T09:00:00+00:00"), None);
+    let row = check("2026-10-28T09:03:00+00:00").expect("the row of this start");
+    assert_eq!(row["retry"], true);
 }
 
 #[test]

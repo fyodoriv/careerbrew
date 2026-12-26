@@ -295,6 +295,8 @@ fn number(value: &Canon) -> Option<f64> {
     match value {
         Canon::Float(value) => Some(*value),
         Canon::Int(value) => value.to_string().parse().ok(),
+        // `bool` is an `int` to Python.
+        Canon::Bool(value) => Some(f64::from(u8::from(*value))),
         _ => None,
     }
 }

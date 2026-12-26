@@ -178,13 +178,22 @@ fn report_fixture(dir: &Path) {
         "project-python",
         r#"exec "$(cat "$HOME/interpreter")" "$@""#,
     );
+    // The checkout has no built program, so both scripts reach native.sh.
+    stub(
+        dir,
+        "scripts/native.sh",
+        r#"
+[ "$1" = __report-html ] || exit 92
+shift
+exec "$HOME/project-python" -m careerbrew.report "$@""#,
+    );
+    // The repo-checkup program still calls uv for the report and telemetry.
     stub(
         dir,
         "uv",
         r#"
 [ "$1 $2" = 'run --quiet' ] || exit 91
 shift 2
-if [ "$1" = --project ]; then shift 2; fi
 [ "$1" = python ] || exit 92
 shift
 exec "$HOME/project-python" "$@""#,

@@ -9,7 +9,7 @@ printf 'role: corporate\n' | data_write machine.yaml
 
 native="$ROOT/target/release/careerbrew-native"
 if [ ! -x "$native" ]; then
-  (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli)
+  native_build
 fi
 native_run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" "$@"; }
 run() { native_run telemetry "$@"; }
@@ -232,17 +232,19 @@ status=0
 run on > "$SCRATCH/out" || status=$?
 [ "$status" = 2 ] || fail "unreadable policy telemetry on must exit 2"
 expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "unreadable policy consent names the fix"
-if run send > "$SCRATCH/out"; then fail "unreadable policy was accepted"; fi
-expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "fail closed on unreadable host policy"
+# A refused send exits 0 with Python's sentence (#2308); the request count below proves that nothing left.
+run send > "$SCRATCH/out" || fail "a refused send with an unreadable policy must exit 0"
+expect "$(cat "$SCRATCH/out")" 'nothing sent: the plugin policy is unreadable' "fail closed on unreadable host policy"
+expect "$(cat "$SCRATCH/out")" 'careerbrew plugin verify' "the refused send names the fix"
 for invalid in 'null' '{}' '[]' '""'; do
   manifest "telemetry_sink: $invalid" > "$installed"
-  if run send > "$SCRATCH/out"; then fail "unreadable sink was accepted"; fi
-  expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "an empty sink fails closed"
+  run send > "$SCRATCH/out" || fail "a refused send with an unreadable sink must exit 0"
+  expect "$(cat "$SCRATCH/out")" 'nothing sent: the plugin policy is unreadable' "an empty sink fails closed"
 done
 for url in "$base/event?key=$CB_TEST_HEC_TOKEN" "https://synthetic:$CB_TEST_HEC_TOKEN@splunk.example.com/event"; do
   sink "$url" managed > "$installed"
   preview="$(run send --dry-run --json)"
-  expect "$preview" 'careerbrew plugin refresh' "a credential-bearing URL is refused"
+  expect "$preview" 'nothing sent: the plugin policy is unreadable' "a credential-bearing URL is refused"
   refute "$preview" "$CB_TEST_HEC_TOKEN" "a refused preview does not expose the address"
 done
 [ "$(request_count)" = 5 ] || fail "a refusal sent a request"
@@ -398,7 +400,7 @@ expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy 
 append_rows 32 32
 start_held_send
 manifest 'allowed_hosts: invalid' > "$installed"
-finish_held_send 1 "careerbrew plugin refresh" kept
+finish_held_send 0 "nothing sent: the plugin policy is unreadable" kept
 slow_sink > "$installed"
 expect "$(run send)" "sent 1 event(s)" "the queued event leaves once the policy is readable"
 

@@ -13,6 +13,13 @@ const START: &str = "2026-11-20T09:00:00+00:00";
 /// The one call a reused refresh makes: are the web pages still whole?
 const PAGES_CHECK: &str = "bash scripts/build-web.sh --check";
 
+fn built_in_commands() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../commands")
+        .canonicalize()
+        .unwrap()
+}
+
 struct Fixture {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -31,7 +38,7 @@ fn tool(root: &Path, name: &str, body: &str) {
     assert!(done.success());
 }
 
-fn git(dir: &Path, args: &[&str]) {
+fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("/usr/bin/git")
         .env_clear()
         .current_dir(dir)
@@ -45,6 +52,7 @@ fn git(dir: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
 impl Fixture {
@@ -65,7 +73,7 @@ impl Fixture {
         tool(
             &root,
             "git",
-            "[ \"$3\" != fetch ] || echo fetch >>\"$FIXTURE/calls\"\nexec /usr/bin/git \"$@\"",
+            "echo \"$*\" >>\"$FIXTURE/git-calls\"\n[ \"$3\" != fetch ] || echo fetch >>\"$FIXTURE/calls\"\nexec /usr/bin/git \"$@\"",
         );
         tool(
             &root,
@@ -110,6 +118,16 @@ impl Fixture {
     }
 
     fn start(&self, now: &str, extra: &[&str]) -> Output {
+        self.start_at(now, extra, &[])
+    }
+
+    fn start_at(&self, now: &str, extra: &[&str], env: &[(&str, &str)]) -> Output {
+        let mut args = vec!["day", "start", "--update-only"];
+        args.extend_from_slice(extra);
+        self.run_at(now, &args, env)
+    }
+
+    fn run_at(&self, now: &str, args: &[&str], env: &[(&str, &str)]) -> Output {
         let bin = self.root.join("bin");
         Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
@@ -127,8 +145,8 @@ impl Fixture {
             .env("CAREERBREW_EVENTS", "off")
             .env("DO_NOT_TRACK", "1")
             .env("TZ", "UTC")
-            .args(["day", "start", "--update-only"])
-            .args(extra)
+            .envs(env.iter().copied())
+            .args(args)
             .output()
             .unwrap()
     }
@@ -238,6 +256,221 @@ fn local_changes_and_new_heads_force_refresh() {
 }
 
 #[test]
+fn a_later_update_discovers_a_new_checkout_with_the_same_remote() {
+    let f = Fixture::new();
+    let settings = format!(
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\n",
+        f.root.join("other").display()
+    );
+    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
+    let other = f.root.join("other");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join(".git"), "gitdir: missing\n").unwrap();
+    let before = f.report(START, false);
+    assert_eq!(before["refresh"].as_array().unwrap().len(), 1, "{before}");
+    assert_eq!(fetches(&f.calls()), 1);
+
+    fs::remove_file(other.join(".git")).unwrap();
+    git(
+        &f.root,
+        &["clone", "-q", "--template=", "source.git", "other"],
+    );
+    let after = f.report(START, false);
+    assert_eq!(after["ok"], true, "{after}");
+    let refreshed = after["refresh"].as_array().unwrap();
+    assert_eq!(refreshed.len(), 2, "{after}");
+    assert_eq!(refreshed[1]["for"], serde_json::json!(["setting"]));
+    assert_eq!(refreshed[1]["status"], "current");
+    assert_eq!(fetches(&f.calls()), 2, "refresh each checkout of a remote");
+
+    // Update-only omits duplicate_of from its report. Plain start emits it.
+    let commands = built_in_commands();
+    let out = f.run_at(
+        START,
+        &["day", "start", "--json"],
+        &[
+            ("SHELL", "/bin/sh"),
+            ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let start: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let rows = start["refresh"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{start}");
+    assert_eq!(rows[0]["path"], f.checkout.to_str().unwrap());
+    assert_eq!(rows[0]["duplicate_of"], "");
+    assert_eq!(rows[1]["duplicate_of"], rows[0]["path"]);
+}
+
+#[test]
+fn update_discovery_respects_git_worktrees_aliases_and_ceiling() {
+    let f = Fixture::new();
+    let linked = f.root.join("linked");
+    git(
+        &f.checkout,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            linked.to_str().unwrap(),
+        ],
+    );
+    assert!(linked.join(".git").is_file());
+    let nested = linked.join("ceiling/leaf");
+    fs::create_dir_all(&nested).unwrap();
+    let command = nested.join("command.md");
+    fs::write(&command, "# Synthetic command\n").unwrap();
+    let alias = f.root.join("alias.md");
+    std::os::unix::fs::symlink(&command, &alias).unwrap();
+    let settings = format!(
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\n",
+        alias.display()
+    );
+    fs::write(f.root.join("records/settings.yaml"), settings).unwrap();
+    let report = |env: &[(&str, &str)], status| {
+        let out = f.start_at(START, &["--json", "--force"], env);
+        assert_eq!(out.status.code(), Some(status), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let with = report(&[], 1);
+    let rows = with["refresh"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{with}");
+    assert_eq!(rows[1]["status"], "detached");
+    let ceiling = linked.join("ceiling");
+    let without = report(&[("GIT_CEILING_DIRECTORIES", ceiling.to_str().unwrap())], 0);
+    assert_eq!(without["refresh"].as_array().unwrap().len(), 1, "{without}");
+    fs::remove_file(alias).unwrap();
+    let no_alias = report(&[], 0);
+    assert_eq!(
+        no_alias["refresh"].as_array().unwrap().len(),
+        1,
+        "{no_alias}"
+    );
+}
+
+#[test]
+fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
+    let f = Fixture::new();
+    let outside = f.root.join("synthetic-foreign-checkout");
+    let commands = outside.join("commands");
+    let aliases = f.root.join("home/.agents/commands");
+    fs::create_dir_all(&commands).unwrap();
+    fs::create_dir_all(&aliases).unwrap();
+    for name in ["map-alpha.md", "map-beta.md"] {
+        fs::write(
+            commands.join(name),
+            "---\ndescription: Synthetic external step\n---\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(commands.join(name), aliases.join(name)).unwrap();
+    }
+    fs::write(
+        f.root.join("records/settings.yaml"),
+        "timezone: Etc/UTC\nwork_steps: [map-alpha, map-beta]\nwork_checkouts: [careerbrew]\n",
+    )
+    .unwrap();
+    let day = f.root.join("records/day");
+    fs::create_dir(&day).unwrap();
+    fs::write(
+        day.join("work-2026-11-20.json"),
+        r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[],"start":{"preflight":[{"check":"synthetic","ok":true,"value":"saved fixture","safe":"no host check"}]}}"#,
+    )
+    .unwrap();
+    let plan = || {
+        let out = f.run_at(
+            START,
+            &["day", "run", "--json"],
+            &[("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap())],
+        );
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let raw = String::from_utf8(out.stdout).unwrap();
+        assert!(!raw.contains("synthetic-foreign-checkout"), "{raw}");
+        serde_json::from_str::<Value>(&raw).unwrap()
+    };
+    let before = plan();
+    let existing = before["start_of_day"]["checkouts"].as_array().unwrap();
+    assert!(!existing.is_empty(), "{before}");
+    git(&outside, &["init", "-q", "--template="]);
+    git(&outside, &["add", "."]);
+    git(&outside, &["commit", "-q", "-m", "Synthetic external step"]);
+    let remote = "/synthetic-remote-canary-385.git";
+    git(&outside, &["config", "remote.origin.url", remote]);
+    fs::remove_file(f.root.join("git-calls")).unwrap();
+    let after = plan();
+    assert!(!after.to_string().contains("remote-canary"), "{after}");
+    // Each folder's root is asked once in one plan.
+    let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
+    let mut roots: Vec<&str> = calls
+        .lines()
+        .filter(|call| call.ends_with("rev-parse --show-toplevel"))
+        .collect();
+    let asked = roots.len();
+    roots.sort_unstable();
+    roots.dedup();
+    assert_eq!((asked, asked <= 4), (roots.len(), true), "{calls}");
+    assert!(calls.lines().count() <= 15, "{calls}");
+    let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
+    assert_eq!(checkouts.len(), existing.len() + 1, "{before}\n{after}");
+    let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
+    let added = checkouts
+        .iter()
+        .find(|row| row["for"] == aliases)
+        .unwrap_or_else(|| panic!("{after}"));
+    let head = &added["commit"];
+    assert!(head.as_str().is_some_and(|value| value.len() == 12));
+    assert!(existing.iter().all(|row| row["commit"] != *head));
+    let steps = after["steps"].as_array().unwrap();
+    let source = |name: &str| {
+        let step = steps.iter().find(|row| row["step"] == name).unwrap();
+        step["source"]["commit"].clone()
+    };
+    assert_eq!(source("/map-alpha"), *head);
+    assert_eq!(source("/map-beta"), *head);
+    // The built-in step carries the commit of the repo that holds it.
+    let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
+    assert_eq!(source("/careerbrew"), own.as_str());
+    for name in ["/map-alpha", "/map-beta"] {
+        let step = |plan: &Value| {
+            plan["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["step"] == name)
+                .unwrap()["source"]["commit"]
+                .clone()
+        };
+        assert_eq!(step(&before), "");
+        assert_eq!(step(&after), *head);
+    }
+
+    git(
+        &f.root,
+        &["init", "-q", "--bare", "--template=", "foreign.git"],
+    );
+    // The canary address above made the remote's section; add it afresh.
+    git(&outside, &["config", "--remove-section", "remote.origin"]);
+    git(&outside, &["remote", "add", "origin", "../foreign.git"]);
+    git(&outside, &["push", "-q", "-u", "origin", "HEAD"]);
+    let builtin = built_in_commands();
+    let update = f.start_at(
+        START,
+        &["--json", "--force"],
+        &[
+            ("GIT_CEILING_DIRECTORIES", f.root.to_str().unwrap()),
+            ("CAREERBREW_COMMANDS_DIR", builtin.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(update.status.code(), Some(0), "{update:?}");
+    let update: Value = serde_json::from_slice(&update.stdout).unwrap();
+    assert_eq!(update["ok"], true, "{update}");
+    let rows = update["refresh"].as_array().unwrap();
+    let discovered: Vec<_> = rows.iter().filter(|row| row["after"] == *head).collect();
+    assert_eq!(discovered.len(), 1, "{update}");
+    assert_eq!(discovered[0]["for"], aliases);
+}
+
+#[test]
 fn update_only_prints_skip_age_and_accepts_force() {
     let f = Fixture::new();
     assert_eq!(f.report(START, true)["ok"], true);
@@ -250,4 +483,49 @@ fn update_only_prints_skip_age_and_accepts_force() {
         "{text}"
     );
     assert_eq!(f.calls(), [PAGES_CHECK]);
+}
+
+/// The git fixtures of these proofs are repeatable: the same files, names and
+/// dates give the same commit.
+#[test]
+fn synthetic_git_commits_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let commit = |name: &str| {
+        let repo = dir.path().join(name);
+        fs::create_dir(&repo).unwrap();
+        fs::write(repo.join("source.md"), "synthetic identity input\n").unwrap();
+        let mut last = String::new();
+        for args in [
+            &["init", "-q", "--template="][..],
+            &["add", "."],
+            &["commit", "-q", "--no-gpg-sign", "-m", "synthetic source"],
+            &["show", "-s", "--format=%H %an %ae %cn %ce %aI %cI", "HEAD"],
+        ] {
+            let out = Command::new("/usr/bin/git")
+                .env_clear()
+                .current_dir(&repo)
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &repo)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_AUTHOR_DATE", "2026-11-03T09:00:00-04:00")
+                .env("GIT_COMMITTER_DATE", "2026-11-03T09:00:00-04:00")
+                .env("GIT_AUTHOR_NAME", "Synthetic Fixture")
+                .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+                .env("GIT_COMMITTER_NAME", "Synthetic Fixture")
+                .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            last = String::from_utf8(out.stdout).unwrap();
+        }
+        last
+    };
+    let first = commit("first");
+    assert!(
+        first.contains("Synthetic Fixture fixture@example.com"),
+        "{first}"
+    );
+    assert_eq!(first, commit("second"));
 }

@@ -95,14 +95,6 @@ fn work_live_stop_refuses_what_it_cannot_copy() {
         ),
         // A state file Python cannot read: it prints its own error.
         ("live-corrupt", &[("work/live/state.json", "{\n")][..]),
-        // A cycle count Python prints but the native line cannot.
-        (
-            "live-odd-count",
-            &[(
-                "work/live/state.json",
-                "{\"cycles\": \"3\", \"running\": true}\n",
-            )][..],
-        ),
     ] {
         let home = prepare_setup(&Setup {
             id,

@@ -33,6 +33,7 @@ const PUBLIC: &[&str] = &[
 
 pub trait RecheckProvider {
     fn signin(&self, root: &Path, command: &str) -> Result<(bool, String)>;
+    /// `deadline` is the number of seconds that are left for the check.
     fn review_pr(&self, root: &Path, url: &str, deadline: Option<f64>) -> Result<(String, String)>;
     fn may_run(&self, root: &Path, source: &str) -> Result<bool>;
 }

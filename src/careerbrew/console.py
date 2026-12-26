@@ -209,8 +209,8 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
     # Keep real terminal streams for confirmation and keep pairing keys out of captured output.
     confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
-    outlook_terminal = name == "connect" and rest[1:2] == ["outlook"] and sys.stdout.isatty()
-    if name in NATIVE_HANDOFF or confirm_promise or outlook_terminal or (name == "pair.init" and sys.stdout.isatty()) or (name == "prep.check" and sys.stdin is not None and sys.stdin.isatty()):
+    connect_terminal = name == "connect" and ((sys.stdin is not None and sys.stdin.isatty()) or (rest[1:2] == ["outlook"] and sys.stdout.isatty()))
+    if name in NATIVE_HANDOFF or confirm_promise or connect_terminal or (name == "pair.init" and sys.stdout.isatty()) or (name == "prep.check" and sys.stdin is not None and sys.stdin.isatty()):
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

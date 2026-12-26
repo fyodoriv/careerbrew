@@ -1,0 +1,161 @@
+//! Actual Python solution execution through the native exercise command.
+mod common;
+use common::{
+    observe, observe_current, prepare_setup, restore, strict, with_env, Home, Setup, Side,
+};
+use serde_json::{json, Value};
+
+const NOW: &str = "2026-11-20T09:00:00+00:00";
+const GOOD: &str = "def contains_duplicate(nums):\n    return len(set(nums)) != len(nums)\n";
+const BAD: &str = "def contains_duplicate(nums):\n    return False\n";
+const TIP: &str =
+    "Walk through a failing example by hand and compare each step with what your code does.";
+const ATTEMPTS: &str = "tutor/exercise-attempts.jsonl";
+const MISTAKES: &str = "tutor/mistakes.jsonl";
+
+/// Every required field, with a solution that does not parse.
+const FULL: &str = concat!(
+    "id: broken-ref\n",
+    "order: 1\n",
+    "pattern: arrays and hashing\n",
+    "difficulty: easy\n",
+    "title: Broken\n",
+    "statement: s\n",
+    "function: f\n",
+    "signature: 'def f(x):'\n",
+    "tests:\n",
+    "  - {args: [1], expected: 1}\n",
+    "solution: 'def f(x) return'\n",
+    "hints: [a, b]\n",
+    "lesson: l\n",
+);
+
+fn rows(home: &Home, path: &str) -> Vec<Value> {
+    std::fs::read_to_string(home.data.join(path))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn cli_run(route: &str, status: &str) -> String {
+    let version = careerbrew_vault::events::project_version();
+    format!(
+        r#"command": "{route}";event": "cli.run";status": "{status}";v": "{version}";via": "cli";"#
+    )
+}
+
+#[test]
+fn a_known_exercise_runs_and_records_through_the_native_command() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "exercises-runtime",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "good.py",
+                "def contains_duplicate(nums):\r\n    return len(set(nums)) != len(nums)\r\n",
+            ),
+            ("bad.py", BAD),
+            ("broken.yaml", FULL),
+        ],
+    });
+    let catalog = common::repo().join("tests/fixtures/exercises");
+    with_env(&mut home, "CAREERBREW_EXERCISES", catalog.to_str().unwrap());
+
+    let broken = home.data.join("broken.yaml");
+    let checked = observe(
+        &home,
+        &["exercises", "check", broken.to_str().unwrap()],
+        &Side::Native,
+    );
+    assert_eq!(checked.code, Some(1), "{checked:?}");
+    // Expected output and rows from the pinned Python implementation.
+    assert_eq!(
+        checked.stdout,
+        concat!(
+            "broken-ref: needs at least 4 tests (include edge cases)\n",
+            "broken-ref: reference solution fails to run: SyntaxError: expected ':' (solution.py, line 1)\n",
+            "exercises: 1 checked, 2 problem(s)\n",
+        )
+    );
+    assert_eq!(checked.events, [cli_run("exercises.check", "fail")]);
+    let check_files = checked.files;
+
+    let checked = observe(&home, &["exercises", "check"], &Side::Native);
+    assert_eq!(checked.code, Some(0), "{checked:?}");
+    assert_eq!(checked.stdout, "exercises: 1 checked, 0 problem(s)\n");
+    assert_eq!(checked.events, [cli_run("exercises.check", "ok")]);
+    assert_eq!(checked.files, check_files);
+
+    restore(&home);
+    let version = careerbrew_vault::events::project_version();
+    let mut attempts = Vec::new();
+    let mut mistakes = Vec::new();
+    let mut events = Vec::new();
+    for (file, code, correct, passed, score, first, repeat) in [
+        ("bad.py", BAD, false, 3, 0.42, true, false),
+        ("bad.py", BAD, false, 3, 0.42, false, true),
+        ("good.py", GOOD, true, 5, 1.0, false, false),
+    ] {
+        let path = home.data.join(file);
+        let answer = observe_current(
+            &home,
+            &[
+                "exercises",
+                "submit",
+                "contains-duplicate",
+                path.to_str().unwrap(),
+                "--seconds",
+                "60",
+            ],
+            &Side::Native,
+        );
+        assert_eq!(answer.code, Some(i32::from(!correct)), "{answer:?}");
+        let expected = if correct {
+            "5/5 tests · score 1.0 · complexity O(n): ok\n".to_owned()
+        } else {
+            let prefix = if repeat { "repeat " } else { "" };
+            format!("3/5 tests · score 0.42\n{prefix}mistake (wrong-answer): {TIP}\n")
+        };
+        assert_eq!(answer.stdout, expected);
+        attempts.push(json!({
+            "exercise": "contains-duplicate", "at": NOW, "seconds": 60, "hints": 0,
+            "correct": correct, "score": score, "passed": passed, "total": 5,
+            "first": first, "complexity_ok": correct.then_some(true), "code": code,
+        }));
+        assert_eq!(rows(&home, ATTEMPTS), attempts);
+        if !correct {
+            mistakes.push(json!({
+                "at": NOW, "source": "contains-duplicate", "pattern": "arrays and hashing",
+                "kind": "wrong-answer", "detail": "test 1", "tip": TIP, "repeat": repeat,
+            }));
+        }
+        assert_eq!(rows(&home, MISTAKES), mistakes);
+        if first {
+            events.push(format!(
+                r#"event": "cards.add";status": "ok";v": "{version}";"#
+            ));
+        }
+        let status = if correct { "pass" } else { "fail" };
+        events.push(format!(
+            r#"event": "exercise.submit";seconds": 60;status": "{status}";v": "{version}";"#
+        ));
+        events.push(cli_run(
+            "exercises.submit",
+            if correct { "ok" } else { "fail" },
+        ));
+        assert_eq!(answer.events, events);
+    }
+    let deck = std::fs::read_to_string(home.data.join("tutor/decks/mistakes.yaml")).unwrap();
+    let question = "[arrays and hashing] You made a wrong answer mistake (test 1). What do you do to prevent it?";
+    let digest = careerbrew_policy::canary::sha256_hex(&format!("{}\0", json!(question)));
+    assert_eq!(
+        careerbrew_setup::value::yaml_read(&deck).unwrap(),
+        json!({"cards": [{
+            "id": format!("mistakes-{}", &digest[..10]), "question": question, "answer": TIP,
+            "topic": "mistakes", "tags": ["mistakes", "arrays and hashing"],
+        }]}),
+    );
+}

@@ -940,24 +940,91 @@ fn node_version() -> (Option<String>, bool) {
     }
 }
 
+/// The names of the `.md` files in a career-ops mode folder; none when the folder is absent.
+fn mode_files(dir: &Path) -> Option<Vec<String>> {
+    if !dir.is_dir() {
+        return Some(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).ok()? {
+        let name = entry.ok()?.file_name().into_string().ok()?;
+        if let Some(stem) = name.strip_suffix(".md") {
+            if name != "README.md" {
+                names.push(stem.to_owned());
+            }
+        }
+    }
+    Some(names)
+}
+
+/// Every user-facing feature of a career-ops checkout: npm scripts, routable modes, language mode sets.
+/// The same list as `upstream_features` in `src/careerbrew/jobs/career_ops.py`.
+fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
+    let package: Value =
+        serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
+    let mut found = BTreeSet::new();
+    if let Some(scripts) = package["scripts"].as_object() {
+        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    }
+    let modes = checkout.join("modes");
+    for name in mode_files(&modes)? {
+        if !name.starts_with('_') {
+            found.insert(format!("mode:{name}"));
+        }
+    }
+    if modes.join("_onboarding.md").is_file() {
+        found.insert("mode:onboarding".to_owned());
+    }
+    for name in mode_files(&modes.join("interview"))? {
+        found.insert(format!("mode:interview/{name}"));
+    }
+    for name in mode_files(&modes.join("regional"))? {
+        found.insert(format!("mode:{name}"));
+    }
+    for entry in fs::read_dir(&modes).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let shared = [
+            "interview",
+            "regional",
+            "heuristics",
+            "oferta-signals",
+            "pdf",
+        ];
+        if entry.path().is_dir() && !shared.contains(&name.as_str()) {
+            found.insert(format!("lang:{name}"));
+        }
+    }
+    Some(found.into_iter().collect())
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
     mapping: &serde_json::Map<String, Value>,
 ) -> Option<Outcome> {
-    if args.text("checkout").is_some() {
-        return None;
-    }
-    if args.flag("write_lock") {
-        return Some(out("error: --write-lock needs --checkout\n".into(), 2));
-    }
-    let file = fs::read_to_string(config.join("career-ops-features.txt")).ok()?;
-    let features: Vec<_> = file
-        .lines()
-        .filter(|s| !s.starts_with('#'))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
+    // As Python: an empty value is no checkout, and `~` is expanded.
+    let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
+    let listed: Vec<String> = match checkout {
+        // Writing the lock from a checkout still belongs to Python.
+        Some(_) if args.flag("write_lock") => return None,
+        Some(dir) => {
+            let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
+            upstream_features(Path::new(&dir))?
+        }
+        None if args.flag("write_lock") => {
+            return Some(out("error: --write-lock needs --checkout\n".into(), 2))
+        }
+        None => fs::read_to_string(config.join("career-ops-features.txt"))
+            .ok()?
+            .lines()
+            .filter(|s| !s.starts_with('#'))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    };
+    let features: Vec<&str> = listed.iter().map(String::as_str).collect();
     let have: BTreeSet<_> = features.iter().copied().collect();
     let known: BTreeSet<_> = mapping.keys().map(String::as_str).collect();
     let unmapped = have.difference(&known).copied().collect::<Vec<_>>();
@@ -1018,46 +1085,53 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .map(|company| Canon::Str(super::rust19levels::slug_of(company)))
         .collect();
     let json_out = args.flag("json");
-    let read = || {
-        let dir = ctx.root.join("jobs");
-        fs::create_dir_all(&dir).ok()?;
-        let vault = Context::from_env().ok()?;
-        let data = vault
-            .store()
-            .read_json(&dir.join("pay-bands.json"), Canon::Map(vec![]), false)
-            .ok()?;
-        show_bands(data, &wanted, json_out, terms)
-    };
-    match read() {
-        Some(text) => Some(out(text, 0)),
-        // A request has left the machine: this answer is never Python's.
-        None if fetched => Some(out(
-            super::say_text("the saved pay bands could not be read", terms),
-            1,
-        )),
-        None => None,
+    let dir = ctx.root.join("jobs");
+    // `levels.bands_path()` makes the folder, and Python stops when it cannot.
+    if fs::create_dir_all(&dir).is_err() {
+        return Some(super::rust19levels::refusal(
+            super::rust19levels::NO_FOLDER,
+            terms,
+        ));
     }
+    let vault = Context::from_env().ok()?;
+    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => data,
+        Some(Err(answer)) => return Some(answer),
+        // A request has left the machine: this answer is never Python's.
+        None if fetched => {
+            return Some(out(
+                super::say_text("the saved pay bands could not be read", terms),
+                1,
+            ))
+        }
+        None => return None,
+    };
+    Some(match show_bands(data, &wanted, json_out, terms) {
+        Some(text) => out(text, 0),
+        None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
+    })
 }
 
 /// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that only Python can print.
-pub(super) fn show_bands(
-    data: Canon,
-    wanted: &[Canon],
-    json_out: bool,
-    terms: &[String],
-) -> Option<String> {
+/// None for a row that stops Python too.
+fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
-    let bands = Canon::Map(pairs);
     if json_out {
-        return Some(super::say_text(&json_write(&bands).ok()?, terms));
+        return Some(super::say_text(
+            &json_write(&Canon::Map(pairs)).ok()?,
+            terms,
+        ));
     }
-    let value = from_canon(&bands);
-    let rows = value.as_object()?;
+    let str_of = super::rust19levels::py_str;
+    let mut rows: Vec<(String, Canon)> = pairs
+        .into_iter()
+        .map(|(key, row)| (str_of(&key), row))
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
@@ -1066,35 +1140,39 @@ pub(super) fn show_bands(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    let mut keys = rows.keys().collect::<Vec<_>>();
-    keys.sort();
-    for key in keys {
-        let row = &rows[key];
-        let word = |name: &str| match &row[name] {
-            Value::Null => Some("None".to_owned()),
-            Value::String(text) => Some(text.clone()),
-            _ => None,
-        };
-        say(&format!(
-            "{key} ({}, {})",
-            word("location")?,
-            word("family")?
-        ));
-        let none = Vec::new();
-        let levels = match &row["levels"] {
-            Value::Null => &none,
-            levels => levels.as_array()?,
+    for (key, row) in rows {
+        let word =
+            |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
+        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        // `band.get("levels") or []`: a text or a map that holds something
+        // gives keys or letters, which have no `get`.
+        let levels = match from_canon_field(&row, "levels") {
+            Some(Canon::List(levels)) => levels.as_slice(),
+            Some(Canon::Str(text)) if text.is_empty() => &[],
+            Some(Canon::Map(map)) if map.is_empty() => &[],
+            Some(Canon::Int(number)) if number.to_string() == "0" => &[],
+            Some(Canon::Float(number)) if *number == 0.0 => &[],
+            None | Some(Canon::Null) | Some(Canon::Bool(false)) => &[],
+            _ => return None,
         };
         for item in levels {
-            let pay = dollars(item["median"].as_f64()?);
-            let level = match item.get("level") {
-                None => "",
-                Some(Value::Null) => "None",
-                Some(level) => level.as_str()?,
-            };
-            let name = match &item["name"] {
-                Value::Null => "",
-                v => v.as_str()?,
+            if !matches!(item, Canon::Map(_)) {
+                return None;
+            }
+            let pay = dollars(match from_canon_field(item, "median")? {
+                Canon::Float(number) => *number,
+                Canon::Int(number) => number.to_string().parse().ok()?,
+                Canon::Bool(flag) => f64::from(u8::from(*flag)),
+                _ => return None,
+            });
+            let level = from_canon_field(item, "level").map_or_else(String::new, str_of);
+            let name = match from_canon_field(item, "name") {
+                None | Some(Canon::Null) | Some(Canon::Bool(false)) => String::new(),
+                Some(Canon::Int(number)) if number.to_string() == "0" => String::new(),
+                Some(Canon::Float(number)) if *number == 0.0 => String::new(),
+                Some(Canon::List(list)) if list.is_empty() => String::new(),
+                Some(Canon::Map(map)) if map.is_empty() => String::new(),
+                Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
             say(&format!(
@@ -1104,6 +1182,16 @@ pub(super) fn show_bands(
         }
     }
     Some(text)
+}
+
+fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+    match value {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(k) if k == name))
+            .map(|(_, v)| v),
+        _ => None,
+    }
 }
 
 /// Python's `f"{number:,.0f}"`.

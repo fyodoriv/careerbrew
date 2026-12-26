@@ -60,6 +60,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 const BATCH: usize = 500;
+const POLICY_UNREADABLE: &str =
+    "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)";
 const BACKLOG: usize = 2000;
 pub(super) const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
@@ -78,7 +80,13 @@ pub(super) fn company_command(
         return None;
     }
     let mut terms = None;
-    let result = company(ctx, name, dry, &mut terms).unwrap_or_else(|why| Some((why.into(), 1)));
+    let result = match company(ctx, name, dry, &mut terms) {
+        Ok(reply) => reply,
+        Err(CompanyError::Failed(why)) => Some((why.into(), 1)),
+        Err(CompanyError::Settings(message)) => {
+            return Some(super::rust05::settings_refusal(message));
+        }
+    };
     let (message, code) = result?;
     let (stdout, code) = if dry {
         let preview = match serde_json::from_str::<serde_json::Value>(&message) {
@@ -105,12 +113,23 @@ pub(super) fn company_command(
     }
 }
 
+enum CompanyError {
+    Failed(&'static str),
+    Settings(String),
+}
+
+impl From<&'static str> for CompanyError {
+    fn from(why: &'static str) -> Self {
+        Self::Failed(why)
+    }
+}
+
 fn company(
     ctx: &Ctx,
     name: &str,
     dry: bool,
     terms: &mut Option<Vec<String>>,
-) -> Result<Option<(String, i32)>, &'static str> {
+) -> Result<Option<(String, i32)>, CompanyError> {
     let mut sent = 0;
     let stopped = |sent, why: &str| {
         let line = if sent == 0 {
@@ -124,6 +143,10 @@ fn company(
     let enable = name == "telemetry.on";
     let read_only = dry || status;
     let policy_failure = |sent| {
+        // `telemetry send` reports a refusal and succeeds, as Python does.
+        if name == "telemetry.send" {
+            return stopped(sent, POLICY_UNREADABLE).ok().flatten();
+        }
         let code = if status {
             0
         } else if enable {
@@ -198,7 +221,7 @@ fn company(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
         {
-            return Err("invalid telemetry collector host");
+            return Err("invalid telemetry collector host".into());
         }
         let host = url.host.trim_end_matches('.');
         let posthog = host == "posthog.com" || host.ends_with(".posthog.com");
@@ -261,13 +284,18 @@ fn company(
                     blocked.unwrap_or("the host policy forbids this collector"),
                 );
             }
+            if enable && user_no {
+                careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)
+                    .ok_or("the telemetry settings could not be read")?
+                    .map_err(CompanyError::Settings)?;
+            }
             if !bound || user_no {
                 // Include any partial tail in the checkpoint so a record started
                 // before consent cannot be sent after its newline arrives.
                 let offset = match std::fs::metadata(&log) {
                     Ok(meta) => meta.len(),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-                    Err(_) => return Err("the event log could not be read"),
+                    Err(_) => return Err("the event log could not be read".into()),
                 };
                 if !bound {
                     let install = rust24::random_install_id()
@@ -318,7 +346,7 @@ fn company(
         let install = match rust24::get(&state, "install_id") {
             Some(Canon::Str(id)) if bound => id.clone(),
             _ if dry => "<install_id>".into(),
-            _ => return Err("the telemetry install id could not be read"),
+            _ => return Err("the telemetry install id could not be read".into()),
         };
         let (events, offset, end, waiting) = if bound {
             pending(&log, &state, &install, now, limit)?

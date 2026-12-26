@@ -12,6 +12,10 @@
 //! line per CLI action. A new action starts as `python`; an existing line keeps
 //! its route. `--check` writes nothing and exits 1 when either file is stale
 //! (the `registry` gate step).
+//!
+//! Only `--python <path>` reads the argparse tree. Without it nothing starts
+//! Python or uv: the committed registry is the source, `--check` tells whether
+//! its parts and the route table agree, and a plain run rewrites the routes.
 
 mod export;
 
@@ -34,7 +38,7 @@ struct Options {
     check: bool,
     /// Where the two committed files live.
     root: PathBuf,
-    /// The interpreter that holds `careerbrew`; `uv run` when not given.
+    /// The interpreter that holds `careerbrew`; without it no Python runs.
     python: Option<PathBuf>,
 }
 
@@ -57,15 +61,8 @@ fn options(args: &[OsString]) -> Option<Options> {
 }
 
 /// The registry text a fresh export of the parser gives.
-fn export(python: Option<&Path>) -> Result<String, String> {
-    let mut command = match python {
-        Some(path) => Command::new(path),
-        None => {
-            let mut command = Command::new("uv");
-            command.args(["run", "--quiet", "python"]);
-            command
-        }
-    };
+fn export(python: &Path) -> Result<String, String> {
+    let mut command = Command::new(python);
     let code = format!("{}\nsys.stdout.write(render(export()))\n", export::EXPORT);
     let out = command
         .args(["-I", "-c", &code])
@@ -170,6 +167,99 @@ fn stale(registry_text: &str, routes_text: &str, fresh_text: &str, fresh: &Value
     found
 }
 
+/// The parts of the committed files that do not agree with each other: names,
+/// never content.
+fn inconsistent(registry: &Value, routes_text: &str) -> Vec<String> {
+    let rows = rows(registry);
+    if rows.is_empty() {
+        return vec![REGISTRY.to_owned()];
+    }
+    let mut found = Vec::new();
+    if registry["meta"]["rows"].as_u64() != Some(rows.len() as u64) {
+        found.push("meta.rows".to_owned());
+    }
+    let notes = &registry["notes"];
+    let mut names = BTreeSet::new();
+    let mut paths = Vec::new();
+    for row in rows {
+        let name = name(row);
+        if !names.insert(name) {
+            found.push(format!("rows.{name} (twice)"));
+        }
+        for (field, table) in [
+            ("terminal_only", "terminal_only"),
+            ("confirm", "confirm"),
+            ("agent_note", "agent_notes"),
+        ] {
+            if row[field] != notes[table][name] {
+                found.push(format!("rows.{name}.{field}"));
+            }
+        }
+        if row.get("route").is_some() {
+            continue;
+        }
+        let path = name.replace('.', " ");
+        if row["command"].as_str() != Some(&format!("careerbrew {path}")) {
+            found.push(format!("rows.{name}.command"));
+        }
+        if registry["help"][&path].as_str().is_none() {
+            found.push(format!("help['{path}']"));
+        }
+        paths.push(path);
+    }
+    // A page belongs to the program, to a command or to a group of commands.
+    for page in registry["help"]
+        .as_object()
+        .into_iter()
+        .flat_map(|pages| pages.keys())
+    {
+        let group = format!("{page} ");
+        if !page.is_empty() && !paths.iter().any(|p| p == page || p.starts_with(&group)) {
+            found.push(format!("help['{page}'] (no command)"));
+        }
+    }
+    let keys = |value: &Value| -> Vec<String> {
+        value
+            .as_object()
+            .map_or_else(Vec::new, |map| map.keys().cloned().collect())
+    };
+    let listed = notes["yes_from_confirm"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned));
+    for named in ["terminal_only", "confirm", "agent_notes"]
+        .iter()
+        .flat_map(|table| keys(&notes[*table]))
+        .chain(listed)
+        .chain(keys(&registry["exclusive"]))
+        .chain(keys(&registry["meta"]["list_options"]))
+    {
+        if !names.contains(named.as_str()) {
+            found.push(format!("notes on the unknown action {named}"));
+        }
+    }
+    if routes_text != render_routes(&cli_names(registry), &read_routes(routes_text)) {
+        found.push(ROUTES.to_owned());
+    }
+    found
+}
+
+fn verdict(found: &[String], agreed: &str) -> Result<String, String> {
+    if found.is_empty() {
+        return Ok(agreed.to_owned());
+    }
+    let more = if found.len() > 20 {
+        format!(" (+{} more)", found.len() - 20)
+    } else {
+        String::new()
+    };
+    let shown = found[..found.len().min(20)].join(", ");
+    Err(format!(
+        "the action registry is stale: {shown}{more}\nfix: {FIX} --python .venv/bin/python"
+    ))
+}
+
 fn run(options: &Options) -> Result<String, String> {
     let registry = options.root.join(REGISTRY);
     let routes = options.root.join(ROUTES);
@@ -188,23 +278,23 @@ fn run(options: &Options) -> Result<String, String> {
             ));
         }
     }
-    let fresh_text = export(options.python.as_deref())?;
-    let fresh: Value = serde_json::from_str(&fresh_text)
-        .map_err(|_| "the parser export is not JSON".to_owned())?;
+    let fresh_text = match &options.python {
+        Some(python) => export(python)?,
+        None => registry_text.clone(),
+    };
+    let fresh: Value =
+        serde_json::from_str(&fresh_text).map_err(|_| format!("{REGISTRY} is not JSON"))?;
     if options.check {
-        let found = stale(&registry_text, &routes_text, &fresh_text, &fresh);
-        if found.is_empty() {
-            return Ok("registry and routes match the CLI parser".to_owned());
-        }
-        let more = if found.len() > 20 {
-            format!(" (+{} more)", found.len() - 20)
-        } else {
-            String::new()
+        return match options.python {
+            Some(_) => verdict(
+                &stale(&registry_text, &routes_text, &fresh_text, &fresh),
+                "registry and routes match the CLI parser",
+            ),
+            None => verdict(
+                &inconsistent(&fresh, &routes_text),
+                "registry and routes agree with each other (the CLI parser was not read)",
+            ),
         };
-        let shown = found[..found.len().min(20)].join(", ");
-        return Err(format!(
-            "the action registry is stale: {shown}{more}\nfix: {FIX}"
-        ));
     }
     let write = |path: &Path, text: &str| {
         path.parent()
@@ -217,11 +307,17 @@ fn run(options: &Options) -> Result<String, String> {
         &routes,
         &render_routes(&cli_names(&fresh), &read_routes(&routes_text)),
     )?;
-    Ok(format!(
-        "wrote {} action(s) and {} help page(s)",
+    let count = format!(
+        "{} action(s) and {} help page(s)",
         fresh["meta"]["rows"],
         fresh["help"].as_object().map_or(0, serde_json::Map::len)
-    ))
+    );
+    Ok(match options.python {
+        Some(_) => format!("wrote {count}"),
+        None => format!(
+            "rewrote the routes for {count} from the committed registry; to read the CLI parser: {FIX} --python .venv/bin/python"
+        ),
+    })
 }
 
 pub fn command(args: &[OsString]) -> ExitCode {

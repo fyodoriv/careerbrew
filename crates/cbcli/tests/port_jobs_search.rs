@@ -102,10 +102,14 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
             "{commands:?}"
         );
         if (5..10).contains(&index) {
-            let attend = steps
+            let attendance: Vec<_> = steps
                 .iter()
-                .find(|s| s["command"].as_str().unwrap().contains("--kind interview"));
-            assert!(number(&attend.expect("attendance")["hours"]) >= 1.0);
+                .filter(|s| s["command"].as_str().unwrap().contains("--kind interview"))
+                .collect();
+            let [step] = attendance.as_slice() else {
+                panic!("expected one attendance step: {week}");
+            };
+            assert!(number(&step["hours"]) >= 1.0);
             let sum: f64 = steps.iter().map(|s| number(&s["hours"])).sum();
             assert!((sum - number(&week["hours"])).abs() < 1e-9, "{week}");
         }
