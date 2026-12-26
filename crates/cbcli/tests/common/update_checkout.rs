@@ -5,7 +5,8 @@
 use super::common::{with_env, Home};
 use std::path::Path;
 
-/// Links every entry of `real` into a folder of the test, adds or
+/// Links every entry of `real` into a folder of the test (copies the two
+/// workflow source folders), adds or
 /// leaves out `pyproject.toml`, and names that folder as careerbrew's own
 /// checkout.
 pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
@@ -14,7 +15,16 @@ pub fn linked_checkout(h: &mut Home, real: &Path, python_project: bool) {
     let top = top.canonicalize().unwrap();
     for entry in std::fs::read_dir(real).unwrap() {
         let name = entry.unwrap().file_name();
-        if name != "pyproject.toml" {
+        if name == "commands" || name == "skills" {
+            // The step inventory refuses a source that leads out of the checkout.
+            let copied = std::process::Command::new("/bin/cp")
+                .arg("-R")
+                .arg(real.join(&name))
+                .arg(top.join(&name))
+                .status()
+                .unwrap();
+            assert!(copied.success(), "{name:?}");
+        } else if name != "pyproject.toml" {
             std::os::unix::fs::symlink(real.join(&name), top.join(&name)).unwrap();
         }
     }
