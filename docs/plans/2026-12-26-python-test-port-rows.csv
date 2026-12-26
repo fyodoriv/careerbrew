@@ -27,7 +27,6 @@ tests/unit/test_issue_423_metrics_output.py,partly,,refuse rows: metrics.weekly;
 tests/unit/test_issue_423_plugin_source.py,covered,,refuse rows: plugin.new; refusal inputs only,medium
 tests/unit/test_issue_432.py,partly,171 172,refuse rows: day.loop day.wrap work.session work.project; proof gap; interrupted session/quiet handoff handover,medium
 tests/unit/test_issue_74.py,partly,171 172 178 179 857 907 700,refuse rows: day.watch notify day.inbox; proof gap; Python desktop notify backend in watch turns; py web notification routes,medium
-tests/unit/test_learn.py,partly,,refuse rows: learn.* learn.status cards.add; proof gap; learn start live admin inputs and stale repo checks in Python,medium
 tests/unit/test_levels.py,partly,829,refuse rows: jobs.levels; proof gap; connector/SSE code shared with other Python connectors,medium
 tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.set; proof gap; mail readers run in Python watcher turns,medium
 tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium
@@ -45,7 +44,6 @@ tests/unit/test_issue_118.py,covered,339 705 784 853 855 871,refuse rows: serve 
 tests/unit/test_issue_180_threads.py,covered,172 868,refuse rows: work.collect work.feed.pull; connector reads shared with watcher and py web asks,low
 tests/unit/test_issue_185_feed.py,partly,700 875 907,refuse rows: day.inbox work.feed; proof gap,medium
 tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work.project; proof gap; checkup refresh overlap bug,low
-tests/unit/test_issue_274.py,partly,,refuse rows: work.agent.event work.claim.take day.loop draft.replace work.session.handoff; proof gap; py web agent grouping,medium
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
 tests/unit/test_issue_371.py,covered,171 172 178 179 700 875 907,refuse rows: day.inbox work.task; handed-over day inbox only,medium
 tests/unit/test_issue_385.py,covered,,refuse rows: day.run; day start --update-only and Python start/labels,low
@@ -54,8 +52,6 @@ tests/unit/test_issue_409.py,partly,,refuse rows: work.session.ask notify.act no
 tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
 tests/unit/test_pm_send.py,partly,801 844,refuse rows: day.send; proof gap; Python sender on hand-over path; py web pm routes,medium
 tests/unit/test_pm_sent_reconciliation.py,partly,172 178 801 844,refuse rows: day.pm-sent day.send; proof gap; Python learner in watch turns,medium
-tests/unit/test_project_research.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.sync work.project.absorb work.project.source; checkup refresh runs Python research; native proof reuses its constants,medium
-tests/unit/test_project_since.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.source work.project.absorb,medium
 tests/unit/test_work_mode.py,partly,895,refuse rows: day.run day.start goals.set; proof gap (needs product code),medium
 tests/unit/test_workday.py,partly,899 895 790,refuse rows: day.update day.render day.run day.check; proof gap,medium
 tests/unit/test_action_parity.py,partly,561,refuse rows: config.set data.decrypt day.send work.focus; proof gap; web run of non-RUN actions and ops run args use Python actions.run,medium

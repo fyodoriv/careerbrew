@@ -867,12 +867,22 @@ fn a_session_past_the_cap_is_refused_with_the_fix() {
 fn an_open_session_keeps_the_day_loop_open_until_it_ends() {
     let home = sessions_home(false);
     open(&home, "billing", "sess-loop");
+    let status = || json_of(&home, NINE, "day loop status --json");
+    let opened = status();
+    let running: Vec<_> = opened["running"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["kind"].as_str().unwrap(), row["id"].as_str().unwrap()))
+        .collect();
+    assert_eq!(running, [("session", "sess-loop")]);
     says(
         &on(&home, "day loop end", 1),
         &["careerbrew work session end sess-loop"],
     );
     on(&home, "work session handoff sess-loop next:~merge", 0);
     on(&home, "work session end sess-loop", 0);
+    assert_eq!(status()["running"], json!([]));
     on(&home, "day loop end", 0);
     on(
         &home,
@@ -1062,7 +1072,11 @@ fn session_questions_land_in_the_one_batched_ask() {
     let home = sessions_home(true);
     open(&home, "billing", "sess-q");
     open(&home, "ledger", "sess-r");
-    on(&home, "work session ask sess-q Merge? --recheck true", 0);
+    on(
+        &home,
+        "work session ask sess-q Merge? --option merge --option wait --pick wait --recheck true",
+        0,
+    );
     let marker = home.dir.path().join("open");
     std::fs::write(&marker, "").unwrap();
     let ask = format!(
@@ -1088,6 +1102,8 @@ fn session_questions_land_in_the_one_batched_ask() {
     let saved: Value = serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap();
     assert_eq!(saved["questions"][0]["step"], "session:sess-q", "{saved}");
     assert_eq!(saved["questions"][0]["source"], "agent", "{saved}");
+    assert_eq!(saved["questions"][0]["options"], json!(["merge", "wait"]));
+    assert_eq!(saved["questions"][0]["pick"], "wait");
 }
 
 #[test]
