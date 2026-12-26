@@ -9,6 +9,9 @@ use std::{
     process::{Command, ExitCode, Stdio},
 };
 
+#[path = "../../../../xtask/src/native_program.rs"]
+mod native_program;
+
 const DAY: &str = "2026-11-02";
 const NOW: &str = "2026-11-02T15:00:00-05:00";
 const KEPT: &str = "billing: next: reconcile amber invoices.";
@@ -87,10 +90,14 @@ fn isolate(world: &Path) -> Result<()> {
     Ok(())
 }
 
-fn app() -> Command {
-    let mut cmd = Command::new(".venv/bin/python");
-    cmd.args(["-I", "-B", "-m", "careerbrew"]);
-    cmd
+/// The release program of this checkout (scripts/build-native.sh). Without it,
+/// the one built beside this seed: the hosted `xtask` job builds no release.
+fn program() -> PathBuf {
+    let release = PathBuf::from(native_program::RELEASE);
+    match env::current_exe().map(|seed| seed.with_file_name("careerbrew-native")) {
+        Ok(beside) if !release.exists() && beside.is_file() => beside,
+        _ => release,
+    }
 }
 
 fn seed(world: &Path) -> Result<()> {
@@ -136,7 +143,7 @@ fn seed(world: &Path) -> Result<()> {
     }
     // US-59's email preview prints a draft link only. Check what the real app
     // built and remembered from these records without logging the link.
-    let preview = app()
+    let preview = Command::new(program())
         .args(["day", "send", "--via", "email"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -165,12 +172,19 @@ fn run() -> Result<()> {
         return Err("invalid port");
     }
     let world = owned_world()?;
+    // Before `isolate`: the check needs the caller's tools.
+    if let Err(problem) = native_program::check(Path::new("."), &program()) {
+        eprintln!("US-59 PM fixture: {problem}");
+        return Err("no current program");
+    }
     isolate(&world)?;
     seed(&world)?;
     if arg == "--check" {
         return Ok(());
     }
-    let error = app().args(["serve", "--port", &arg]).exec();
+    let error = Command::new(program())
+        .args(["serve", "--port", &arg])
+        .exec();
     Err(match error.kind() {
         std::io::ErrorKind::NotFound => "missing server executable",
         _ => "server launch",

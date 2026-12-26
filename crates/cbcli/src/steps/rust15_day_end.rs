@@ -295,7 +295,7 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let rel = format!("day/{name}");
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
-    let data = data.as_object()?;
+    let data = data.as_object().cloned().unwrap_or_default();
     if only_if_missing && careerbrew_day::truthy(data.get(key)) {
         return Some(false);
     }
@@ -308,7 +308,7 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let mut document = Map::new();
     document.insert("rows".into(), json!([]));
     document.insert("handled".into(), json!({}));
-    document.extend(data.clone());
+    document.extend(data);
     document.insert("day".into(), json!(day));
     document.insert(key.into(), Value::Object(merged));
     careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
@@ -420,7 +420,11 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy) -> Option<Outcome>
         if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day, command)? {
             return Some(stop);
         }
-        crate::steps::rust28c::day_locks_open(root, &day)?;
+        if let Some(rel) = crate::steps::rust28c::blocked_day_lock(root, &day)? {
+            let why =
+                format!("cannot open {rel}; make it a file you can read and write, or delete it");
+            return Some(crate::steps::rust16::fail(&why, "US-59"));
+        }
         // `day log` words this refusal itself; the end hands it to Python.
         let log = root.join(format!("day/log-{day}.md"));
         if std::fs::symlink_metadata(&log).is_ok() {

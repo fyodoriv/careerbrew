@@ -1,0 +1,102 @@
+{
+  "cases": {
+    "a_jira_row_with_another_id_gives_no_signal#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "evidence-jira-id",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1046 e3fd1ebb0acafb3c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 290 81a582c602a7eef1",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "413e029d802be7e2e9cf436d663bc11d4d26b941433c40a522bec7639c9035ae"
+    },
+    "a_pr_row_with_another_id_gives_no_signal#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "evidence-pr-id",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1046 e3fd1ebb0acafb3c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 348 201babf6c8ad6685",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "66179b14cdb8ff5c2915005ed18e4a5fb93d230d4a1f647f5efec557599645e3"
+    },
+    "an_evidence_row_with_no_text_kind_gives_no_signal#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "evidence-no-kind",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1046 e3fd1ebb0acafb3c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 306 5d49975133fa77f5",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false,
+      "start": "a3744fb68482108985ecc32138ee49c68dc187b477b2cc00cef52a4e023b7e21"
+    },
+    "an_id_that_ends_with_a_line_break_still_gives_a_signal#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "evidence-line-break-id",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1181 cf6e05416f930908",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 231 918ce89986bc5ace",
+          "work/tasks.yaml 110 c5f226cf822d88a5"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": false,
+      "start": "cd8453f4cd7d4f672ee4993bea84c6e8f2770b8b0eb507c88aa22fb84cd4fea4"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
