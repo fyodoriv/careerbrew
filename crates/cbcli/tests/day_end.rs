@@ -312,6 +312,61 @@ fn restored(files: &Value, root: &Path, base: &Path) {
     }
 }
 
+/// The owner's edited PM draft is the end's output, and the end stays native
+/// (`test_issue_265.py`).
+#[test]
+fn a_first_day_end_shows_the_edited_draft_as_python_does() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let draft = "Daily update: zq-synthetic-canary shipped.\nA second line the owner typed.\n";
+    // Only a terminal is shown the draft, so `terminal` proves which text it is.
+    for name in ["new", "busy", "terminal"] {
+        let case = record["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == name)
+            .unwrap();
+        let day = &str_of(&case["now"])[..10];
+        let observe = |python| {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            let root = home_of(case, &base);
+            std::fs::create_dir_all(root.join("day")).unwrap();
+            std::fs::write(root.join(format!("day/pm-{day}.md")), draft).unwrap();
+            let native = native(&root, &base, case);
+            let mut command = if python {
+                in_python(&native, native.get_args())
+            } else {
+                native
+            };
+            let (code, stdout) = if case["terminal"] == json!(true) {
+                let (code, text) = on_terminal(command);
+                for line in draft.lines() {
+                    assert!(text.contains(line), "{line}: {text}");
+                }
+                (code, text)
+            } else {
+                let output = command.output().unwrap();
+                let stdout = String::from_utf8(output.stdout).unwrap();
+                assert!(!stdout.contains("zq-synthetic-canary"), "{stdout}");
+                (output.status.code(), stdout)
+            };
+            json!({
+                "code": code,
+                "stdout": masked(&stdout, &base),
+                "written": written(&root, &base, day),
+                "events": events(&root),
+            })
+        };
+        let inputs = json!([case["files"], case["args"], case["now"], draft]);
+        let python = oracle::answer(&format!("edited-draft-{name}"), inputs, || observe(true));
+        assert_eq!(python["code"], 0, "{python}");
+        let work = &python["written"][format!("day/work-{day}.json")];
+        assert_eq!(work["end"]["pm"]["edited"], true, "{python}");
+        assert_eq!(observe(false), python);
+    }
+}
+
 /// `day plan` saves `day/plan-<date>.json`; the day's first end stays native.
 #[test]
 fn a_first_day_end_after_day_plan_matches_python() {
@@ -405,23 +460,25 @@ fn a_refused_day_end_writes_no_data() {
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
     // The last one is found by the draft, inside the day log save.
-    let cases = [
-        ("the owner's edit of the draft", "day/pm-2026-11-05.md"),
-        ("a damaged loop store", "day/loops.json"),
-        ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
+    let draft = "day/pm-2026-11-05.md";
+    let cases: [(&str, &str, &[u8]); 5] = [
+        ("a damaged loop store", "day/loops.json", b"{"),
+        (
+            "an edit history that is a folder",
+            "day/pm-edits.jsonl/x",
+            b"",
+        ),
+        ("a draft with CRLF line ends", draft, b"one\r\ntwo\r\n"),
+        ("a draft that is not UTF-8", draft, b"\xff\xfe synthetic\n"),
+        ("a draft that is a folder", "day/pm-2026-11-05.md/x", b""),
     ];
-    for (name, file) in cases {
+    for (name, file, contents) in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let root = home_of(busy, &base);
         if let Some(history) = file.strip_suffix("/x") {
             std::fs::create_dir_all(root.join(history)).unwrap();
         } else {
-            let contents = if file == "day/loops.json" {
-                "{"
-            } else {
-                "{}\n"
-            };
             std::fs::write(root.join(file), contents).unwrap();
         }
         let before = folder(&root);
