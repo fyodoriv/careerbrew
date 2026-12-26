@@ -104,9 +104,9 @@ npm-script,web/package.json,test,rust-27
 npm-script,web/package.json,typecheck,rust-27
 npm-script,web/package.json,visual,rust-27
 npm-script,web/package.json,visual:update,rust-27
+embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 pyproject-script,pyproject.toml,careerbrew,rust-26
 pyproject-script,pyproject.toml,careerbrew-sponsors-count,rust-26
-embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,run: |,rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,run: | #2,rust-27
 workflow-run,.github/workflows/ci.yml,run: scripts/step-oracle.sh hosted,rust-27
@@ -150,7 +150,7 @@ workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] 
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: scripts/public-readiness.sh --released,rust-27
-workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked,rust-27
+workflow-run,.github/workflows/public-readiness.yml,run: uv sync --locked --no-install-project --no-dev --no-build,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #2,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: | #3,rust-27
@@ -159,6 +159,7 @@ workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-ch
 workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: gh workflow run release-program.yml --repo ""$GITHUB_REPOSITORY"" --ref main -f tag=""$TAG""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,run: uv sync --locked --no-install-project --no-dev --no-build,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: |,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: | #2,rust-27
 workflow-run,.github/workflows/release-on-need.yml,run: | #3,rust-27
