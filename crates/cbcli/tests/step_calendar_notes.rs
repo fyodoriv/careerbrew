@@ -10,7 +10,7 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
-use common::{native_checkout, strict, with_env, Home, Setup};
+use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
 use oracle::{compare_live, prepare_setup};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -160,8 +160,43 @@ fn a_day_end_with_a_subscribed_calendar_is_like_python() {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-end-{name}"), calendars, &[]);
         with_env(&mut h, "SYNTHETIC_ICS", &link);
-        compare_live(&h, &["day", "end"], true, &format!("end {name}"));
+        let start = oracle::start(&h, &["day", "end"]);
+        let want = oracle::answer(&format!("end-{name}"), start, || {
+            end_result(&h, &Side::Python)
+        });
+        assert_eq!(want["code"], 0, "{name}");
+        assert_eq!(end_result(&h, &Side::Native), want, "end {name}");
     }
+}
+
+/// `day end` saves when the PM update's file last changed, by the real
+/// clock. So the saved day file is compared as text, with that time masked
+/// after its form is checked.
+fn end_result(h: &Home, side: &Side) -> serde_json::Value {
+    const WORK: &str = "day/work-2026-11-30.json";
+    let mut got = oracle::result(&observe(h, &["day", "end"], side));
+    for row in got["files"].as_array_mut().unwrap() {
+        if row.as_str().unwrap().starts_with(WORK) {
+            *row = WORK.into();
+        }
+    }
+    let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
+    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let shape: String = work["end"]["pm"]["updated_at"]
+        .as_str()
+        .unwrap()
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect();
+    assert_eq!(shape, "0000-00-00T00:00+00:00", "{text}");
+    work["end"]["pm"]["updated_at"] = "<file time>".into();
+    let folder = h._dir.path().canonicalize().unwrap();
+    got["work"] = work
+        .to_string()
+        .replace(folder.to_str().unwrap(), "<root>")
+        .replace(h._dir.path().to_str().unwrap(), "<root>")
+        .into();
+    got
 }
 
 /// A case name, the path in `calendars.yaml`, and what to make there: a
