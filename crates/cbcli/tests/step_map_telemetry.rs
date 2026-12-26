@@ -167,6 +167,21 @@ fn consent_and_policy_refuse_before_sending() {
         assert!(ok(&home, &server, STATUS).contains(summary));
     }
     assert!(server.seen().is_empty());
+
+    let cutoff = opted_in();
+    let mut saved = state(&cutoff);
+    saved["telemetry_consent_time"] = json!(stamp());
+    save_state(&cutoff, saved);
+    let before = careerbrew_cli::events::stamp(epoch().as_secs() - 60);
+    log(
+        &cutoff,
+        [
+            json!({"event":"cli.run","command":"start","ts":before}),
+            json!({"event":"cli.run","command":"review"}),
+        ],
+    );
+    assert_eq!(ok(&cutoff, &server, SEND), "sent 1 event(s)\n");
+    assert_eq!(events(&server)[0]["properties"]["command"], "review");
 }
 
 #[test]
