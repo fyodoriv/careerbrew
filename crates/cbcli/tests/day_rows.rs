@@ -163,6 +163,14 @@ fn only_today_is_planned_from_now() {
     assert_eq!(field(&today["schedule"], "task"), ["t001"]);
     assert_eq!(times(&today["schedule"], "start"), ["15:00"]);
     assert_eq!(today["unplaced"], json!(["t002", "t003"]));
+    // With no date the plan is today's.
+    let saved = day.home.data.join(format!("day/plan-{MONDAY}.json"));
+    std::fs::remove_file(&saved).unwrap();
+    day.run(&["day", "plan"]);
+    let bare: Value = serde_json::from_str(&std::fs::read_to_string(&saved).unwrap()).unwrap();
+    for key in ["free_minutes", "focus_minutes", "schedule", "unplaced"] {
+        assert_eq!(bare[key], today[key], "{key}: {bare}");
+    }
     for other in ["2026-10-18", "2026-10-20"] {
         let plan = day.plan(other);
         assert_eq!(plan["free_minutes"], 510, "{other}: {plan}");
@@ -209,7 +217,7 @@ fn an_untimed_inbox_accept_leaves_the_calibration_unchanged() {
     for task in &tasks.unwrap()["tasks"].as_array().unwrap()[3..] {
         assert_eq!(task["status"], "done", "{task}");
         assert!(
-            task["done_at"].is_string() && task["actual_h"].is_null(),
+            task["done_at"].is_string() && task.get("actual_h").is_none(),
             "{task}"
         );
     }
@@ -237,6 +245,16 @@ fn a_plan_avoids_meetings_scales_estimates_and_carries_open_tasks_over() {
             .contains(&json!("t003")),
         "{plan}"
     );
+    let starts = times(&plan["schedule"], "start");
+    let early = plan["schedule"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(&starts)
+        .any(|(block, start)| {
+            start.as_str() < "13:00" && (block["task"] == "t001" || block["task"] == "t002")
+        });
+    assert!(early, "{plan}");
     let meetings = plan["meetings"].as_array().unwrap();
     assert!(!plan["schedule"].as_array().unwrap().is_empty());
     for block in plan["schedule"].as_array().unwrap() {
@@ -323,6 +341,12 @@ fn the_oldest_open_ask_is_the_next_step_in_either_order() {
         ),
     ] {
         let mut day = feed("day-ask", &rows);
+        assert_eq!(owner(&mut day), want);
+        // `work feed add` sorts its input, so reverse the saved rows too.
+        let saved = day.home.data.join("work/feed/events.jsonl");
+        let text = std::fs::read_to_string(&saved).unwrap();
+        let reversed: String = text.lines().rev().map(|line| format!("{line}\n")).collect();
+        std::fs::write(&saved, reversed).unwrap();
         assert_eq!(owner(&mut day), want);
     }
 }
