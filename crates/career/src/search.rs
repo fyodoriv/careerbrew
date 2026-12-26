@@ -303,8 +303,13 @@ pub fn py_day(text: &str) -> Option<Parsed2> {
         Ok(_) => Some(Parsed2::Day(day_number(text)?)),
         Err(e) if e == "not a calendar date" => Some(Parsed2::Bad),
         // Python also reads compact and week forms (`20261130`,
-        // `2026-W48-1`): any text of that length refuses.
-        Err(_) if (7..=10).contains(&text.len()) => None,
+        // `2026-W48-1`): text of that length that starts with a year refuses.
+        Err(_)
+            if (7..=10).contains(&text.len())
+                && text.bytes().take(4).all(|b| b.is_ascii_digit()) =>
+        {
+            None
+        }
         Err(_) => Some(Parsed2::Bad),
     }
 }
@@ -414,6 +419,11 @@ pub fn settings(io: &Io) -> Option<Settings> {
         let n = match value {
             Canon::Int(n) => int_f64(n)?,
             Canon::Float(x) => *x,
+            Canon::Bool(_) => 1.0,
+            // `float(text)`: underscores and digits outside ASCII stay with Python.
+            Canon::Str(s) if s.is_ascii() && !s.contains('_') => {
+                s.trim().parse().unwrap_or(default)
+            }
             Canon::List(_) | Canon::Map(_) | Canon::Null => return Some(default),
             _ => return None,
         };
@@ -462,6 +472,8 @@ pub fn log_rows(io: &Io) -> Option<Vec<LogRow>> {
             Some(v) if falsy(v) => 0.0,
             Some(Canon::Int(n)) => int_f64(n)?,
             Some(Canon::Float(x)) => *x,
+            // Python skips a row whose hours are `true`.
+            Some(Canon::Bool(_)) => 0.0,
             _ => return None,
         };
         if (0.05..=16.0).contains(&hours) {
@@ -772,9 +784,6 @@ fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 out.drills.push((day, score(get(&row, "score"))?));
             }
             if source == "cards" {
-                let Some(Canon::Str(rating)) = get(&row, "rating") else {
-                    return None;
-                };
                 let card = match get(&row, "card") {
                     Some(Canon::Str(card)) => Some(card.clone()),
                     Some(Canon::List(_) | Canon::Map(_)) => return None,
@@ -783,7 +792,11 @@ fn practice(io: &Io, public: &Path) -> Option<Extras> {
                 if known.is_none() {
                     known = Some(known_cards(io, public)?);
                 }
+                // Python reads a rating only for a card it knows.
                 if card.is_some_and(|card| known.as_ref().is_some_and(|k| k.contains(&card))) {
+                    let Some(Canon::Str(rating)) = get(&row, "rating") else {
+                        return None;
+                    };
                     out.reviews
                         .push((day, f64::from(u8::from(rating != "again"))));
                 }

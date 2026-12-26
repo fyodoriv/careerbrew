@@ -79,6 +79,8 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
     let plan = jobs(&home, START, &["plan", "--start", START]);
     let weeks = plan["weeks"].as_array().unwrap();
     assert_eq!(weeks.len(), 13);
+    let numbers: Vec<u64> = weeks.iter().filter_map(|w| w["week"].as_u64()).collect();
+    assert_eq!(numbers, (1..=13).collect::<Vec<u64>>());
     assert_eq!(weeks[0]["from"], START);
     assert_eq!(weeks[12]["to"], "2027-02-28");
     assert!(number(&plan["max_week_hours"]) <= 8.0);
@@ -145,11 +147,17 @@ fn the_plan_is_thirteen_dated_weeks_with_one_practice_mix() {
                 "screen-to-onsite: rehearse a recruiter call"
             );
             assert_eq!(week["hours"], old["hours"]);
+            assert!(number(&week["steps"][0]["hours"]) > 0.0, "{week}");
+            assert!(number(&week["steps"][1]["hours"]) > 0.0, "{week}");
             let steps = week["steps"].as_array().unwrap();
             let sum: f64 = steps.iter().map(|s| number(&s["hours"])).sum();
             assert!((sum - number(&old["hours"])).abs() < 1e-9, "{week}");
         }
     }
+    home.ok(&at(START), &["jobs", "plan"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let next = page["next"][0]["label"].as_str().unwrap();
+    assert!(next.starts_with("behavioral drill"), "{next}");
     for bad in [
         "jobs_weakest_first: [coding, coding]",
         "jobs_weakest_first: [unknown]",
@@ -208,6 +216,12 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         ],
     );
     assert!(!said.contains("before the search start"), "{said}");
+    let other = Home::new(&[STARTED]);
+    let on_start = ["jobs", "hours", "1", "--date", START];
+    let said = other.ok(&at("2026-12-03"), &on_start);
+    assert!(!said.contains("before the search start"), "{said}");
+    let got = jobs(&other, "2026-12-03", &["week"]);
+    assert_eq!(number(&got["values"]["hours-total"]), 1.0);
     let drill =
         json!({"item": "x", "score": 0.5, "seconds": 1800, "at": "2026-12-02T15:00:00+00:00"});
     home.write("tutor/attempts.jsonl", &format!("{drill}\n"));
@@ -232,6 +246,8 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
         json!({"applied": 2, "screen": 2, "onsite": 1, "offer": 0})
     );
     assert_eq!(got["baseline_funnel"]["offer"], 1);
+    assert_eq!(number(&got["values"]["applied-to-screen"]), 1.0);
+    assert_eq!(number(&got["values"]["screen-to-onsite"]), 0.5);
     for (stage, rows) in [
         ("applied", [1, 1, 0, 0]),
         ("screen", [0, 1, 1, 0]),
@@ -247,12 +263,15 @@ fn hours_funnel_and_week_rows_are_counted_again_from_the_logs() {
     assert_eq!(number(&got["values"]["hours-per-offer"]), 3.0);
     assert_eq!(number(&got["values"]["weeks-to-offer"]), 2.0);
     assert_eq!(got["change_pct"]["hours-per-offer"], Value::Null);
+    assert_eq!(got["change_pct"]["weeks-to-offer"], Value::Null);
     assert_eq!(number(&got["used_pct"]["hours"]), 1.3);
     assert_eq!(number(&got["used_pct"]["weeks"]), 5.1);
     hours(&home, &[("2026-12-01", 10.0)]);
     apps(&home, &[("a", "offer", "2026-12-13")]);
     let got = jobs(&home, "2026-12-20", &["week"]);
     assert_eq!(number(&got["change_pct"]["hours-per-offer"]), -95.7);
+    assert_eq!(number(&got["values"]["hours-per-offer"]), 10.0);
+    assert_eq!(number(&got["values"]["weeks-to-offer"]), 2.0);
     assert_eq!(got["status"], "offer");
     let home = Home::new(&[STARTED]);
     home.write(
@@ -317,6 +336,7 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         apps(&home, &[("a", "offer", "2026-09-20")]);
         let got = jobs(&home, day, &["week"]);
         assert_eq!(tripped(&got, "past-target-hours")["tripped"], false);
+        assert_eq!(tripped(&got, "past-pivot-hours")["tripped"], false);
     }
     for (saved, target, pivot, source) in [
         (None, (78.0, 13.0), (117.0, 19.5), "factor"),
@@ -356,10 +376,76 @@ fn pivot_lines_and_targets_follow_the_saved_plan() {
         switch_plan(&home, "2026-12-20", "2027-01-04", weeks, json!(5));
         let got = jobs(&home, before, &["week"]);
         assert_eq!(tripped(&got, line)["tripped"], false, "{line}");
+        assert_ne!(got["status"], "pivot", "{line}");
         assert_eq!(tripped(&got, line)["from_week"], from_week, "{line}");
         let got = jobs(&home, after, &["week"]);
         assert_eq!(tripped(&got, line)["tripped"], true, "{line}");
+        assert_eq!(got["status"] == "pivot", line == "past-pivot", "{line}");
     }
+}
+
+#[test]
+fn week_22_of_a_24_week_plan_is_still_on_the_plan() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 24, json!(5));
+    hours(&home, &[("2026-12-01", 4.0)]);
+    let day = "2027-04-26";
+    let got = jobs(&home, day, &["week"]);
+    for (key, want) in [
+        ("target_weeks", 24.0),
+        ("pivot_weeks", 24.0),
+        ("target_hours", 120.0),
+        ("pivot_hours", 120.0),
+    ] {
+        assert_eq!(number(&got["baseline"][key]), want, "{key}");
+    }
+    let comparisons = &got["comparisons"];
+    assert_eq!(number(&comparisons["weeks-to-offer"]["pivot"]), 24.0);
+    assert_eq!(number(&comparisons["hours-per-offer"]["pivot"]), 120.0);
+    for line in ["past-pivot", "past-target", "past-pivot-hours"] {
+        assert_eq!(tripped(&got, line)["tripped"], false, "{line}");
+    }
+    assert_ne!(got["status"], "pivot");
+    home.ok(&at(day), &["jobs", "week"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let done = page["done"].as_array().unwrap();
+    let weeks = done.iter().find(|item| item["id"] == "weeks").unwrap();
+    let label = weeks["label"].as_str().unwrap();
+    assert!(
+        label.contains("target 24 from the saved plan, pivot over 24"),
+        "{label}"
+    );
+    let past = jobs(&home, "2027-05-17", &["week"]);
+    assert_eq!(tripped(&past, "past-pivot")["tripped"], true);
+    assert_eq!(tripped(&past, "past-target")["tripped"], true);
+    assert_eq!(
+        tripped(&past, "past-pivot")["rule"],
+        "past week 24 with no offer: past the saved plan's pivot, pivot the approach"
+    );
+    assert_eq!(past["status"], "pivot");
+}
+
+#[test]
+fn a_short_plan_pivots_at_twice_better_than_the_baseline() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 12, json!(5));
+    let got = jobs(&home, "2027-04-26", &["week"]);
+    for (key, want) in [
+        ("target_weeks", 12.0),
+        ("pivot_weeks", 19.5),
+        ("target_hours", 60.0),
+        ("pivot_hours", 117.0),
+    ] {
+        assert_eq!(number(&got["baseline"][key]), want, "{key}");
+    }
+    let line = tripped(&got, "past-pivot");
+    assert_eq!(line["from_week"], 20);
+    assert_eq!(
+        line["rule"],
+        "past week 19.5 with no offer: under 2x better, pivot the approach"
+    );
+    assert_eq!(line["tripped"], true);
+    assert_eq!(got["status"], "pivot");
 }
 
 #[test]
