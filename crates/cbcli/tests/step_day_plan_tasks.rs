@@ -206,6 +206,6 @@ fn a_day_plan_keeps_an_older_task_with_an_invalid_due_date() {
         ],
     });
     for args in [&["day", "plan"], &["day", "next"]] {
-        assert_same(&home, args, false, "invalid due date");
+        assert_same(&home, args, true, "invalid due date");
     }
 }
