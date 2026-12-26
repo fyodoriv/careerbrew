@@ -110,9 +110,15 @@ fn findings(
     }
     if tree
         .files
-        .get("pyproject.toml")
+        .get(careerbrew_xtask::project::ROOT)
         .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok())
-        .and_then(|parsed| parsed.get("project").cloned())
+        .and_then(|parsed| {
+            parsed
+                .get("workspace")?
+                .get("metadata")?
+                .get("careerbrew")
+                .cloned()
+        })
         .is_some_and(|project| !project.is_table())
     {
         return Err(super::error("invalid project metadata"));
