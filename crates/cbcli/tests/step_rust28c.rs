@@ -8,6 +8,8 @@
 //! test: `strict` sets the clock for the whole test binary, and the cases
 //! need several clocks.
 mod common;
+#[path = "common/day_home.rs"]
+mod day_tools;
 #[path = "common/oracle.rs"]
 mod oracle;
 #[path = "common/terminal.rs"]
@@ -751,7 +753,8 @@ fn day_start_and_run_read_the_search_and_the_queue_as_python_does() {
         ("queue-empty-text", "goals.yaml", "queue: \"\"\n"),
         ("queue-empty-map", "goals.yaml", "queue: {}\n"),
     ] {
-        let home = day_home(id, rel, text);
+        let mut home = day_home(id, rel, text);
+        day_tools::day_tools(&mut home);
         assert!(assert_same(&home, &["day", "run", "--json"], true, id));
     }
     for (id, text) in [
