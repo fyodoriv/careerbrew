@@ -76,7 +76,7 @@ fn a_refused_feed_hands_over_before_a_token_refresh() {
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_some());
     assert!(started.load(Ordering::Relaxed));
-    write("Eastern Standard Time");
+    write("Synthetic Standard Time");
     let started = AtomicBool::new(false);
     assert!(read("refused", &calendars, &started).is_none());
     assert!(!started.load(Ordering::Relaxed));

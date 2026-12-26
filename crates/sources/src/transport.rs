@@ -181,7 +181,12 @@ impl Transport {
                     true,
                     own_proxy,
                     false,
-                )?;
+                )
+                // `urllib` raises HTTPError for a redirect loop.
+                .map_err(|error| match error.message.as_str() {
+                    "too many redirects" => SourceError::new("HTTPError", error.message),
+                    _ => error,
+                })?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }

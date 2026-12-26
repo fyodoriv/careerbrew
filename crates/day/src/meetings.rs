@@ -122,16 +122,43 @@ fn path_text(path: &str, home: &Path) -> Option<Read> {
 /// text with a byte-order mark, with no whole component, or cut before the
 /// calendar closes. None for a shape only Python reads.
 fn calendar_text(text: String) -> Option<Read> {
-    let begins = |word: &str| {
-        text.split(['\r', '\n']).any(|line| {
-            line.get(..word.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(word))
-        })
-    };
-    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") || cut(&text) {
+    let text = closed(text);
+    let bad_start = text.starts_with('\u{feff}') || !begins(&text, "BEGIN:");
+    if bad_start || !begins(&text, "END:") || cut(&text) {
         return Some(Err("ValueError"));
     }
     plain_ics(&text).then_some(Ok(text))
+}
+
+fn begins(text: &str, word: &str) -> bool {
+    text.split(['\r', '\n']).any(|line| {
+        line.get(..word.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(word))
+    })
+}
+
+/// Python closes a calendar on any `END:` line, so a download cut inside the
+/// last `END:VCALENDAR` line is a whole calendar. This gives it that line.
+fn closed(text: String) -> String {
+    const LAST: &str = "END:VCALENDAR";
+    let tail = text.rsplit(['\r', '\n']).next().unwrap_or_default();
+    let part = tail.len() >= "END:".len()
+        && tail.len() < LAST.len()
+        && LAST
+            .get(..tail.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(tail));
+    let lines = |word: &str| {
+        text.split(['\r', '\n'])
+            .filter(|line| {
+                line.get(..word.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(word))
+            })
+            .count()
+    };
+    if part && lines("BEGIN:") == lines("END:") {
+        return text[..text.len() - tail.len()].to_owned() + LAST + "\r\n";
+    }
+    text
 }
 
 /// A download cut before the calendar closes: more components open than
