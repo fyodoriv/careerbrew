@@ -75,14 +75,14 @@ fn telemetry_send_reaches_a_mapped_ipv4_collector_over_plain_http() {
 
 /// No machine answers here, so the send fails, and not because of plain HTTP.
 #[test]
-fn telemetry_send_tries_a_private_ipv6_collector_over_plain_http() {
+fn telemetry_send_tries_a_silent_ipv6_collector_over_plain_http() {
     use careerbrew_sources::transport::Transport;
 
-    let url = "http://[fd00::1]:9/batch/";
+    let url = "http://[2001:db8::1]:9/batch/";
     let home = telemetry_home();
     let preview = native(
         home.path(),
-        "http://[fd00::1]:9",
+        "http://[2001:db8::1]:9",
         &["telemetry", "send", "--dry-run", "--json"],
     );
     assert!(preview.contains("\"would_send\": true"), "{preview}");
@@ -93,7 +93,7 @@ fn telemetry_send_tries_a_private_ipv6_collector_over_plain_http() {
     assert!(
         refused
             .message
-            .contains("plain HTTP is refused, so fd00::1 "),
+            .contains("plain HTTP is refused, so 2001:db8::1 "),
         "{refused:?}"
     );
 }
@@ -179,22 +179,22 @@ fn reaches(bind: &str, named: &str) {
 
 #[test]
 fn a_bracketed_host_meets_the_allowlist() {
-    let listed = ["fd00::1".to_owned()];
+    let listed = ["2001:db8::1".to_owned()];
     let allowed = |url| http::check_host(url, Some(&listed)).is_ok();
-    assert!(allowed("https://[fd00::1]:8443/batch/"));
-    assert!(allowed("https://[fd00::1]/batch/"));
+    assert!(allowed("https://[2001:db8::1]:8443/batch/"));
+    assert!(allowed("https://[2001:db8::1]/batch/"));
     assert!(allowed("http://[::1]:8000/batch/"));
-    assert!(!allowed("https://[fd00::2]:8443/batch/"));
+    assert!(!allowed("https://[2001:db8::2]:8443/batch/"));
     assert!(!allowed("https://[::1]evil.example/batch/"));
     // Brackets come off an IPv6 address only.
     let names = ["example.com".to_owned()];
     assert!(http::check_host("https://[example.com]/", Some(&names)).is_err());
     assert!(http::check_host("http://[127.0.0.1]/", Some(&[])).is_err());
     assert!(http::check_host("http://[localhost]/", Some(&[])).is_err());
-    let refused = http::check_host("https://[fd00::2]:8443/", Some(&[])).unwrap_err();
+    let refused = http::check_host("https://[2001:db8::2]:8443/", Some(&[])).unwrap_err();
     assert_eq!(
         refused.message,
-        "host fd00::2 is not in the plugin policy allowed_hosts"
+        "host 2001:db8::2 is not in the plugin policy allowed_hosts"
     );
 }
 
