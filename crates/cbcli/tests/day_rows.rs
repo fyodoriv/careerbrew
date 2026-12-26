@@ -271,8 +271,9 @@ fn the_next_step_follows_the_meetings_and_the_work_hours() {
 
 #[test]
 fn watch_once_counts_a_new_note_and_status_shows_it() {
-    let day = Day::new("day-once");
-    // A turn reads the settings `init` writes.
+    let mut day = Day::new("day-once");
+    // A turn reads the settings `init` writes, on the real clock and its zone.
+    day.home.env.retain(|(key, _)| key != "CAREERBREW_NOW");
     std::fs::remove_file(day.home.data.join("settings.yaml")).unwrap();
     day.run(&["init"]);
     day.run(&["work", "note", "feat: x", "--tags", "delivery"]);
