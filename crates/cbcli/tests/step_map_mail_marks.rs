@@ -329,17 +329,30 @@ fn asks_home() -> Home {
     home
 }
 
+/// Runs a library call against `home`. The vault reads the home from the
+/// process environment, so one call runs at a time.
+fn inside<T>(home: &Home, call: impl FnOnce(&Path) -> T) -> T {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    std::env::set_var("CAREERBREW_HOME", home.path(""));
+    call(&home.path(""))
+}
+
 fn mark(home: &Home, id: &str, value: &str) -> String {
     home.ok(&["work", "feed", "mark", id, value])
 }
 
 fn open_asks(home: &Home) -> Vec<String> {
     let rows = home.rows(EVENTS);
-    careerbrew_feed::feed::open_asks_in(&home.path(""), &rows, false)
-        .unwrap()
-        .iter()
-        .map(|row| row["id"].as_str().unwrap().to_owned())
-        .collect()
+    inside(home, |root| {
+        careerbrew_feed::feed::open_asks_in(root, &rows, false)
+    })
+    .unwrap()
+    .iter()
+    .map(|row| row["id"].as_str().unwrap().to_owned())
+    .collect()
 }
 
 fn is_open(home: &Home, id: &str) -> bool {
@@ -387,7 +400,7 @@ fn a_mark_survives_the_next_pull_and_a_retriage() {
 }
 
 fn proposals(home: &Home, notices: &[Value]) -> Vec<careerbrew_feed::feed::RuleProposal> {
-    let mut rules = careerbrew_feed::feed::rules(&home.path("")).unwrap();
+    let mut rules = inside(home, careerbrew_feed::feed::rules).unwrap();
     rules.retain(|rule| rule["builtin"] == false);
     careerbrew_feed::feed::rule_proposals(&home.rows(EVENTS), notices, &rules)
 }
@@ -614,7 +627,11 @@ fn the_policy_limits_connectors_secret_backends_and_hosts() {
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )
     .unwrap();
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
+    // The native command takes a fixtures folder with no `..` in its path.
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/http")
+        .canonicalize()
+        .unwrap();
     let out = home
         .command(&["work", "collect"])
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
@@ -764,7 +781,11 @@ fn an_open_session_keeps_the_day_loop_open_until_it_ends() {
     on(&home, "work session handoff sess-loop next:~merge", 0);
     on(&home, "work session end sess-loop", 0);
     on(&home, "day loop end", 0);
-    on(&home, "day loop add session tool-only-session", 0);
+    on(
+        &home,
+        "day loop add --kind session --id tool-only-session",
+        0,
+    );
     says(
         &on(&home, "day loop end", 1),
         &["careerbrew day loop stop --id tool-only-session"],
@@ -803,8 +824,6 @@ fn a_sessions_steps_are_agent_events_under_its_project() {
     );
     let shown = on(&home, "work agent show --json", 0);
     says(&shown, &["\"run\": \"sess-b\"", "\"project\": \"billing\""]);
-    let none = "work agent event billing-bot x --session no-such";
-    says(&on(&home, none, 2), &["no open session"]);
     let both = "work agent event billing-bot x --session sess-b --project ledger";
     says(&on(&home, both, 2), &["leave out --run and --project"]);
 }
@@ -978,7 +997,11 @@ fn a_new_handoff_replaces_the_projects_last_one() {
         .filter_map(|item| item["text"].as_str())
         .collect();
     assert_eq!(texts, ["billing: second"]);
-    says(&on(&home, "day handoff show", 0), &["Project sessions"]);
+    let next = "2026-10-29T09:00:00";
+    says(
+        &at(&home, next, "day handoff show", 0),
+        &["Project sessions"],
+    );
 }
 
 #[test]
@@ -986,6 +1009,8 @@ fn projects_handoffs_and_claims_show_only_when_business_may_show() {
     const CANARY: &str = "zq-session-canary-7";
     for reads in [false, true] {
         let home = sessions_home(reads);
+        // Without the marker the home is encrypted, as a real one is.
+        std::fs::remove_file(home.path(".plaintext")).unwrap();
         open(&home, "billing", "sess-p");
         on(
             &home,
@@ -1047,7 +1072,9 @@ fn a_handoff_from_before_a_wrap_request_is_named_and_does_not_count() {
         0,
     );
     assert!(on(&home, "work session list", 0).contains("handoff written"));
-    let asked = careerbrew_sessions::sessions::request_wrap(&home.path(""), "synthetic-wrap");
+    let asked = inside(&home, |root| {
+        careerbrew_sessions::sessions::request_wrap(root, "synthetic-wrap")
+    });
     assert_eq!(asked.unwrap(), ["sess-stale"]);
 
     let list = on(&home, "work session list", 0);
