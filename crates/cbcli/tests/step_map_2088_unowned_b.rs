@@ -108,4 +108,10 @@ fn review_names_the_timezone_setting_once_with_no_machine_zone() {
         1,
         "{said}"
     );
+    // A zone that reads gives no line.
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let ran = cmd.arg("review").env("TZ", "Etc/GMT+4").output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(!said.contains("config set timezone"), "{said}");
 }

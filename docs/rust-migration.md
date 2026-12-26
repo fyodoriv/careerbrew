@@ -14965,6 +14965,7 @@ The ladder blocks of one minute and data version share one promotion assessment.
 
 The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
 and named and numeric character references are decoded.
+A comment that holds `--!>` or starts with `>` or `->` still goes to Python, which may end it earlier.
 
 - Hypothesis: these three web cases need no Python.
 - Measurement: the hosted `step_map_d_more` suite.
@@ -15036,3 +15037,19 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A feed import next to an odd project file (#2496)
+
+On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
+Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
+Native now does the same, with one sentence in the place of the traceback.
+Both first forget the notes of events that became personal, and log `work.memory.forget`.
+With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
+A file that cannot be opened and is no folder, such as one with no read permission, still uses Python.
+
+- **Hypothesis**: native gives Python's screen and exit code in these cases.
+- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
+- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
+- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
