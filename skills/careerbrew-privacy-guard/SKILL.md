@@ -7,7 +7,7 @@ description: Keeps the user's personal and business data inside careerbrew's pri
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-1. Run `uv run careerbrew privacy scan --staged` (or without `--staged` for the whole repo). Report findings by path and term id only; never print a term.
+1. Run `careerbrew privacy scan --staged` (or without `--staged` for the whole repo). Report findings by path and term id only; never print a term.
 2. A finding under `private/` means the file must be unstaged: `git restore --staged <path>`.
 3. A term finding means the text must change: replace the term with a neutral phrase, then re-run the scan.
 4. To protect a new name: append it to `private/sensitive-terms.txt` (one per line), or, for company names, to the company plugin's `sensitive-terms.txt`.

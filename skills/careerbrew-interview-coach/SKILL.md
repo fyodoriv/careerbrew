@@ -7,8 +7,8 @@ description: Coaches the user through a specific company's interview loop. Expla
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-1. `uv run careerbrew interview "<company>" --show`. Summarize the loop in one line per step. If it says "shared default loop", offer to research the company with the careerbrew-company-research skill first.
-2. `uv run careerbrew prep check "<company>" --json`. Then walk the `ask` items with the user one by one. Record answers with `careerbrew prep check "<company>" --yes <ids>`.
+1. `careerbrew interview "<company>" --show`. Summarize the loop in one line per step. If it says "shared default loop", offer to research the company with the careerbrew-company-research skill first.
+2. `careerbrew prep check "<company>" --json`. Then walk the `ask` items with the user one by one. Record answers with `careerbrew prep check "<company>" --yes <ids>`.
 3. Work the top 3 gaps in order. For readiness gaps, start `careerbrew drill session` on that topic. For story gaps, interview the user and save each story with `careerbrew prep story "<title>" --competencies a,b --situation ... --action ... --result ...`.
 4. The day before the interview, re-run the prep check. Aim for 80% or more.
 

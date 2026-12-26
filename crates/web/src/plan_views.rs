@@ -337,7 +337,7 @@ pub(crate) fn load_at(
     let root = &ctx.root;
     // The planner's crates read the data folder of the environment.
     if Context::from_env().ok()?.root != *root
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+        || careerbrew_teacher::interview::extra_knowledge_named()
     {
         return None;
     }

@@ -566,6 +566,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reg,
         reason: Default::default(),
     };
+    crate::handover::clear_blame();
     let outcome = (step.run)(name, &parsed, &ctx);
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
@@ -767,4 +768,10 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
     text.chars()
         .next()
         .is_some_and(|c| !(c.is_ascii_whitespace() || "{[\"-0123456789tfnNI\u{feff}".contains(c)))
+}
+
+/// The one answer for a proxy setting that a `urllib`-like read cannot use,
+/// without its value (#2274).
+pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
+    format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
 }

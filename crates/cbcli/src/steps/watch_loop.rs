@@ -60,11 +60,16 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
-            "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            "telemetry_consent" => {
+                matches!(value, Canon::Str(v) if matches!(v.as_str(), "unset" | "yes" | "no"))
+            }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
             "run_pages" => matches!(value, Canon::Bool(_)),
-            "work_steps" | "feed_tool_sources" => text_list(value),
+            "work_steps" => matches!(value, Canon::List(items) if items
+                .iter()
+                .all(|i| matches!(i, Canon::Str(_) | Canon::Map(_)))),
+            "feed_tool_sources" => text_list(value),
             other => daily_setting(other, value),
         };
         typed && refresh::GAP_KEYS.contains(&name.as_str())
@@ -300,6 +305,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let results = root.join(format!("day/{today}.jsonl"));
     if root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
+        || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
         return work_turn(ctx, &vault, &examples);
@@ -702,6 +708,9 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The projects and the record of their memory files.
+        || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
+        || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
@@ -1028,6 +1037,10 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
+            // A checkout without `src/` has no Python code to break (#2244).
+            if !dir.is_dir() {
+                return true;
+            }
             let mut cmd = Command::new(python);
             cmd.args(["-c", CHECK]).arg(dir);
             cmd

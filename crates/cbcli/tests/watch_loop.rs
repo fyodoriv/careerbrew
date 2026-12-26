@@ -612,12 +612,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
                 ("day/pm-resets.json", "{\"sample\": 5}".to_owned()),
             ],
         ),
-        // The key is not on this machine: the file is whole, so the turn
-        // must not call it damaged. Python says to restore the key.
-        (
-            "a sealed task list with no key",
-            vec![("work/tasks.yaml", "CBV1\nsample\n".to_owned())],
-        ),
         (
             "daily job scan with a broken record",
             vec![
@@ -1584,4 +1578,62 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
         .filter(|key| !served.contains(&format!("\"{key}\"")) && !HANDED_OVER.contains(key))
         .collect();
     assert!(forgotten.is_empty(), "{forgotten:?}");
+    // The day log of a turn reads the settings too: each name is one it
+    // reads or one in its `UNREAD` list.
+    let loader = read("crates/day/src/loader.rs");
+    let known = section(&loader, "const UNREAD: &[&str] = &[", "];")
+        + &section(&loader, "match key.as_str() {", "k if UNREAD.contains");
+    let unknown: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !known.contains(&format!("\"{key}\"")))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+}
+
+/// The values `config set` writes that once handed each work turn over: the
+/// job drill order, the last funnel, a `/work` step as a mapping, and an
+/// unanswered telemetry question (#1835).
+#[test]
+fn a_work_turn_serves_list_and_step_settings() {
+    let home = Home::new();
+    home.write(
+        "work/tasks.yaml",
+        "- id: t1\n  title: Sample\n  status: open\n",
+    );
+    let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+    home.write(
+        "settings.yaml",
+        &(settings
+            + "jobs_weakest_first:\n- coding\njobs_last_funnel:\n- 4\n- 2\n- 1\n- 0\n\
+               work_steps:\n- sample-step\n- name: other-step\n  run: 'true'\n\
+               telemetry_consent: unset\n"),
+    );
+    home.turn();
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    assert_eq!(home.cycles(), 1);
+}
+
+/// A sealed file on a machine with no key is whole, so the turn hands over
+/// and Python says to restore the key.
+#[test]
+fn a_turn_hands_over_a_sealed_file_with_no_key() {
+    let home = Home::new();
+    let data = home.data();
+    let key = home.dir.path().join("other.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    let tasks = data.join("work/tasks.yaml");
+    fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    store
+        .write_text(&tasks, "- id: t1\n  title: Sample\n")
+        .unwrap();
+    home.write(".plaintext", "");
+    fs::remove_file(&key).unwrap();
+    let sealed = fs::read(&tasks).unwrap();
+    assert!(sealed.starts_with(careerbrew_vault::MAGIC));
+    home.turn();
+    assert_eq!(home.python_starts().len(), 1);
+    assert_eq!(fs::read(&tasks).unwrap(), sealed);
+    assert!(!data.join("day/log-2026-12-03.md").exists());
 }

@@ -1267,6 +1267,33 @@
       "served": true,
       "start": "a06ef67f6873c9e340f497e8ee8b8f4e5377531f65e7b498c2d4e5e8a2b10894"
     },
+    "day_inbox_expires_on_a_review_with_no_time#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-no-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1190 85633d613f95aca6",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "work/feed/events.jsonl 110 19dcd3d6dfd73647"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "e98532c86b71a68920a55aa5b825c346b821c15d8de308bee9e49f2a33588917"
+    },
     "day_inbox_hands_over_summaries_and_marked_rows#0": {
       "args": [
         "day",
@@ -1360,6 +1387,30 @@
       },
       "served": false,
       "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
+    },
+    "day_inbox_ignores_connectors_that_give_no_links#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox slack connector",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 70 b9bf15585289ec56",
+          "work/connectors.yaml 55 a5f69986d8a8352d"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "13444b56a489c058f3750786e0b7f4b5ea5d3a02b86b6457e9165e8f9b3f5eb3"
     },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
@@ -1612,6 +1663,53 @@
       "served": true,
       "start": "8d38d522a6875565f415e99aad09bbd407c5bdc9eb4e52fd5bfe263d049a73e5"
     },
+    "day_inbox_keeps_brought_back_items_and_drops_old_marks#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1034 8ff72cb760974c62",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 126 2886a73797adb62d",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "2d62532e7eb499d2c6a65aa72bce70d60f87cb0cb55f16eb628125f6a98c69bc"
+    },
+    "day_inbox_keeps_brought_back_items_and_drops_old_marks#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-mark-gone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1014 4798b9d16343101b",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 94 d5bfee2a3f2338f8"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0ad63e27bbc41e30e78899e06b7fde5ac9a91fc9faaf40ce43be48c294f4d733"
+    },
     "day_inbox_matches_python#0": {
       "args": [
         "day",
@@ -1791,6 +1889,114 @@
       },
       "served": true,
       "start": "2a58eb7f8e27bf9ae907bc65ae2601cd5cb4356145992fc9bbf6e26074d2f0e2"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-bad-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 124 7191b503cb794a97"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "faaf238e2e11e15ec5ecf65e86c7fea659346fe263246c242df3c9647aec6522"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-number-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 119 e4edf07e5b1884b7"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "3b03f6ca99c9668db26d0017924d95877f1d1d488646cdab73a354466a6e66d1"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-local-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 139 c324c9ff01934204"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true,
+      "start": "f3abb0db7c5cd144966029d86dfd94f4414c6c1dedfb3daa29aacee8f6ba6c02"
+    },
+    "day_inbox_reads_other_signal_times_as_python_does#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-review-old-local-time",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 0;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1681",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/suggestions.jsonl 186 22db860ace6259ac",
+          "plugins.lock.json 80 10f5a63fee24bf97",
+          "plugins/demo/careerbrew-plugin.yaml 24 42345fc2d7792bd2",
+          "settings.yaml 26 18420f561acccad8",
+          "work/feed/events.jsonl 139 4ab379f77e19c002"
+        ],
+        "stdout": "proposal plugin-94ff305d      plugin  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0aa3307179952aa637b70c2083ede4a1ecc5bc8d795d23c7c26a2b26792f0b10"
     },
     "day_inbox_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -7466,7 +7672,7 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false,
+      "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {

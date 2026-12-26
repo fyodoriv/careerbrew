@@ -19,6 +19,11 @@ path = "src/main.rs"
 name = "review-github-inventory"
 path = "src/bin/review-github-inventory.rs"
 
+# The measure command of a sponsors bet (#2245): the native launcher puts it on the PATH.
+[[bin]]
+name = "careerbrew-sponsors-count"
+path = "src/bin/careerbrew-sponsors-count.rs"
+
 [dependencies]
 careerbrew-setup = { path = "../setup" }
 careerbrew-vault = { path = "../vault" }
