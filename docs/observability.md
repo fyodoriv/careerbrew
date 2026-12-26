@@ -386,3 +386,11 @@ a web request with no reachable handler do not count. Logging off leaves
 no observations. A failed hand-over log write also leaves a gap and
 does not stop dispatch. Starting the Rust CLI directly skips the console
 counter. A zero only describes the recorded window.
+
+### Native checkup pages (#2463)
+
+- **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
+- **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
+- **Success**: 0 live interpreter calls for reports and 0 failing checkup cases.
+- **Pivot**: At 1 page, privacy or exit-code mismatch, separate the affected case before rollout.
+- **Anchor**: [Repository checkup migration, 2026](https://github.com/fyodoriv/careerbrew/issues/2463).
