@@ -1872,7 +1872,9 @@ fn public_cards() {
     ];
     same(cards("cards-gate", &[], &files, "cards public-check"));
 
-    let mut quiet = cards("cards-no-jobs-folder", &one, &[], PUBLISH);
+    // The last probe shows that the check sees a `jobs` folder when there is one.
+    let script = format!("{PUBLISH}\n!exists $D/jobs\n!write jobs/.keep x\n!exists $D/jobs");
+    let mut quiet = cards("cards-no-jobs-folder", &one, &[], &script);
     quiet.errors = true;
     same(quiet);
 
@@ -1946,6 +1948,10 @@ fn legacy(extra: Value) -> Value {
     account
 }
 
+/// A keychain that has no `careerbrew.graph` item.
+const NO_STATIC_TOKEN: &str =
+    "case \"$*\" in *careerbrew.graph*) exit 44 ;; esac\necho synthetic-token";
+
 fn mail(name: &str, accounts: &[Value], connectors: &str, script: &str) -> Flow {
     let accounts = json!({"accounts": accounts}).to_string();
     let files = [
@@ -2018,7 +2024,9 @@ fn outlook_connector() {
         DEVICE,
         "mail scan",
     )
-    .env("CAREERBREW_HTTP_FIXTURES", "$R/fx");
+    .env("CAREERBREW_HTTP_FIXTURES", "$R/fx")
+    // Only the device sign-in token exists: a read of the old account fails.
+    .env("tool:security", NO_STATIC_TOKEN);
     once.files.extend([
         (
             "$R/fx/login.microsoftonline.com/organizations_oauth2_v2.0_token.json".into(),
@@ -2030,6 +2038,17 @@ fn outlook_connector() {
         ),
     ]);
     same(once);
+    // The control: the old account alone reads the missing token.
+    same(
+        mail(
+            "mail-static-token-missing",
+            &[legacy(json!({}))],
+            r#"{"connectors": []}"#,
+            "mail scan",
+        )
+        .env("CAREERBREW_HTTP_FIXTURES", "<repo>/tests/fixtures/http")
+        .env("tool:security", NO_STATIC_TOKEN),
+    );
     for (name, other) in [
         ("other-token", json!({"token": "env:CB_OTHER_MAIL"})),
         (
