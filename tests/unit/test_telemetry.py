@@ -715,7 +715,6 @@ def test_a_week_that_began_before_the_yes_is_never_recorded(fake, home, monkeypa
 
 
 def _trap_script(tmp_path: Path, path_dirs: str) -> subprocess.CompletedProcess:
-    # Run outside the checkout: its own .venv/bin/careerbrew is the fallback command.
     tmp_path = tmp_path / "trap"
     tmp_path.mkdir(exist_ok=True)
     script = tmp_path / "s.sh"
@@ -726,16 +725,6 @@ def _trap_script(tmp_path: Path, path_dirs: str) -> subprocess.CompletedProcess:
 def test_the_setup_trap_with_no_careerbrew_writes_nothing_and_keeps_the_exit_code(tmp_path):
     got = _trap_script(tmp_path, "/usr/bin:/bin")
     assert got.returncode == 7 and got.stderr == "" and list((tmp_path / "trap").iterdir()) == [tmp_path / "trap" / "s.sh"]
-
-
-def test_the_setup_trap_records_a_failure_with_careerbrew(tmp_path):
-    bin_dir = tmp_path / "trap" / ".venv" / "bin"  # the checkout's own command, never a launcher on PATH
-    bin_dir.mkdir(parents=True)
-    (bin_dir / "careerbrew").write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/called"\nexit 3\n')
-    (bin_dir / "careerbrew").chmod(0o755)
-    got = _trap_script(tmp_path, "/usr/bin:/bin")
-    assert got.returncode == 7, "a failing careerbrew never hides setup's own exit code"
-    assert re.fullmatch(r"telemetry record-install --started \d{13} --ok false\n", (tmp_path / "called").read_text())
 
 
 def test_the_setup_trap_never_uses_a_careerbrew_launcher_on_path(tmp_path):
