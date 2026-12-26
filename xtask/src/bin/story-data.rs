@@ -43,6 +43,8 @@ fn run(args: &[&str]) -> Result<bool, String> {
                 value => println!("{value}"),
             }
         }
+        // Every file holds the empty term: a leak check with an unset variable would pass.
+        ["has", ""] => return Err("has needs a term".into()),
         ["cat" | "write" | "has", target] => {
             let root = variable("CAREERBREW_HOME")?;
             let key_file = variable("CAREERBREW_KEY_FILE")?;
@@ -74,10 +76,7 @@ fn run(args: &[&str]) -> Result<bool, String> {
                             .read_bytes(&path, false)
                             .map_err(|_| format!("cannot read {}", path.display()))?
                             .unwrap_or_default();
-                        if bytes
-                            .windows(target.len().max(1))
-                            .any(|w| w == target.as_bytes())
-                        {
+                        if bytes.windows(target.len()).any(|w| w == target.as_bytes()) {
                             return Ok(true);
                         }
                     }
@@ -103,4 +102,12 @@ fn input() -> Result<String, String> {
         .read_to_string(&mut text)
         .map_err(|e| e.to_string())?;
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn has_refuses_an_empty_term() {
+        assert_eq!(super::run(&["has", ""]), Err("has needs a term".into()));
+    }
 }

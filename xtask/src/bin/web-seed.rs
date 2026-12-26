@@ -3,8 +3,8 @@
 //! `web-seed <fixtures folder>`; `tests/e2e/web-seed-and-serve.sh` sets the
 //! environment, runs this, then serves. Each step is one `careerbrew` command,
 //! run by the release program. Python runs a step only when the program hands
-//! it over (exit 64), when there is no release build, or with
-//! `CAREERBREW_NATIVE=off`.
+//! it over (exit 64), when there is no release build (not on CI: the seed
+//! stops there), or with `CAREERBREW_NATIVE=off`.
 
 use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
@@ -65,6 +65,13 @@ impl Seed {
     fn run(&self, argv: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(), String> {
         let native = self.repo.join("target/release/careerbrew-native");
         let python_only = std::env::var("CAREERBREW_NATIVE").as_deref() == Ok("off");
+        let on_ci = std::env::var("CI").as_deref() == Ok("true");
+        if !python_only && on_ci && !native.is_file() {
+            return Err(format!(
+                "no release program at {}: on CI the seed does not run on Python instead (scripts/build-native.sh)",
+                native.display()
+            ));
+        }
         let mut done = None;
         if !python_only && native.is_file() {
             let out = call(&native, argv, stdin, env)?;
@@ -164,6 +171,20 @@ fn moved_asks(text: &str, day: NaiveDate) -> Result<String, String> {
     Ok(out)
 }
 
+/// `review` saves a report. For the pictures (`CAREERBREW_VISUAL_SEED=1`, set
+/// by the visual config only) the watcher's measure is pinned first.
+fn review_step(
+    home: &Path,
+    visual: Option<&str>,
+    key_file: Option<&Path>,
+    review: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if visual == Some("1") {
+        pin_watcher_cpu(home, key_file.ok_or("CAREERBREW_KEY_FILE is not set")?)?;
+    }
+    review()
+}
+
 /// Pin the watcher's measure before the saved Reports data reads it, and keep
 /// the other fields of its state.
 fn pin_watcher_cpu(home: &Path, key_file: &Path) -> Result<(), String> {
@@ -207,7 +228,9 @@ fn seed(home: &Path, fix: &Path) -> Result<(), String> {
     // career-ops evaluation reports (docs/career-ops.md): the strategy and the
     // Command center rank them by score.
     let reports = home.join("career-ops/reports");
-    std::fs::create_dir_all(&reports).map_err(fail)?;
+    // A home with reports already is a used one: stop.
+    std::fs::create_dir_all(home.join("career-ops")).map_err(fail)?;
+    std::fs::create_dir(&reports).map_err(|e| format!("{}: {e}", reports.display()))?;
     for (num, company, role, score) in SEED_REPORTS {
         let slug = company.to_lowercase();
         let text = format!("# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{slug}/{num}\n**Score:** {score}/5\n**Decision:** Apply\n");
@@ -396,12 +419,11 @@ fn seed(home: &Path, fix: &Path) -> Result<(), String> {
     let asks = std::fs::read_to_string(fix.join("feed/web-asks.jsonl")).map_err(fail)?;
     s.run(&["work", "feed", "add", "-"], &moved_asks(&asks, day)?, &[])?;
     s.cb(&["day", "plan"])?; // run pages for the Reports view; review's is the newest
-    if std::env::var("CAREERBREW_VISUAL_SEED").as_deref() == Ok("1") {
-        let key_file =
-            std::env::var_os("CAREERBREW_KEY_FILE").ok_or("CAREERBREW_KEY_FILE is not set")?;
-        pin_watcher_cpu(home, Path::new(&key_file))?;
-    }
-    s.cb(&["review"])?;
+    let visual = std::env::var("CAREERBREW_VISUAL_SEED").ok();
+    let key_file = std::env::var_os("CAREERBREW_KEY_FILE").map(PathBuf::from);
+    review_step(home, visual.as_deref(), key_file.as_deref(), || {
+        s.cb(&["review"])
+    })?;
     // A synthetic local speech-to-text.
     s.cb(&[
         "config",
@@ -436,6 +458,30 @@ mod tests {
             moved_asks(asks, day).unwrap(),
             "{\"id\": \"a\", \"at\": \"2026-10-19T16:30:00\"}\n{\"id\": \"b\", \"at\": \"2026-10-21T08:15:00\"}\n"
         );
+    }
+
+    #[test]
+    fn only_the_visual_seed_pins_the_measure_and_it_does_so_before_review() {
+        for (visual, expected) in [(Some("1"), 120), (Some("0"), 780), (None, 780)] {
+            let folder = tempfile::tempdir().unwrap();
+            let home = folder.path().join("data");
+            let key_file = folder.path().join("key");
+            let key = |create| key_for_data(&home, &key_file, create);
+            let store = Store::new(&home, true, &key);
+            std::fs::create_dir_all(home.join("day")).unwrap();
+            let path = home.join("day/watch.json");
+            store
+                .write_text(&path, r#"{"cpu_history": [780]}"#)
+                .unwrap();
+            let mut seen = None;
+            review_step(&home, visual, Some(&key_file), || {
+                seen = store.read_text(&path, None, false).unwrap();
+                Ok(())
+            })
+            .unwrap();
+            let state: Value = serde_json::from_str(&seen.unwrap()).unwrap();
+            assert_eq!(state["cpu_history"], json!([expected]), "{visual:?}");
+        }
     }
 
     #[test]

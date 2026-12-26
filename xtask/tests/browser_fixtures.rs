@@ -264,13 +264,18 @@ print(json.dumps(result),file=sys.stderr)"#,
 
 #[test]
 fn web_seed_refuses_an_unmarked_home_before_any_write() {
-    for entry in ["native", "next-step", "shell"] {
+    for entry in ["native", "next-step", "shell", "web-seed"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let records = dir.join("synthetic");
         fs::create_dir(&records).unwrap();
         fs::write(records.join("sentinel"), "unchanged").unwrap();
-        let mut cmd = if entry == "shell" {
+        let mut cmd = if entry == "web-seed" {
+            let mut seed = command(dir, env!("CARGO_BIN_EXE_web-seed"));
+            seed.arg(root().join("tests/fixtures"))
+                .env("CAREERBREW_NOW", "2026-10-19T09:00");
+            seed
+        } else if entry == "shell" {
             let mut shell = command(dir, "/bin/bash");
             shell.arg(root().join("tests/e2e/web-seed-and-serve.sh"));
             shell
@@ -301,4 +306,12 @@ fn web_seed_refuses_an_unmarked_home_before_any_write() {
             "unchanged"
         );
     }
+}
+
+/// The pictures draw the pinned watcher measure; the functional tests keep the measured one.
+#[test]
+fn only_the_visual_config_asks_for_the_visual_seed() {
+    let config = |name: &str| fs::read_to_string(root().join("web").join(name)).unwrap();
+    assert!(config("playwright.visual.config.ts").contains(r#"CAREERBREW_VISUAL_SEED: "1""#));
+    assert!(!config("playwright.config.ts").contains("CAREERBREW_VISUAL_SEED"));
 }

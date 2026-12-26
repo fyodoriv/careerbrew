@@ -322,6 +322,7 @@ export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NAT
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'
+env | sed -n 's/^CAREERBREW_WEB_SEED_BIN=//p'
 ROOT="$TMPDIR"
 export HOME=synthetic-browser-home
 client_home="$(cb where)"
@@ -331,7 +332,8 @@ client_home="$(cb where)"
         0,
     );
     let lines: Vec<_> = out.lines().collect();
-    assert_eq!(lines.len(), 3, "{out}");
+    assert_eq!(lines.len(), 4, "{out}");
+    assert_eq!(lines[3], dir.join("built/debug/web-seed").to_str().unwrap());
     assert!(lines[0].starts_with(&format!("{}/", lines[1])));
     // The story builds the helper before Playwright starts its 180 s clock (#2003).
     let helper = dir.join("built/debug/live-health-fixture");
@@ -591,14 +593,13 @@ fn seeded_launcher_honors_both_backends() {
             r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
         );
         stub(&tools.join("careerbrew"), "echo python");
-        stub(&dir.join("fake/cargo"), "exit 0");
-        stub(&dir.join("story-source/target/debug/web-seed"), "exit 0");
+        // The prebuilt seed: with it the launcher runs no cargo, and this PATH has none.
+        let seed = dir.join("prebuilt/web-seed");
+        stub(&seed, "exit 0");
         let (out, _) = run(
             cmd.env_remove("CAREERBREW_HOME")
-                .env(
-                    "PATH",
-                    format!("{}:/usr/bin:/bin", dir.join("fake").display()),
-                )
+                .env("PATH", "/usr/bin:/bin")
+                .env("CAREERBREW_WEB_SEED_BIN", &seed)
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,

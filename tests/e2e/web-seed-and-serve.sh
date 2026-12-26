@@ -19,10 +19,15 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
-# Built here, under the caller's HOME: cargo does not run under the made-up one below.
-(cd "$ROOT" && cargo build --quiet --locked -p careerbrew-xtask --bin web-seed) >&2
-target="${CARGO_TARGET_DIR:-target}"
-[[ $target == /* ]] || target="$ROOT/$target"
+# A story passes the built seed in CAREERBREW_WEB_SEED_BIN: its server can have a made-up HOME, where cargo
+# must not run. Without it, build here, under the caller's HOME.
+seed="${CAREERBREW_WEB_SEED_BIN:-}"
+if [[ -z "$seed" ]]; then
+  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-xtask --bin web-seed) >&2
+  target="${CARGO_TARGET_DIR:-target}"
+  [[ $target == /* ]] || target="$ROOT/$target"
+  seed="$target/debug/web-seed"
+fi
 # Seeder/server process scope only: the parent browser keeps its HOME and cached browser binaries.
 export HOME="${CAREERBREW_CLIENT_HOME:-$(dirname "$CAREERBREW_HOME")/client-home}"
 mkdir -p "$HOME"
@@ -34,7 +39,7 @@ export XDG_STATE_HOME="$HOME/.local/state"
 export CAREERBREW_LLM=off CAREERBREW_NOTIFY=off CAREERBREW_NOW="${CAREERBREW_NOW:-2026-10-19T09:00}"
 export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAREERBREW_PAIR_KEY_FILE="${CAREERBREW_PAIR_KEY_FILE:-$CAREERBREW_HOME/../pair}" CAREERBREW_BACKUP_DIRS="${CAREERBREW_BACKUP_DIRS:-$CAREERBREW_HOME/../backups}"
 # The data: one careerbrew command per step (xtask/src/bin/web-seed.rs).
-"$target/debug/web-seed" "$FIX"
+"$seed" "$FIX"
 # US-126: exercise the real Actions handler without starting a job-board scan.
 export CAREERBREW_CAREER_OPS_DIR="$HOME/career-ops-code"
 mkdir -p "$CAREERBREW_CAREER_OPS_DIR" "$HOME/bin"
