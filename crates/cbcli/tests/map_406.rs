@@ -189,6 +189,11 @@ fn a_direct_action_reaches_the_results_and_the_today_view() {
             .contains("Resolved synthetic outage"),
         "{today}"
     );
+    let (code, out, err) = fx.run(&["day", "log"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let log = std::fs::read_to_string(fx.root().join("day/log-2026-11-05.md")).unwrap();
+    let done = log.split("## Plan").next().unwrap();
+    assert!(done.contains("Resolved synthetic outage"), "{log}");
 }
 
 #[test]

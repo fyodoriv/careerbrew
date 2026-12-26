@@ -48,7 +48,6 @@ use std::time::Duration;
 mod start;
 pub(in crate::steps) use start::evidence_source;
 pub use start::run_watcher;
-pub use start::suggestion_popup;
 pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
@@ -815,7 +814,12 @@ fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     let answers = answers_as_careerbrew(port);
     // SAFETY: getuid has no preconditions.
     let user = unsafe { libc::getuid() }.to_string();
-    let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+    let mut mine = owned();
+    // No answer can be a lookup that failed or timed out: ask once more (#2398).
+    if mine.is_empty() {
+        mine = owned();
+    }
     let (ours, others): (Vec<i64>, Vec<i64>) = holders
         .into_iter()
         .partition(|pid| (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid));
