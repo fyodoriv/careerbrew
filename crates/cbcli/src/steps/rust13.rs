@@ -1593,7 +1593,17 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
         emit(
             ctx,
             "work.feed.mark",
-            &[("action", Field::Id(value)), ("status", Field::Id("ok"))],
+            &[
+                (
+                    "action",
+                    Field::Id(match value {
+                        "ask" => "ask",
+                        "not-ask" => "not-ask",
+                        _ => "done",
+                    }),
+                ),
+                ("status", Field::Id("ok")),
+            ],
         );
     } else {
         if let Err(e) = feed::mark_personal(root, id, personal) {

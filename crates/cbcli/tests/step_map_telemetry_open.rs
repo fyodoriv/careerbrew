@@ -715,7 +715,12 @@ fn program() -> Vec<String> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|x| x == "rs") {
+            } else if path.extension().is_some_and(|x| x == "rs")
+                // Fixture programs deliberately construct private examples.
+                && !path.ends_with("vault/src/synthetic.rs")
+                && !path.ends_with("live/src/synthetic.rs")
+                && !path.ends_with("exercise-fixture-runner.rs")
+            {
                 texts.push(fs::read_to_string(path).unwrap());
             }
         }
@@ -732,6 +737,164 @@ fn literals<'a>(text: &'a str, before: &str) -> impl Iterator<Item = &'a str> {
     })
 }
 
+// Only accept literal results, including both branches of a choice and
+// the string constructors used by the CLI and web event writers.
+fn fixed_action(expr: &syn::Expr, found: &mut std::collections::BTreeSet<String>) -> bool {
+    use syn::Expr;
+    match expr {
+        Expr::Lit(lit) => {
+            let syn::Lit::Str(id) = &lit.lit else {
+                return false;
+            };
+            let id = id.value();
+            if !careerbrew_reports::allowlists::ACTIONS.contains(&id.as_str()) {
+                return false;
+            }
+            found.insert(id);
+            true
+        }
+        Expr::Call(call) if call.args.len() == 1 => {
+            string_constructor(&call.func) && fixed_action(&call.args[0], found)
+        }
+        Expr::MethodCall(call) if call.method == "into" && call.args.is_empty() => {
+            fixed_action(&call.receiver, found)
+        }
+        Expr::If(choice) => {
+            fixed_block(&choice.then_branch, found)
+                && choice
+                    .else_branch
+                    .as_ref()
+                    .is_some_and(|(_, other)| fixed_action(other, found))
+        }
+        Expr::Block(block) => fixed_block(&block.block, found),
+        Expr::Match(choice) => choice.arms.iter().all(|arm| fixed_action(&arm.body, found)),
+        _ => false,
+    }
+}
+
+fn fixed_block(block: &syn::Block, found: &mut std::collections::BTreeSet<String>) -> bool {
+    matches!(block.stmts.as_slice(), [syn::Stmt::Expr(value, None)] if fixed_action(value, found))
+}
+
+// Walk token groups so macro arguments (vec! and json!) are inspected too.
+// Ignore comments, string contents and similarly named non-event records.
+fn check_emissions(
+    stream: proc_macro2::TokenStream,
+    inside: bool,
+    found: &mut std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    use proc_macro2::{Delimiter, TokenTree};
+    let tokens: Vec<_> = stream.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        let TokenTree::Group(group) = token else {
+            continue;
+        };
+        let previous = |n| {
+            i.checked_sub(n)
+                .and_then(|j| tokens.get(j))
+                .filter(|t| !matches!(t, TokenTree::Group(_)))
+                .map(ToString::to_string)
+        };
+        let name = previous(1).unwrap_or_default();
+        let call = group.delimiter() == Delimiter::Parenthesis
+            && (name == "emit" || name.starts_with("emit_") || name == "event");
+        let staged = (name == "push" && previous(3).as_deref() == Some("events"))
+            || (name == "Some" && previous(3).as_deref() == Some("event"))
+            || (name == "!"
+                && previous(2).as_deref() == Some("vec")
+                && (previous(4).as_deref() == Some("events")
+                    || (previous(4).as_deref() == Some("fields")
+                        && previous(3).as_deref() == Some(":"))
+                    || (group.stream().to_string().starts_with("(\"action\",")
+                        && previous(4).as_deref() == Some("fields"))));
+        if inside && matches!(group.delimiter(), Delimiter::Parenthesis | Delimiter::Brace) {
+            let mut parts = group.stream().into_iter();
+            while let Some(token) = parts.next() {
+                let TokenTree::Literal(key) = token else {
+                    continue;
+                };
+                let Ok(key) = syn::parse_str::<syn::LitStr>(&key.to_string()) else {
+                    continue;
+                };
+                let sep = if group.delimiter() == Delimiter::Brace {
+                    ':'
+                } else {
+                    ','
+                };
+                if !matches!(parts.next(),Some(TokenTree::Punct(p)) if p.as_char()==sep) {
+                    continue;
+                }
+                let value: proc_macro2::TokenStream = parts
+                    .by_ref()
+                    .take_while(|t| !matches!(t,TokenTree::Punct(p) if p.as_char()==','))
+                    .collect();
+                let key = key.value();
+                if key == "action" {
+                    if !syn::parse2(value.clone()).is_ok_and(|expr| fixed_action(&expr, found)) {
+                        return Err(format!("dynamic or unknown action: {value}"));
+                    }
+                } else if text_field(&key, &value) && !allowed_text(&key) {
+                    return Err(format!("unapproved text field {key}: {value}"));
+                }
+                if sep == ',' {
+                    break;
+                }
+            }
+        }
+        check_emissions(group.stream(), inside || call || staged, found)?;
+    }
+    Ok(())
+}
+
+fn string_constructor(func: &syn::Expr) -> bool {
+    let syn::Expr::Path(path) = func else {
+        return false;
+    };
+    let name = path.path.segments.last().unwrap().ident.to_string();
+    [
+        "Id", "Str", "str", "S", "Text", "quoted", "quote", "text", "s", "key", "ckey",
+    ]
+    .contains(&name.as_str())
+}
+
+fn text_field(key: &str, value: &proc_macro2::TokenStream) -> bool {
+    use syn::Expr;
+    match syn::parse2::<Expr>(value.clone()) {
+        Ok(Expr::Lit(lit)) => matches!(lit.lit, syn::Lit::Str(_)),
+        Ok(Expr::Call(call)) => string_constructor(&call.func),
+        Ok(Expr::Macro(_) | Expr::If(_) | Expr::Match(_)) => true,
+        // Bare variables have no type at the call site. Only the known
+        // counters and booleans can use that form without a text key.
+        Ok(Expr::Path(_) | Expr::Reference(_)) => !matches!(
+            key,
+            "ms" | "duration_ms"
+                | "hours"
+                | "share"
+                | "score"
+                | "live"
+                | "changed"
+                | "unknown"
+                | "failed"
+                | "interval"
+                | "closed"
+                | "open"
+                | "fast_forwarded"
+                | "not_touched"
+                | "traps"
+                | "ok"
+                | "prs"
+                | "questions"
+        ),
+        _ => false,
+    }
+}
+
+fn allowed_text(key: &str) -> bool {
+    use careerbrew_setup::value::{from_canon, to_canon};
+    let probe = json!({(key): "webroute"});
+    from_canon(&careerbrew_vault::events::clean(&to_canon(&probe)).unwrap()) == probe
+}
+
 #[test]
 fn command_and_action_ids_survive_the_log_and_the_sender() {
     use careerbrew_reports::{allowlists, telemetry};
@@ -744,18 +907,25 @@ fn command_and_action_ids_survive_the_log_and_the_sender() {
         assert!(name == "start" || names.contains(name), "{name}");
     }
     let mut actions = std::collections::BTreeSet::new();
+    for bad in [
+        r#"emit(ctx, "work.project", &[("action", name)]);"#,
+        r#"emit_json(ctx, "work.project", &[("action", quoted("private"))]);"#,
+        r#"emit(root, "work.session", json!({"title":"private"}));"#,
+        r#"emit(ctx, "work.project", &[("title", name)]);"#,
+    ] {
+        assert!(
+            check_emissions(bad.parse().unwrap(), false, &mut actions).is_err(),
+            "{bad}"
+        );
+    }
     for text in program() {
-        for before in [
-            "(\"action\", quoted(",
-            "(\"action\", quote(",
-            "(\"action\", Field::Id(",
-            "(\"action\", J::str(",
-            "(\"action\", F::S(",
-        ] {
-            actions.extend(literals(&text, before).map(str::to_owned));
+        if text.contains("emit") || text.contains("event") {
+            check_emissions(text.parse().unwrap(), false, &mut actions).unwrap();
         }
     }
-    for id in ["add", "set", "remove", "import"] {
+    for id in [
+        "add", "set", "remove", "import", "update", "handoff", "close",
+    ] {
         assert!(actions.contains(id), "{id}");
     }
     for action in actions {

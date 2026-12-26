@@ -871,21 +871,21 @@ impl Refresh {
         } else {
             with_lock(&ctx.root, write).ok()?
         };
-        let event = |action: &str, count: usize| {
+        let event = |refresh: bool, count: usize| {
             emit_json(
                 ctx,
                 "work.project",
                 &[
-                    ("action", quoted(action)),
+                    ("action", quoted(if refresh { "refresh" } else { "check" })),
                     ("count", count.to_string()),
                     ("status", quoted("ok")),
                 ],
             );
         };
         for hits in &checks {
-            event("check", *hits);
+            event(false, *hits);
         }
-        event("refresh", refreshed);
+        event(true, refreshed);
         Some((every, refreshed, proposed))
     }
 }

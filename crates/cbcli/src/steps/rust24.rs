@@ -2530,7 +2530,6 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let stamp = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let action = if inactive { "archive" } else { "unarchive" };
     let out = |status| {
         match command {
         "work.project.archive" => format!("{name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {name})\n"),
@@ -2567,7 +2566,13 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(Change::Save {
                     yaml: save_yaml(&every)?,
                     out: out(""),
-                    event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
+                    event: Some(vec![
+                        (
+                            "action",
+                            quoted(if inactive { "archive" } else { "unarchive" }),
+                        ),
+                        ("status", quoted("ok")),
+                    ]),
                 });
             }
             "promise" => {
@@ -2636,7 +2641,13 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(Change::Save {
             yaml: save_yaml(&every)?,
             out: out(status),
-            event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
+            event: Some(vec![
+                (
+                    "action",
+                    quoted(if inactive { "archive" } else { "unarchive" }),
+                ),
+                ("status", quoted("ok")),
+            ]),
         })
     })
 }
