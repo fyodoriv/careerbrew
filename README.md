@@ -11,7 +11,7 @@ Install or update careerbrew on this machine by following https://github.com/fyo
 The agent explains the plan, asks one round of questions (use or contribute, the machine's role, plugins), installs, fixes what the doctor finds, and starts careerbrew with you. Without an agent, set it up in one line (safe to run again; it ends with the doctor):
 
 ```bash
-[ -d ~/apps/careerbrew ] || git clone https://github.com/fyodoriv/careerbrew.git ~/apps/careerbrew; cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/doctor.sh
+[ -d ~/apps/careerbrew ] || git clone https://github.com/fyodoriv/careerbrew.git ~/apps/careerbrew; cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/install-launcher.sh && scripts/doctor.sh
 ```
 
 ## Use cases
@@ -37,7 +37,7 @@ See the [ranked feature guide](docs/features.md) for what to use first, what eac
 - **One main command (`/work`):** `careerbrew day run --json` prints `mode`, the tracks `/work` runs on this machine, in order, each with why, its skills and its done line. `corporate-setup` runs while a corporate machine has no working company plugin; `work-day` runs the plugin's steps, and opens one AI lesson session beside them when you have a goal to grow into AI engineering ([start guide](docs/ai-growth-at-work.md)); `job-switch` teaches one study block while a job-search or interview goal is ahead (or after `careerbrew jobs search-start`); `indie` runs your own repos as income bets; `learn` runs when you ask; `plan` (`/work plan <plan>`, personal machines) starts one Orca worker per agent host on a plan's ready tasks and merges only their green PRs (US-127). Skipped tracks say why. Native `day run` accepts Unicode topics and multiline plans. `/work indie`, `/work setup`, `/work learn <topic>` or `/work job` runs one track alone. It replaced `/indie`, `/careerbrew-corporate` and `/careerbrew-learn` (US-124).
 - **Job search command center:** one private page with your target and its timeline, ranked target companies, the latest matching openings by source, this week's job news, your pipeline with pass rates, hours against your plan, and the next 3 actions.
 - **Job-switch strategy:** ask Claude "plan my job switch". It asks about your track, pay floor, where you may work, start date and hours, checks the track against the code you shipped this year, and recommends one strategy with a dated plan. The shortlist includes short quotes for pay and remote claims, plus a source log for each company. The strategy page groups every ranked company by stage. Each study week pairs two interview round types within your hours. The study plan shows when each resource was checked (skills `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`).
-- **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `"$(careerbrew where)/target/release/careerbrew-native" linkedin-mcp login` (with no built program: `uv run --quiet --project "$(careerbrew where)" python -P -m careerbrew.linkedin_mcp login`). It can search for jobs, companies and people. It can also read saved jobs and your own profile. It cannot read your LinkedIn inbox or conversations. Opening a message can mark it as read and send a read receipt. For a reply draft, paste the message into chat and send the reply yourself on LinkedIn. The server cannot send messages, connect, apply or save jobs. It never copies cookies from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
+- **LinkedIn, read only:** On a corporate machine the server connects with zero tools. On your personal machine, ask Claude "search LinkedIn for remote staff roles". The `careerbrew-linkedin` MCP server runs a pinned [linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) in a browser profile of its own; you sign in there once with `"$(careerbrew where)/target/release/careerbrew-native" linkedin-mcp login` (with no built program, build it first, which needs Rust ([INSTALL.md](INSTALL.md) step 4): `"$(careerbrew where)/scripts/build-native.sh"`). It can search for jobs, companies and people. It can also read saved jobs and your own profile. It cannot read your LinkedIn inbox or conversations. Opening a message can mark it as read and send a read receipt. For a reply draft, paste the message into chat and send the reply yourself on LinkedIn. The server cannot send messages, connect, apply or save jobs. It never copies cookies from your normal browser (skill `careerbrew-linkedin-search`, [decision 0011](docs/decisions/0011-linkedin-read-only-browser.md)).
 - **Job hunt:** career-ops scans job boards and scores each job; careerbrew turns the scores into tiers (dream, target, practice) and a season strategy. The strategy counts choices that match scored reports. For each unmatched choice, it shows the command to remove it. In Practice, the resume checklist points you to `careerbrew ops mode pdf` for the chosen report. Press **I sent it** to log the application in its chosen tier.
 - **Interview prep:** spaced-repetition flashcards with public explanations, graded coding exercises, voice drills transcribed locally, readiness charts, and a teacher that plans each day toward your next goal.
 - **Promotion:** evidence from git, GitHub, and plugins; ladder matching; a promotion doc and chart; gaps by priority; each PM update graded against your next ladder level (`careerbrew day pm-grade`, for you only), and the same ladder grading ranks your plan; a public-safe LinkedIn block. A free sample plugin (`knowledge/research/pro-data-sample/`: one public company ladder, three sourced interview loops) shows what maintained data looks like; `pro_data_url` adds one static waitlist link to the promotion chart and the interview guide ([plugins](docs/plugins.md#pro-data-free-sample)).
@@ -133,7 +133,7 @@ Docs map: [docs/README.md](docs/README.md) · user stories: [docs/user-stories.m
 
 ## Web app
 
-**Start:** run `uv run careerbrew` (or `/careerbrew` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
+**Start:** run `careerbrew` (or `/careerbrew` in your agent). One command starts everything with sane defaults: the day watcher, the local web app, and a refresh. It then shows today's log, proposals, and questions.
 
 - **Daily log:** the watcher keeps one for every day (done today, plan for tomorrow) and rebuilds it on every new change.
 - **PM update:** the Today view holds a draft with Copy and Send. It has one line per project, ranked by `careerbrew work priority set <project> --rank <n> --match <glob>`, and each line names its results. Beside it, a "why it matters" note per line (who benefits, what it should change, a checked result) is for you only: it is never copied or sent. [Sent-message edits and DMs](docs/feedback-signals.md#edits-to-sent-pm-messages) teach later drafts when their source can be identified.
@@ -163,11 +163,11 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 - **Clicks:** with `terminal-notifier` or `alerter` installed (`scripts/doctor.sh` says which), a click opens it in the web app. It can also act on it (Accept, Dismiss, Snooze).
 - **Notifications view:** every notification is also in the web app's Notifications view with the same actions ([docs/integrations.md](docs/integrations.md#notifications-about-important-new-events)).
 
-**Run pages:** every long run ends with one HTML page instead of a wall of text. The long runs: `scripts/checkup.sh`, `careerbrew`, `review`, `indie run`, `indie review`, `day sessions-page`, `work linkedin --pack`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`. The page has Done (with evidence: counts, ids, PRs, commands run), Blockers (why, and the fix), and Next (each action with its exact command). The run prints only the page path and one summary line, its key counts first (for example `machine-ready: blocked: corporate readiness: 7/9; ...`); in your own terminal, `careerbrew` also prints the web app link with its token. `uv run careerbrew report latest` prints the page's items as text. Open the newest with `uv run careerbrew open --report latest` (the web app's Reports view); agents read `uv run careerbrew report latest --json` (counts, ids, statuses, and commands only, never your text) and ask you which next action to take. Pages live in `private/out/reports/`; `careerbrew config set run_pages false` turns them off.
+**Run pages:** every long run ends with one HTML page instead of a wall of text. The long runs: `scripts/checkup.sh`, `careerbrew`, `review`, `indie run`, `indie review`, `day sessions-page`, `work linkedin --pack`, `work collect`, `day plan`, `day render`, `checkup`, `machine ready`, `machine new-user`, `plugin new`. The page has Done (with evidence: counts, ids, PRs, commands run), Blockers (why, and the fix), and Next (each action with its exact command). The run prints only the page path and one summary line, its key counts first (for example `machine-ready: blocked: corporate readiness: 7/9; ...`); in your own terminal, `careerbrew` also prints the web app link with its token. `careerbrew report latest` prints the page's items as text. Open the newest with `careerbrew open --report latest` (the web app's Reports view); agents read `careerbrew report latest --json` (counts, ids, statuses, and commands only, never your text) and ask you which next action to take. Pages live in `private/out/reports/`; `careerbrew config set run_pages false` turns them off.
 
-**Repo health Dashboard:** `uv run careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/careerbrew-checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
+**Repo health Dashboard:** `careerbrew report public` prints how the repo itself is doing, from repo facts only: gate step failure rates and times, e2e stories passing, and the last repo checkup. `--json` is for agents, and `--out <dir>` writes the row files of a claude.ai Dashboard. `/careerbrew-checkup` keeps one such Dashboard per machine at one stable link (`careerbrew config set checkup_artifact_url <link>`; the first checkup creates it from `config/repo-health-dashboard/`, so every machine gets the same page). It is the only careerbrew data an agent may publish, and the export refuses itself if it holds any of your sensitive terms.
 
-`uv run careerbrew open` opens your browser (or run `uv run careerbrew serve`, then open the printed URL).
+`careerbrew open` opens your browser (or run `careerbrew serve`, then open the printed URL).
 
 - **Views:** Dashboard, Today, Notifications, Week (plan ahead), Command center, Job hunt, Interviews, Work, Review, Reports (run pages), and Setup.
 - **Dashboard:** the best work action now, today, this week, month, quarter, year, and at this company, each with why (CLI: `careerbrew work focus`).
@@ -185,118 +185,118 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/setup.sh
 ```
 
-`scripts/setup.sh` installs everything, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh`. On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
+`scripts/setup.sh` installs everything, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
 
 ```bash
-uv run careerbrew init                 # create private/ files from profile/examples
-uv run careerbrew data edit profile.yaml   # open the profile in an editor
-uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
-uv run careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
-uv run careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
-uv run careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
-uv run careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
-uv run careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
-uv run careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD for an earlier start. Omit --date to keep a saved start.
+careerbrew init                 # create private/ files from profile/examples
+careerbrew data edit profile.yaml   # open the profile in an editor
+careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
+careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
+careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
+careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
+careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
+careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
+careerbrew jobs search-start    # start tracking today, or use --date YYYY-MM-DD for an earlier start. Omit --date to keep a saved start.
 # Optional, starter plan only: move 45 min of weekly card time to the first skill and 15 min to the lowest-converting stage.
-uv run careerbrew config set jobs_weakest_first coding,system-design,behavioral
-uv run careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
-uv run careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
+careerbrew config set jobs_weakest_first coding,system-design,behavioral
+careerbrew config set jobs_last_funnel 40,20,2,1  # synthetic counts: applied, screen, onsite, offer
+careerbrew jobs metric funnel --json  # current and baseline counts and pass rates for each stage
 # A saved switch strategy sets the dates and hours. Open Command center for weekly tasks.
 # With no strategy and no jobs/preferences-2027.yaml, you get a 13-week starter plan
 # (1.5 h for interviews in weeks 6 to 10). Before search-start, it only previews the plan.
 # If the file exists, even with just {} or income settings, keep it. Ask your agent to
 # use careerbrew-switch-strategy to save dated weeks with hours, then retry the command.
-uv run careerbrew jobs plan
-uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
-uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
+careerbrew jobs plan
+careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
+careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
 # With a saved switch plan, the target is the plan's weeks and hours, and the pivot is at least that target.
-uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
-uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
-uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
-uv run careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
-uv run careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
-uv run careerbrew jobs metric income-per-hour   # yearly pay / (hours a week x 48 weeks), from private/jobs/preferences-2027.yaml; prints two decimal places; higher is better
-uv run careerbrew jobs metric income-per-hour --json   # current ratio, activation baseline, target and pivot for the configured careerbrew income bet
-uv run careerbrew drill session        # interactive drill (or `drill next` / `drill answer`)
-uv run careerbrew drill speak <item> --audio answer.wav   # voice answer, transcribed locally (or --text)
-uv run careerbrew drill progress       # charts -> private/out/progress.html
-uv run careerbrew work collect         # evidence from git, gh, and plugins
-uv run careerbrew signals   # what each of your decisions changed: proposals you keep dismissing rank lower, questions you keep skipping stop (docs/feedback-signals.md)
-uv run careerbrew work feed pull       # Slack asks, PagerDuty pages, Outlook mail and meetings into one local feed (the watcher does it too)
-uv run careerbrew work team add "Sam Lee" --chat U0SAM --login samlee   # your team: their feed events are worth a look, never noise (`--chat` reads a coworker's messages: only if company policy allows)
-uv run careerbrew work team feed   # your teammates' kept events (threads read in full), by project, with what each link says
-uv run careerbrew work feed links --pending   # links in kept events not read yet; `work feed research <id> <file.json>` stores a summary per link (refused if one is missing)
-uv run careerbrew work feed show --show --open   # what asks you now (Today in the web app lists them too); personal events never reach the PM update (`work feed mark <id> personal`); `work feed mark <id> not-ask|done` closes an ask, and repeated marks suggest a feed rule
-uv run careerbrew work standup --show   # since the previous standup day's standup (`standup_window`: `previous-day` or `since-last`; `standup_days`, `standup_time`, `standup_tz`, `standup_minutes`): per row speaking bullets, its status, the evidence -> private/out/standup.html and the Standup view
-uv run careerbrew work review-ask https://github.com/<owner>/<repo>/pull/<n>   # a review ask naming enough people for the base branch's required approvals (never fewer than 2; group handles do not count), each with what to review; `--check draft.txt` refuses a draft that names too few
-uv run careerbrew work promo           # promotion doc + chart -> private/out/
-uv run careerbrew work gaps            # what is missing, highest priority first
-uv run careerbrew work plan --hours 6  # today's plan
-uv run careerbrew work priority set billing --rank 1 --match 'PROJ-*' --match acme/billing   # rank projects; the PM update, plan, and Next step follow it (`work priority show`)
+careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
+careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
+careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to
+careerbrew career gain judge    # 3 blind judges: would it have happened in the same time without the tool?
+careerbrew career gains --tool careerbrew --confirmed   # confirmed gains; the last line is the count (the enabler bets' measure)
+careerbrew jobs metric income-per-hour   # yearly pay / (hours a week x 48 weeks), from private/jobs/preferences-2027.yaml; prints two decimal places; higher is better
+careerbrew jobs metric income-per-hour --json   # current ratio, activation baseline, target and pivot for the configured careerbrew income bet
+careerbrew drill session        # interactive drill (or `drill next` / `drill answer`)
+careerbrew drill speak <item> --audio answer.wav   # voice answer, transcribed locally (or --text)
+careerbrew drill progress       # charts -> private/out/progress.html
+careerbrew work collect         # evidence from git, gh, and plugins
+careerbrew signals   # what each of your decisions changed: proposals you keep dismissing rank lower, questions you keep skipping stop (docs/feedback-signals.md)
+careerbrew work feed pull       # Slack asks, PagerDuty pages, Outlook mail and meetings into one local feed (the watcher does it too)
+careerbrew work team add "Sam Lee" --chat U0SAM --login samlee   # your team: their feed events are worth a look, never noise (`--chat` reads a coworker's messages: only if company policy allows)
+careerbrew work team feed   # your teammates' kept events (threads read in full), by project, with what each link says
+careerbrew work feed links --pending   # links in kept events not read yet; `work feed research <id> <file.json>` stores a summary per link (refused if one is missing)
+careerbrew work feed show --show --open   # what asks you now (Today in the web app lists them too); personal events never reach the PM update (`work feed mark <id> personal`); `work feed mark <id> not-ask|done` closes an ask, and repeated marks suggest a feed rule
+careerbrew work standup --show   # since the previous standup day's standup (`standup_window`: `previous-day` or `since-last`; `standup_days`, `standup_time`, `standup_tz`, `standup_minutes`): per row speaking bullets, its status, the evidence -> private/out/standup.html and the Standup view
+careerbrew work review-ask https://github.com/<owner>/<repo>/pull/<n>   # a review ask naming enough people for the base branch's required approvals (never fewer than 2; group handles do not count), each with what to review; `--check draft.txt` refuses a draft that names too few
+careerbrew work promo           # promotion doc + chart -> private/out/
+careerbrew work gaps            # what is missing, highest priority first
+careerbrew work plan --hours 6  # today's plan
+careerbrew work priority set billing --rank 1 --match 'PROJ-*' --match acme/billing   # rank projects; the PM update, plan, and Next step follow it (`work priority show`)
 # agent-added tasks wait for your acceptance; the reply gives their inbox id and exact `day accept` command
-uv run careerbrew day inbox [--group grp-...]   # restricted output maps safe task ids to inbox ids; an explicit group shows every member; 3+ alike ones (`inbox_group_min`) show as one group
-uv run careerbrew day accept-all grp-... --yes --count 3   # or dismiss-all: decide a whole group at once (without --yes it only says what it would do; another count changes nothing)
-uv run careerbrew day reopen <id>      # bring back a suggestion careerbrew hid because its source shows it done (a PR merged, a review you gave, CI green; `inbox_expire_done`)
-uv run careerbrew checklist            # getting started: the first steps for a new user, each done or with its command (Dashboard shows it until done; `first_run_checklist false` hides it)
-uv run careerbrew work task "Tell the repo owner about the file" --why "..." --link https://... --link 'ticket=https://...'   # --link repeats (LABEL=URL names one); Dashboard, Today, and Week show each as a link that opens in a new tab, and the why's URLs too; a value that is not a full http(s):// URL warns and shows as text
-uv run careerbrew work impact t3 --expect "fewer failed exports" --who support --metric "failed exports per day"   # at the start; at delivery: --result "40 to 3 per day" --evidence https://... (or --not-sure); the daily update and promo evidence read it
-uv run careerbrew work project add <name> --memory <notes folder or file> --stale-after 7d   # track a long-lived project (a folder gets <name>-research-log.md; a MEMORY.md index is refused)
-uv run careerbrew work project source <name> --remove <ref>    # exact saved ref; prints an undo command for this project’s latest removal
-uv run careerbrew work project source <name> tracker PROJ-123   # doc | tracker | repo | chat | memory | url
+careerbrew day inbox [--group grp-...]   # restricted output maps safe task ids to inbox ids; an explicit group shows every member; 3+ alike ones (`inbox_group_min`) show as one group
+careerbrew day accept-all grp-... --yes --count 3   # or dismiss-all: decide a whole group at once (without --yes it only says what it would do; another count changes nothing)
+careerbrew day reopen <id>      # bring back a suggestion careerbrew hid because its source shows it done (a PR merged, a review you gave, CI green; `inbox_expire_done`)
+careerbrew checklist            # getting started: the first steps for a new user, each done or with its command (Dashboard shows it until done; `first_run_checklist false` hides it)
+careerbrew work task "Tell the repo owner about the file" --why "..." --link https://... --link 'ticket=https://...'   # --link repeats (LABEL=URL names one); Dashboard, Today, and Week show each as a link that opens in a new tab, and the why's URLs too; a value that is not a full http(s):// URL warns and shows as text
+careerbrew work impact t3 --expect "fewer failed exports" --who support --metric "failed exports per day"   # at the start; at delivery: --result "40 to 3 per day" --evidence https://... (or --not-sure); the daily update and promo evidence read it
+careerbrew work project add <name> --memory <notes folder or file> --stale-after 7d   # track a long-lived project (a folder gets <name>-research-log.md; a MEMORY.md index is refused)
+careerbrew work project source <name> --remove <ref>    # exact saved ref; prints an undo command for this project’s latest removal
+careerbrew work project source <name> tracker PROJ-123   # doc | tracker | repo | chat | memory | url
 # A link whose path starts with /pages/ keeps its full URL, including query and fragment.
-uv run careerbrew work project reference <name> <ref> [--off]   # reference-only: never read, never stale (a Google, Outlook, or Slack link that opens a sign-in page is one already); --off tracks it again
-uv run careerbrew work project import team-goals.csv [--dry-run]   # add or update many projects from a sheet: columns name, title, group, parent, links, trackers (a CSV download is the recommended way; JSON works too; a Google Sheets link only when the sheet's owner and your company policy allow it); one bad row writes nothing
-uv run careerbrew work project set <name> --parent <project> --link <project> [--unlink <project>] [--group <label>]   # relate projects; `none` clears a value; a loop or an unknown name is refused
-uv run careerbrew work project check <name> [<ref>] --status "one line"   # stamp checked_at after you read it
-uv run careerbrew work project check <name> --since   # stamps nothing: which sources changed since their last check, so you read only those (skill: project-push pushes one project forward in one pass)
-uv run careerbrew work project show <name>   # group, parent, children, links, then sources stalest first, then next-step task ids
-uv run careerbrew work project list [--status active|inactive|all] [--all] [--json]   # the active projects (--status all / --all: inactive too); --json gives an agent's routine each project's status, sources, last check, and latest update
-uv run careerbrew work project deactivate <name> --reason "<why>"   # pause a project and block new or reused session opens (activate <name> resumes it; also on the Projects page: careerbrew open, then #/work/projects)
-uv run careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
-uv run careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
-uv run careerbrew work project add <name> --kind prep --event-on 2026-11-03T09:00   # local time. Prep on the prior workday or finish by 09:00.
-uv run careerbrew work project set <name> --event-on 2026-11-03   # With a date only, plan prep on the prior workday. Work shows all four gates.
-uv run careerbrew work project gate <name> tool|questions [--undo]   # you tried the tool hands-on, or your own questions are ready; `gate <name> links <ref>...` marks each source link you read yourself
-uv run careerbrew work project quiz <name> --asked 10 --missed 2   # an agent's quiz result, counts only; misses keep the gate open until a re-quiz of each comes back clean; `archive` waits for all 4 gates (`--force` when the event was cancelled)
-uv run careerbrew work project explain <name> [--short|--deep] [--check <file>]   # a layered, cited explanation; ships only when the checker passes; --deep adds a cited "How it runs" section after you run the project (skill: project-explainer)
-uv run careerbrew work project prd <name> [--slot N] [--check <file>]   # a PRD (product requirements document) outline: requirements, decisions, estimates in dev weeks; the checker asks for a pushback when the plan slot of N dev weeks is smaller than the estimate (skill: project-explainer)
-uv run careerbrew learn start <project> --repo PATH [--doc LABEL:FILE --consume]   # learn a project so it sticks: `learn next` picks a pretest, lesson, quiz, review, or retest; `learn answer` records it; `learn status` shows known % per section, what is due, the +7-day retest, and calibration (skill: careerbrew-learn-project, deep depth; agents: /work learn; works on a corporate machine)
-uv run careerbrew learn replay list <project>   # small merged PRs as hands-on tasks: `replay start <project> <pr>` gives the code from just before it plus its tests; `replay check` grades your change with them
-uv run careerbrew learn tour add <project> <name> tour.json   # a code tour: `tour approve --by NAME` (a maintainer), `tour export` writes a CodeTour file where mastered steps ask you to predict
-uv run careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add it and write dated notes to the project memory (a project with none uses its nearest parent's, so the inbox asks once per project tree)
-uv run careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add it and write dated notes to the project memory
-uv run careerbrew work project sync   # memory file <-> project, both ways (the watcher does it each cycle): an edit with links, `trackers:`, `channels:`, `links:`, or `status:` lines updates the project; Slack, Jira, PagerDuty, mail, and PR items that match the project go into the file as dated notes with their link, once (a project with no file: into its nearest parent's, headed with its name); personal events never do (`config set project_memory_sync false` turns it off)
+careerbrew work project reference <name> <ref> [--off]   # reference-only: never read, never stale (a Google, Outlook, or Slack link that opens a sign-in page is one already); --off tracks it again
+careerbrew work project import team-goals.csv [--dry-run]   # add or update many projects from a sheet: columns name, title, group, parent, links, trackers (a CSV download is the recommended way; JSON works too; a Google Sheets link only when the sheet's owner and your company policy allow it); one bad row writes nothing
+careerbrew work project set <name> --parent <project> --link <project> [--unlink <project>] [--group <label>]   # relate projects; `none` clears a value; a loop or an unknown name is refused
+careerbrew work project check <name> [<ref>] --status "one line"   # stamp checked_at after you read it
+careerbrew work project check <name> --since   # stamps nothing: which sources changed since their last check, so you read only those (skill: project-push pushes one project forward in one pass)
+careerbrew work project show <name>   # group, parent, children, links, then sources stalest first, then next-step task ids
+careerbrew work project list [--status active|inactive|all] [--all] [--json]   # the active projects (--status all / --all: inactive too); --json gives an agent's routine each project's status, sources, last check, and latest update
+careerbrew work project deactivate <name> --reason "<why>"   # pause a project and block new or reused session opens (activate <name> resumes it; also on the Projects page: careerbrew open, then #/work/projects)
+careerbrew work project update <name> <company|project|team|other> "one line"   # note a change you saw; the Work view's Watch list shows the latest
+careerbrew work project archive <name>   # pause a project and block new or reused session opens (record and notes stay; `unarchive` enables opens again); `remove <name> --yes` deletes the record, never the memory file
+careerbrew work project add <name> --kind prep --event-on 2026-11-03T09:00   # local time. Prep on the prior workday or finish by 09:00.
+careerbrew work project set <name> --event-on 2026-11-03   # With a date only, plan prep on the prior workday. Work shows all four gates.
+careerbrew work project gate <name> tool|questions [--undo]   # you tried the tool hands-on, or your own questions are ready; `gate <name> links <ref>...` marks each source link you read yourself
+careerbrew work project quiz <name> --asked 10 --missed 2   # an agent's quiz result, counts only; misses keep the gate open until a re-quiz of each comes back clean; `archive` waits for all 4 gates (`--force` when the event was cancelled)
+careerbrew work project explain <name> [--short|--deep] [--check <file>]   # a layered, cited explanation; ships only when the checker passes; --deep adds a cited "How it runs" section after you run the project (skill: project-explainer)
+careerbrew work project prd <name> [--slot N] [--check <file>]   # a PRD (product requirements document) outline: requirements, decisions, estimates in dev weeks; the checker asks for a pushback when the plan slot of N dev weeks is smaller than the estimate (skill: project-explainer)
+careerbrew learn start <project> --repo PATH [--doc LABEL:FILE --consume]   # learn a project so it sticks: `learn next` picks a pretest, lesson, quiz, review, or retest; `learn answer` records it; `learn status` shows known % per section, what is due, the +7-day retest, and calibration (skill: careerbrew-learn-project, deep depth; agents: /work learn; works on a corporate machine)
+careerbrew learn replay list <project>   # small merged PRs as hands-on tasks: `replay start <project> <pr>` gives the code from just before it plus its tests; `replay check` grades your change with them
+careerbrew learn tour add <project> <name> tour.json   # a code tour: `tour approve --by NAME` (a maintainer), `tour export` writes a CodeTour file where mastered steps ask you to predict
+careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add it and write dated notes to the project memory (a project with none uses its nearest parent's, so the inbox asks once per project tree)
+careerbrew work project absorb [<name>] <link|file|t001|#channel>   # add it and write dated notes to the project memory
+careerbrew work project sync   # memory file <-> project, both ways (the watcher does it each cycle): an edit with links, `trackers:`, `channels:`, `links:`, or `status:` lines updates the project; Slack, Jira, PagerDuty, mail, and PR items that match the project go into the file as dated notes with their link, once (a project with no file: into its nearest parent's, headed with its name); personal events never do (`config set project_memory_sync false` turns it off)
 # `careerbrew checkup` reads what changed in stale sources, writes notes, and proposes related sources (child epics)
-uv run careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
-uv run careerbrew work proofs save --file proofs.json --verdict pass   # keep the proofs of a judge pass in the durable store ([docs/proofs.md](docs/proofs.md)); `import <folder>` reads an evidence cache
-uv run careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
-uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
+careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
+careerbrew work proofs save --file proofs.json --verdict pass   # keep the proofs of a judge pass in the durable store ([docs/proofs.md](docs/proofs.md)); `import <folder>` reads an evidence cache
+careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
+careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
-uv run careerbrew jobs market --role ai-engineer --city toronto   # public pay, demand and permit facts; cashcast adds tax and savings (docs/cashcast.md)
-uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
-uv run careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
-uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
-uv run careerbrew prep check Stripe    # interactive readiness check with gaps
-uv run careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
-uv run careerbrew day plan             # today's time-blocked plan from your calendar
-uv run careerbrew day next             # what to work on right now, and why
-uv run careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live
-uv run careerbrew work promise list    # promises you made in sent messages ("I'll look into the timeout"), tracked as projects with their link, who you made them to, a due day, and the next step; they show on Dashboard's Commitments and in the handoff until `work promise done <name>`
-uv run careerbrew day watch on         # catch up on up to 14 days of mail and suggest open prep gates
-uv run careerbrew plugin new "Acme Corp" --connect jira,github   # a new job in one command
-uv run careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome metric
-uv run careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page
-uv run careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
-uv run careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30   # grow into a skill at your current job (works on a corporate machine)
-uv run careerbrew work growth          # your AI share of finished work, the target, top AI tasks and next moves
-uv run careerbrew work tokens          # tokens each /work day used, from local agent chats: numbers and step names only
-uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
-uv run careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
-uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
-uv run careerbrew backup create        # encrypted, verified backup of private/
-uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
-uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
-uv run careerbrew data show settings.yaml   # also accepts private/settings.yaml; --keys shows only structure
+careerbrew jobs market --role ai-engineer --city toronto   # public pay, demand and permit facts; cashcast adds tax and savings (docs/cashcast.md)
+careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
+careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
+careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources
+careerbrew prep check Stripe    # interactive readiness check with gaps
+careerbrew prep story "<title>" --competencies a,b --situation "..." --action "..." --result "..."   # fill in your story and its competencies
+careerbrew day plan             # today's time-blocked plan from your calendar
+careerbrew day next             # what to work on right now, and why
+careerbrew day handoff show     # what yesterday's session left for this morning; verify each item live
+careerbrew work promise list    # promises you made in sent messages ("I'll look into the timeout"), tracked as projects with their link, who you made them to, a due day, and the next step; they show on Dashboard's Commitments and in the handoff until `work promise done <name>`
+careerbrew day watch on         # catch up on up to 14 days of mail and suggest open prep gates
+careerbrew plugin new "Acme Corp" --connect jira,github   # a new job in one command
+careerbrew review --html        # KEEP / WATCH / PIVOT on every outcome metric
+careerbrew report latest [--run review] [--json]   # the newest run page as text: done, blockers, next commands (--json for agents); `report list` shows every kept page
+careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --date 2026-11-05   # only you set goals; a goal dated after the current one joins the queue behind it, never replaces it
+careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30   # grow into a skill at your current job (works on a corporate machine)
+careerbrew work growth          # your AI share of finished work, the target, top AI tasks and next moves
+careerbrew work tokens          # tokens each /work day used, from local agent chats: numbers and step names only
+careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
+careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
+careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
+careerbrew backup create        # encrypted, verified backup of private/
+careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
+careerbrew data status          # encryption at rest: on, and how many files are sealed
+careerbrew data show settings.yaml   # also accepts private/settings.yaml; --keys shows only structure
 ```
 
 A goal with a past date stays in `goals show`. Only upcoming goals guide today’s study plan.
@@ -314,19 +314,19 @@ Declared direct intake can supply Today and done while adapters stay stopped.
 See [coverage, completion and separate review ages](docs/integrations.md#direct-coverage-and-source-health).
 
 ```bash
-uv run careerbrew plugin add git@github.example.com:you/careerbrew-acme.git   # or a local folder
-uv run careerbrew settings team team-a   # if the installed plugin defines team-a
-uv run careerbrew plugin list      # what each plugin provides + the merged (strictest) policy
-uv run careerbrew plugin verify    # detect changed plugin files
-uv run careerbrew plugin remove acme --purge-data
-uv run careerbrew work feed add events.jsonl --plugin acme   # a plugin's events go into the core work feed (originals encrypted, triaged by rule)
-uv run careerbrew work feed transcript ~/.claude/projects/<project>/<session>.jsonl --since 30m   # an agent's live feed: store its MCP tool replies (feed_tool_sources); a silent source fails the run
-uv run careerbrew work live start --sources live-sources.yaml   # the generic live feed: then `work live cycle` each few minutes; validated unchanged replies stay healthy up to their acquisition limit; missing, invalid or stale required sources fail (not_stored)
-uv run careerbrew work agent event review-bot "Reviewing PR 7" --project billing --url <link>   # a background agent reports each step as it works (--status done ends the run); Work's Agent activity shows it within seconds
-my-board-export | uv run careerbrew work standup --rows -   # a plugin passes the rows its owner reports on at standup (title, status, owner, keys); a row shows only with an update since the last standup; `[]` clears them
-uv run careerbrew work standup --talk talk.json --extra extra.json   # an agent adds, until the next standup: talking points ({row title: string or [bullet, ...]}, 1 to 5 bullets of at most 200 characters each, shown as "written by an agent") and actions careerbrew does not collect ([{title, at, kind, url, row}]: Slack, meetings, mail), which join the row's evidence and count as new work
-uv run careerbrew work standup --proof proof.json   # live proofs an agent checked right before the build ({row title: {verdict, proofs: [{source, url, checked_at, quote}], reason}}): a row shows only when its check passed with fresh proofs (standup_proof_minutes); failed rows print to the command output, never the page
-uv run careerbrew day suggest --plugin acme --ref doc-7 --what "Review the roadmap doc" --why "it names you as a reviewer" --accept "Plans time to review it" [--task "Review the roadmap doc"]   # a plugin's own inbox suggestion; `day suggestions` reads your decisions back
+careerbrew plugin add git@github.example.com:you/careerbrew-acme.git   # or a local folder
+careerbrew settings team team-a   # if the installed plugin defines team-a
+careerbrew plugin list      # what each plugin provides + the merged (strictest) policy
+careerbrew plugin verify    # detect changed plugin files
+careerbrew plugin remove acme --purge-data
+careerbrew work feed add events.jsonl --plugin acme   # a plugin's events go into the core work feed (originals encrypted, triaged by rule)
+careerbrew work feed transcript ~/.claude/projects/<project>/<session>.jsonl --since 30m   # an agent's live feed: store its MCP tool replies (feed_tool_sources); a silent source fails the run
+careerbrew work live start --sources live-sources.yaml   # the generic live feed: then `work live cycle` each few minutes; validated unchanged replies stay healthy up to their acquisition limit; missing, invalid or stale required sources fail (not_stored)
+careerbrew work agent event review-bot "Reviewing PR 7" --project billing --url <link>   # a background agent reports each step as it works (--status done ends the run); Work's Agent activity shows it within seconds
+my-board-export | careerbrew work standup --rows -   # a plugin passes the rows its owner reports on at standup (title, status, owner, keys); a row shows only with an update since the last standup; `[]` clears them
+careerbrew work standup --talk talk.json --extra extra.json   # an agent adds, until the next standup: talking points ({row title: string or [bullet, ...]}, 1 to 5 bullets of at most 200 characters each, shown as "written by an agent") and actions careerbrew does not collect ([{title, at, kind, url, row}]: Slack, meetings, mail), which join the row's evidence and count as new work
+careerbrew work standup --proof proof.json   # live proofs an agent checked right before the build ({row title: {verdict, proofs: [{source, url, checked_at, quote}], reason}}): a row shows only when its check passed with fresh proofs (standup_proof_minutes); failed rows print to the command output, never the page
+careerbrew day suggest --plugin acme --ref doc-7 --what "Review the roadmap doc" --why "it names you as a reviewer" --accept "Plans time to review it" [--task "Review the roadmap doc"]   # a plugin's own inbox suggestion; `day suggestions` reads your decisions back
 ```
 
 How to write one: [docs/plugins.md](docs/plugins.md).
@@ -336,9 +336,9 @@ How to write one: [docs/plugins.md](docs/plugins.md).
 Set up a work laptop and build its company plugin with the runbook [docs/corporate-machine.md](docs/corporate-machine.md).
 
 1. Get the code (clone or git bundle), then block pushes.
-2. `scripts/install.sh --role corporate --label work-laptop` It also builds the web app when Node is installed.
+2. `scripts/install.sh --role corporate --label work-laptop && scripts/install-launcher.sh` It also builds the web app when Node is installed, and installs the `careerbrew` command in `~/.local/bin` (add it to your PATH).
 3. In an agent, run `/work` (Claude Code; `/work setup` runs only the setup track) or say "build our company plugin". The `careerbrew-corporate-setup` skill handles the role, tokens, and pairing. The `careerbrew-corporate-plugin` skill builds and fills the plugin.
-4. Prove it: `uv run careerbrew machine ready` says `corporate readiness: N/N` in its summary line. Each blocker on its run page (`uv run careerbrew report latest`) names its fix.
+4. Prove it: `careerbrew machine ready` says `corporate readiness: N/N` in its summary line. Each blocker on its run page (`careerbrew report latest`) names its fix.
 
 You type every token yourself in a hidden prompt. The test `tests/e2e/us-40-corporate-rehearsal.sh` rehearses the whole runbook on synthetic data.
 
@@ -350,19 +350,7 @@ The commands live in `commands/` and `Agentfile.yaml` declares them, so `agentbr
 
 Litmus test: if it reads or writes the user's career data, it is careerbrew.
 
-## Native migration developer harness
-
-After local Rust and Python setup, developers can capture the bounded synthetic
-DATA contract with:
-
-```sh
-cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"
-```
-
-Use a new output path for every invocation. The receipt and raw sidecars stay
-local and include local source/runtime paths. This developer harness compares
-two fixed Python API trials with the frozen reference. It does not activate a
-Rust application route or prove resource improvements.
+## Native migration
 
 Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
 

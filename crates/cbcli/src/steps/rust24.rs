@@ -86,6 +86,7 @@
 use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
+use crate::handover::blame;
 use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -1798,13 +1799,7 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let reason = match get(row, "reference") {
             Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
             Some(Canon::Bool(false)) => String::new(),
-            None | Some(Canon::Null) => {
-                // A bare URL has separate source rules for pages and signed-in tools.
-                if reference.contains("://") && !ctx.plugins_present() {
-                    return None;
-                }
-                reading.unreadable_reason(reference, kind)?
-            }
+            None | Some(Canon::Null) => reading.unreadable_reason(reference, kind)?,
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));
@@ -5030,11 +5025,15 @@ fn proven_item(row: &Canon) -> bool {
     let texts = [
         "title", "at", "url", "source", "kind", "channel", "repo", "triage",
     ];
+    if !texts
+        .iter()
+        .all(|key| matches!(get(fields, key), None | Some(Canon::Null | Canon::Str(_))))
+    {
+        blame::<()>("printed field that is not text");
+        return false;
+    }
     matches!(get(fields, "id"), Some(Canon::Str(_)))
         && matches!(get(fields, "personal"), None | Some(Canon::Bool(_)))
-        && texts
-            .iter()
-            .all(|key| matches!(get(fields, key), None | Some(Canon::Null | Canon::Str(_))))
         && match get(fields, "team") {
             None | Some(Canon::Null) => true,
             Some(Canon::List(names)) => names.iter().all(|name| matches!(name, Canon::Str(_))),
@@ -5047,6 +5046,9 @@ fn proven_item(row: &Canon) -> bool {
                 // Python cuts the day out of this text, so only a date
                 // written `YYYY-MM-DD` is proven here.
                 let dashed = at.get(4..5) == Some("-") && at.get(7..8) == Some("-");
+                if year && !dashed {
+                    blame::<()>("compact or week-form time");
+                }
                 !year || (dashed && careerbrew_vault::clock::parse(at).is_ok())
             }
             _ => true,
@@ -5085,7 +5087,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         .read_jsonl(&work.join("feed/events.jsonl"), false)
         .ok()?;
     if !feed.iter().all(proven_item) {
-        return None;
+        return None; // `proven_item` names the reason.
     }
     if show
         && !matches!(
@@ -5132,7 +5134,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
                 std::fs::read_to_string(&file).ok()?
             };
             if !plain_line_breaks(&text) {
-                return None;
+                return blame("unusual line breaks");
             }
             has_memory = true;
         }

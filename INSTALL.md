@@ -109,7 +109,8 @@ New features live only in the native program. The install gets it with
 `rust-toolchain.toml` is installed, with Cargo, rustfmt and Clippy. A first
 build takes a few minutes. Without that Rust it downloads the released program.
 With `uv` and no program at all, the install still finishes, and its last lines
-say what is missing. The daily refresh (`careerbrew day start --update-only`)
+say what is missing. A rebuild replaces a downloaded program, or any program on
+a machine without `uv`, only when the new one is ready. The daily refresh (`careerbrew day start --update-only`)
 builds or downloads the program again after a pull.
 
 #### Without uv and Rust
@@ -119,6 +120,9 @@ On a machine with no `uv`, the install needs no Python and no Rust:
 - It downloads the program of the newest release that the clone holds, for
   macOS on Apple silicon or Linux on x86-64.
 - It checks the SHA-256. A wrong checksum stops the install and changes nothing.
+- On a corporate machine it downloads only after
+  `git -C <DIR> config careerbrew.allowDownload true`
+  ([docs/corporate-machine.md](docs/corporate-machine.md)).
 - It writes the `careerbrew` command in `~/.local/bin`, which starts the program.
 - `target/release/careerbrew-native.release` names the downloaded release.
 - The way back to Python: install `uv`, then run

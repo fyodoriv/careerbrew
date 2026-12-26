@@ -63,6 +63,7 @@ def checkout(tmp_path, monkeypatch):
         "  printf '#!/bin/sh\\necho built\\n' >\"$CARGO_TARGET_DIR/$2/release/careerbrew-native\"\n"
         '  chmod +x "$CARGO_TARGET_DIR/$2/release/careerbrew-native" ;; esac',
     )
+    _tool(tools / "uv", "exit 0")  # a machine with Python: a program that is not current goes aside
     _tool(tools / "rustfmt", "echo 'rustfmt 1'")
     _tool(tools / "clippy-driver", "echo 'clippy 1'")
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")

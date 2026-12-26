@@ -825,7 +825,7 @@ fn jsonl_rows(
 /// `feed.evidence_items`: the feed's rows a rule marked evidence that are
 /// not personal, as `feed.as_evidence` turns them into evidence. None for a
 /// row Python would raise on or store another way.
-fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
+pub(super) fn feed_evidence(rows: &[(String, Canon)]) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
     for (id, row) in rows {
         if !canon_truthy(get(row, "evidence")) || canon_truthy(get(row, "personal")) {
@@ -924,38 +924,22 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `memory_sync._when` of a stored `at`: Some(None) when Python reads no
-/// time, Some(Some(t)) for a time with an offset; None for a form this port
-/// does not read the way `datetime.fromisoformat` does.
-fn when_of(at: Option<&Canon>) -> Option<Option<chrono::DateTime<chrono::FixedOffset>>> {
-    let text = match at {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => return Some(None),
-        Some(Canon::Str(text)) if text.is_empty() => return Some(None),
-        Some(Canon::Str(text)) => text,
-        Some(_) => return None,
-    };
-    let b = text.as_bytes();
-    let digits = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18];
-    let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':')];
-    let shape = digits
-        .iter()
-        .all(|&i| b.get(i).is_some_and(u8::is_ascii_digit))
-        && marks.iter().all(|&(i, c)| b.get(i) == Some(&c));
-    if !shape || text.get(17..19) == Some("60") {
-        return None;
+/// `memory_sync._when` of a stored `at`, read with the note writer's own
+/// parser (a date alone and a time with no zone count, as in Python): Some(None)
+/// when there is no time to read; None for a value that is no text, which
+/// Python turns into text another way.
+fn when_of(
+    root: &Path,
+    at: Option<&Canon>,
+) -> Option<Option<chrono::DateTime<chrono::FixedOffset>>> {
+    match at {
+        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Some(None),
+        Some(Canon::Str(text)) => Some(
+            careerbrew_memory::memory_sync::local_time(root, text)
+                .and_then(|when| careerbrew_vault::clock::aware_at(&when)),
+        ),
+        Some(_) => None,
     }
-    let zone = text.get(19..)?.as_bytes();
-    let offset = zone.len() == 6
-        && (zone[0] == b'+' || zone[0] == b'-')
-        && zone[1].is_ascii_digit()
-        && zone[2].is_ascii_digit()
-        && zone[3] == b':'
-        && zone[4].is_ascii_digit()
-        && zone[5].is_ascii_digit();
-    if zone != b"Z" && !offset {
-        return None;
-    }
-    careerbrew_vault::clock::aware_at(text).map(Some)
 }
 
 /// One `memory_sync.candidates` item from an evidence row: the fields
@@ -1076,7 +1060,7 @@ fn memory_inputs_ok(
         if canon_truthy(get(row, "personal")) {
             continue;
         }
-        let Some(when) = when_of(get(row, "at"))? else {
+        let Some(when) = when_of(root, get(row, "at"))? else {
             continue;
         };
         // Python steps back by wall-clock days; near the cut a change of
@@ -1172,13 +1156,23 @@ pub(super) fn evidence_sources(
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
-    collect(ctx, &mut refreshed, None, &mut || ()).or_else(|| {
+    collect(ctx, &mut refreshed, None, &mut || (), false).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
             stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
             code: 2,
             emit_event: false,
         })
+    })
+}
+
+/// `collect_step`'s checks of saved inputs, with no source read. `checkup`
+/// asks before its project refresh sends the first request.
+pub(super) fn collect_ready(ctx: &Ctx) -> Option<()> {
+    let mut counts = None;
+    // The checks pin the clock; the refresh after them reads it unpinned.
+    super::rust16::keeping_clock(|| {
+        collect(ctx, &mut false, Some(&mut counts), &mut || (), true).map(drop)
     })
 }
 
@@ -1191,7 +1185,7 @@ pub(super) fn collect_step(
 ) -> Option<Option<(i64, i64)>> {
     let mut refreshed = false;
     let mut counts = None;
-    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes) {
+    match collect(ctx, &mut refreshed, Some(&mut counts), before_writes, false) {
         Some(_) => Some(counts),
         None => refreshed.then_some(None),
     }
@@ -1202,6 +1196,7 @@ fn collect(
     refreshed: &mut bool,
     step: Option<&mut Option<(i64, i64)>>,
     before_writes: &mut dyn FnMut(),
+    checks_only: bool,
 ) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let root = ctx.root.as_path();
@@ -1333,6 +1328,14 @@ fn collect(
     }
     // Read before any source runs, so a damaged feed row hands over whole.
     let from_feed = feed_evidence(&feed)?;
+    if checks_only {
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: 0,
+            emit_event: false,
+        });
+    }
     let mut found: Vec<Canon> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
     let mut cache_writes: Vec<(PathBuf, Vec<Canon>)> = Vec::new();

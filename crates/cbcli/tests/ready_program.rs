@@ -112,7 +112,7 @@ fn machine() -> Machine {
         .command("git")
         .args(["-c", "core.hooksPath=/dev/null"])
         .args(["push", "-q", "-u", "origin", "HEAD"]));
-    machine.publish();
+    machine.publish(TAG);
     machine
 }
 
@@ -128,13 +128,14 @@ impl Machine {
                 "CAREERBREW_RELEASE_URL",
                 format!("file://{}", self.releases.display()),
             )
+            .env("CAREERBREW_TEST_RELEASE", "1")
             .env("TMPDIR", std::env::temp_dir())
             .env("DO_NOT_TRACK", "1");
         command
     }
 
-    fn publish(&self) {
-        let out = self.releases.join(TAG);
+    fn publish(&self, tag: &str) {
+        let out = self.releases.join(tag);
         let files = self.releases.join("files");
         std::fs::create_dir_all(&out).unwrap();
         std::fs::create_dir_all(&files).unwrap();
@@ -281,4 +282,76 @@ fn the_way_back_starts_python_again() {
         "{}",
         text(&done)
     );
+}
+
+/// A machine with a downloaded program. The daily update pulls with `--no-tags`,
+/// so the script fetches the new release's tag itself. A build without Rust
+/// then keeps the download, and the check accepts it.
+#[test]
+fn a_newer_release_is_downloaded_and_the_program_is_kept() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    let newer = "v9.9.10";
+    for args in [
+        &["tag", newer][..],
+        &["push", "-q", "origin", newer],
+        &["tag", "-d", newer],
+    ] {
+        ok(machine
+            .command("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args));
+    }
+    machine.publish(newer);
+    ok(machine.command("bash").arg("scripts/native-program.sh"));
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        format!("{newer}\n")
+    );
+    // A machine with uv and no Rust.
+    script(&machine.fake.join("uv"), "exit 0");
+    let done = machine
+        .command("bash")
+        .arg("scripts/build-native.sh")
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(3), "{}", text(&done));
+    ok(machine
+        .command("bash")
+        .args(["scripts/build-native.sh", "--check"]));
+    std::fs::remove_file(machine.fake.join("uv")).unwrap();
+    machine.works_without_python();
+}
+
+#[test]
+fn a_corporate_machine_downloads_only_after_a_yes() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .env("CAREERBREW_MACHINE_ROLE", "corporate")
+            .output()
+            .unwrap()
+    };
+    let program = machine.checkout.join("target/release/careerbrew-native");
+    let done = get();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(text(&done).contains("allowDownload"), "{}", text(&done));
+    assert!(!program.exists());
+    ok(machine
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    let done = get();
+    assert!(done.status.success(), "{}", text(&done));
+    assert!(program.exists());
 }

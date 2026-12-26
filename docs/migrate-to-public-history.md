@@ -54,7 +54,7 @@ Run them in the checkout (`careerbrew where` prints its folder).
 4. On a corporate machine, also check the company plugin:
 
    ```bash
-   uv run careerbrew machine ready
+   careerbrew machine ready
    ```
 
    The summary line must say `corporate readiness: N/N`, with the same N as before the move.

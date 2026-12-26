@@ -57,7 +57,15 @@ is the one in `rust-toolchain.toml`, with Cargo, rustfmt and Clippy. New feature
 live only in the native program, and the install builds it.
 
 ```bash
-cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop
+cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop && scripts/install-launcher.sh
+```
+
+`scripts/install-launcher.sh` writes the `careerbrew` command to `~/.local/bin`; add that folder to your PATH.
+
+The installer downloads a released program here only after you say so. The program is not signed; its SHA-256 catches a broken download, not a changed release. To allow it on a machine without Rust, type this once:
+
+```bash
+git -C ~/apps/careerbrew config careerbrew.allowDownload true
 ```
 
 No Rust yet? The install still finishes. Add Rust later and type this once:
@@ -75,12 +83,12 @@ stops the work day: Python answers, and `scripts/doctor.sh` and
 your crate registry for new crates.
 
 The installer writes a work-only `profile.yaml`, with no salary or job-search fields.
-Set `name` and `employer` with `uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"`, or use `uv run careerbrew data edit profile.yaml` in a terminal. Replace the placeholders with your own values. Both become leak terms. Command arguments can appear in local process listings and shell history; do not use this action for secrets.
+Set `name` and `employer` with `careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"`, or use `careerbrew data edit profile.yaml` in a terminal. Replace the placeholders with your own values. Both become leak terms. Command arguments can appear in local process listings and shell history; do not use this action for secrets.
 
 ## 3. Build the company plugin
 
 ```bash
-uv run careerbrew plugin new <org> --connect jira,github,slack,gdocs,zoom --jira-url https://jira.<org>.example.com --github-user <login>
+careerbrew plugin new <org> --connect jira,github,slack,gdocs,zoom --jira-url https://jira.<org>.example.com --github-user <login>
 ```
 
 This creates `~/careerbrew-plugins/careerbrew-<org>/` with git, safe policy defaults, and Keychain token references.
@@ -97,14 +105,14 @@ Then fill it in. These files are the real work:
 | `evidence.yaml` | git folders and connectors to collect from | add internal git hosts (`--api https://<ghe>/api/v3` for GitHub Enterprise) |
 | `rules.md` | house rules the agent must follow | short bullets |
 
-Set `target_level` with `uv run careerbrew data edit settings.yaml` to one of the company ladder's level names, for example `L5`.
+Set `target_level` with `careerbrew data edit settings.yaml` to one of the company ladder's level names, for example `L5`.
 
 Commit the plugin, then reinstall it. `plugin refresh` reads the folder from the private lock, so you never type the company name (careerbrew redacts it from output). Run it after every plugin edit: readiness reads the installed copy, not your folder. If you move the folder, run `plugin add <new folder>` once.
 
 ```bash
 git -C ~/careerbrew-plugins/careerbrew-<org> add -A
 git -C ~/careerbrew-plugins/careerbrew-<org> commit -m "feat: company plugin"
-uv run careerbrew plugin refresh
+careerbrew plugin refresh
 ```
 
 If you want a backup, push the plugin repo to the company git host as a private repo. Never push it to a personal host.
@@ -115,18 +123,18 @@ A team-specific plugin can `extends: <org>`. See [plugins.md](plugins.md).
 You type each token yourself, in your own terminal. Pick the line that fits:
 
 - `plugin new` already asked for the tokens: nothing to do.
-- `plugin new` lists `careerbrew secret set ...` commands on its run page (`uv run careerbrew report latest`): run each one and paste the token into the hidden prompt.
-- A tool that is not in the plugin: `uv run careerbrew connect <tool>`, for example `connect jira --base-url https://jira.<org>.example.com --email <you>`. If 1Password is mandated, add `--ref op://<vault>/<item>/<field>`.
+- `plugin new` lists `careerbrew secret set ...` commands on its run page (`careerbrew report latest`): run each one and paste the token into the hidden prompt.
+- A tool that is not in the plugin: `careerbrew connect <tool>`, for example `connect jira --base-url https://jira.<org>.example.com --email <you>`. If 1Password is mandated, add `--ref op://<vault>/<item>/<field>`.
 
-Then run `uv run careerbrew work collect`. Its summary line should say `0 source error(s)`; each error is a blocker with its fix in `uv run careerbrew report latest`.
+Then run `careerbrew work collect`. Its summary line should say `0 source error(s)`; each error is a blocker with its fix in `careerbrew report latest`.
 
 ## 5. Prove it
 
 ```bash
-uv run careerbrew machine ready
+careerbrew machine ready
 ```
 
-Its summary line says `corporate readiness: N/N`. Each failed check is a blocker on its run page (`uv run careerbrew report latest`) and names its fix. Then run `uv run careerbrew serve` and open the Today and Work views.
+Its summary line says `corporate readiness: N/N`. Each failed check is a blocker on its run page (`careerbrew report latest`) and names its fix. Then run `careerbrew serve` and open the Today and Work views.
 
 ## 6. Pair with the personal machine (optional)
 
@@ -168,7 +176,8 @@ A coworker sets up their own corporate machine with the same company plugin, in 
 ```bash
 git clone <careerbrew repo> && cd careerbrew && git remote set-url --push origin no-push-from-corporate
 scripts/install.sh --role corporate
-uv run careerbrew machine new-user --plugin <company plugin git URL or folder>
+scripts/install-launcher.sh   # then add ~/.local/bin to your PATH
+careerbrew machine new-user --plugin <company plugin git URL or folder>
 ```
 
 `machine new-user` sets the corporate role, fills their profile from `git config user.name` and `user.email`, adds their repos under `~/apps` as evidence sources (authored by their email), writes their own connectors from the plugin's `connector_defaults`, prints the `careerbrew secret set` lines for them to type, and ends with `corporate readiness: N/N`. Agents run it through `/work setup`.
@@ -180,8 +189,8 @@ The plugin holds only shared content: ladders, rules, policy, sensitive terms, a
 A plugin made before this rule may list your repos (with your author email) and your connectors in its `evidence.yaml`. `machine new-user` would rebuild them from scratch and lose your hand-picked repos and tuned fields. Move them instead:
 
 ```bash
-uv run careerbrew machine split-plugin-evidence --dry-run   # the counts it would reach; writes nothing
-uv run careerbrew machine split-plugin-evidence
+careerbrew machine split-plugin-evidence --dry-run   # the counts it would reach; writes nothing
+careerbrew machine split-plugin-evidence
 git -C ~/careerbrew-plugins/careerbrew-<org> commit -am "chore: per-person evidence moved to private files"
 ```
 

@@ -1,0 +1,3369 @@
+{
+  "cases": {
+    "a_saved_team_that_is_not_text_refuses#0": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "team not text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.gaps\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 17 fd3dfb6b0086a4c7"
+        ],
+        "stdout": "error: invalid saved team (fix: select a team again)\n"
+      },
+      "served": false,
+      "start": "2a29f01ec1492386a74ba2fcf87d26422e9c494597203d2d083c3c62a1ab6201"
+    },
+    "a_saved_team_that_is_not_text_refuses#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "team not text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.plan\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 17 fd3dfb6b0086a4c7"
+        ],
+        "stdout": "error: invalid saved team (fix: select a team again)\n"
+      },
+      "served": false,
+      "start": "beb2104f5e71a66d84af55bc88c4a86b9c47e2b3d49bb0f5ef735f8e43f84a01"
+    },
+    "a_saved_team_that_is_not_text_refuses#2": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "team not text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 17 fd3dfb6b0086a4c7"
+        ],
+        "stdout": "error: invalid saved team (fix: select a team again)\n"
+      },
+      "served": false,
+      "start": "937f1eec11238b5bbfb55af65e211f64e276b18ae8bace1867d316c3db863cfa"
+    },
+    "a_saved_team_that_is_not_text_refuses#3": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "team not text",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.levels\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 17 fd3dfb6b0086a4c7"
+        ],
+        "stdout": "error: invalid saved team (fix: select a team again)\n"
+      },
+      "served": false,
+      "start": "15633103c545cc1596e1115196be3b6e81d292b3355f269f5cd64205ed973511"
+    },
+    "a_settings_file_that_cannot_be_read_refuses#0": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "settings cannot be read",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.gaps\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 17 fe5b736b01792e3b"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "25561935faff2e8078a20e7d089cedcd832451d2d872eb83981bec22c7aa7551"
+    },
+    "a_settings_file_that_cannot_be_read_refuses#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "settings cannot be read",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.plan\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 17 fe5b736b01792e3b"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "1e7214a0dee6dea705a1da08405a77a4fd28e2d6f683606cba3d25d96c277f4c"
+    },
+    "a_settings_file_that_cannot_be_read_refuses#2": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "settings cannot be read",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.standup\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 17 fe5b736b01792e3b"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "4f63449d014b56d1c51560c14377f9b02d57f23f708eaef81b62bcc103df688b"
+    },
+    "a_settings_file_that_cannot_be_read_refuses#3": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "settings cannot be read",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ladder.levels\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 17 fe5b736b01792e3b"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "510f8435a257b127d5080222d9f35073d2595628d65b45529c4464101efb5fc7"
+    },
+    "day_log_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "day",
+          "log",
+          "--list"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+            "day/log-2026-11-19.md 56 bc0278a95a981268",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "2 kept log(s): 2026-11-19, 2026-11-18\n"
+        }
+      },
+      "start": "e47cd899bab1d09e52380e05e6c84917ac2cc4fa60523393b4b6d994fc971458"
+    },
+    "day_log_matches_python#0": {
+      "args": [
+        "day",
+        "log",
+        "--show"
+      ],
+      "label": "current log without private text",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\nlog text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n"
+      },
+      "served": true,
+      "start": "5ecb7d7bdf3d2257e50c1464ca766fbea26ada055cb75318dc43691a4dcc6d1a"
+    },
+    "day_log_matches_python#1": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log --list empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 kept log(s)\n"
+      },
+      "served": true,
+      "start": "ae2181ae988530e27cb30f3cbd6d2323792bee0de15b1a17721a726e7bcba0af"
+    },
+    "day_log_matches_python#12": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-17"
+      ],
+      "label": "day.log build a missing historical log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-17.md 316 47c66be1572c116d",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-17: 0 done, 0 planned for 2026-11-18, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "49618cd56753bb35b7d588bcaa3d202da02cd9646cf6a8966a3479694419026d"
+    },
+    "day_log_matches_python#13": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-20"
+      ],
+      "label": "day.log build an explicit current date",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "e4a6d142c9f0cf3bec6a9c6160df968b434422d4ad39ea78ffd5edb3bced9019"
+    },
+    "day_log_matches_python#14": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-02-30"
+      ],
+      "label": "day.log invalid date",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.log\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: day is out of range for month\n"
+      },
+      "served": false,
+      "start": "1db16519dcddb1c548af03fd021debc8b9a26ab04b81a29809542f17d51610bd"
+    },
+    "day_log_matches_python#15": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log --list over 14",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-10-01.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-02.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-03.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-04.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-05.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-06.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-07.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-08.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-09.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-10.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-11.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-12.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-13.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-14.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-15.md 1 af63dc4c8601ec8c",
+          "day/log-2026-10-16.md 1 af63dc4c8601ec8c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "16 kept log(s): 2026-10-16, 2026-10-15, 2026-10-14, 2026-10-13, 2026-10-12, 2026-10-11, 2026-10-10, 2026-10-09, 2026-10-08, 2026-10-07, 2026-10-06, 2026-10-05, 2026-10-04, 2026-10-03\n"
+      },
+      "served": true,
+      "start": "3b62d373171a12c459aa72b98e1e8a6c93352f8bb4b5f358aa37d4120719f85b"
+    },
+    "day_log_matches_python#16": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-19",
+        "--show"
+      ],
+      "label": "day.log encrypted kept day",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/log-2026-11-19.md 169",
+          "machine.yaml 125",
+          "settings.yaml 125"
+        ],
+        "stdout": "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n"
+      },
+      "served": true,
+      "start": "d5d02fd3a76ecad88d95e5cd226108dc8e096e86dbbf29f1c49f9903f8a25c7e"
+    },
+    "day_log_matches_python#17": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log encrypted --list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/log-2026-11-19.md 169",
+          "machine.yaml 125",
+          "settings.yaml 125"
+        ],
+        "stdout": "1 kept log(s): 2026-11-19\n"
+      },
+      "served": true,
+      "start": "8c0566868501448b611b14f19f4b57b4cae775f8d5ae6e5cbc68c237e098d51a"
+    },
+    "day_log_matches_python#18": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log case variant name",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/LOG-2026-11-19.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 kept log(s)\n"
+      },
+      "served": false,
+      "start": "13264badc4f350ac0d2c7d00834a467bbc270bd8ad61a19efec84ba0d4386711"
+    },
+    "day_log_matches_python#19": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log redaction input",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1 kept log(s): 2026-11-19\n"
+      },
+      "served": true,
+      "start": "031d3f44d95ec992abddabedc4ff9c236c09a3f57e1a4ef3dbe18067da85daaa"
+    },
+    "day_log_matches_python#2": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "day.log --list kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "3 kept log(s): 2026-11-19, 2026-11-18, \n"
+      },
+      "served": true,
+      "start": "36bc582ac0d14482fcaa9f9dfc2a2e7d9fd32aad263c9fc3211b83562f8fcc82"
+    },
+    "day_log_matches_python#3": {
+      "args": [
+        "day",
+        "log",
+        "--list",
+        "--date",
+        "bad",
+        "--show"
+      ],
+      "label": "day.log --list wins",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "3 kept log(s): 2026-11-19, 2026-11-18, \n"
+      },
+      "served": true,
+      "start": "bb239d689fc228fac664c7de2ee29bb8db8a783cf0de291c756f89fa7ace19dc"
+    },
+    "day_log_matches_python#4": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-19"
+      ],
+      "label": "day.log kept day",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "5e997f137fd1d56c15d85f76a7befd36a38e858259f6246ae459caf1a4edad25"
+    },
+    "day_log_matches_python#5": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-19",
+        "--show"
+      ],
+      "label": "day.log kept day --show hidden",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log text hidden: stdout is not a terminal and no plugin policy allows agents to read business data (open it in the web app)\n"
+      },
+      "served": true,
+      "start": "f43fe3f74fd89e14e972272a4b28c8368109821e122ff72a4925bcc411736ec9"
+    },
+    "day_log_matches_python#6": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-17"
+      ],
+      "label": "day.log day with no log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-17.md 316 47c66be1572c116d",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-17: 0 done, 0 planned for 2026-11-18, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": false,
+      "start": "0dff768b4e830f4da08e21f270c4b23407a27112790d4b0e3c562b3c4d885b8d"
+    },
+    "day_log_matches_python#7": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day.log today, unknown day files",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": false,
+      "start": "c99508ae049267833fc1832cf3fefff4384d20340285013606c9699b6316e1aa"
+    },
+    "day_log_matches_python#8": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day.log today",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "0eac8c7a2301d992c036c1c12c6d753e12fda0ed9fa0a364c543648a26891aef"
+    },
+    "day_log_matches_python#9": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "20261119"
+      ],
+      "label": "day.log basic date form",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-.md 1 af63f54c86021707",
+          "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-x.txt 1 af63f54c86021707",
+          "day/other.md 1 af63f54c86021707",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "9205ef588777484afe611efab37651b26f6f4e7e850d02b27bcea74e1266bf99"
+    },
+    "day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant#0": {
+      "args": [
+        "day",
+        "log",
+        "--show"
+      ],
+      "label": "daylog visible under policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 178 fd34e1b1e7981d95",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "sensitive-terms.txt 16 c99f5e5eea15b2ea",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n"
+      },
+      "served": true,
+      "start": "62eda47e6c4f8090e3a72eae83d27618fefe1a14bc61b6c5d281bf19dd23f492"
+    },
+    "day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant#1": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-19",
+        "--show"
+      ],
+      "label": "daylog visible under policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 178 fd34e1b1e7981d95",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "sensitive-terms.txt 16 c99f5e5eea15b2ea",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "# Work log 2026-11-19\n\n## Done today\n\n- [REDACTED]\n\n"
+      },
+      "served": true,
+      "start": "bb3cba971c6c3fd89c59ebd81e35b114ddf230b8bc18602b0accb153406f6687"
+    },
+    "day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant#2": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-17",
+        "--show"
+      ],
+      "label": "daylog visible under policy",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-17.md 316 47c66be1572c116d",
+          "day/log-2026-11-19.md 56 bc0278a95a981268",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 178 fd34e1b1e7981d95",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "sensitive-terms.txt 16 c99f5e5eea15b2ea",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-17: 0 done, 0 planned for 2026-11-18, 0 blocker(s), 0 question(s)\n# Work log 2026-11-17\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-18\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n"
+      },
+      "served": true,
+      "start": "925ddbcf17adfcc7cb953bdc72b81a727b570f9049ab2815d28171f2eb900e47"
+    },
+    "focus_and_recorded_pm_grade_use_a_custom_ladder#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus uses the custom target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 101 6e66a8f050b50030",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-2026-11-20.md 30 fc1a47e0c1f904a7",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "settings.yaml 78 4363f5d8d92a57a6"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: craft\n  why: run in your terminal or open the Dashboard view\nThis year: nothing yet. Beyond this quarter's gaps you meet the two bar: pick the next level and set target_level with `careerbrew data edit settings.yaml`.\nThis company: craft\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "5c01c63c9b9f51ee3b8ec2632aaac4bee15cc463c3e84c783c3b120b98259afa"
+    },
+    "focus_and_recorded_pm_grade_use_a_custom_ladder#2": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json",
+        "--record"
+      ],
+      "label": "record against the custom target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 0;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 0;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 101 6e66a8f050b50030",
+          "day/log-2026-11-20.md 233 f0a388b8e7c56d08",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-2026-11-20.md 30 fc1a47e0c1f904a7",
+          "day/pm-shown-2026-11-20.json 124 cae13336da3f2fac",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "settings.yaml 78 4363f5d8d92a57a6",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 188 4fdda874d090593e",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\n  \"ladder\": \"synthetic-ladder\",\n  \"level\": \"two\",\n  \"lines\": [\n    {\n      \"dims\": [\n        \"craft\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"craft\",\n      \"name\": \"Synthetic craft\",\n      \"coverage\": \"some\",\n      \"line_count\": 1\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"craft\"\n    }\n  ],\n  \"recorded\": 1\n}\n"
+      },
+      "served": true,
+      "start": "19ce739d1f165b0807e6f6d4a3f5b0c8123669433a49e5e48d119be388bb1e87"
+    },
+    "goal_weight_and_scalar_ladder_examples_match_python#0": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "synthetic-ladder",
+        "--level",
+        "two",
+        "--json"
+      ],
+      "label": "scalar ladder examples",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 45 2b637a59bece5d10",
+          "ladders/synthetic-ladder.yaml 398 8e7b1d43b705616a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n  \"ladder\": \"synthetic-ladder\",\n  \"level\": \"two\",\n  \"dimensions\": [\n    {\n      \"id\": \"craft\",\n      \"name\": \"Synthetic craft\",\n      \"description\": \"Ships synthetic things \\u2014 often.\",\n      \"looks_like\": [\n        \"\\u00e9\",\n        \"!\"\n      ],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Ship one synthetic thing.\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "eaaa44effd8bb80e00ca8038517daab5176f5add20a0c9c8d9e46545017e098a"
+    },
+    "goal_weight_and_scalar_ladder_examples_match_python#1": {
+      "args": [
+        "work",
+        "gaps",
+        "--ladder",
+        "synthetic-ladder",
+        "--level",
+        "two"
+      ],
+      "label": "goal-weighted gaps",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 45 2b637a59bece5d10",
+          "ladders/synthetic-ladder.yaml 398 8e7b1d43b705616a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. craft          coverage 0%  priority 1.5  -> Ship one synthetic thing.\n"
+      },
+      "served": true,
+      "start": "37c01128a0cb76862a5b6f3e680ad00bedf8bd1911821f32c9f0144ee128eff7"
+    },
+    "importing_a_windows_ladder_preserves_the_record#0": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/windows.yaml"
+      ],
+      "label": "Windows ladder with UTF-8 BOM and CRLF",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "ladders/imported-ladder.yaml 552 6eb01ec64cc88315"
+        ],
+        "stdout": "imported ladder imported-ladder\n"
+      },
+      "served": true,
+      "start": "1399adca742da35cdc8435df34031ca3e858f1d86209abd5712ff0eb28639bbf"
+    },
+    "ladder_import_matches_python#0": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/good.yaml"
+      ],
+      "label": "ladder.import overwrites a ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/again.yaml 545 60915bba2654ca9e",
+          "import/bad.yaml 32 b7177e7f06c4067d",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "import/star.yaml 413 f30f5562d7cc1dda",
+          "ladders/imported-ladder.yaml 552 6eb01ec64cc88315"
+        ],
+        "stdout": "imported ladder imported-ladder\n"
+      },
+      "served": true,
+      "start": "cbfd378f1eb74373986b2be642b53514511ab8da65a20ee31ca381fbbf092c6c"
+    },
+    "ladder_import_matches_python#1": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/good.yaml"
+      ],
+      "label": "ladder.import new ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/imported-ladder.yaml 552 6eb01ec64cc88315"
+        ],
+        "stdout": "imported ladder imported-ladder\n"
+      },
+      "served": true,
+      "start": "d16347de4961a4da512d7c84e64f647a55666accf80cc1cdb809c7fccf65885f"
+    },
+    "ladder_import_matches_python#2": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/bad.yaml"
+      ],
+      "label": "ladder.import invalid ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/again.yaml 545 60915bba2654ca9e",
+          "import/bad.yaml 32 b7177e7f06c4067d",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "import/star.yaml 413 f30f5562d7cc1dda",
+          "ladders/imported-ladder.yaml 111 b27cab81648cfd7c"
+        ],
+        "stdout": "error: a ladder needs id, levels, and competencies\n"
+      },
+      "served": true,
+      "start": "8482515888800e008b1bc130c6110f6d0c4878f275789be8e03fd725221f1a80"
+    },
+    "ladder_import_matches_python#3": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/star.yaml"
+      ],
+      "label": "ladder.import glob keyword",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/again.yaml 545 60915bba2654ca9e",
+          "import/bad.yaml 32 b7177e7f06c4067d",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "import/star.yaml 413 f30f5562d7cc1dda",
+          "ladders/imported-ladder.yaml 111 b27cab81648cfd7c",
+          "ladders/synthetic-ladder.yaml 414 a9380bc71f10c775"
+        ],
+        "stdout": "imported ladder synthetic-ladder\n"
+      },
+      "served": true,
+      "start": "9c2b02eeecc3b945fa1651dc573ea67a3a1deae60fe05a42335e8a8ab9840212"
+    },
+    "ladder_import_matches_python#4": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/missing.yaml"
+      ],
+      "label": "ladder.import missing file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/again.yaml 545 60915bba2654ca9e",
+          "import/bad.yaml 32 b7177e7f06c4067d",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "import/star.yaml 413 f30f5562d7cc1dda",
+          "ladders/imported-ladder.yaml 111 b27cab81648cfd7c"
+        ],
+        "stdout": "error: a ladder needs id, levels, and competencies\n"
+      },
+      "served": true,
+      "start": "b9016e7603492116d37a01df13908bf9beebff7d3834a3c55a649b3cb29987b1"
+    },
+    "ladder_import_matches_python#5": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/good.yaml"
+      ],
+      "label": "ladder.import sealed home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/imported-ladder.yaml 829"
+        ],
+        "stdout": "imported ladder imported-ladder\n"
+      },
+      "served": true,
+      "start": "187f9569e443867bb88a28b80d6e7e83eaf434e0e41ae25d1c2a7e63568daff8"
+    },
+    "ladder_levels_matches_python#0": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "ladder.levels default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "delivery       Delivery and execution — Ships multi-week projects end to end with little guidance.\nquality        Code quality and reliability\nimpact         Measurable impact\ndesign         Technical design\nownership      Ownership and operations\nleadership     Leadership and mentoring\ncollaboration  Collaboration and communication\n"
+      },
+      "served": true,
+      "start": "77daaa5ad2e4d3306bff4ceae66af97a7072a04b15bc4e8c3fcddde8b15865fb"
+    },
+    "ladder_levels_matches_python#1": {
+      "args": [
+        "ladder",
+        "levels",
+        "--json"
+      ],
+      "label": "ladder.levels json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"dimensions\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"description\": \"Ships multi-week projects end to end with little guidance.\",\n      \"looks_like\": [\n        \"Owned a feature from design to launch and its follow-up fixes\"\n      ],\n      \"doesnt_look_like\": [\n        \"Closed many small tickets that someone else scoped\"\n      ],\n      \"how_to_close\": \"Ship scoped work every sprint; link each launch to its ticket and PR.\"\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Lead an incident review or own a service's alerts and runbook for a quarter.\"\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Review peers' PRs weekly; write docs for what you ship; demo once a month.\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "949d0844915b4d977f95b068a0bbdb71abca3a98b7fa75f1d2af54b31bac9ed9"
+    },
+    "ladder_levels_matches_python#2": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "generic-swe",
+        "--level",
+        "staff"
+      ],
+      "label": "ladder.levels staff",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "delivery       Delivery and execution\nquality        Code quality and reliability\nimpact         Measurable impact\ndesign         Technical design\nownership      Ownership and operations\nleadership     Leadership and mentoring\ncollaboration  Collaboration and communication\n"
+      },
+      "served": true,
+      "start": "e86993611b155aa6040e2919e7d6e8ac4295c3a4b54f0f9f9d9c9532f9924f17"
+    },
+    "ladder_levels_matches_python#3": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "no-such-ladder"
+      ],
+      "label": "ladder.levels unknown ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: unknown ladder no-such-ladder; have ['generic-swe'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "85cde8ae4cd7f0c5c189fef4621a822ce606fc411fa3d465c441f7da65f6e4c5"
+    },
+    "ladder_levels_matches_python#4": {
+      "args": [
+        "ladder",
+        "levels",
+        "--level",
+        "principal"
+      ],
+      "label": "ladder.levels unknown level",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: level principal not in ['mid', 'senior', 'staff'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "7c4bbee647be8129ace63a37f502af3473b601f6591c79e05315b34da9d239b4"
+    },
+    "ladder_levels_matches_python#5": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "ladder.levels user ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "settings.yaml 43 484d5cb9d54d1cdf"
+        ],
+        "stdout": "craft          Synthetic craft — Ships synthetic things — often.\n"
+      },
+      "served": true,
+      "start": "c3289a2590f025c2f83d8e907c4874bd983b2c1dcc909c63772f82dcb439650e"
+    },
+    "ladder_levels_matches_python#6": {
+      "args": [
+        "ladder",
+        "levels",
+        "--json"
+      ],
+      "label": "ladder.levels user json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "settings.yaml 43 484d5cb9d54d1cdf"
+        ],
+        "stdout": "{\n  \"ladder\": \"synthetic-ladder\",\n  \"level\": \"two\",\n  \"dimensions\": [\n    {\n      \"id\": \"craft\",\n      \"name\": \"Synthetic craft\",\n      \"description\": \"Ships synthetic things \\u2014 often.\",\n      \"looks_like\": [\n        \"a synthetic launch\"\n      ],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Ship one synthetic thing.\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "cfc155d62693a3da72563078fe16074f0defd93fe04e4514fa6b20b3ca863542"
+    },
+    "ladder_levels_matches_python#7": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "ladder.levels non-text setting",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 10 735fc1d0fbc82b90"
+        ],
+        "stdout": "error: unknown ladder 5; have ['generic-swe'] (breaks US-88)\n"
+      },
+      "served": false,
+      "start": "0dea347092395beb5d69ff7fd7a1baf8f4c210664a54eb83e78779d82a0e1b7e"
+    },
+    "ladder_list_matches_python#0": {
+      "args": [
+        "ladder",
+        "list"
+      ],
+      "label": "ladder.list base",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "generic-swe          levels=mid,senior,staff origin=base\n"
+      },
+      "served": true,
+      "start": "bf812d71204bfd43ec6dfe23cac4c72eb2388371d601be58c2de802425d34080"
+    },
+    "ladder_list_matches_python#1": {
+      "args": [
+        "ladder",
+        "list"
+      ],
+      "label": "ladder.list user ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda"
+        ],
+        "stdout": "generic-swe          levels=mid,senior,staff origin=base\nsynthetic-ladder     levels=one,two origin=user\n"
+      },
+      "served": true,
+      "start": "218b86cecde7833f9d6b1f1cb26ec8ff542ace196d3c24183b4169f00272902b"
+    },
+    "ladder_list_matches_python#2": {
+      "args": [
+        "ladder",
+        "list"
+      ],
+      "label": "ladder.list invalid ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.list\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "ladders/broken-ladder.yaml 32 b7177e7f06c4067d"
+        ],
+        "stdout": "error: a ladder needs id, levels, and competencies\n"
+      },
+      "served": false,
+      "start": "02b0c2fe82f4945b4bc9faaa51a4d3d18d22ee8238289140a28fa6d7c82d1648"
+    },
+    "multiline_profile_term_is_redacted_as_one_note_message#0": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic note",
+        "--tags",
+        "synthnote\nhiddenword"
+      ],
+      "label": "whole note message with a multiline term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 47 506cc3411e02d8d5",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 185 3b923697d28f7e85"
+        ],
+        "stdout": "noted note:1576db4b94753c3bd32c1500 tags=[REDACTED]\n"
+      },
+      "served": true,
+      "start": "5c7cdd48ed2c4bebf1d5e0ce1ad115f389717aa87e926811b4721cf0440a96ee"
+    },
+    "plugin/daylog-policy": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "46fb818366d6f1f6391e309ce0267e73d1d63a145c7ff8bbba7ee49cb6d44ed8"
+    },
+    "plugin/plan-legacy-task": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "e7cd62c9ff626580d9d02906d64ec1fea8716259e44e9f9042dc78017b37a68c"
+    },
+    "plugin/plan-tty-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "dc616b264f9e106426e9c40c6ee5c540e9ed7b8d2555981cb91727b50eb79cc1"
+    },
+    "plugin/rust18-business-grant": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "9cf3d65eefda5bda269a4a2d7654310a6ff3591fe2e14334da07e02a1a119bdf"
+    },
+    "plugin/rust18-team-ladder": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "44f5082b53d662d62043bf26c1326af8cd4fc71ec31bee93f1c528ddbdc68382"
+    },
+    "plugin/work-ladder-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "ebd948a5f3458cb27cd9c90a841cb85790c9e2137e57961d51bfe9be78661b45"
+    },
+    "plugin_grant_shows_work_plan_and_standup_titles#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "plugin grants business reading",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 14 10b2d7c88d56803d",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 58 c3a47127ba6438c0"
+        ],
+        "stdout": "plan: 1h of 6h\n- t001 score 6.0 promo+0.0 est 1h  Synthetic task\n"
+      },
+      "served": true,
+      "start": "a7b859bc789ab313c5685b65d351ca7181a1764568eeee16256ee8a44999637e"
+    },
+    "plugin_grant_shows_work_plan_and_standup_titles#1": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "plugin grants business reading",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 14 10b2d7c88d56803d",
+          "out/standup.html 2259 75e23240feca1316",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 58 c3a47127ba6438c0"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "c6c10c54adf4b177d464bfc096c3a747f00dba95d4b1239a9ea08c89700d7788"
+    },
+    "plugin_grant_shows_work_plan_and_standup_titles#2": {
+      "args": [
+        "day",
+        "log",
+        "--date",
+        "2026-11-19",
+        "--show"
+      ],
+      "label": "plugin grants business reading",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 14 10b2d7c88d56803d",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 58 c3a47127ba6438c0"
+        ],
+        "stdout": "[REDACTED] notes\n\n"
+      },
+      "served": true,
+      "start": "6895fe4f119468cee905f5793368c53ccc33d08121abea7347bc203e4bea2209"
+    },
+    "plugin_grant_shows_work_plan_and_standup_titles#3": {
+      "args": [
+        "day",
+        "log",
+        "--show"
+      ],
+      "label": "today's log with a plugin grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/log-2026-11-19.md 14 10b2d7c88d56803d",
+          "day/log-2026-11-20.md 326 e71fc0c2caea67c2",
+          "day/plan-2026-11-20.json 408 0107c323adf23095",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 58 c3a47127ba6438c0"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n"
+      },
+      "served": true,
+      "start": "d9128d7aa292a2eb50612ba4c434c8be01e741c08284e1ee659b8055ef45f245"
+    },
+    "standup_checks_every_proof_again_at_build_time#0": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "fresh, stale, missing, future and failed proof",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 1;event\": \"work.standup\";failed\": 4;gated\": true;hidden\": 1;on_rows\": 1;passed\": 2;rows\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 3287 7ad8b3068c452d67",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup-notes.json 1215 8849dbf0af6fafc6",
+          "work/standup.json 181 3d44b2f84d50f99c"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 2 shown (0 yours, 2 matched by your work), 1 with no update hidden\nproof check: 2 passed, 4 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 3: proof 1 is older than 60 minutes\n  failed row 4: proof 1 checked_at is in the future\n  failed row 5: no proof for this row\n  failed row 6: verdict is fail; proof 1 has no http(s) url; proof 1 has no source; proof 1 has no quote; proof 1 was checked before the window started\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "38a50cc551856cd1481ecf78017e88a94f79be910400a9200f59a069507ca741"
+    },
+    "standup_checks_every_proof_again_at_build_time#1": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "no row passed",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 6;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2211 b910cc3412cb38c1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup-notes.json 83 20484b978d817380",
+          "work/standup.json 181 3d44b2f84d50f99c"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 6 with no update hidden\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1: no proof for this row\nno row passed the proof check\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "4e350eac679f79f9b5365355146731db55a404803b5ae601977b052e8de21ad0"
+    },
+    "standup_clears_notes_from_the_previous_window#0": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "standup clears expired notes",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2159 d674e367933e89c3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 29 750492cc4d7b9a4a"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "3e72199165040c9d886a3cfd651d1c43b490c8bfa8952d152725b6259f09ae40"
+    },
+    "standup_deduplicates_and_filters_private_work#0": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "dedupe, alias, group precedence, personal aliases",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 4;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 3;passed\": 0;rows\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 3861 c6730922405f4f12",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 592 b80810c5daaefafb",
+          "work/feed/events.jsonl 314 f12557049b656884",
+          "work/standup.json 227 67c4b94fdaea3d6f"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 2 shown (1 yours, 1 matched by your work), 0 with no update hidden\nyour actions: 4 (3 on rows, 1 in Tools)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "6210ac548e157a053dc62c2b9a26ec3acde848781e15cb681996116b6da01741"
+    },
+    "standup_json_inputs_save_one_report#0": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/rows.json",
+        "--talk",
+        "<root>/live/data/talk.json",
+        "--extra",
+        "<root>/live/data/extra.json",
+        "--proof",
+        "<root>/live/data/proof.json"
+      ],
+      "label": "standup saves normalized rows, notes, page and events",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.standup.notes\";extra\": 1;gated\": true;proofs\": 1;status\": \"ok\";talk\": 1;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 0;gated\": true;hidden\": 0;on_rows\": 1;passed\": 1;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.json 26 3a28800bbb74ea46",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2822 7e3a3ec88c184172",
+          "proof.json 138 f17d5d2c6296cf57",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 46 0b85e9a228728eff",
+          "work/standup-notes.json 612 5e423c401c93eef5",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "agent notes: 1 talking point, 1 extra action, 1 proof check (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 0 with no update hidden, updated 09:00\nproof check: 1 passed, 0 failed (failed rows stay off the page; standup_proof_minutes 60)\nyour actions: 1 (1 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "19e518e44e4492d71a4a500c9eb1ef1e24f986561f522e398d2f7f7380c6c624"
+    },
+    "standup_json_inputs_save_one_report#1": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "~/standup-rows.json"
+      ],
+      "label": "standup loads a home-relative row file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.json 26 3a28800bbb74ea46",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2176 d9d3ea86f4a13e28",
+          "proof.json 138 f17d5d2c6296cf57",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 46 0b85e9a228728eff",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden, updated 09:00\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "801fdc038921845c68c805155df4f6500ec544e6619abfe72f14d7534014f0be"
+    },
+    "stdin/--extra": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.standup.notes\";extra\": 1;gated\": true;proofs\": 1;status\": \"ok\";talk\": 1;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2177 b80549913c03e4e3",
+          "proof.json 121 1dbce1ab1ab33c33",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 28 a23c83908e831d5d",
+          "work/standup-notes.json 581 684bf4f0431cfdb7",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "agent notes: 1 talking point, 1 extra action, 1 proof check (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 0 with no update hidden, updated 09:00\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1: proof 1 has no quote\nno row passed the proof check (updated 09:00)\nyour actions: 1 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "start": "8b026ea8ed84a970df832b541ae7b8263665e8bc67a23e9cd1bcbb4068dc002e"
+    },
+    "stdin/--proof": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.standup.notes\";extra\": 1;gated\": true;proofs\": 1;status\": \"ok\";talk\": 1;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2177 b80549913c03e4e3",
+          "proof.json 121 1dbce1ab1ab33c33",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 28 a23c83908e831d5d",
+          "work/standup-notes.json 581 684bf4f0431cfdb7",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "agent notes: 1 talking point, 1 extra action, 1 proof check (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 0 with no update hidden, updated 09:00\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1: proof 1 has no quote\nno row passed the proof check (updated 09:00)\nyour actions: 1 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "start": "c2a4bdde7f4a08b05f7b437a33fcfb4dd02aa7dc13253ee39ec185334d0fcd6c"
+    },
+    "stdin/--rows": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.standup.notes\";extra\": 1;gated\": true;proofs\": 1;status\": \"ok\";talk\": 1;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2177 b80549913c03e4e3",
+          "proof.json 121 1dbce1ab1ab33c33",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 28 a23c83908e831d5d",
+          "work/standup-notes.json 581 684bf4f0431cfdb7",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "agent notes: 1 talking point, 1 extra action, 1 proof check (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 0 with no update hidden, updated 09:00\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1: proof 1 has no quote\nno row passed the proof check (updated 09:00)\nyour actions: 1 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "start": "18e5c2b4bc3e8410053aaa3f65b24a9965d3a9d2f0f7040100b399130b56f968"
+    },
+    "stdin/--talk": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.standup.notes\";extra\": 1;gated\": true;proofs\": 1;status\": \"ok\";talk\": 1;v\": \"0.1.0\";",
+          "actions\": 1;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "extra.json 82 eebba9d54ac7c2ac",
+          "out/standup.html 2177 b80549913c03e4e3",
+          "proof.json 121 1dbce1ab1ab33c33",
+          "rows.json 49 8c107e61d86df63a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "talk.json 28 a23c83908e831d5d",
+          "work/standup-notes.json 581 684bf4f0431cfdb7",
+          "work/standup.json 322 53f91f70bdaa970d"
+        ],
+        "stdout": "agent notes: 1 talking point, 1 extra action, 1 proof check (kept until the next standup)\nstandup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 0 with no update hidden, updated 09:00\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1: proof 1 has no quote\nno row passed the proof check (updated 09:00)\nyour actions: 1 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "start": "931be518a0852cad0162cfd07c783e6b055243d30ec72596ea79dfbe14959b58"
+    },
+    "terminal/day_log_matches_python#10": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "log",
+            "--date",
+            "2026-11-19",
+            "--show"
+          ],
+          "day.log kept owner text"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-.md 1 af63f54c86021707",
+            "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+            "day/log-2026-11-19.md 56 bc0278a95a981268",
+            "day/log-x.txt 1 af63f54c86021707",
+            "day/other.md 1 af63f54c86021707",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "# Work log 2026-11-19\n\n## Done today\n\n- Synthetic thing\n\n"
+        }
+      },
+      "start": "d1efa7307af06eb109fe0956700752421812461c2025aa4d01411a5488eb362b"
+    },
+    "terminal/day_log_matches_python#11": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "log",
+            "--show"
+          ],
+          "day.log current owner text"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/log-2026-11-18.md 22 59c2cedb16e68f42",
+            "day/log-2026-11-19.md 56 bc0278a95a981268",
+            "day/log-2026-11-20.md 316 c13550e55d58845d",
+            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n\n"
+        }
+      },
+      "start": "d3a05c8d4d8ffaf4728efe763e6816f6ead104d209204dab44a127e61e6b7974"
+    },
+    "terminal/focus_and_recorded_pm_grade_use_a_custom_ladder#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "focus"
+          ],
+          "focus explains the missing note"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"work.focus\";horizons\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/2026-11-20.jsonl 101 6e66a8f050b50030",
+            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+            "day/pm-2026-11-20.md 30 fc1a47e0c1f904a7",
+            "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+            "settings.yaml 78 4363f5d8d92a57a6"
+          ],
+          "stdout": "Right now: You shipped work today with no note yet: record the impact with `careerbrew work note`\n  why: Shipped work with no note is evidence your promotion case will miss.\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: Synthetic craft: Ship one synthetic thing.\n  why: priority 1.0 = weight 2 x (1 - coverage 0%) / effort 2: the most promotion value per unit of effort\nThis year: nothing yet. Beyond this quarter's gaps you meet the two bar: pick the next level and set target_level with `careerbrew data edit settings.yaml`.\nThis company: Be known for Synthetic craft (0% of the two bar)\n  why: The generic ladder gives Synthetic craft the top weight (2); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now).\n"
+        }
+      },
+      "start": "4c92718c33de7a6a6e4a55424c578830cc0511b86d1889ab4c950075e515026b"
+    },
+    "terminal/focus_and_recorded_pm_grade_use_a_custom_ladder#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "pm-grade",
+            "--json",
+            "--record"
+          ],
+          "owner sees the recorded grade source"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.ladder_grade\";lines\": 1;none\": 0;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+            "event\": \"work.ladder_grade\";lines\": 1;none\": 0;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+            "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/2026-11-20.jsonl 101 6e66a8f050b50030",
+            "day/log-2026-11-20.md 233 f0a388b8e7c56d08",
+            "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+            "day/pm-2026-11-20.md 30 fc1a47e0c1f904a7",
+            "day/pm-shown-2026-11-20.json 124 cae13336da3f2fac",
+            "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+            "settings.yaml 78 4363f5d8d92a57a6",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 188 4fdda874d090593e",
+            "work/feed/.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "{\n  \"ladder\": \"synthetic-ladder\",\n  \"level\": \"two\",\n  \"lines\": [\n    {\n      \"line\": \"Shipped the synthetic launch.\",\n      \"dims\": [\n        \"craft\"\n      ]\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"craft\",\n      \"name\": \"Synthetic craft\",\n      \"lines\": [\n        \"Shipped the synthetic launch.\"\n      ],\n      \"coverage\": \"some\"\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"craft\",\n      \"line\": \"Shipped the synthetic launch.\",\n      \"hint\": \"say the two-level part of this line with true facts only (the bar: Ships synthetic things \\u2014 often.)\"\n    }\n  ],\n  \"recorded\": 1\n}\n"
+        }
+      },
+      "start": "3af52979e03c39bed89b9db3fbc7a3d3ceed21472e9648f1797c68cb92b2fd55"
+    },
+    "terminal/work_plan_shows_titles_on_a_terminal#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "plan"
+          ],
+          "work.plan tty"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"work.plan\";status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 337",
+            "work/tasks.yaml 570 d9fdd61704f48fd2"
+          ],
+          "stdout": "plan: 4h of 6h\n- t5 score 11.37 promo+1.04 est 0.5h  Mentor a synthetic peer\n- t2 score 7.35 promo+3.0 est 1.5h  Ship synthetic release\n- t1 score 5.35 promo+1.56 est 2h  Synthetic design doc\n"
+        }
+      },
+      "start": "5890ed587a28959e504da635ce84bd494e0e1c2dabfca84b877a274f6636e977"
+    },
+    "terminal/work_plan_shows_titles_on_a_terminal#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "plan",
+            "--hours",
+            "0"
+          ],
+          "no hours"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"work.plan\";status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+            "work/evidence.jsonl 337",
+            "work/tasks.yaml 570 d9fdd61704f48fd2"
+          ],
+          "stdout": "plan: 0h of 0h\n"
+        }
+      },
+      "start": "ce4b347f36e477d33c537ea2b37412b489427f3439d5de9378a364d23d7b8191"
+    },
+    "terminal/work_plan_shows_titles_on_a_terminal#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "plan"
+          ],
+          "work.plan plugin"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"work.plan\";status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+            "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "plugins.lock.json 480 1ec888400430c492",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/tasks.yaml 570 d9fdd61704f48fd2"
+          ],
+          "stdout": "plan: 4h of 6h\n- t5 score 11.31 promo+1.0 est 0.5h  Mentor a synthetic peer\n- t2 score 7.35 promo+3.0 est 1.5h  Ship synthetic release\n- t1 score 5.3 promo+1.5 est 2h  Synthetic design doc\n"
+        }
+      },
+      "start": "4b0045c24b02f8bcb058f436eb40a4680c2103c076e3af63f8b14dfb2e0e31a6"
+    },
+    "terminal/work_standup_on_a_terminal_matches_python#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "standup"
+          ],
+          "work.standup tty"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "out/standup.html 2259 75e23240feca1316",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+        }
+      },
+      "start": "15bab176c3affe33d5390456879028a6f1851b26adfbe310b76a55521a5a1d85"
+    },
+    "terminal/work_standup_on_a_terminal_matches_python#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "standup",
+            "--show"
+          ],
+          "no rows yet"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "out/standup.html 2259 75e23240feca1316",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+        }
+      },
+      "start": "eec0b7db0019e26004b3be53ddc26be5b245090ca195fc56dc875117488c2e3b"
+    },
+    "terminal/work_standup_on_a_terminal_matches_python#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "standup",
+            "--show"
+          ],
+          "a row title"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "actions\": 3;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 3;passed\": 0;rows\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "out/standup.html 3748 218b18d5930309ed",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/evidence.jsonl 321 1fa63bc4e6803ddd",
+            "work/standup.json 447 9338370ea96efe5b"
+          ],
+          "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 3 shown (3 yours, 0 matched by your work), 0 with no update hidden, updated 08:00\nyour actions: 3 (3 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n- Synthetic row – café [In progress]: Synthetic new note (1 note).\n- Synthetic cut row [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]: Synthetic cut note (1 note).\n- Synthetic long row [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ]: Synthetic long note (1 note).\n"
+        }
+      },
+      "start": "5d385f0a09927be0a905a08a7752a642ade526d023897211f61fcb1195df53e2"
+    },
+    "terminal/work_standup_show_names_a_failed_proof_only_with_business_visibility#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "standup",
+            "--show"
+          ],
+          "a failed row title"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "actions\": 0;event\": \"work.standup\";failed\": 1;gated\": true;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/standup.html 2161 57641129e7afbf7a",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/standup-notes.json 137 79440eb1531970b4",
+            "work/standup.json 29 750492cc4d7b9a4a"
+          ],
+          "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 0 with no update hidden\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1 Export: verdict is fail; no proof (agent: synthetic reason)\nno row passed the proof check\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+        }
+      },
+      "start": "d3c4df0e83a8a8c3d4497ad78c48fa80db00b2cf11f94dfada84919cc250b5a0"
+    },
+    "the_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "ladder",
+          "levels",
+          "--json"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "settings.yaml 20 9998f1be33313d53"
+          ],
+          "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"staff\",\n  \"dimensions\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Ship scoped work every sprint; link each launch to its ticket and PR.\"\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Lead an incident review or own a service's alerts and runbook for a quarter.\"\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"description\": \"\",\n      \"looks_like\": [],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Review peers' PRs weekly; write docs for what you ship; demo once a month.\"\n    }\n  ]\n}\n"
+        }
+      },
+      "start": "f9b75bb40eb298e12875bf2badd9a49a95c6db6b5922aee42169a9cd3e61fe24"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#0": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic note",
+        "--tags",
+        "PROJECTZEBRA"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 176 7014f93a3ca5658c"
+        ],
+        "stdout": "noted note:1576db4b94753c3bd32c1500 tags=[REDACTED]\n"
+      },
+      "served": true,
+      "start": "8fa9bb6db83be1da24a29bc291df3baf56a81dfd471a47f1103532e6c9cba230"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#1": {
+      "args": [
+        "ladder",
+        "list"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "acme-eng             levels=e4,e5 origin=plugin:acme\ngeneric-swe          levels=mid,senior,staff origin=base\n"
+      },
+      "served": true,
+      "start": "4a3806fcb2603afcc4d9474672bdf9f86719fd42f64b1ddff2ae5681628c4bfc"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#2": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "delivery       Delivery and execution — Ships multi-week projects end to end with little guidance.\nquality        Code quality and reliability\nimpact         Measurable impact\ndesign         Technical design\nownership      Ownership and operations\nleadership     Leadership and mentoring\ncollaboration  Collaboration and communication\n"
+      },
+      "served": true,
+      "start": "319cda680cb853ecc48553fd39d19b840fdca90ba12822ccc8e3e6a9e2a53a92"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#3": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. delivery       coverage 0%  priority 3.0  -> Ship scoped work every sprint; link each launch to its ticket and PR.\n2. quality        coverage 0%  priority 2.0  -> Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\n3. design         coverage 0%  priority 1.5  -> Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\n4. collaboration  coverage 0%  priority 1.0  -> Review peers' PRs weekly; write docs for what you ship; demo once a month.\n5. impact         coverage 0%  priority 1.0  -> Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\n6. leadership     coverage 0%  priority 1.0  -> Mentor one engineer with a written goal; run onboarding or interviews and log each one.\n7. ownership      coverage 0%  priority 1.0  -> Lead an incident review or own a service's alerts and runbook for a quarter.\n"
+      },
+      "served": true,
+      "start": "5c8471c03b4e93619cb69d4622d555e4d8401062b33e7c92e481cc0ec614aec7"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#4": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plan: 0h of 6h\n"
+      },
+      "served": true,
+      "start": "2a8481fb09d14489b2bcf95fb304b7ea8b539da2749a7b5277a8c2bd437a9c9f"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#5": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "out/standup.html 2259 75e23240feca1316",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "3d6f669898fdd2c4b2aa31120ad9ecd62eb115731d6f78d3d4c4929ae20356bd"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#6": {
+      "args": [
+        "day",
+        "log",
+        "--list"
+      ],
+      "label": "installed plugin with business reading denied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 kept log(s)\n"
+      },
+      "served": true,
+      "start": "acf2ae38448df0cb246ffc36afe7cef0df816c633436b0624144079e168e58c5"
+    },
+    "work_and_ladder_commands_use_installed_plugin_inputs#7": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/good.yaml"
+      ],
+      "label": "ladder import with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/imported-ladder.yaml 552 6eb01ec64cc88315",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "imported ladder imported-ladder\n"
+      },
+      "served": true,
+      "start": "c052357bde834c8063e193dfa69e756f69b6500d5284bd2552491a102ed386ce"
+    },
+    "work_and_ladder_commands_with_profile_terms#0": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic change",
+        "--tags",
+        "delivery"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 174 c1211787474524d6"
+        ],
+        "stdout": "[REDACTED] note:a5a0c1c4adb13783759e7e0a tags=[REDACTED]\n"
+      },
+      "served": true,
+      "start": "4c325b5807b5a40a11d4c3a9fe48a57be803d2774feaf06c777dd25fcfd84fbf"
+    },
+    "work_and_ladder_commands_with_profile_terms#1": {
+      "args": [
+        "work",
+        "gaps",
+        "--ladder",
+        "synthetic-ladder",
+        "--level",
+        "two"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. craft          coverage 0%  priority 1.0  -> Ship one [REDACTED] thing.\n"
+      },
+      "served": true,
+      "start": "fef6603ebca55d6232c4a41828a0dd7df1f8d601d17c13467fb19ebac7f5ea63"
+    },
+    "work_and_ladder_commands_with_profile_terms#2": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plan: 0h of 6h\n"
+      },
+      "served": true,
+      "start": "52781202a17d91159cd050aaa7be145a0ef7183b424159295fb42d0db7fca884"
+    },
+    "work_and_ladder_commands_with_profile_terms#3": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "out/standup.html 2259 75e23240feca1316",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 [REDACTED] ([REDACTED]_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work [REDACTED] --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/[REDACTED].html (or the [REDACTED] view in the web app)\n"
+      },
+      "served": true,
+      "start": "444a9e7bfd8de1110acece1b9e9af3a00f3c7352ad8f35c34fe414fb513bf870"
+    },
+    "work_and_ladder_commands_with_profile_terms#4": {
+      "args": [
+        "ladder",
+        "list"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "generic-swe          levels=mid,senior,staff origin=base\n[REDACTED]-ladder     levels=one,two origin=user\n"
+      },
+      "served": true,
+      "start": "0353f9088eebb8d381101057ec011f769b371d997dc53e2743aff97270343678"
+    },
+    "work_and_ladder_commands_with_profile_terms#5": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "synthetic-ladder",
+        "--level",
+        "two"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "craft          [REDACTED] craft — Ships [REDACTED] things — often.\n"
+      },
+      "served": true,
+      "start": "ac0c6d983a2247443ab4a38766206f8fd900ccfc22c77c7a31ea25bf06a16db1"
+    },
+    "work_and_ladder_commands_with_profile_terms#6": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "synthetic-ladder",
+        "--level",
+        "two",
+        "--json"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n  \"ladder\": \"synthetic-ladder\",\n  \"level\": \"two\",\n  \"dimensions\": [\n    {\n      \"id\": \"craft\",\n      \"name\": \"Synthetic craft\",\n      \"description\": \"Ships synthetic things \\u2014 often.\",\n      \"looks_like\": [\n        \"a synthetic launch\"\n      ],\n      \"doesnt_look_like\": [],\n      \"how_to_close\": \"Ship one synthetic thing.\"\n    }\n  ]\n}\n"
+      },
+      "served": true,
+      "start": "6f3da885a2e1ffb4f5ed3e33129cfc2598150489a1701ed2b63fdbbdf6c62ddf"
+    },
+    "work_and_ladder_commands_with_profile_terms#7": {
+      "args": [
+        "ladder",
+        "levels",
+        "--ladder",
+        "imported-ladder",
+        "--json"
+      ],
+      "label": "profile text, JSON and errors",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown ladder [REDACTED]; have ['generic-swe', '[REDACTED]-ladder'] (breaks US-88)\n"
+      },
+      "served": true,
+      "start": "bf6fae2eb86318f05f40df462c1416776f9578ae58ffa951f908c348769668a1"
+    },
+    "work_and_ladder_commands_with_profile_terms#8": {
+      "args": [
+        "ladder",
+        "import",
+        "<root>/live/data/import/good.yaml"
+      ],
+      "label": "ladder.import with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "import/good.yaml 545 60915bba2654ca9e",
+          "ladders/imported-ladder.yaml 552 6eb01ec64cc88315",
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "profile.yaml 75 451818f41f9a3748",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "imported ladder [REDACTED]\n"
+      },
+      "served": true,
+      "start": "2632c3df39cd7903c9a458ff58d3aee9748f18c9875d56b68815e3b822daf5ea"
+    },
+    "work_gaps_matches_python#0": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "work.gaps empty home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. delivery       coverage 0%  priority 3.0  -> Ship scoped work every sprint; link each launch to its ticket and PR.\n2. quality        coverage 0%  priority 2.0  -> Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\n3. design         coverage 0%  priority 1.5  -> Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\n4. collaboration  coverage 0%  priority 1.0  -> Review peers' PRs weekly; write docs for what you ship; demo once a month.\n5. impact         coverage 0%  priority 1.0  -> Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\n6. leadership     coverage 0%  priority 1.0  -> Mentor one engineer with a written goal; run onboarding or interviews and log each one.\n7. ownership      coverage 0%  priority 1.0  -> Lead an incident review or own a service's alerts and runbook for a quarter.\n"
+      },
+      "served": true,
+      "start": "37abb32702bfb7deac4bb556d24783cfb9a712bcb45e80a908dc1ca84bb59d34"
+    },
+    "work_gaps_matches_python#1": {
+      "args": [
+        "work",
+        "gaps",
+        "--level",
+        "staff"
+      ],
+      "label": "work.gaps another level",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "1. delivery       coverage 0%  priority 3.0  -> Ship scoped work every sprint; link each launch to its ticket and PR.\n2. quality        coverage 0%  priority 2.0  -> Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\n3. design         coverage 0%  priority 1.5  -> Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\n4. collaboration  coverage 0%  priority 1.0  -> Review peers' PRs weekly; write docs for what you ship; demo once a month.\n5. impact         coverage 0%  priority 1.0  -> Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\n6. leadership     coverage 0%  priority 1.0  -> Mentor one engineer with a written goal; run onboarding or interviews and log each one.\n7. ownership      coverage 0%  priority 1.0  -> Lead an incident review or own a service's alerts and runbook for a quarter.\n"
+      },
+      "served": true,
+      "start": "b6d857b4d269d1b41df6b3df5ded4a26dac65925b8e58b5b144889bc330af386"
+    },
+    "work_gaps_matches_python#2": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "work.gaps with evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 809"
+        ],
+        "stdout": "1. delivery       coverage 4%  priority 2.88  -> Ship scoped work every sprint; link each launch to its ticket and PR.\n2. quality        coverage 0%  priority 2.0  -> Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\n3. collaboration  coverage 0%  priority 1.0  -> Review peers' PRs weekly; write docs for what you ship; demo once a month.\n4. design         coverage 33%  priority 1.0  -> Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\n5. impact         coverage 0%  priority 1.0  -> Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\n6. ownership      coverage 0%  priority 1.0  -> Lead an incident review or own a service's alerts and runbook for a quarter.\n7. leadership     coverage 50%  priority 0.5  -> Mentor one engineer with a written goal; run onboarding or interviews and log each one.\n"
+      },
+      "served": true,
+      "start": "e1a43a144bb7793d9bf757383d1e2ffca2b1952f7fb907871d9c21f2c59dcd6d"
+    },
+    "work_gaps_matches_python#3": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "work.gaps settings ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "ladders/synthetic-ladder.yaml 413 f30f5562d7cc1dda",
+          "settings.yaml 61 88f90aa138ee0df5",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 317"
+        ],
+        "stdout": "1. craft          coverage 33%  priority 0.667  -> Ship one synthetic thing.\n"
+      },
+      "served": true,
+      "start": "36cd66ce0c32792a70b9acf6abb151e57046fd8b714f662eedcd3250f42d9bd5"
+    },
+    "work_gaps_matches_python#4": {
+      "args": [
+        "work",
+        "gaps",
+        "--ladder",
+        "no-such-ladder"
+      ],
+      "label": "work.gaps unknown ladder",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.gaps\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown ladder no-such-ladder; have ['generic-swe']\n"
+      },
+      "served": false,
+      "start": "f579fc50c35575f35aa746a956e3bd7581c0b8216bcd2aee2390b5df0f056315"
+    },
+    "work_gaps_uses_the_selected_team_ladder#0": {
+      "args": [
+        "work",
+        "gaps"
+      ],
+      "label": "team ladder settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 137 554059b61e879f1c",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "settings.yaml 40 0e85f7835635d08c"
+        ],
+        "stdout": "1. delivery       coverage 0%  priority 3.0  -> Ship scoped work every sprint; link each launch to its ticket and PR.\n2. quality        coverage 0%  priority 2.0  -> Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\n3. design         coverage 0%  priority 1.5  -> Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\n4. collaboration  coverage 0%  priority 1.0  -> Review peers' PRs weekly; write docs for what you ship; demo once a month.\n5. impact         coverage 0%  priority 1.0  -> Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\n6. leadership     coverage 0%  priority 1.0  -> Mentor one engineer with a written goal; run onboarding or interviews and log each one.\n7. ownership      coverage 0%  priority 1.0  -> Lead an incident review or own a service's alerts and runbook for a quarter.\n"
+      },
+      "served": true,
+      "start": "8666decddf88f137df8563c2490e8483622aa3ff6262e9c4c5178bc99ab47a30"
+    },
+    "work_gaps_uses_the_selected_team_ladder#1": {
+      "args": [
+        "ladder",
+        "levels"
+      ],
+      "label": "team ladder levels",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ladder.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 137 554059b61e879f1c",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "settings.yaml 40 0e85f7835635d08c"
+        ],
+        "stdout": "delivery       Delivery and execution\nquality        Code quality and reliability\nimpact         Measurable impact\ndesign         Technical design\nownership      Ownership and operations\nleadership     Leadership and mentoring\ncollaboration  Collaboration and communication\n"
+      },
+      "served": true,
+      "start": "e3f249d4eb59ca238e73d8746dda5ed78b4bc972cc9deb15709cd86056a8cb23"
+    },
+    "work_note_matches_python#0": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic design review",
+        "--tags",
+        "delivery,design",
+        "--impact",
+        "cut p99"
+      ],
+      "label": "work.note tags and impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 381"
+        ],
+        "stdout": "noted note:997f5a7cc3604bcd82a5ffed tags=collaboration,delivery,design\n"
+      },
+      "served": true,
+      "start": "01e7f70a30dcecc9ff3fe56c96938ee3fc80f8475ef3ee5bc645d9c1c14319b3"
+    },
+    "work_note_matches_python#1": {
+      "args": [
+        "work",
+        "note",
+        "feat: synthetic thing"
+      ],
+      "label": "work.note auto tags",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337"
+        ],
+        "stdout": "noted note:6541bed3f25d52c2321b9c44 tags=delivery\n"
+      },
+      "served": true,
+      "start": "aa64c7b7d0f1f20ee0c5ed356c43f8aeb0200f93e9bc04a86557335866214400"
+    },
+    "work_note_matches_python#2": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic",
+        "--tags",
+        "a,,b"
+      ],
+      "label": "work.note empty tag part",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 317"
+        ],
+        "stdout": "noted note:cba6a4d3e0e3d9148c67b0a6 tags=,a,b\n"
+      },
+      "served": true,
+      "start": "91b9f6b5b6144e929311f1e4e4f86bf9bed2f768ff1349facf3622dc104507fd"
+    },
+    "work_note_matches_python#3": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic incident fix"
+      ],
+      "label": "work.note encrypted",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337"
+        ],
+        "stdout": "noted note:d0bee73c832164c2a07c0669 tags=ownership\n"
+      },
+      "served": true,
+      "start": "cc246414cc00d843a638cd86a49d839babccd33d45ae0a5d6ae4fde920553997"
+    },
+    "work_note_matches_python#4": {
+      "args": [
+        "work",
+        "note",
+        "Synthetic secret"
+      ],
+      "label": "work.note redaction input",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 317"
+        ],
+        "stdout": "noted note:1a2300e1c0d293ed4c7838ed tags=\n"
+      },
+      "served": true,
+      "start": "92a6f15e69864cc735efbf417ec998d59e294bb6de2e31029ac44cae386cfa83"
+    },
+    "work_plan_matches_python#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "work.plan empty home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plan: 0h of 6h\n"
+      },
+      "served": true,
+      "start": "3d3ed1381fd5f227f6d515166b166d2b826ca033899818f1dc8a8f4e4ce8a991"
+    },
+    "work_plan_matches_python#1": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "work.plan tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337",
+          "work/tasks.yaml 570 d9fdd61704f48fd2"
+        ],
+        "stdout": "plan: 4h of 6h\n- t5 score 11.37 promo+1.04 est 0.5h  (title hidden; run in your terminal)\n- t2 score 7.35 promo+3.0 est 1.5h  (title hidden; run in your terminal)\n- t1 score 5.35 promo+1.56 est 2h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "c0d7b912b36c5800f95864cd86440f5733c5d1b681e49c9c0e141c81a4dba289"
+    },
+    "work_plan_matches_python#2": {
+      "args": [
+        "work",
+        "plan",
+        "--hours",
+        "2.5"
+      ],
+      "label": "work.plan fewer hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337",
+          "work/tasks.yaml 570 d9fdd61704f48fd2"
+        ],
+        "stdout": "plan: 2h of 2.5h\n- t5 score 11.37 promo+1.04 est 0.5h  (title hidden; run in your terminal)\n- t2 score 7.35 promo+3.0 est 1.5h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "6e37e806d4379cf6c4b8b36eead45027e0a74e39b6015d13b6a89f5de16533bb"
+    },
+    "work_plan_matches_python#3": {
+      "args": [
+        "work",
+        "plan",
+        "--hours",
+        "0"
+      ],
+      "label": "work.plan no hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337",
+          "work/tasks.yaml 570 d9fdd61704f48fd2"
+        ],
+        "stdout": "plan: 0h of 0h\n"
+      },
+      "served": true,
+      "start": "d6dadc64ba3fafb15eeb12437f94f633be9b172033d96d6bed40d2c1311f2821"
+    },
+    "work_plan_matches_python#4": {
+      "args": [
+        "work",
+        "plan",
+        "--hours",
+        "40",
+        "--level",
+        "staff"
+      ],
+      "label": "work.plan staff level",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337",
+          "work/tasks.yaml 570 d9fdd61704f48fd2"
+        ],
+        "stdout": "plan: 14h of 40h\n- t5 score 11.36 promo+1.03 est 0.5h  (title hidden; run in your terminal)\n- t2 score 7.35 promo+3.0 est 1.5h  (title hidden; run in your terminal)\n- t1 score 5.34 promo+1.55 est 2h  (title hidden; run in your terminal)\n- t6 score 4.17 promo+1.03 est 7h  (title hidden; run in your terminal)\n- t3 score 3.46 promo+0.0 est 3h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "6a20c4fb70f9baaf37375424067c2dc991abe4f718fac76b172035673d0b041a"
+    },
+    "work_plan_matches_python#5": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "work.plan project priority",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 48 9b41bdbbc0144908",
+          "work/projects.yaml 41 075f08311f9955bc",
+          "work/tasks.yaml 570 d9fdd61704f48fd2"
+        ],
+        "stdout": "plan: 4h of 6h\n- t5 score 15.56 promo+1.0 est 0.5h  (title hidden; run in your terminal)\n- t1 score 7.42 promo+1.5 est 2h  (title hidden; run in your terminal)\n- t2 score 7.35 promo+3.0 est 1.5h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "980e9e731e515916600864736e3b7583b8e61d7f36f0e869a0f1f260a0bd92f7"
+    },
+    "work_plan_matches_python#6": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "work.plan doubled star",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 57 f83fb0ce73e680c1",
+          "work/tasks.yaml 76 201aef8d3d3709a5"
+        ],
+        "stdout": "plan: 2h of 6h\n- t2 score 9.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n- t1 score 6.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "a5baa5ac1075ed987cc6d7cd41e9676a2b2a2262217b537015efb0497bb6dfff"
+    },
+    "work_plan_matches_python#7": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "work.plan old link field",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 67 4ce5c5063bd39433"
+        ],
+        "stdout": "plan: 1h of 6h\n- t1 score 6.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "a5f07cd0ea89befcfe25491831c743bea9926b2e3e0cf54ca001a85e64e1482e"
+    },
+    "work_plan_uses_legacy_links_and_week_dates_with_team_settings#0": {
+      "args": [
+        "work",
+        "plan"
+      ],
+      "label": "legacy source link and saved task dates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.plan\";status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"work.plan\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 500 90662732a18ab7f0",
+          "plugins/demo-team/careerbrew-plugin.yaml 228 be4c890a03c349f1",
+          "plugins/demo-team/teams.yaml 52 c99b3ff7c6434d3c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 220 ea7608f52cf95a93"
+        ],
+        "stdout": "plan: 2h of 6h\n- t1 score 13.0 promo+1.0 est 1h  (title hidden; run in your terminal)\n- t2 score 9.0 promo+0.0 est 1h  (title hidden; run in your terminal)\n"
+      },
+      "served": true,
+      "start": "4644aeb1c2d50e3ddc85a9a4df13c670985f581ae7d26559aa9416766f0dfd53"
+    },
+    "work_standup_comparison_detects_a_planted_difference#0": {
+      "answer": {
+        "args": [
+          "work",
+          "standup"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "out/standup.html 2259 f39ff44258c36814",
+            "settings.yaml 40 9403e966e3de26d2"
+          ],
+          "stdout": "standup since Thu Nov 19, 08:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+        }
+      },
+      "start": "c046957687f001a4d7be7ca2a15498995d5fdc1c0072cd8ba98c6d2a097f445a"
+    },
+    "work_standup_matches_python#0": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup empty home",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2259 75e23240feca1316",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "e345f3d55251b6d7c21ae0434284179c51af18c748e851984884c0a2b3d514dd"
+    },
+    "work_standup_matches_python#1": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "work.standup --show",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2259 75e23240feca1316",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "419c95adc69ef562aa2c37990a63c7af64b600f50ed53b36ccba7d5f85644ad2"
+    },
+    "work_standup_matches_python#2": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup Monday only",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2259 a779054c9dbdcb5c",
+          "settings.yaml 58 94b323ee3ba4437e"
+        ],
+        "stdout": "standup since Mon Nov 16, 08:30 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Mon Nov 16 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "e52eb7dfb7b4beb59aba475aa0bbc51861627cd743c5f344e2bfb388fc9b4db2"
+    },
+    "work_standup_matches_python#3": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup since-last today",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2259 56003b3ed7452a80",
+          "settings.yaml 87 6fccb89032def0f5"
+        ],
+        "stdout": "standup since Fri Nov 20, 08:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Fri Nov 20 standup (standup_window since-last)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "a862cd440fe15756ee6f56349d57b24ae5c6f04818183042fd274cc8dc68df32"
+    },
+    "work_standup_matches_python#4": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup standup zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2268 9ddd7612606fb265",
+          "settings.yaml 47 ab3719d365084186"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (America/New_York), until Fri Nov 20, 04:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "30938c5c9dc88f1d6f78510bc20748cc29c919de57209551ca6f48fcbace1fc8"
+    },
+    "work_standup_matches_python#5": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup rows all hidden",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 2;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2177 f783f3fb803c3fc9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 308 4518259ce9339b97",
+          "work/feed/events.jsonl 259 979005e1f85ae880",
+          "work/standup.json 293 ef6081aaafa7a9c0"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 2 with no update hidden, updated 08:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "c838b29371ca355e5c97ae7ff47f5ce732fb2639a4fd0bba0eb9483b6649857d"
+    },
+    "work_standup_matches_python#6": {
+      "args": [
+        "work",
+        "standup",
+        "--show"
+      ],
+      "label": "work.standup rows --show",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 2;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2177 f783f3fb803c3fc9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 308 4518259ce9339b97",
+          "work/feed/events.jsonl 259 979005e1f85ae880",
+          "work/standup.json 293 ef6081aaafa7a9c0"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 2 with no update hidden, updated 08:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "d1ee0d387383266febedd786dff73f88100a43208406357f04d4995c111acc21"
+    },
+    "work_standup_matches_python#7": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup rows saved days ago",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2188 eb7417b91b21f6f3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 82 dc90c7bdbfe3fce2"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden, updated Wed Nov 18, 08:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "9473a1049e030b52c520f269f04a904a824a0929bc7dc4797fae91bd2e91017f"
+    },
+    "work_standup_matches_python#8": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup rows cleared",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2178 eb9026ab4d30bf9e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 53 f761969ff3fc9e64"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno row passed the proof check (updated 08:40)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "7bd47bcd1abbfd92c77249528f0f4f94226ccf3664ecf6a9b31f6c1a36252fa0"
+    },
+    "work_standup_saved_work_and_input_fallback#0": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup evidence in the window",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 1;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 2;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2490 ad8aa4a82270944f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 99 6934d309cc193885",
+          "work/standup.json 293 ef6081aaafa7a9c0"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 2 with no update hidden, updated 08:40\nyour actions: 1 (0 on rows, 1 in Other work)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "d064f3e9c75a3ac594443257bcb7ddc31cc6206cf27bc4bf7209e20a27759f7e"
+    },
+    "work_standup_saved_work_and_input_fallback#1": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup agent notes file",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 2;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2177 f783f3fb803c3fc9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 293 ef6081aaafa7a9c0"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 2 with no update hidden, updated 08:40\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "e8d1e3a6fbe374669e80881cbdf18d09fe1a4152f58969409717e6d8c72e1df9"
+    },
+    "work_standup_saved_work_and_input_fallback#2": {
+      "args": [
+        "work",
+        "standup"
+      ],
+      "label": "work.standup groups",
+      "python": {
+        "code": 0,
+        "events": [
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2159 d674e367933e89c3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 105 be59b201d40b01fb"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "6af5092aabb9956b68f453e878cf8779955bb96070fa291b069f7eb85b2bba14"
+    },
+    "work_standup_saved_work_and_input_fallback#3": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "-",
+        "--talk",
+        "-"
+      ],
+      "label": "work.standup two stdin inputs",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 105 be59b201d40b01fb"
+        ],
+        "stdout": "only one of --rows, --talk, --extra, and --proof can read stdin (-); pass the others as files\n"
+      },
+      "served": true,
+      "start": "d3c3ad3ed271ce06770baa38197d7ebcb26ecce37162d1de23653b8b6d7cce6f"
+    },
+    "work_standup_saved_work_and_input_fallback#4": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/rows.json"
+      ],
+      "label": "work.standup --rows",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 0;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2178 4dcf69ad3d108275",
+          "rows.json 2 09612b07b5ecb5a5",
+          "rows.yaml 104 0fdb021bcbef7fb9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 100 05d756c365be3b74"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nno row passed the proof check (updated 09:00)\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "147801be8ade36a9352a86b81191f75438d102546a27850bf3d8ccf0dbac72aa"
+    },
+    "work_standup_saved_work_and_input_fallback#5": {
+      "args": [
+        "work",
+        "standup",
+        "--rows",
+        "<root>/live/data/rows.yaml"
+      ],
+      "label": "work.standup YAML row with a project and source link",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "actions\": 0;event\": \"work.standup\";failed\": 0;gated\": false;hidden\": 1;on_rows\": 0;passed\": 0;rows\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";event\": \"cli.run\";saves\": \"standup\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/standup.html 2176 d9d3ea86f4a13e28",
+          "rows.json 2 09612b07b5ecb5a5",
+          "rows.yaml 104 0fdb021bcbef7fb9",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 343 65385f4ca77b335e"
+        ],
+        "stdout": "standup since Thu Nov 19, 10:00 (Etc/UTC), until Fri Nov 20, 09:00; compares against the Thu Nov 19 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden, updated 09:00\nyour actions: 0 (0 on rows)\npage: <root>/live/data/out/standup.html (or the Standup view in the web app)\n"
+      },
+      "served": true,
+      "start": "aadc1bef608c2129bb4bdaa7d7a49e5e9624cb085aad1162a836c06aee042321"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

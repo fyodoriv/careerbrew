@@ -59,7 +59,6 @@ embedded,scripts/batch-gate.sh,"state=""$(gh pr view ""$n"" -R ""$slug"" --json 
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
-embedded,scripts/doctor.sh,"if summary=""$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)""",rust-27
@@ -211,6 +210,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/metrics.sh proof print",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/e2e.sh check ""$STORIES""",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
@@ -230,14 +230,6 @@ workflow-run,.github/workflows/gate-part.yml,"run: exit 1",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: |",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: | #2",rust-27
-workflow-run,.github/workflows/migration-measure.yml,"run: | #3",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: cargo build -p careerbrew-xtask",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: uv sync --locked",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: |",rust-27
-workflow-run,.github/workflows/noise-floor.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: scripts/public-readiness.sh --released",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
@@ -255,6 +247,7 @@ workflow-run,.github/workflows/release-on-need.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #5",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #6",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: | #7",rust-27
+embedded,scripts/doctor.sh,"if summary=""$( { cb ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-fund && npm run build",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27

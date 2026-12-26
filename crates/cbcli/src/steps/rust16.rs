@@ -40,6 +40,7 @@ mod suggest;
 mod watch_dispatch;
 use super::{Ctx, Said};
 use crate::args::Parsed;
+use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_day::inbox;
 use std::io::ErrorKind;
@@ -408,8 +409,14 @@ pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {
         let at = careerbrew_teacher::now_local(root);
+        // Microseconds at most, as `stamp_form` reads a pin back.
+        let parts = if at.timestamp_subsec_nanos() == 0 {
+            chrono::SecondsFormat::Secs
+        } else {
+            chrono::SecondsFormat::Micros
+        };
         (
-            at.to_rfc3339(),
+            at.to_rfc3339_opts(parts, false),
             at.date_naive().to_string(),
             at.offset().local_minus_utc(),
         )
@@ -478,6 +485,17 @@ fn restore_now(pinned: Option<&str>) {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
         None => std::env::remove_var("CAREERBREW_NOW"),
     }
+}
+
+/// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
+pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
+    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let found = check();
+    match pinned {
+        Some(text) => std::env::set_var("CAREERBREW_NOW", text),
+        None => std::env::remove_var("CAREERBREW_NOW"),
+    }
+    found
 }
 
 /// Pins the components' clock to `calendar.now()`, and returns the
@@ -3249,7 +3267,7 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
 /// earlier day. None (refuse) for a file name `date.fromisoformat` could
 /// read another way (or fail on), or a file `handoff_load` refuses.
-fn handoff_latest_before(
+pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
     today: &str,
@@ -3798,8 +3816,11 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
-            // `machine set` writes it at install; the planner reads none of it (#2251).
-            || rel == "machine.yaml"
+            // No plan reads the saved standup.
+            || rel == "work/standup.json"
+            // `machine set` writes it at install. The planner takes only the role from
+            // it, so a damaged file still refuses, as Python fails on it (#2251).
+            || (rel == "machine.yaml" && readable_mapping(root, &rel))
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -3812,6 +3833,12 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
         }
     }
     Some(())
+}
+
+/// An empty file, or one mapping.
+fn readable_mapping(root: &Path, rel: &str) -> bool {
+    careerbrew_projects::read_yaml(root, rel, Value::Null)
+        .is_ok_and(|data| data.is_null() || data.is_object())
 }
 
 /// What both commands read before the day: the store, the local now and
@@ -4068,6 +4095,8 @@ fn has_outlook(ctx: &Ctx) -> bool {
 /// Study blocks can fill today's plan before the owner adds a first task.
 pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
+        // The full planner reads the connector list and checks it (#2165).
+        || ctx.root.join("work/connectors.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
@@ -4100,6 +4129,22 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let today = super::rust18::py_now(ctx)?.date_naive();
+    let command = match super::rust28c::after_work_hours(ctx) {
+        Some(true) => super::rust28c::DayCommand::NextAfterHours,
+        _ => super::rust28c::DayCommand::Next,
+    };
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command)? {
+        return Some(stop);
+    }
+    if command == super::rust28c::DayCommand::NextAfterHours
+        && super::rust28c::only_the_hours_line(ctx, &today.to_string())
+    {
+        return Some(out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
+                .to_owned(),
+            0,
+        ));
+    }
     if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
         return super::rust28c::task_next(ctx);
     }
@@ -4141,9 +4186,20 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
     let requested = match args.text("date") {
-        Some(date) if !date.is_empty() => Some(iso_date(date)?),
+        Some(date) if !date.is_empty() => match iso_date(date) {
+            Some(day) => Some(day),
+            None => return blame("requested day is not a valid date"),
+        },
         _ => None,
     };
+    let day = match &requested {
+        Some(date) => date.clone(),
+        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
+    };
+    let command = super::rust28c::DayCommand::Plan;
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+        return Some(stop);
+    }
     if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,

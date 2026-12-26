@@ -2885,9 +2885,16 @@ fn strings_only(value: &Canon) -> bool {
 /// The document and assessor accept these ladder fields with Python's types.
 fn document_ladder(record: &Ladder, level: &str) -> Option<serde_json::Value> {
     use careerbrew_setup::value::from_canon;
+    // Python reads these with `int` and `float`, which also take text. Only
+    // plain digits pass, which both languages read the same way.
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if let Some(months) = get(&record.data, "window_months") {
-        if !matches!(months, Canon::Int(n) if (0..=1200).contains(&n.to_string().parse::<i32>().ok()?))
-        {
+        let months = match months {
+            Canon::Int(n) => n.to_string(),
+            Canon::Str(text) if digits(text) => text.clone(),
+            _ => return None,
+        };
+        if !(0..=1200).contains(&months.parse::<i32>().ok()?) {
             return None;
         }
     }
@@ -2895,13 +2902,23 @@ fn document_ladder(record: &Ladder, level: &str) -> Option<serde_json::Value> {
         return None;
     };
     let number = |value: &Canon| from_canon(value).as_f64().filter(|n| n.is_finite());
+    // `expect` and `effort` go through `float`; `weight` is used as it is.
+    let float = |value: &Canon| match value {
+        Canon::Str(text) => {
+            let (whole, part) = text.split_once('.').unwrap_or((text, "0"));
+            (digits(whole) && digits(part))
+                .then(|| text.parse::<f64>().ok())?
+                .filter(|n| n.is_finite())
+        }
+        other => number(other),
+    };
     for comp in comps {
         text(comp, "id")?;
         text(comp, "name")?;
         number(get(comp, "weight")?)?;
-        number(get(get(comp, "expect")?, level)?)?;
+        float(get(get(comp, "expect")?, level)?)?;
         if let Some(effort) = get(comp, "effort") {
-            if number(effort)? <= 0.0 {
+            if float(effort)? <= 0.0 {
                 return None;
             }
         }

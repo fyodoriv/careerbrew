@@ -494,6 +494,10 @@ pub(super) fn corporate_transition(
         return None;
     }
     let text = store.read_text(&profile, Some(""), false).ok()??;
+    // Python reads a file with a second byte-order mark, so it answers.
+    if careerbrew_vault::json_yaml::stray_mark(&text) {
+        return None;
+    }
     let example = std::fs::read_to_string(examples_dir()?.join(PROFILE_FILE)).ok()?;
     let untouched = text.trim() == example.trim();
     if !untouched && machine::has_job_hunt_fields(&text) {
@@ -504,6 +508,10 @@ pub(super) fn corporate_transition(
     }
     let goals_path = ctx.root.join("goals.yaml");
     if !super::regular_or_missing(&goals_path) {
+        return None;
+    }
+    let marked = store.read_text(&goals_path, None, false).ok().flatten();
+    if marked.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
         return None;
     }
     let goals = match store.read_yaml(&goals_path, Canon::Null, false) {

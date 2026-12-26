@@ -21,6 +21,12 @@ pub fn extra_knowledge() -> bool {
     std::env::var("CAREERBREW_EXTRA_KNOWLEDGE").map_or(true, |value| value != "0")
 }
 
+/// True when the variable names something else than `0`. A native command
+/// that reads the knowledge files hands such a value to Python.
+pub fn extra_knowledge_named() -> bool {
+    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|value| value != "0")
+}
+
 /// A list of text items (`d.get(key, [])` iterated as text); a missing key is
 /// empty, any other shape refuses.
 pub fn texts(value: Option<&Canon>) -> Option<Vec<String>> {

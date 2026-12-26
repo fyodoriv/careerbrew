@@ -500,6 +500,34 @@ fn open_refuses_a_damaged_file_and_names_it() {
     }
 }
 
+/// A stored token and another one in `day/web.json`: no server can be
+/// reused, so the start names the file and writes nothing.
+#[test]
+fn start_refuses_a_second_web_token() {
+    let mut h = prepare_setup(&Setup {
+        id: "refuse-second-token",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "day/web-token.json",
+                r#"{"token":"synthetic-token-0123456789abcdef","created":"2026-11-20T09:00:00+00:00"}"#,
+            ),
+            (
+                "day/web.json",
+                r#"{"token":"synthetic-old-token-0123456789"}"#,
+            ),
+        ],
+    });
+    // `start` serves only the checkout it was built from.
+    server::named_front_here(&mut h);
+    // A checkout with no Python still needs a program that could serve.
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    says(&h, &["start", "--no-watch"], "The saved web server");
+    assert!(!h.data.join("profile.yaml").exists());
+}
+
 /// `open --report` says what plain `open` says when no server can start.
 #[test]
 fn open_report_with_a_damaged_state_says_what_open_says() {

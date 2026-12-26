@@ -48,7 +48,8 @@ if [ "$uv" = 1 ] && [ "$(hw_arch)" = arm64 ] && [ -n "$(venv_arch)" ] && [ "$(ve
 fi
 # The native program: new features live only there. Build it, or download the released one.
 native=0
-get_program() { if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then bash scripts/native-program.sh || native=$?; fi; }
+# The role decides whether a download needs a yes, before the program can read it.
+get_program() { if [ "${SETUP_SKIP_DEPS:-0}" != 1 ]; then CAREERBREW_MACHINE_ROLE="$role" bash scripts/native-program.sh || native=$?; fi; }
 program="$PWD/target/release/careerbrew-native"
 if [ "$uv" = 0 ]; then
   get_program
@@ -100,7 +101,11 @@ echo "Something wrong or confusing? Report it: agentbrew report --repo fyodoriv/
 if [ "$web" != 0 ]; then echo "The web app pages were not updated (the reason is above). Fix it, then run scripts/build-web.sh"; fi
 # Last, so it is read: what is missing without the native program.
 if [ "$native" != 0 ]; then
-  echo "Not available yet: features that exist only in the native program (for example the growth goal and lessons). The rest works, on Python."
+  if [ "$uv" = 1 ]; then
+    echo "Not available yet: features that exist only in the native program (for example the growth goal and lessons). The rest works, on Python."
+  else
+    echo "The native program was not updated (the reason is above). The program you have still runs."
+  fi
   pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml 2>/dev/null || true)"
   echo "To add them: install Rust $pin with clippy and rustfmt through your approved package manager, then run scripts/build-native.sh"
 fi

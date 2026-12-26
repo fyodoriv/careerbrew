@@ -6,8 +6,9 @@
 #
 # Exit 0: the program is current. 1: no current program (a wrong checksum is here: nothing is installed).
 # 3: no pinned Rust and no released program for this machine.
-# A downloaded program keeps its release tag in <program>.release. CAREERBREW_RELEASE_URL names another
-# download folder (the tests use a file:// one).
+# A downloaded program keeps its release tag in <program>.release. A corporate machine downloads only
+# after `git config careerbrew.allowDownload true` (docs/corporate-machine.md).
+# CAREERBREW_RELEASE_URL names another download folder; a file:// one needs CAREERBREW_TEST_RELEASE=1.
 # rust-tooling: calls the build and ships nothing itself (xtask/tests/rust_layout.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,37 +27,61 @@ triple() {
 tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,3p; }
 rust_here() { (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; }
 downloaded() { [ -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; }
+sha256() {
+  if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | awk '{print $1}'
+}
 
-# A build that fails must not take away the only program of a machine that had a downloaded one.
-build() {
-  local had="" status=0
-  if downloaded; then had=1; fi
-  bash scripts/build-native.sh || status=$?
-  if [ "$status" = 0 ]; then
-    rm -f "$marker"
-  elif [ -n "$had" ] && [ ! -e "$program" ] && [ -e "$program.old" ]; then
-    mv -f "$program.old" "$program"
-    echo "kept the downloaded program of $(cat "$marker")"
+# The role the installer was given, else what the machine says. A role nobody can read counts as corporate.
+personal() {
+  local data="${CAREERBREW_HOME:-$PWD/private}" shown=""
+  case "$data" in "~/"*) data="$HOME/${data#??}" ;; esac
+  if [ -n "${CAREERBREW_MACHINE_ROLE:-}" ]; then
+    [ "$CAREERBREW_MACHINE_ROLE" = personal ]
+    return
   fi
-  return "$status"
+  [ -e "$data/machine.yaml" ] || return 0
+  if [ -x "$program" ]; then
+    shown="$(CAREERBREW_NATIVE_REPO="$PWD" "$program" machine show 2>/dev/null </dev/null || true)"
+  elif [ -x .venv/bin/careerbrew ]; then
+    shown="$(.venv/bin/careerbrew machine show 2>/dev/null </dev/null || true)"
+  fi
+  grep -q '^role: personal' <<<"$shown"
 }
 
 if [ "${1:-}" = --check ]; then
-  if bash scripts/build-native.sh --check; then exit 0; fi
-  if rust_here; then exit 1; fi
-  downloaded && [ "$(cat "$marker")" = "$(tags | sed -n 1p)" ] && exit 0
+  if rust_here; then
+    bash scripts/build-native.sh --check-source && exit 0
+    exit 1
+  fi
+  if downloaded; then
+    [ "$(cat "$marker")" = "$(tags | sed -n 1p)" ] && exit 0
+    exit 1
+  fi
+  bash scripts/build-native.sh --check-source && exit 0
   exit 1
 fi
 
-if bash scripts/build-native.sh --check || rust_here; then
-  build
-  exit
+# A program built from the source as it is needs no download, with or without Rust.
+if rust_here || bash scripts/build-native.sh --check-source; then
+  exec bash scripts/build-native.sh
+fi
+
+# The daily update fetches with --no-tags, so a new release is seen only when asked for. Offline is fine.
+GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || true
+
+name="$(triple)"
+if [ -n "$name" ] && [ -n "$(tags)" ] && ! personal && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+  echo "native program not downloaded: a corporate machine takes a released program only after you run: git -C $PWD config careerbrew.allowDownload true" >&2
+  if downloaded; then exit 1; fi
+  exec bash scripts/build-native.sh
 fi
 
 # `repo:` in Agentfile.yaml names the repository.
 repo="$(sed -n 's/^repo: *//p' Agentfile.yaml 2>/dev/null || true)"
 base="${CAREERBREW_RELEASE_URL:-https://github.com/$repo/releases/download}"
-name="$(triple)"
+proto='=https'
+case "$base" in file://*) [ "${CAREERBREW_TEST_RELEASE:-}" != 1 ] || proto='=file' ;; esac
+get() { curl -fsSL --retry 3 --proto "$proto" --proto-redir "$proto" -o "$1" "$2"; }
 work=""
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
@@ -68,9 +93,9 @@ for tag in $([ -z "$name" ] || tags); do
   mkdir -p target/release
   rm -rf "$work"
   work="$(mktemp -d target/release/.download.XXXXXX)"
-  curl -fsSL --retry 3 -o "$work/$file" "$base/$tag/$file" &&
-    curl -fsSL --retry 3 -o "$work/$file.sha256" "$base/$tag/$file.sha256" || continue
-  if ! (cd "$work" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1); then
+  get "$work/$file" "$base/$tag/$file" && get "$work/$file.sha256" "$base/$tag/$file.sha256" || continue
+  # The hash of the file that was asked for; the .sha256 file does not choose what is checked.
+  if [ "$(sha256 "$work/$file")" != "$(awk 'NR==1{print $1}' "$work/$file.sha256")" ]; then
     echo "native program not installed: the checksum of $file ($tag) is wrong; nothing was changed" >&2
     exit 1
   fi
@@ -81,7 +106,8 @@ for tag in $([ -z "$name" ] || tags); do
     exit 1
   }
   # The build key says "built from this source", which is not true of a download.
-  rm -f "$program.key" "$marker"
+  rm -f "$program.key"
+  # One rename each: the old program answers until the new one is in place.
   for built in "$work/files"/*; do
     [ -f "$built" ] && [ -x "$built" ] || continue
     mv -f "$built" "target/release/${built##*/}"
@@ -96,4 +122,4 @@ if downloaded; then
   exit 1
 fi
 # The build says what is missing.
-build
+exec bash scripts/build-native.sh

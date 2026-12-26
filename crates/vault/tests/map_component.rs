@@ -1,13 +1,24 @@
-//! Native rust-05f component proofs on synthetic homes (`secret set`: step_rust04.rs).
+//! Native rust-05f component proofs on synthetic homes.
 
 use careerbrew_vault::{lock, receipts::Receipts, store::Store, synthetic, MAGIC};
 use serde_json::Value;
 use std::fs::{self, File};
-use std::os::{fd::FromRawFd, unix::fs::MetadataExt};
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::{fs::MetadataExt, fs::PermissionsExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use std::{collections::HashSet, io::Read, io::Write, ptr::null_mut as null};
+
+/// A new pseudo terminal: the test's end and the program's end.
+fn terminal() -> (File, File) {
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable; default terminal settings.
+    let opened = unsafe { libc::openpty(&mut master, &mut slave, null(), null(), null()) };
+    assert_eq!(opened, 0);
+    // SAFETY: openpty returned two fresh descriptors, each owned once here.
+    unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) }
+}
 
 struct Case(tempfile::TempDir, PathBuf, PathBuf);
 
@@ -92,6 +103,99 @@ fn component_workload_keeps_identities_and_leaks_nothing() {
 }
 
 #[test]
+fn component_workload_gives_the_report_python_gave() {
+    use sha2::{Digest, Sha256};
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let recorded = repo.join("xtask/tests/fixtures/oracle/components.json");
+    let recorded: Value = serde_json::from_str(&fs::read_to_string(recorded).unwrap()).unwrap();
+    let case = Case::new();
+    // The environment component-parity.json gave both engines when it recorded the report.
+    let mut command = case.command(&["--all"]);
+    command.current_dir(&repo).stdin(Stdio::null());
+    command.env("HOME", case.0.path().join("home")).envs([
+        ("TZ", "UTC"),
+        ("CAREERBREW_EVENTS", "on"),
+        ("USER", "synthetic"),
+        ("LOGNAME", "synthetic"),
+        ("CAREERBREW_ENCRYPT", "on"),
+        ("CAREERBREW_NOW", "2026-03-01T09:30:00+00:00"),
+    ]);
+    let done = command.output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&done.stdout)),
+        recorded["cases"]["rust05"]["stdout"].as_str().unwrap(),
+        "{}",
+        String::from_utf8_lossy(&done.stdout)
+    );
+}
+
+#[test]
+fn secret_set_hides_the_typed_value_and_restores_echo() {
+    let case = Case::new();
+    let bin = case.0.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    let security = bin.join("security");
+    fs::write(&security, "#!/bin/sh\ncat >/dev/null\nexit 0\n").unwrap();
+    fs::set_permissions(&security, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut command = case.command(&["secret", "set", "synthetic.service"]);
+    command.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let (mut master, slave) = terminal();
+    let echo = |master: &File| {
+        // SAFETY: an all-zero termios is a valid value for tcgetattr to fill.
+        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+        // SAFETY: the descriptor is open and `settings` is writable.
+        let read = unsafe { libc::tcgetattr(master.as_raw_fd(), &mut settings) };
+        assert_eq!(read, 0);
+        settings.c_lflag & libc::ECHO != 0
+    };
+    command.stdin(slave.try_clone().unwrap());
+    command.stdout(slave.try_clone().unwrap()).stderr(slave);
+    // SAFETY: only async-signal-safe calls run between fork and exec.
+    unsafe {
+        command.pre_exec(|| {
+            // The prompt opens /dev/tty, so stdin is the controlling terminal.
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().unwrap();
+    drop(command);
+    let mut output = Vec::new();
+    let mut chunk = [0; 512];
+    let (mut typed, deadline) = (false, Instant::now() + Duration::from_secs(30));
+    while Instant::now() < deadline {
+        let mut ready = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one valid pollfd and a matching count.
+        if unsafe { libc::poll(&mut ready, 1, 100) } > 0 {
+            match master.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => output.extend_from_slice(&chunk[..n]),
+            }
+        }
+        let asked = String::from_utf8_lossy(&output).contains("input hidden");
+        if !typed && asked && !echo(&master) {
+            writeln!(master, "{}", synthetic::SECRET).unwrap();
+            typed = true;
+        }
+    }
+    let _ = child.kill();
+    assert!(typed && child.wait().unwrap().success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output),
+        "value for synthetic.service (input hidden): \r\nstored as keychain:synthetic.service\r\n"
+    );
+    assert!(echo(&master), "echo stays off");
+    case.assert_private(case.0.path(), &output);
+}
+
+#[test]
 fn invalid_utf8_is_not_a_noop_rewrite_permission() {
     let case = Case::new();
     let path = case.1.join("invalid.txt");
@@ -166,12 +270,7 @@ fn data_edit_real_pty_fake_editor_and_full_rewrite() {
     fs::write(&editor, "printf 'count: 1\\n' > \"$1\"\n").unwrap();
     let mut command = case.command(&["data", "edit", "record.yaml"]);
     command.env("EDITOR", format!("sh {}", editor.display()));
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: both descriptors are writable; default terminal settings.
-    let opened = unsafe { libc::openpty(&mut master, &mut slave, null(), null(), null()) };
-    assert_eq!(opened, 0);
-    // SAFETY: openpty returned two fresh descriptors, each owned once here.
-    let (mut master, slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let (mut master, slave) = terminal();
     command.stdin(slave.try_clone().unwrap());
     command.stdout(slave.try_clone().unwrap()).stderr(slave);
     let mut child = command.spawn().unwrap();
