@@ -938,13 +938,9 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
         base.join("careerbrew/career-ops")
             .join(format!("{tag}-{short}"))
     };
-    let text = home.to_str()?;
-    let plain = home.is_absolute()
-        && !text.contains("//")
-        && !text.contains("/./")
-        && !text.ends_with('/')
-        && !text.ends_with("/.");
-    match plain {
+    // As Python's `Path`: no doubled or final slash and no `.` part.
+    let home: PathBuf = home.components().collect();
+    match home.is_absolute() {
         true => Some(home),
         false if set => blame("is not a plain absolute path"),
         false => None,
@@ -1527,7 +1523,11 @@ mod tests {
                 .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
                 .env("NOTICE_TEST_HOME", home.path())
                 .env("CAREERBREW_HOME", at("records"))
-                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
+                // A final slash names the same checkout, as in Python.
+                .env(
+                    "CAREERBREW_CAREER_OPS_DIR",
+                    format!("{}/", at("checkout").display()),
+                )
                 .status()
                 .unwrap();
             assert!(status.success());

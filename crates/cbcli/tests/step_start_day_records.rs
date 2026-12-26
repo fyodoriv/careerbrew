@@ -223,6 +223,10 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         let mut snapshot: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        // A company changed too, so the pivot writes `prep/stale.json`.
+        let companies = snapshot["companies"].as_object_mut().unwrap();
+        let company = companies.keys().next().unwrap().clone();
+        companies.insert(company, "0000000000000000".into());
         std::fs::write(&path, snapshot.to_string()).unwrap();
         age_cursors(&h);
         let link = h.data.join(folder);
@@ -237,7 +241,42 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         keep(&h);
         same(&h, START, false, id);
         assert!(std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target)));
+        let written = if folder == "prep" {
+            "stale.json"
+        } else {
+            "snapshot.json"
+        };
+        assert!(kept.join(written).is_file(), "{id}: {written}");
     }
+}
+
+/// The linked `changes` folder takes no new file. Python records the error
+/// for that source and finishes the start.
+#[test]
+fn a_start_beside_a_read_only_changes_folder_matches_python() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    let h = after("day-records-read-only-changes", &[PLAIN], &[START]);
+    let path = h.data.join("changes/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    age_cursors(&h);
+    // Outside the copied home, so a run can be restored over it.
+    let kept = h.home.parent().unwrap().with_file_name("read-only");
+    std::fs::rename(h.data.join("changes"), &kept).unwrap();
+    std::os::unix::fs::symlink("../../read-only", h.data.join("changes")).unwrap();
+    let mode =
+        |bits| std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(bits)).unwrap();
+    assert!(
+        h.data.join("changes/snapshot.json").is_file(),
+        "the link resolves"
+    );
+    mode(0o500);
+    keep(&h);
+    same(&h, START, false, "a read-only changes folder");
+    mode(0o700);
 }
 
 /// Settings of daily use, as `config set` writes them (#1835).
