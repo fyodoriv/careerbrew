@@ -1914,6 +1914,8 @@ fn build_task_plan(
                     rel,
                     "work/sources.yaml"
                         | "work/connectors.yaml"
+                        // Written when an Outlook sign-in expires.
+                        | "work/outlook-auth.json"
                         | "work/feed/events.jsonl"
                         | "work/feed/originals.jsonl"
                 )
@@ -2186,6 +2188,8 @@ pub(super) fn next_step(
                     rel,
                     "work/sources.yaml"
                         | "work/connectors.yaml"
+                        // Written when an Outlook sign-in expires.
+                        | "work/outlook-auth.json"
                         | "work/feed/events.jsonl"
                         | "work/feed/originals.jsonl"
                 )
