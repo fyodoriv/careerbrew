@@ -15046,7 +15046,6 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
-
 ## A feed import next to an odd project file (#2496)
 
 On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
@@ -15062,3 +15061,15 @@ A file that cannot be opened and is no folder, such as one with no read permissi
 - **Pivot**: more than 40 net lines of product code; then keep the hand-over.
 - **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+### `metrics weekly` over an output link (#2592)
+
+Rust refused every output file that was a link, and the message did not name the link.
+Rust now refuses only a link that leads to a protected record, with Python's message, and replaces any other link as Python does.
+The same holds for a link inside a protected folder; a protected folder with no link at the output still hands over.
+
+- Hypothesis: with Python's rule, a link to a plain file is replaced and a link to a protected file is still refused.
+- Measurement: the hosted `step_map_b` suite, test `weekly_numbers_over_an_output_link`.
+- Success: 2 of 2 cases equal the recorded answers.
+- Pivot: a case writes through the link to a protected file: keep the refusal and name the link.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
