@@ -3208,12 +3208,21 @@ fn feed_transcript_names_what_is_wrong() {
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
         let key = format!("named/line/{line}");
-        let input = serde_json::json!([NOW, line]);
+        let input_of = |line: &str| serde_json::json!([NOW, line]);
+        let input = input_of(line);
         let damage = || std::fs::write(file, format!("{CALL}{line}")).unwrap();
         named_where_python_stops(&home, &args, &key, input, &want, &damage);
         // Python reports a bad `--since` first.
         let late = [&args[..], &["--since", "soon"]].concat();
-        assert_hands_over_damaged(&home, &late, "bad since and a damaged line", damage);
+        let run = |side: &Side| {
+            restore(&home);
+            damage();
+            oracle::result(&observe_current(&home, &late, side))
+        };
+        let want = oracle::answer(&format!("late/line/{line}"), input_of(line), || {
+            run(&Side::Python)
+        });
+        assert_eq!(run(&Side::Native), want, "bad since and a damaged line");
     }
 }
 
