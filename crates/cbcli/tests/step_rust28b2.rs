@@ -419,6 +419,69 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     );
 }
 
+/// A hand-written alias that names no model falls back to opus with a
+/// warning, also when it is empty (`tests/unit/test_indie.py`).
+#[test]
+fn indie_run_warns_about_a_hand_written_session_alias() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&str, &str)]); 5] = [
+        (
+            "rust28b2-indie-alias-null",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nindie_session_model: null\n",
+                ),
+                PLAIN,
+            ],
+        ),
+        (
+            "rust28b2-indie-alias-empty",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nindie_session_model: ''\n",
+                ),
+                PLAIN,
+            ],
+        ),
+        (
+            "rust28b2-indie-alias-blank",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nindie_session_model: '  '\n",
+                ),
+                PLAIN,
+            ],
+        ),
+        (
+            "rust28b2-indie-alias-padded",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nindie_session_model: ' opus '\n",
+                ),
+                PLAIN,
+            ],
+        ),
+        (
+            "rust28b2-indie-alias-word",
+            &[
+                (
+                    "settings.yaml",
+                    "timezone: Etc/UTC\nindie_session_model: None\n",
+                ),
+                PLAIN,
+            ],
+        ),
+    ];
+    for (id, files) in cases {
+        let h = home(id, files);
+        assert_same(&h, &["indie", "run", "--json"], true, id);
+    }
+}
+
 /// `indie` is personal-only (#849): on a corporate machine the native binary
 /// hands over, Python refuses with exit 2, and no side writes `indie/`.
 #[test]
