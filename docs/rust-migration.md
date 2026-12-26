@@ -15167,3 +15167,9 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### GitHub delivery evidence (#2560)
+
+For `day inbox`, a GitHub row with a pull request link can suggest that work
+is already done. Python checks for `delivery` as a substring in text, a key
+in a map or an exact item in a list. Rust uses the same checks.
