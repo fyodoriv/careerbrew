@@ -1058,15 +1058,20 @@ fn indie_end_matches_python() {
     ] {
         assert_same(&home, args, true, "indie.end save");
     }
-    // A day with a session: its time and id are recorded.
+    // The open-session command generates a new record ID. Seed both identities
+    // so the recording checks the same session and its measured time.
     let session = prepare_setup(&Setup {
         id: "end-session",
-        cli: &[&["work", "session", "open", "alpha", "--id", "sess-1"]],
+        cli: &[&["data", "encrypt"]],
         files: &[
             BETS,
             (
                 "work/projects.yaml",
                 "projects:\n  alpha:\n    incarnation_id: '11111111111111111111111111111111'\n    created_at: '2026-11-20T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n",
+            ),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","record_id":"22222222222222222222222222222222","project":"alpha","project_incarnation":"11111111111111111111111111111111","day":"2026-11-20","started":"2026-11-20T08:30:00+00:00","ended":"","handoff":"","handoff_link":"","handoff_id":""}],"claims":[]}"#,
             ),
         ],
     });
