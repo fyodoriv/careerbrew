@@ -213,8 +213,14 @@ fn step_syntax_and_command_deployment_refusals() {
             assert!(!got.stdout.contains("SYNTH-PRIVATE-PAYLOAD"));
             got.stdout
         };
+        let settings = h.data.join("settings.yaml");
+        let before = fs::read(&settings).ok();
         let steps = check(&syntax);
+        assert_eq!(fs::read(&settings).ok(), before);
         let sync = check(&add);
+        assert_eq!(fs::read(&settings).ok(), before);
+        let fragment = fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert!(fragment.contains("commands/checkup.md"), "{fragment}");
         assert!(h.data.join("plugins.lock.json").is_file());
         fs::create_dir_all(&legacy).unwrap();
         let leaf = legacy.join("checkup.md");
@@ -225,6 +231,11 @@ fn step_syntax_and_command_deployment_refusals() {
         fs::create_dir_all(&archive).unwrap();
         fs::write(archive.join("checkup.md"), "wrong").unwrap();
         let verification = check(&remove);
+        assert_eq!(fs::read(&settings).ok(), before);
+        assert_eq!(
+            fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap(),
+            fragment
+        );
         assert_eq!(fs::read_to_string(leaf).unwrap(), body);
         assert_eq!(
             fs::read_to_string(archive.join("checkup.md")).unwrap(),
@@ -239,4 +250,38 @@ fn step_syntax_and_command_deployment_refusals() {
     ]);
     let expected = oracle::answer(&oracle::next_case(), inputs, || run(&Side::Python));
     assert_eq!(run(&Side::Native), expected);
+
+    restore(&h);
+    fs::write(h.data.join("sensitive-terms.txt"), "agentbrew\n").unwrap();
+    let failed = observe_current(&h, &add, &Side::Native);
+    assert_eq!(failed.code, Some(2));
+    assert_eq!(failed.stdout,"error: common command sync failed; source and owner files preserved; inspect [REDACTED] status, then careerbrew plugin refresh\n");
+    let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    let errors: Vec<_> = events
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|event| event["event"] == "cli.error")
+        .collect();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0]["command"], "plugin.add");
+    assert_eq!(errors[0]["error"], "pluginerror");
+}
+
+#[test]
+fn missing_step_delimiter_counts_characters_and_lines() {
+    strict(NOW);
+    let h = home("step-position", &[(".plaintext", "")]);
+    for (raw, position) in [
+        ("[NaN", "line 1 column 5 (char 4)"),
+        ("[\n\"é\"", "line 2 column 4 (char 5)"),
+    ] {
+        restore(&h);
+        let got = observe_current(&h, &["config", "set", "work_steps", raw], &Side::Native);
+        assert_eq!(got.code, Some(2));
+        assert_eq!(
+            got.stdout,
+            format!("error: work_steps: Expecting ',' delimiter: {position}\n")
+        );
+        assert!(!h.data.join("settings.yaml").exists());
+    }
 }
