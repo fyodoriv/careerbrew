@@ -4,6 +4,7 @@
 
 mod port_home;
 
+use careerbrew_day::loader::DayPlan;
 use careerbrew_sources::calendar;
 use careerbrew_sources::transport::{kept_for_process, outlook_bearer, Transport};
 use careerbrew_sources::SourceError;
@@ -168,10 +169,29 @@ fn an_expired_sign_in_shows_one_reconnect_step_on_the_setup_page() {
     const STEP: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal.";
     let home = Home::new(&[(
         "work/connectors.yaml",
-        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'env:CB_SYNTH_SIGN_IN'}\n",
+        "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, tenant: synthetic-expired-tenant, token: 'env:CB_SYNTH_SIGN_IN'}\n",
     )]);
     std::env::set_var("CB_SYNTH_SIGN_IN", "synthetic-refresh-token");
     let _ = home.front(NOW);
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", recorded());
+    // The calendar read gives the reconnect note, not an empty day without one.
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    // `NOW` as local wall-clock time.
+    let wall = chrono::NaiveDate::from_ymd_opt(2026, 10, 19)
+        .and_then(|day| day.and_hms_opt(10, 0, 0))
+        .unwrap();
+    let mut plan = DayPlan::new(wall.and_utc().timestamp_micros());
+    plan.days = 1;
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    let read = careerbrew_day::loader::calendar(&ctx.root, &ctx.store(), &plan).unwrap();
+    assert_eq!(
+        read.errors_on(plan.day.0),
+        [careerbrew_day::meetings::RECONNECT]
+    );
+    assert!(read.day(plan.day.0).is_empty());
+    // The read itself saved the flag that the setup page reads.
+    assert!(home.read("work/outlook-auth.json").contains("true"));
     let state = |reconnect: bool| {
         home.write(
             "work/outlook-auth.json",
@@ -183,6 +203,9 @@ fn an_expired_sign_in_shows_one_reconnect_step_on_the_setup_page() {
             serde_json::from_str(&careerbrew_web::json::dumps(&answer)).unwrap();
         body["connectors"][0].clone()
     };
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let answer = careerbrew_web::setup_views::setup(&ctx).unwrap().unwrap();
+    assert!(careerbrew_web::json::dumps(&answer).contains(STEP));
     let expired = state(true);
     assert_eq!(expired["ready"], false, "{expired}");
     assert_eq!(expired["steps"], serde_json::json!([STEP]));
