@@ -930,14 +930,23 @@ fn a_start_on_a_corporate_machine_is_like_python() {
             "rust29f-corporate-used",
             &[PLAIN, USED_TASKS, USED_GOALS][..],
         ),
-        (
-            "rust29f-corporate-interview",
-            &[PLAIN, USED_TASKS, INTERVIEW][..],
-        ),
     ] {
         let h = used(id, CORPORATE, files);
         same(&h, ARGS, false, id);
     }
+    // `machine set` refuses a home with a job goal, so this one comes later.
+    let h = used(
+        "rust29f-corporate-interview",
+        CORPORATE,
+        &[PLAIN, USED_TASKS],
+    );
+    std::fs::write(h.data.join(INTERVIEW.0), INTERVIEW.1).unwrap();
+    // Each run restores the home, so the snapshot takes the goal.
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
+    same(&h, ARGS, false, "rust29f-corporate-interview");
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
