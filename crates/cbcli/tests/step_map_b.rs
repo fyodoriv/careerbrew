@@ -2519,7 +2519,7 @@ fn host_and_careerbrew_sessions_merge_by_id_and_sort_by_attention() {
     let page = latest(&home, "html");
     // The "Needed from you" table stands above, so read the Sessions table only.
     let table = page
-        .split_once("<h2 id=\"h-sessions\">")
+        .split_once("<h2 id=\"t-sessions\">")
         .and_then(|(_, rest)| rest.split_once("</section>"))
         .unwrap_or_else(|| panic!("no Sessions table: {page}"))
         .0;
