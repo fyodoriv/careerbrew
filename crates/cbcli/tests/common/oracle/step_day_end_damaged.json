@@ -202,6 +202,104 @@
       "served": true,
       "start": "01b2d41539bc04ffba42d3a6625e58263944ee59a1fcba05be919f1b40c484ab"
     },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#16": {
+      "args": [
+        "day",
+        "loop",
+        "end"
+      ],
+      "label": "both stores damaged",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 29",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 41"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": true,
+      "start": "f20b2b827c4846a0ed47d47c5068aa95fea23df93e356ce444ad8519e9f00c66"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#17": {
+      "args": [
+        "day",
+        "loop",
+        "end",
+        "--json"
+      ],
+      "label": "both stores damaged",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 29",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 41"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": true,
+      "start": "9696cf024198ff3b0d59d67bd9f7bd9b29cae1f99592b2d10b498061861be0c5"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#18": {
+      "args": [
+        "day",
+        "loop",
+        "end"
+      ],
+      "label": "a damaged session store and a cut loop store",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 1",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 41"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": true,
+      "start": "261158b3487a9c0efaa9cffffe277aed6b9a3af9eb7986b28051b7b4f54deb31"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#19": {
+      "args": [
+        "day",
+        "loop",
+        "end",
+        "--json"
+      ],
+      "label": "a damaged session store and a cut loop store",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 1",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 41"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": true,
+      "start": "a20f0fb98792453d1c4ce1adb57ecfa9a06f72886ccd96af40869dfee678cc63"
+    },
     "a_damaged_store_stops_the_day_loop_end_as_python_does#2": {
       "args": [
         "day",
@@ -225,6 +323,153 @@
       },
       "served": true,
       "start": "ad400c1853cc65ba1f636fbebde4b65de3a5e129bf45ddb6c9bba580d8c82e2e"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#20": {
+      "args": [
+        "day",
+        "loop",
+        "end"
+      ],
+      "label": "a claim with only a resource",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 29",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 57"
+        ],
+        "stdout": "error: saved claims are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "f9b6591d6fd520c5b344f88f33c683d278d7417ec92cbb4ab08914dbdd967063"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#21": {
+      "args": [
+        "day",
+        "loop",
+        "end",
+        "--json"
+      ],
+      "label": "a claim with only a resource",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 29",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 57"
+        ],
+        "stdout": "error: saved claims are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "68ffb403bc2652129821345a3de1d94f59b92e4d5236e7d94ffd83e22555bb3f"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#22": {
+      "args": [
+        "day",
+        "loop",
+        "end"
+      ],
+      "label": "a session that ended on no date",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 43",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 138"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "9a78f3500771510da327dc58bbf05e6834fbc3251832074ebe23195802a85699"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#23": {
+      "args": [
+        "day",
+        "loop",
+        "end",
+        "--json"
+      ],
+      "label": "a session that ended on no date",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 43",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 138"
+        ],
+        "stdout": "error: saved session records are invalid; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "d5b5b77820d69526c952396df321dc875929c42ce078916240b702d1062a28cb"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#24": {
+      "args": [
+        "day",
+        "loop",
+        "end"
+      ],
+      "label": "a session with half an identity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 43",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 177"
+        ],
+        "stdout": "error: saved session identity is incomplete; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "12d909d7188e8166508aeb0948a07209d9aed51f07b91175c7fdda949e5cb6c4"
+    },
+    "a_damaged_store_stops_the_day_loop_end_as_python_does#25": {
+      "args": [
+        "day",
+        "loop",
+        "end",
+        "--json"
+      ],
+      "label": "a session with half an identity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0",
+          "day/loops.json 43",
+          "settings.yaml 35",
+          "work/.sessions.json.lock 0",
+          "work/sessions.json 177"
+        ],
+        "stdout": "error: saved session identity is incomplete; repair the session store before continuing (breaks US-103)\n"
+      },
+      "served": false,
+      "start": "9dc50a348a7dc68f88808ff2f0663a2300ad33ec5f19db974763a7e08ff41bfa"
     },
     "a_damaged_store_stops_the_day_loop_end_as_python_does#3": {
       "args": [
