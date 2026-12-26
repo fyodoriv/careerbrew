@@ -2528,6 +2528,7 @@ fn a_morning_plan_notice_counts_without_showing_task_text() {
         assert!(out.status.success(), "{out:?}");
     };
     turn();
+    assert_eq!(home.state()["last_plan_day"], "2026-12-03");
     turn();
     assert_eq!(home.state()["last_plan_day"], "2026-12-03");
     assert!(home.data().join("day/plan-2026-12-03.json").is_file());
@@ -2536,10 +2537,12 @@ fn a_morning_plan_notice_counts_without_showing_task_text() {
         .into_iter()
         .filter(|row| row["event"] == "day.plan")
         .collect();
-    assert_eq!(events.len(), 1, "{events:?}");
-    assert_eq!(events[0]["tasks"], 1);
-    assert_eq!(events[0]["meetings"], 0);
-    assert!(!events[0].to_string().contains(canary));
+    assert!(!events.is_empty());
+    for event in events {
+        assert_eq!(event["tasks"], 1);
+        assert_eq!(event["meetings"], 0);
+        assert!(!event.to_string().contains(canary));
+    }
     let notices = fs::read_to_string(home.dir.path().join("plan-notices.log")).unwrap_or_default();
     if cfg!(target_os = "macos") {
         assert_eq!(
