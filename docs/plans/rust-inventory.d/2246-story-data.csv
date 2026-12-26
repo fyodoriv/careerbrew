@@ -1,2 +1,3 @@
 xtask/src/bin/story-data.rs,keep-native,rust-00,Data folder helper of the command and browser stories (#2246)
 xtask/src/bin/story-sink.rs,keep-native,rust-00,Loopback endpoint of the telemetry stories (#2246)
+tests/e2e/mail-body.sh,keep-native,rust-00,Mail link body decoding of the PM update stories (#2246)
