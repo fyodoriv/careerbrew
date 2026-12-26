@@ -146,6 +146,15 @@ pub fn start(home: &Home, args: &[&str]) -> String {
     start_with(home, args, |_, text| text)
 }
 
+thread_local!(static DATA_UNSIGNED: Cell<bool> = const { Cell::new(false) });
+
+/// For one test whose home has a new key and commit in each run, so that no
+/// recording can match its data folder. The fixture name stays signed.
+#[allow(dead_code)]
+pub fn leave_data_unsigned() {
+    DATA_UNSIGNED.set(true);
+}
+
 // Only generated state can contain variable timing fields. Always sign
 // the original setup, including any declared clock values, verbatim.
 pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) -> String {
@@ -193,9 +202,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
-    // A signed plugin home (`python_need/home.rs`) has a new key and commit in
-    // each run, so only its fixture name can be signed.
-    let files = if home.fixture.starts_with("census/") {
+    let files = if DATA_UNSIGNED.get() {
         json!({})
     } else {
         snapshot(&data, &key, normalize, mask)
