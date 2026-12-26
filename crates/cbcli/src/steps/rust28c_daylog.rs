@@ -465,8 +465,13 @@ fn save<T>(
     let report_clock = other_clock.as_ref().unwrap_or(&today);
     let day = report_clock.day.0;
     let load_home = |day| {
-        home(root, day, true, true, &|rel| {
-            matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+        home(
+            root,
+            day,
+            true,
+            true,
+            &|rel| {
+                matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
@@ -491,7 +496,9 @@ fn save<T>(
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
-        })
+            },
+            false,
+        )
     };
     let log_home = load_home(report_clock.day)?;
     let now = careerbrew_teacher::now_local(root);

@@ -3810,7 +3810,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// reads the profile and the terms file only to redact (`say`).
 /// A file or folder that a promotion replan writes. Python reads and writes
 /// through a link there (#2274).
-fn linked_output(rel: &str) -> bool {
+pub(super) fn linked_output(rel: &str) -> bool {
     matches!(
         rel,
         "out"
@@ -3820,6 +3820,10 @@ fn linked_output(rel: &str) -> bool {
             | ".metrics.jsonl.lock"
             | "goals.yaml"
             | "work/evidence.jsonl"
+            | "work/.evidence.jsonl.lock"
+            | "changes/snapshot.json"
+            | "changes/events.jsonl"
+            | "changes/.events.jsonl.lock"
     ) || rel.starts_with("out/promo-")
         || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
 }

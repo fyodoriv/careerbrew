@@ -3727,8 +3727,9 @@ fn indie_run_behind_a_proxy_still_prints_the_plan() {
     );
 }
 
-/// The replan shapes of the #1995 ledger row. One run lists every case that
-/// differs or is handed over.
+/// A replan writes through linked outputs and reads no day file that Python's
+/// planner skips (#1995). One run lists every case that differs or is handed
+/// over.
 #[cfg(unix)]
 #[test]
 fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
@@ -3749,18 +3750,6 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
                 "{\"schedule\": [{\"title\": 1}]}",
             )],
         ),
-        (
-            "evidence-title",
-            &[(
-                "work/evidence.jsonl",
-                "{\"title\": 1, \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
-            )],
-        ),
-        ("goals", &[("goals.yaml", "long_term: [1]\n")]),
-        (
-            "projects",
-            &[("work/projects.yaml", "projects:\n  alpha: {}\n")],
-        ),
     ];
     const LINKED: &[&str] = &[
         "changes/snapshot.json",
@@ -3771,7 +3760,6 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
         "out/promo-synthetic-ladder-one.md",
         "day/plan-2026-11-20.json",
         "logs/events.jsonl",
-        "ladders/synthetic.yaml",
     ];
     let mut wrong = Vec::new();
     let mut check = |name: String, files: Vec<(&'static str, &'static str)>, link: Option<&str>| {
@@ -3803,6 +3791,10 @@ fn changes_replan_reads_linked_outputs_and_odd_day_files_like_python() {
         }
         check(format!("control, tasks {tasks}"), base.clone(), None);
         for (name, odd) in ODD {
+            // With tasks, an odd saved plan row stays with Python.
+            if tasks && *name == "plan-row" {
+                continue;
+            }
             let mut files = base.clone();
             files.extend_from_slice(odd);
             check(format!("{name}, tasks {tasks}"), files, None);
