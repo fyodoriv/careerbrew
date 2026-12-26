@@ -600,6 +600,43 @@ fn a_source_the_sync_added_is_not_proposed() {
     assert!(out.contains("refreshed 2, proposed 0"), "{out}{err}");
 }
 
+/// The page's note imports the edit that adds `ABC-2`, so the tracker read
+/// after it does not propose it, though the memory source is skipped.
+#[test]
+fn a_source_a_note_write_imported_is_not_proposed() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", "status: on track\n");
+    let (address, _) = proxy(|first| {
+        if first.contains("/plan") {
+            PAGE
+        } else if first.contains("assignee") {
+            r#"{"issues": []}"#
+        } else if first.contains("/search/") {
+            r#"{"issues": [{"key": "ABC-2", "fields": {"summary": "Synthetic"}}]}"#
+        } else {
+            r#"{"fields": {"summary": "Synthetic"}}"#
+        }
+    });
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    home.ok("2026-08-01T09:00:00", &["checkup"]);
+    let page = format!("{address}/plan");
+    for (kind, reference) in [("url", page.as_str()), ("tracker", "ABC-1")] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", "billing", kind, reference],
+        );
+    }
+    jira(&home, &address);
+    std::fs::write(&memory, "- ABC-2 is next\n").unwrap();
+    let env = [("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("refreshed 2, proposed 0"), "{out}{err}");
+    let rows = sources(&home, "billing");
+    assert!(rows.iter().any(|row| row["ref"] == "ABC-2"), "{rows:?}");
+}
+
 fn jira(home: &Home, address: &str) {
     home.write(
         "work/connectors.yaml",

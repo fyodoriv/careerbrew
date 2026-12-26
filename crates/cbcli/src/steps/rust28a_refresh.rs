@@ -66,6 +66,8 @@ enum Change {
         project: String,
         found: (String, String, String),
         parent: String,
+        /// A note was written before the parent was read.
+        after_note: bool,
     },
 }
 
@@ -482,6 +484,9 @@ pub(super) fn plan(
         };
         let projects = careerbrew_setup::value::from_canon(&whole(every.clone()));
         let path = careerbrew_projects::projects::notes_path(&projects, &stale.project);
+        // A note written before this read may have imported an edit of a
+        // memory file, which adds sources Python then knows.
+        let after_note = !memory.is_empty();
         let record = record_mut(&mut every, &stale.project)?;
         let own_memory = get(record, "memory").is_some_and(truthy);
         let known = match get(record, "sources")? {
@@ -518,6 +523,7 @@ pub(super) fn plan(
                     project: stale.project.clone(),
                     found: item,
                     parent: stale.reference.clone(),
+                    after_note,
                 });
             }
         }
@@ -642,6 +648,7 @@ fn after_sync(
                 project,
                 found,
                 parent,
+                ..
             } => {
                 let tracked = after
                     .as_ref()
@@ -700,6 +707,7 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 project,
                 found,
                 parent,
+                ..
             } => {
                 propose(every, project, found, parent)?;
             }
@@ -820,6 +828,14 @@ impl Refresh {
                 ],
             );
         };
+        // `propose` saved none of these: the import tracks them already.
+        proposed -= changes
+            .iter()
+            .filter(|change| {
+                matches!(change, Change::Propose { project, found, after_note: true, .. }
+                    if tracks(&every, project, &found.0, &found.1))
+            })
+            .count();
         for hits in &checks {
             event("check", *hits);
         }
