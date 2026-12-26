@@ -1,0 +1,445 @@
+{
+  "cases": {
+    "day_check_and_update_match_python_on_invalid_steps#0": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "two-faults",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 53 c49326dacec2921e"
+        ],
+        "stdout": "error: work step /a from settings: `scope` entry 'x y' must be 1 to 200 characters with no spaces (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "7b70b060fc16d032ab288b7acb81daa15193b857d5da142ddf009d2f9c2e53d8"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#1": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "two-faults",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 53 c49326dacec2921e"
+        ],
+        "stdout": "error: work step /a from settings: `scope` entry 'x y' must be 1 to 200 characters with no spaces (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "e32a8ee4245b07bb337d94dbd3dedbb64011f6d3432f7a6ff4be45c2670b9f90"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#10": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "verify-empty",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 3e1090020925534b"
+        ],
+        "stdout": "error: work step /a from settings: `verify` must be a command, such as `careerbrew feed check` (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "d81c228089e8cbeb2db2208acaa3306a4c71debf0ab60d2cfc7f248c0c914247"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#11": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "verify-empty",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 3e1090020925534b"
+        ],
+        "stdout": "error: work step /a from settings: `verify` must be a command, such as `careerbrew feed check` (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "26c1b289360c5d29f9987a9bda57260a87df553c6cc4935643d926767555cbbc"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#12": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "verify-quote",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 43 43d5bac42adefefd"
+        ],
+        "stdout": "error: work step /a from settings: `verify` has an unclosed quote (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "bc81b09e0b8fd07b6accd24df0577ab8617d4c1bd537ceb62bf7a247e6cc8de9"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#13": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "verify-quote",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 43 43d5bac42adefefd"
+        ],
+        "stdout": "error: work step /a from settings: `verify` has an unclosed quote (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "ca0593d80982341cf26ef9e7e21c17df5946ee29983a0821e2af253e21d85b3a"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#14": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "timeout-zero",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 222e377f475e6e69"
+        ],
+        "stdout": "error: work step /a from settings: `timeout` is whole minutes from 1 to 1440, for example `timeout: 30` (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "2a739267ff1e7a3b459a9329c721610dd6f3438bffc9caba90e657316d3cd7bd"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#15": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "timeout-zero",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 222e377f475e6e69"
+        ],
+        "stdout": "error: work step /a from settings: `timeout` is whole minutes from 1 to 1440, for example `timeout: 30` (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "931b6e56f2d7c41cd21142bf0eed56fd2197ed04a71fa0c7906185c9649e3e23"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#16": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "timeout-type",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 39 ae6b41af4c56384b"
+        ],
+        "stdout": "error: work step /a from settings: `timeout` is whole minutes from 1 to 1440, for example `timeout: 30` (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "9b28d4bb9c3124c6c255a9ff5bd3b4d263a4c3a95520efaf75a79a42687be87f"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#17": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "timeout-type",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 39 ae6b41af4c56384b"
+        ],
+        "stdout": "error: work step /a from settings: `timeout` is whole minutes from 1 to 1440, for example `timeout: 30` (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "358e70cf677e7086e49d1c6044207bbf25215546bf2145a8aea343c56963257d"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#18": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "long-timeout",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 116081485f2bf239"
+        ],
+        "stdout": "error: work step /a from settings: a long-running step never ends, so it takes no `timeout` (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "8edd378f747d89cafd8bbc2494ba871015fca9f5cc9db2b23ccdbb06b006006f"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#19": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "long-timeout",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 57 116081485f2bf239"
+        ],
+        "stdout": "error: work step /a from settings: a long-running step never ends, so it takes no `timeout` (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "2d68b5a1715ab47e7410ac5fe4d930ec1d987d52a97e25c5b720143ff3bbe893"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#2": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "bad-after-name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 52 af5b8879c285c08f"
+        ],
+        "stdout": "error: work step /a from settings: `scope` entry 'x y' must be 1 to 200 characters with no spaces (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "5115300e2cdcfe6fd397db56ddf8385b6bef0cc77e257b8ae3c4f9c6bbf2a1a9"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#3": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "bad-after-name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 52 af5b8879c285c08f"
+        ],
+        "stdout": "error: work step /a from settings: `scope` entry 'x y' must be 1 to 200 characters with no spaces (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "ca3666b1e70144e22c9603476afaaf140a43ccf3ea21cd588133823f6de12063"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#4": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "loop",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 59 d180bb4ff82ae96c"
+        ],
+        "stdout": "error: work steps /a, /b wait for each other through `after`: drop one `after` entry (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "19a1add5fa4b19957e1f84b7e64564ab7fa6de20dadb9932945f9b85b02346d9"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#5": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "loop",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 59 d180bb4ff82ae96c"
+        ],
+        "stdout": "error: work steps /a, /b wait for each other through `after`: drop one `after` entry (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "95696f921e2200c706f4ad683842a991ac86ef802eef7a9569d192ab93404dfd"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#6": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "invalid-name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 36 944438a1eb80d99e"
+        ],
+        "stdout": "error: step 'error class': use a command or skill name such as /standup (letters, digits, . _ : -) (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "f035f7ee558e161bbc20960fa52fdb315e4903ff2dadd50f95fc62d8a41cd603"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#7": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "invalid-name",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 36 944438a1eb80d99e"
+        ],
+        "stdout": "error: step 'error class': use a command or skill name such as /standup (letters, digits, . _ : -) (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "4f7f53e39ce4604477fd964a316bb31941607108cc544e2ed97d48a05a656d08"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#8": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "verify-type",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 36 2440c7fcbe0a8054"
+        ],
+        "stdout": "error: work step /a from settings: `verify` must be a command, such as `careerbrew feed check` (breaks US-100)\n"
+      },
+      "served": true,
+      "start": "fc290765b75c0772de1f6a177088879d24c3b9228186fd07d5b86d82e0075685"
+    },
+    "day_check_and_update_match_python_on_invalid_steps#9": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "verify-type",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 36 2440c7fcbe0a8054"
+        ],
+        "stdout": "error: work step /a from settings: `verify` must be a command, such as `careerbrew feed check` (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "c5c928a9a92f944cb492801f51cd408d5f4059f2a2715e9e020cd497a17ce787"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

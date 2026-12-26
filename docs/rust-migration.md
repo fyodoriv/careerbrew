@@ -13896,6 +13896,16 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
 
+### Invalid feed and day inputs (#2113)
+
+A bad source in a raw feed reply or cycle requirement prints the Python
+error and exits 2 before writing feed records. Day check and day update
+report invalid verify and timeout fields and unschedulable work steps
+with the same story and exit code as Python. The argument parser reports
+unknown error classes before it opens a work-day record. The pinned
+Python cases check error order when both scope and dependencies are invalid,
+and the message for a loop with two steps.
+
 ### Damaged learn and feed files (#1995)
 
 `learn list` names a damaged project file on stderr, exit 1, where Python stops on it.
@@ -14061,11 +14071,3 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
-
-### Invalid feed and day inputs (#2113)
-
-A bad source in a raw feed reply or cycle requirement prints the Python
-error and exits 2 before writing feed records. Day check and day update
-report invalid verify and timeout fields and unschedulable work steps
-with the same story and exit code as Python. The argument parser reports
-unknown error classes before it opens a work-day record.
