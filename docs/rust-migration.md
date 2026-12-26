@@ -15453,3 +15453,13 @@ The browser still checks confirmation, reopens the promise and reads both due da
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
 - **Pivot**: If 1 run fails or any Python process starts, trace the first failing command or request before changing another fixture.
 - **Anchor**: issue #2246 (2026)
+
+### GitHub delivery evidence (#2560)
+
+For `day inbox`, a GitHub row with a pull request link can suggest that work
+is already done. Python checks for `delivery` as a substring in text, a key
+in a map or an exact item in a list. Rust uses the same checks.
+Promotion scoring checks dimension membership first. It then compares tags
+on both the imported ladder and the evidence row. Maps contribute every key,
+even when its value is false. Text contributes individual characters.
+The inbox saves the highest-priority gap that remains after this credit.

@@ -163,11 +163,19 @@ impl Signals {
                         format!("PR {id} {state}"),
                     )
                 }
-                "github"
-                    if row["tags"]
-                        .as_array()
-                        .is_some_and(|tags| tags.iter().any(|v| v == "delivery")) =>
-                {
+                "github" => {
+                    let delivery = match &row["tags"] {
+                        Value::Array(tags) => tags.iter().any(|v| v == "delivery"),
+                        Value::String(tags) => tags.contains("delivery"),
+                        Value::Object(tags) => tags.contains_key("delivery"),
+                        // Python tests membership in (tags or []).
+                        Value::Null | Value::Bool(false) => false,
+                        Value::Number(n) if n.as_f64() == Some(0.0) => false,
+                        _ => return None,
+                    };
+                    if !delivery || keys.is_empty() {
+                        continue;
+                    }
                     ("", "PR merged or closed (GitHub)".to_owned())
                 }
                 "jira" => {

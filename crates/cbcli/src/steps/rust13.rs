@@ -2878,9 +2878,8 @@ pub(super) fn project_names(store: &Store<'_>, root: &Path) -> Option<Vec<String
     }
 }
 
-/// Python stops on a `project_priority` it cannot walk, and on an evidence
-/// row whose title or tags are not text, or whose `at` is not a time with a
-/// zone.
+/// Check the project priority and evidence before any writes. GitHub
+/// evidence can also carry tags as text or a map.
 fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
     let settings = store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -2907,6 +2906,8 @@ fn readable_work(store: &Store<'_>, root: &Path) -> Option<()> {
                     && row.get("tags").is_none_or(|tags| {
                         tags.as_array()
                             .is_some_and(|tags| tags.iter().all(Value::is_string))
+                            || (row.get("kind").and_then(Value::as_str) == Some("github")
+                                && (tags.is_string() || tags.is_object()))
                     })
             })
         })
