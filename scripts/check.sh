@@ -33,9 +33,6 @@ if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run 
   exec heavy-run ${browser_flag[@]+"${browser_flag[@]}"} "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
-# A run that heavy-run holds shares a loaded Mac and can pause, so the 30-second owned-command
-# cap of the capture tests grows 4 times (xtask/src/capture_actions.rs, owner_cap; #794).
-if [[ -n "${HEAVY_RUN_HELD:-}" ]]; then export CAREERBREW_TIME_SCALE="${CAREERBREW_TIME_SCALE:-4}"; fi
 # A git hook exports GIT_DIR and friends; tests that run git would then write to this repo.
 unset $(git rev-parse --local-env-vars)
 mode="${1:-full}"

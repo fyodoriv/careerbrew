@@ -336,9 +336,7 @@ fn every_macos_workflow_stays_inside_its_share_of_the_slots() {
             seen.insert(name);
         }
     }
-    for name in [NIGHTLY, "noise-floor.yml", "migration-measure.yml"] {
-        assert!(seen.contains(name), "{seen:?}");
-    }
+    assert!(seen.contains(NIGHTLY), "{seen:?}");
 }
 
 #[test]

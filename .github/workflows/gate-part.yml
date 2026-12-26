@@ -324,8 +324,6 @@ jobs:
           E2E_SHARD: ${{ inputs.shard }}
           E2E_STORIES: ${{ inputs.stories }}
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
-          # xtask/tests/resources.rs appends its calibration lines here (docs/rust-migration.md).
-          CAREERBREW_RESOURCES_RECORD: ${{ runner.temp }}/resources-calibration.txt
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
@@ -363,16 +361,11 @@ jobs:
         run: scripts/visual-pictures.sh failures
 
       # Passing cargo tests and e2e stories hide these lines; print them to the log and the job summary.
-      - name: Resource calibration and US-58 timing lines
+      - name: US-58 timing lines
         if: always()
         env:
-          RECORD: ${{ runner.temp }}/resources-calibration.txt
           US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: |
-          if [ -f "$RECORD" ]; then
-            cat "$RECORD"
-            { echo '### Resource calibration'; echo '```'; cat "$RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          fi
           if [ -f "$US58_RECORD" ]; then
             cat "$US58_RECORD"
             { echo '### US-58 loading timings'; echo '```'; cat "$US58_RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
