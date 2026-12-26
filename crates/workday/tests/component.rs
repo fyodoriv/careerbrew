@@ -706,6 +706,7 @@ fn a_linked_folder_cannot_leave_the_declared_source() {
     put(&repo.join("commands/team/review.md"));
     let safe = repo.join("commands/team/review.md");
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
+    retargeted(&repo, "commands", "team/review.md");
 }
 
 #[test]
@@ -732,6 +733,21 @@ fn a_linked_skill_folder_cannot_leave_the_declared_source() {
     let safe = team.join("review/SKILL.md");
     put(&safe);
     assert_eq!(found("/team:review", &repo).unwrap(), safe);
+    retargeted(&repo, "skills", "team/review/SKILL.md");
+}
+
+/// The step's folder becomes a link after the step was found and before its
+/// body is read: the read refuses the file.
+fn retargeted(repo: &Path, source: &str, file: &str) {
+    let repo = repo.canonicalize().unwrap();
+    let source = repo.join(source);
+    let read =
+        || careerbrew_setup::workflow::read(&source.join(file), &repo, Some(&source)).is_ok();
+    assert!(read());
+    std::fs::rename(source.join("team"), source.join("kept")).unwrap();
+    std::os::unix::fs::symlink(repo.join("unselected"), source.join("team")).unwrap();
+    assert!(source.join(file).is_file());
+    assert!(!read(), "a retargeted folder was read");
 }
 
 #[test]
