@@ -771,18 +771,60 @@ fn work_steps_get_stages_from_what_they_declare() {
         json!([{"step": "/a", "scope": "a", "after": "/gone"}]),
         plan,
     );
+    let plugin_steps = json!([
+        {"step": "/feed", "longRunning": true},
+        {"step": "/refresh", "scope": "tooling", "uses": ["checkout:~/apps/tooling"]},
+        {"step": "/status-report", "scope": "report", "after": "/refresh"},
+        {"step": "/review", "uses": ["browser:sso"]},
+        {"step": "/drafts", "uses": ["browser:sso", "slack-draft:team"]}
+    ]);
     stages(
         "258-day",
-        json!([
-            {"step": "/feed", "longRunning": true},
-            {"step": "/refresh", "scope": "tooling", "uses": ["checkout:~/apps/tooling"]},
-            {"step": "/status-report", "scope": "report", "after": "/refresh"},
-            {"step": "/review", "uses": ["browser:sso"]},
-            {"step": "/drafts", "uses": ["browser:sso", "slack-draft:team"]}
-        ]),
-        "day run --json
-         day run",
+        plugin_steps.clone(),
+        "day run --json\n         day run",
     );
+    let home = oracle::prepare_setup(&Setup {
+        id: "258-plugin-plan",
+        cli: &[],
+        files: &[],
+    });
+    let plugin = home.data.join("plugins/fixture");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(home.data.join(".plaintext"), "").unwrap();
+    fs::write(
+        home.data.join("plugins.lock.json"),
+        lock("fixture", &"0".repeat(64)),
+    )
+    .unwrap();
+    fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        format!("name: fixture\nversion: 0.1.0\nprovides: {{}}\nwork_steps: {plugin_steps}\n"),
+    )
+    .unwrap();
+    let result = observe_configured(&home, &["day", "run", "--json"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", NOW);
+    });
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let day: Value = serde_json::from_str(&result.stdout).unwrap();
+    let groups: Vec<_> = day["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["steps"])
+        .collect();
+    assert_eq!(
+        json!(groups),
+        json!([
+            ["/careerbrew"],
+            ["/refresh", "/review"],
+            ["/status-report", "/drafts"],
+            ["/feed"]
+        ])
+    );
+    for step in day["steps"].as_array().unwrap().iter().skip(1) {
+        assert_eq!(step["from"], "plugin:fixture");
+        assert!(!step["why"].as_str().unwrap().is_empty());
+    }
     run(
         "258-handled",
         &[],
