@@ -1572,7 +1572,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
                 // A server an older version started is replaced, which needs
                 // one that can start.
-                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                let (kind, build) = (get_pair(&pairs, "kind"), get_pair(&pairs, "build"));
+                if super::other_server(kind, build, sport, spid) {
                     super::background_serve_command(ctx, port16)?;
                 }
                 return Some(false);

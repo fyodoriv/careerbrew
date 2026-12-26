@@ -12900,8 +12900,8 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
   Python in one synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
-`day/web.json` keeps `kind`.
-A tracked server of another kind than `native`, or of none, was started by an older version.
+`day/web.json` keeps `kind` and `build`, the size and change time of the server program.
+A tracked server of another kind than `native`, or of another build, or saved with neither, was started by an older version (#2011).
 The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
 Python's `server.start_background` launches the same binary.
 It starts Python's own server only in a checkout with no built binary or web app.

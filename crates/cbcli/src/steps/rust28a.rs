@@ -499,7 +499,7 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
     // A server an older version started is replaced (#1499, #1952).
     let kind = field(&state, "kind");
-    let other = answers.is_some() && other_server(kind, sport, spid);
+    let other = answers.is_some() && other_server(kind, field(&state, "build"), sport, spid);
     if other {
         // `server.start_background`: nothing stops until the new server can
         // take the port and has started on a spare one (#1499).
@@ -622,12 +622,39 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
     Some(())
 }
 
-/// True when the tracked server was saved as another kind than the Rust
-/// one, or with none, and its pid holds the port, so that the stop can be
-/// proven.
-pub(super) fn other_server(kind: Option<&Canon>, port: u16, pid: i64) -> bool {
-    !matches!(kind, Some(Canon::Str(kind)) if kind == "native")
-        && listening_pids(port).contains(&pid)
+/// The size and change time of a server program: another build has others.
+fn build_of(program: &std::path::Path) -> Option<String> {
+    let meta = std::fs::metadata(program).ok()?;
+    let changed = meta.modified().ok()?;
+    let nanos = changed
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some(format!("{}-{nanos}", meta.len()))
+}
+
+/// `build_of` the program a start would launch now.
+fn served_build() -> Option<String> {
+    let program = match std::env::var_os("CAREERBREW_WEB_BIN") {
+        Some(named) if front_named() => PathBuf::from(named),
+        _ => std::env::current_exe().ok()?,
+    };
+    build_of(&program)
+}
+
+/// True when the tracked server is not the Rust one of this build, and its
+/// pid holds the port, so that the stop can be proven. A server saved with no
+/// kind or no build was started by an older version (#2011).
+pub(super) fn other_server(
+    kind: Option<&Canon>,
+    build: Option<&Canon>,
+    port: u16,
+    pid: i64,
+) -> bool {
+    let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
+        && served_build()
+            .is_none_or(|now| matches!(build, Some(Canon::Str(saved)) if *saved == now));
+    !current && listening_pids(port).contains(&pid)
 }
 
 /// The holders of 127.0.0.1:`port`: only they can answer a ping there.
@@ -768,16 +795,21 @@ fn start_server(
         .create(true)
         .open(logs.join("web.log"))
         .ok()?;
+    let build = build_of(std::path::Path::new(cmd.get_program()));
     let mut child = spawn_server(cmd, Stdio::from(log))?;
     let pair = |pid: i64| {
-        Canon::Map(vec![
+        let mut pairs = vec![
             (Canon::Str("pid".into()), Canon::Int(pid.into())),
             (
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
             (Canon::Str("kind".into()), Canon::Str("native".into())),
-        ])
+        ];
+        if let Some(build) = &build {
+            pairs.push((Canon::Str("build".into()), Canon::Str(build.clone())));
+        }
+        Canon::Map(pairs)
     };
     if vault
         .store()

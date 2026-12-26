@@ -1429,7 +1429,8 @@ fn open_waits_for_a_slow_tracked_server() {
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
     let state = format!(
-        "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+        "{{\"build\": \"{}\", \"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+        this_build(),
         std::process::id()
     );
     std::fs::create_dir_all(h.data.join("day")).unwrap();
@@ -2171,4 +2172,164 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
             );
         }
     }
+}
+
+/// What the program saves as the build of a server it started.
+fn this_build() -> String {
+    let meta = std::fs::metadata(BIN).unwrap();
+    let changed = meta.modified().unwrap();
+    let nanos = changed.duration_since(std::time::UNIX_EPOCH).unwrap();
+    format!("{}-{}", meta.len(), nanos.as_nanos())
+}
+
+/// A home with a stored token where `lsof` names the holder of `port`.
+fn upgrade_home(id: &'static str, port: u16) -> Home {
+    let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home(id, files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    h
+}
+
+/// Waits for a server on `port` and saves it in `day/web.json`, with the
+/// fields `more`.
+fn save_server(h: &Home, pid: u32, port: u16, more: &str) -> String {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let state = format!("{{{more}\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    state
+}
+
+/// A Rust server on `port`, started outside the command under test.
+fn running_server(h: &Home, port: u16) -> Child {
+    let mut cmd = Command::new(BIN);
+    cmd.args(["serve", "--port", &port.to_string()]);
+    base(&mut cmd, h);
+    Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap())
+}
+
+/// A server saved with another build, or with none, is replaced once: the
+/// next `open` keeps the new one (#2011).
+#[test]
+fn open_replaces_a_rust_server_an_older_build_started() {
+    for (id, more) in [
+        ("rust28a-old-build", "\"build\": \"1-1\", "),
+        ("rust28a-no-build", ""),
+    ] {
+        let port = free_port();
+        let h = upgrade_home(id, port);
+        let browser = fake_browser(&h.home);
+        let mut old = running_server(&h, port);
+        save_server(&h, old.0.id(), port, more);
+        let _rust = RustServer(h.data.clone(), port);
+        let mut cmd = Command::new(BIN);
+        cmd.arg("open");
+        base(&mut cmd, &h);
+        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{id}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        let stopped = format!(
+            "stopped the web server an older careerbrew started (pid {}, port {port})",
+            old.0.id()
+        );
+        assert!(said.contains(&stopped), "{id}: {said}");
+        assert!(old.0.try_wait().unwrap().is_some(), "{id}: the old runs");
+        let new = tracked_pid(&h.data);
+        let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+        let build = format!("\"build\": \"{}\"", this_build());
+        assert!(state.contains(&build), "{id}: {state}");
+        assert_eq!(run(&h, &browser, &["open"], true).code, Some(0), "{id}");
+        assert_eq!(tracked_pid(&h.data), new, "{id}");
+    }
+}
+
+/// The new server does not start: the older one keeps running and stays
+/// saved.
+#[test]
+fn open_keeps_an_older_server_when_the_new_one_does_not_start() {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-new-fails", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    let state = save_server(&h, old.0.id(), port, "");
+    server::named_front_here(&mut h);
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "/usr/bin/false");
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/usr/bin/false");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("the new web server does not start"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.links.is_empty());
+    assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// An older server that ignores SIGTERM is killed, then replaced.
+#[test]
+fn open_kills_an_older_server_that_ignores_sigterm() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-ignores-term", port);
+    let browser = fake_browser(&h.home);
+    let mut cmd = Command::new("/bin/sh");
+    let script = "trap '' TERM; exec \"$0\" serve --port \"$1\"";
+    cmd.args(["-c", script, BIN, &port.to_string()]);
+    base(&mut cmd, &h);
+    let mut old = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    save_server(&h, old.0.id(), port, "");
+    let term = Command::new("/bin/kill")
+        .args(["-TERM", &old.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(term.success());
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(old.0.try_wait().unwrap().is_none(), "SIGTERM ended it");
+    let _rust = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert_ne!(tracked_pid(&h.data), old.0.id().to_string());
+    assert_eq!(out.links.len(), 1);
+}
+
+/// A plugin installed while the server runs reaches the next request.
+#[test]
+fn a_running_server_reads_a_plugin_installed_after_its_start() {
+    let h = rust_home(
+        "rust28a-late-plugin",
+        vec![
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLAIN,
+            NATIVE_TOKEN,
+        ],
+    );
+    let (_child, port) = serve_rust(&h);
+    let (status, before) = get(port, "/api/config");
+    assert!(status.contains("200"), "{status} {before}");
+    assert!(!before.contains("15:07"), "{before}");
+    let plugin = h.data.join("plugins/example-plugin");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:07'\n",
+    )
+    .unwrap();
+    std::fs::write(plugin.join("teams.yaml"), "team-a: {}\n").unwrap();
+    std::fs::write(
+        h.data.join("plugins.lock.json"),
+        r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+    )
+    .unwrap();
+    let (status, after) = get(port, "/api/config");
+    assert!(status.contains("200"), "{status} {after}");
+    assert!(after.contains("15:07"), "{after}");
 }
