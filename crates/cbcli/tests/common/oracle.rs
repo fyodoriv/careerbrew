@@ -223,7 +223,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             let name = normalize(path.to_str().unwrap());
             let entry = match fs::symlink_metadata(path) {
                 Ok(metadata) if metadata.is_dir() => {
-                    json!(["directory", snapshot(path, &key, &normalize, mask)])
+                    json!(["directory", snapshot(path, &key, normalize, mask)])
                 }
                 Ok(metadata) if metadata.is_symlink() => {
                     json!([
