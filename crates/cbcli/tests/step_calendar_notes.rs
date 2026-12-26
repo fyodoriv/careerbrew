@@ -33,26 +33,110 @@ fn zoned(zone: &str) -> String {
         )
 }
 
-/// The same event under the zone block an Outlook export writes, with this
-/// offset in winter.
+/// One part of a zone block, from 1601 as Outlook writes it.
+fn part(name: &str, time: &str, from: &str, to: &str, rule: &str) -> String {
+    let rule = match rule {
+        "" => String::new(),
+        rule => format!("RRULE:FREQ=YEARLY;INTERVAL=1;{rule}\r\n"),
+    };
+    format!("BEGIN:{name}\r\nDTSTART:16010101T{time}\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\n{rule}END:{name}\r\n")
+}
+
+/// `event` in a calendar that has a zone block of this name.
+fn under(event: &str, zone: &str, parts: &str) -> String {
+    let block = format!("BEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{parts}END:VTIMEZONE\r\n");
+    event.replace("BEGIN:VEVENT", &format!("{block}BEGIN:VEVENT"))
+}
+
+/// The parts Outlook writes for Eastern time, with this offset in winter.
+fn eastern(winter: &str) -> String {
+    let standard = part(
+        "STANDARD",
+        "020000",
+        "-0400",
+        winter,
+        "BYDAY=1SU;BYMONTH=11",
+    );
+    let daylight = part("DAYLIGHT", "020000", winter, "-0400", "BYDAY=2SU;BYMONTH=3");
+    standard + &daylight
+}
+
+/// The same event under the zone block an Outlook export writes.
 fn outlook(winter: &str) -> String {
     let zone = "Eastern Standard Time";
-    let part = |name: &str, month: &str, sunday: u8, from: &str, to: &str| {
-        format!("BEGIN:{name}\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:{from}\r\nTZOFFSETTO:{to}\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY={sunday}SU;BYMONTH={month}\r\nEND:{name}\r\n")
+    under(&zoned(zone), zone, &eastern(winter))
+}
+
+/// The calendars that try a zone block, by path.
+fn block_cases(path: &str) -> Option<String> {
+    let eastern_zone = "Eastern Standard Time";
+    let india = "India Standard Time";
+    let fixed = |name: &str| part(name, "000000", "+0530", "+0530", "");
+    let text = match path {
+        // Python strips the slash, so this block wins over the table.
+        "/slash-block.ics" => under(
+            &zoned(eastern_zone),
+            "/Eastern Standard Time",
+            &eastern("+0300"),
+        ),
+        // No event uses the block.
+        "/unused-block.ics" => under(EVENT, eastern_zone, &eastern("+0300")),
+        "/fixed.ics" => under(&zoned(india), india, &fixed("STANDARD")),
+        "/two-fixed.ics" => under(
+            &zoned(india),
+            india,
+            &(fixed("STANDARD") + &fixed("DAYLIGHT")),
+        ),
+        "/no-from.ics" => under(
+            EVENT,
+            india,
+            &fixed("STANDARD").replace("TZOFFSETFROM:+0530\r\n", ""),
+        ),
+        // The clocks change on the last Sunday of the month.
+        "/last-sunday.ics" => {
+            let zone = "W. Europe Standard Time";
+            let standard = part(
+                "STANDARD",
+                "030000",
+                "+0200",
+                "+0100",
+                "BYDAY=-1SU;BYMONTH=10",
+            );
+            let daylight = part(
+                "DAYLIGHT",
+                "020000",
+                "+0100",
+                "+0200",
+                "BYDAY=-1SU;BYMONTH=3",
+            );
+            under(&zoned(zone), zone, &(standard + &daylight))
+        }
+        // A daily series with an end, and one day taken out.
+        "/until.ics" | "/exdate.ics" => {
+            let out = if path == "/until.ics" {
+                "20261127"
+            } else {
+                "20261130"
+            };
+            zoned(eastern_zone).replace("20261130", "20261123").replace(
+                "SUMMARY:",
+                &format!("RRULE:FREQ=DAILY;UNTIL=20261202T000000Z\r\nEXDATE;TZID={eastern_zone}:{out}T083000\r\nSUMMARY:"),
+            )
+        }
+        _ => return None,
     };
-    let block = format!(
-        "BEGIN:VTIMEZONE\r\nTZID:{zone}\r\n{}{}END:VTIMEZONE\r\n",
-        part("STANDARD", "11", 1, "-0400", winter),
-        part("DAYLIGHT", "3", 2, winter, "-0400"),
-    );
-    zoned(zone).replace("BEGIN:VEVENT", &format!("{block}BEGIN:VEVENT"))
+    Some(text)
 }
 
 /// The status line with its headers, and the body, of each path of the
 /// loopback calendar server.
 fn answer(path: &str) -> (&'static str, Vec<u8>) {
     let ok = "200 OK";
-    match path.split('?').next().unwrap_or_default() {
+    let path = path.split('?').next().unwrap_or_default();
+    if let Some(text) = block_cases(path) {
+        return (ok, text.into_bytes());
+    }
+    match path {
         "/empty.ics" => (ok, Vec::new()),
         "/page.ics" => (ok, b"<!doctype html><p>Sign in to go on</p>".to_vec()),
         "/words.ics" => (ok, b"not a calendar\n".to_vec()),
@@ -175,6 +259,14 @@ fn a_subscribed_link_is_like_python() {
         "zone",
         "outlook",
         "other-block",
+        "slash-block",
+        "unused-block",
+        "fixed",
+        "two-fixed",
+        "no-from",
+        "last-sunday",
+        "until",
+        "exdate",
         "card",
         "gone",
         "moved",
@@ -184,7 +276,7 @@ fn a_subscribed_link_is_like_python() {
     ] {
         let h = linked(name, &format!("{base}/{name}.ics"));
         // A vCard, and a zone block that is not the named zone, are Python's.
-        let served = !matches!(name, "card" | "other-block");
+        let served = !matches!(name, "card" | "other-block" | "slash-block" | "no-from");
         compare_live(&h, &["day", "plan"], served, &format!("link {name}"));
     }
     // Nothing listens on this port.

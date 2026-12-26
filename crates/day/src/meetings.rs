@@ -348,7 +348,7 @@ pub fn local_events(
         return Some((Vec::new(), Vec::new()));
     }
     let zone = calendar::zone(zone).ok()?;
-    let mut events = Vec::new();
+    let mut feeds = Vec::new();
     let mut notes = Vec::new();
     for row in rows {
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
@@ -381,9 +381,17 @@ pub fn local_events(
             Err(class) => Err(class),
         };
         match read {
-            Ok(text) => events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?),
+            Ok(text) => feeds.push((text, me)),
             Err(class) => notes.push(format!("ics: {class}")),
         }
+    }
+    let texts: Vec<&str> = feeds.iter().map(|(text, _)| text.as_str()).collect();
+    if !calendar::zone_blocks_hold(&texts, day) {
+        return None;
+    }
+    let mut events = Vec::new();
+    for (text, me) in &feeds {
+        events.extend(calendar::parse_ics(text, day, zone, me).ok()?);
     }
     events.sort_by_key(|event| event.start);
     Some((events, notes))
@@ -497,12 +505,20 @@ pub fn load(
         }
     }
     // A feed the parser refuses hands over before a token refresh writes.
-    for source in &sources {
-        if let Source::Ics(text) = source {
-            for day in days.clone() {
-                let date = date_of(day)?;
-                calendar::parse_ics(text, date, zone, &[]).ok()?;
-            }
+    let texts: Vec<&str> = sources
+        .iter()
+        .filter_map(|source| match source {
+            Source::Ics(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    for day in days.clone() {
+        let date = date_of(day)?;
+        if !calendar::zone_blocks_hold(&texts, date) {
+            return None;
+        }
+        for text in &texts {
+            calendar::parse_ics(text, date, zone, &[]).ok()?;
         }
     }
     enum CalendarFeed {
