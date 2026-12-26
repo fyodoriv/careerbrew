@@ -1,8 +1,14 @@
-//! Live PTY comparisons until the hosted recorder saves these answers.
+//! Terminal parity with recorded answers from the pinned Python revision.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 #[path = "common/terminal_writes.rs"]
 mod terminal_writes;
-use common::{prepare_setup, strict, Setup, Side};
+use common::{strict, Setup, Side};
+
+use oracle::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const HOME: Setup = Setup {
@@ -33,17 +39,17 @@ fn promise_writes_match_python_and_redact_the_name() {
     strict(NOW);
     let home = prepare_setup(&HOME);
     for args in WRITES {
-        common::assert_same_tty(&home, args, args[2]);
-        let result = common::observe_tty(&home, args, &Side::Native);
+        terminal::assert_same_tty(&home, args, args[2]);
+        let result = common::native_terminal(&home, args);
         assert_eq!(result.code, Some(0));
         assert!(result.stdout.contains("[REDACTED]"));
         assert!(!result.stdout.contains("quillstone"));
         assert!(!result.events.is_empty());
         let mut missing = args.to_vec();
         missing[3] = "promise-missing";
-        common::assert_same_tty(&home, &missing, "unknown promise");
+        terminal::assert_same_tty(&home, &missing, "unknown promise");
         missing[3] = "missing-quillstone";
-        common::assert_same_tty(&home, &missing, "private name in error");
+        terminal::assert_same_tty(&home, &missing, "private name in error");
         let error = common::native_terminal(&home, &missing);
         assert_eq!(error.code, Some(2));
         assert!(error.stdout.contains("[REDACTED]"));
@@ -68,7 +74,7 @@ fn the_same_plugin_matches_python_in_a_pipe_and_on_a_terminal() {
     for args in WRITES {
         let pipe = common::observe(&home, args, &Side::Native);
         assert_eq!(pipe.code, Some(0), "{args:?}");
-        common::assert_same_tty(&home, args, "plugin on a terminal");
+        terminal::assert_same_tty(&home, args, "plugin on a terminal");
     }
 }
 
@@ -82,6 +88,6 @@ fn a_corporate_terminal_keeps_the_same_confirmation() {
     )
     .unwrap();
     for args in WRITES {
-        common::assert_same_tty(&home, args, "corporate promise");
+        terminal::assert_same_tty(&home, args, "corporate promise");
     }
 }
