@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_day_end_damaged.rs,keep-native,rust-00,day loop end on damaged stores against recorded Python answers (issue 2418)
