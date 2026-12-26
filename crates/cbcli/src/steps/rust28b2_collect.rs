@@ -831,16 +831,71 @@ fn parse_log(out: &str, name: &str, authors: &Authors) -> Option<Result<Vec<Cano
 /// A `store.cached` entry's `value`: the commit rows a run stored.
 fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Option<Vec<Canon>> {
     let entry = store.read_json(file, Canon::Null, false).ok()?;
-    let Some(Canon::List(items)) = get(&entry, "value") else {
-        return None;
+    let items = match get(&entry, "value")? {
+        Canon::List(items) => items,
+        // Python iterates an empty mapping or text as no items.
+        Canon::Map(pairs) if pairs.is_empty() => return Some(Vec::new()),
+        Canon::Str(text) if text.is_empty() => return Some(Vec::new()),
+        _ => return None,
     };
-    if items
-        .iter()
-        .any(|item| !matches!(item, Canon::Map(_)) || has_float(item))
-    {
+    let titled = |item| matches!(get(item, "title"), Some(Canon::Str(_)));
+    if items.iter().any(|item| !titled(item) || has_float(item)) {
         return None;
     }
     Some(items.clone())
+}
+
+/// The commit id `HEAD` names, read from the repository's files. None when
+/// they do not say, as in a `reftable` repository.
+fn head_commit(repo: &str) -> Option<String> {
+    let start = std::fs::canonicalize(repo).ok()?;
+    let git_dir = start.ancestors().find_map(|folder| {
+        let dot = folder.join(".git");
+        if dot.is_dir() {
+            Some(dot)
+        } else if let Ok(text) = std::fs::read_to_string(&dot) {
+            Some(folder.join(py_strip(text.strip_prefix("gitdir:")?)))
+        } else {
+            // A bare repository.
+            (folder.join("HEAD").is_file() && folder.join("objects").is_dir())
+                .then(|| folder.to_path_buf())
+        }
+    })?;
+    let common = std::fs::read_to_string(git_dir.join("commondir"))
+        .map_or_else(|_| git_dir.clone(), |text| git_dir.join(py_strip(&text)));
+    let mut value = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+    // Git follows at most five symbolic refs.
+    for _ in 0..5 {
+        let Some(name) = value.strip_prefix("ref:") else {
+            let id = py_strip(&value);
+            let hex = id.bytes().all(|byte| byte.is_ascii_hexdigit());
+            return (hex && matches!(id.len(), 40 | 64)).then(|| id.to_owned());
+        };
+        let name = py_strip(name).to_owned();
+        value = std::fs::read_to_string(git_dir.join(&name))
+            .or_else(|_| std::fs::read_to_string(common.join(&name)))
+            .ok()
+            .or_else(|| {
+                let packed = std::fs::read_to_string(common.join("packed-refs")).ok()?;
+                packed.lines().find_map(|line| {
+                    let (id, packed_name) = line.split_once(' ')?;
+                    (packed_name == name).then(|| id.to_owned())
+                })
+            })?;
+    }
+    None
+}
+
+/// The cache file of a source at a commit.
+fn cache_file(src: &GitSource, root: &Path, head: &str) -> Option<PathBuf> {
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("git-evidence".to_owned()),
+        Canon::Str(src.repo.clone()),
+        Canon::Str(head.to_owned()),
+        src.authors.key(),
+    ])
+    .ok()?;
+    Some(root.join("cache").join(format!("{key}.json")))
 }
 
 /// None when a cache file does not read.
@@ -875,14 +930,7 @@ fn cache_entry(
         Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
     };
-    let key = careerbrew_vault::helpers::digest(&[
-        Canon::Str("git-evidence".to_owned()),
-        Canon::Str(src.repo.clone()),
-        Canon::Str(head),
-        src.authors.key(),
-    ])
-    .ok()?;
-    let file = root.join("cache").join(format!("{key}.json"));
+    let file = cache_file(src, root, &head)?;
     let cached = if file.exists() {
         Some(cached_items(store, &file)?)
     } else {
@@ -1379,10 +1427,22 @@ pub(super) fn git_sources(
     // A `gh` request cannot be taken back, so no plan sends one.
     read.collects =
         !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
-    // An entry's name holds the commit id, which only `rev-parse` gives. So a
-    // damaged cache is looked for before it, among all entries.
+    // A damaged cache is looked for before the first `git`: every entry must
+    // read, and each source's own entry must hold items.
     if sources.iter().any(|wanted| matches!(wanted, Want::Git(_))) {
         cache_reads(root, store)?;
+    }
+    for wanted in &sources {
+        let Want::Git(source) = wanted else { continue };
+        if source.no_home {
+            continue;
+        }
+        if let Some(head) = head_commit(&source.repo) {
+            let file = cache_file(source, root, &head)?;
+            if file.exists() {
+                cached_items(store, &file)?;
+            }
+        }
     }
     // Every cache entry is read before the first log.
     let entries = sources

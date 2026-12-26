@@ -2434,10 +2434,18 @@ fn on_names_the_permission_for_a_state_it_cannot_open() {
 /// the turn writes.
 #[test]
 fn a_damaged_evidence_cache_hands_over_before_git_starts() {
-    let turn = |damaged: bool| {
+    use careerbrew_vault::canon::Canon;
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    let text = |value: &str| Canon::Str(value.to_owned());
+    // `entry` is the content of the source's own cache file, under the key the
+    // run computes. `None` puts a file that is no JSON under another name.
+    let turn = |entry: Option<Option<&str>>| {
         let home = Home::new();
         let source = home.dir.path().join("repo");
-        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(source.join(".git")).unwrap();
+        fs::write(source.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let packed = format!("{HEAD} refs/heads/main\n");
+        fs::write(source.join(".git/packed-refs"), packed).unwrap();
         home.write(
             "work/sources.yaml",
             &format!(
@@ -2446,25 +2454,58 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
             ),
         );
         home.write("work/evidence.jsonl", "");
-        if damaged {
-            home.write("cache/damaged.json", "{\"at\": 1, \"value\": [");
+        let key = careerbrew_vault::helpers::digest(&[
+            text("git-evidence"),
+            text(source.to_str().unwrap()),
+            text(HEAD),
+            Canon::List(vec![text("sample@example.com")]),
+        ])
+        .unwrap();
+        let name = match entry {
+            Some(None) => "cache/damaged.json".to_owned(),
+            _ => format!("cache/{key}.json"),
+        };
+        let content = entry.map(|body| body.unwrap_or("{\"at\": 1, \"value\": ["));
+        if let Some(content) = content {
+            home.write(&name, content);
         }
-        let path = home.fake_tool("git", "echo \"$*\" >> \"$HOME/git.log\"");
+        let script = format!(
+            "echo \"$*\" >> \"$HOME/git.log\"\ncase \"$*\" in *rev-parse*) echo {HEAD};; esac"
+        );
+        let path = home.fake_tool("git", &script);
         let out = home
             .command(&["__day-watch", "--interval=1", "--turns=1"])
             .env("PATH", path)
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
+        if let Some(content) = content {
+            assert_eq!(
+                fs::read_to_string(home.data().join(&name)).unwrap(),
+                content
+            );
+        }
         let git = fs::read_to_string(home.dir.path().join("git.log")).unwrap_or_default();
-        let written = ["day/inbox.json", "cache/.damaged.json.lock"]
-            .iter()
-            .filter(|name| home.data().join(name).exists())
-            .count();
+        let written = home.data().join("day/inbox.json").exists();
         (git.lines().count(), home.python_starts().len(), written)
     };
-    // Without the damage the turn is native and starts `git`.
-    let (git, python, _) = turn(false);
-    assert!(git > 0 && python == 0, "{git} {python}");
-    assert_eq!(turn(true), (0, 1, 0));
+    // Without the damage the turn is native: `rev-parse` and `log`.
+    let (git, python, _) = turn(None);
+    assert_eq!((git, python), (2, 0));
+    // An empty mapping or text holds no items, as in Python: no `log`.
+    for body in ["{\"at\": 1, \"value\": {}}", "{\"at\": 1, \"value\": \"\"}"] {
+        let (git, python, _) = turn(Some(Some(body)));
+        assert_eq!((git, python), (1, 0), "{body}");
+    }
+    assert_eq!(turn(Some(None)), (0, 1, false));
+    for body in [
+        "{\"at\": 1}",
+        "[]",
+        "{\"at\": 1, \"value\": 5}",
+        "{\"at\": 1, \"value\": {\"a\": 1}}",
+        "{\"at\": 1, \"value\": [5]}",
+        "{\"at\": 1, \"value\": [{\"title\": 1}]}",
+    ] {
+        assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
+    }
 }
