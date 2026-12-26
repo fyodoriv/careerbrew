@@ -2495,6 +2495,7 @@ fn focus_parts(
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
+#[allow(clippy::too_many_arguments)]
 fn focus_writes(
     ctx: &Ctx,
     store: &Store,
@@ -2503,6 +2504,7 @@ fn focus_writes(
     parts: &focus::Build,
     day_locked: bool,
     today_row: bool,
+    why: &mut &'static str,
 ) -> Option<()> {
     let day = day_plan.day.0;
     let meetings = calendar.day(day).len();
@@ -2513,14 +2515,24 @@ fn focus_writes(
         let _lock = if day_locked {
             None
         } else {
-            Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
+            Some(
+                careerbrew_vault::lock::acquire_parent(&path)
+                    .map_err(|error| *why = crate::steps::unowned::os_error_name(&error))
+                    .ok()?,
+            )
         };
-        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        let current = store
+            .read_json(&path, Canon::Null, false)
+            .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+            .ok()?;
         // Missing, or an empty value that `next_step` builds over.
         if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
-            store.write_json_if_changed(&path, &canon).ok()?;
+            store
+                .write_json_if_changed(&path, &canon)
+                .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+                .ok()?;
         } else if !careerbrew_day::planner::same_plan(&current, canon)? {
             // Another session saved different work while this run built its report.
             return None;
@@ -2647,6 +2659,7 @@ fn focus_tasks(
         &parts,
         false,
         true,
+        &mut "",
     )
     .is_none()
     {
@@ -2823,6 +2836,8 @@ fn coverage(n: usize) -> &'static str {
 /// `daylog.build` and `render`, and the draft `pm_report` shows.
 struct DayLog {
     text: String,
+    /// `text` without the focus advice, for a failed focus plan save.
+    unadvised: String,
     draft: String,
     /// What `runs.start` reads from the log dict: the next workday, the
     /// planned count, the due-soon count, and each overdue task's id, due
@@ -2936,6 +2951,8 @@ fn day_log(
         }
         text.push('\n');
     }
+    let mut unadvised = text.clone();
+    unadvised.pop();
     let advice = parts.advice();
     if advice.is_empty() {
         // Python joins its lines, so the last section ends with one newline.
@@ -2984,6 +3001,7 @@ fn day_log(
     };
     DayLog {
         text,
+        unadvised,
         draft,
         tomorrow: next_day,
         planned: planned.len(),
@@ -3181,7 +3199,7 @@ fn save_log(
     let day = day_plan.day;
     // `feed.personal_ids` reads the feed under its lock.
     touch(&ctx.root.join("work/feed/.lock"))?;
-    save_core(ctx, store, day_plan, parts, log)?;
+    save_core(ctx, store, day_plan, parts, log, &mut "")?;
     // `pm_promises.report_lines` reads the previous workday's sent text under its lock.
     let prior = log.prior;
     touch(&ctx.root.join(format!("day/.pm-sent-{prior}.lock")))?;
@@ -3205,9 +3223,11 @@ fn save_core(
     day_plan: &DayPlan,
     parts: &focus::Build,
     log: &DayLog,
+    why: &mut &'static str,
 ) -> Option<()> {
     // The day log's homes hold no calendar file (`home`).
-    focus_writes(
+    let mut focus_failed = "";
+    let focused = focus_writes(
         ctx,
         store,
         day_plan,
@@ -3215,12 +3235,18 @@ fn save_core(
         parts,
         false,
         true,
-    )?;
+        &mut focus_failed,
+    );
+    // As Python: a focus plan that cannot be saved drops the advice, not
+    // the log. Another session's plan still stops the save.
+    let text = match focused {
+        Some(()) => &log.text,
+        None if !focus_failed.is_empty() => &log.unadvised,
+        None => return None,
+    };
     store
-        .write_text_if_changed(
-            &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
-            &log.text,
-        )
+        .write_text_if_changed(&ctx.root.join(format!("day/log-{}.md", day_plan.day)), text)
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
         .ok()?;
     emit(
         ctx,
@@ -3260,6 +3286,11 @@ impl SavedLog {
     }
 
     pub(crate) fn write(&self, ctx: &Ctx) -> Option<()> {
+        self.write_why(ctx, &mut "")
+    }
+
+    /// `write`, with the Python name of the error that stopped it in `why`.
+    pub(crate) fn write_why(&self, ctx: &Ctx, why: &mut &'static str) -> Option<()> {
         let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
         save_core(
             ctx,
@@ -3267,6 +3298,7 @@ impl SavedLog {
             &self.day_plan,
             &self.parts,
             &self.log,
+            why,
         )
     }
 }

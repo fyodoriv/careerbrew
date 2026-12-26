@@ -4528,9 +4528,7 @@ Rare differences from Python remain. A scan receipt with `NaN` reads as no
 receipt, an `added` past 64 bits gives no notice, output that is not UTF-8 and
 an unwritable numbers folder record another error name, and old scan rows with
 an odd `day` are kept. When the inbox or the day log write fails,
-Python records `day.source.error` and finishes the turn. The native turn stops:
-no notice, `day.cycle` event, plan or next step. The log names the step, and the
-next turn tries again (#2040).
+both turns record `day.source.error` for that step and finish the turn (#2040).
 
 An edited `settings.yaml` is normal use. A missing setting reads as its
 default, as `config get` does, so `{}` or one `timezone` line is served. The

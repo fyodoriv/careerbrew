@@ -876,7 +876,7 @@ fn gate_rows_ok(path: &Path) -> bool {
 }
 
 /// Python's exception class name for an `OSError` of this kind.
-pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
+pub(in crate::steps) fn os_error_name(error: &std::io::Error) -> &'static str {
     use std::io::ErrorKind;
     match error.kind() {
         ErrorKind::PermissionDenied => "PermissionError",
@@ -885,6 +885,16 @@ pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
         ErrorKind::IsADirectory => "IsADirectoryError",
         ErrorKind::NotADirectory => "NotADirectoryError",
         _ => "OSError",
+    }
+}
+
+/// The Python error class of a failed store write.
+pub(in crate::steps) fn store_error_name(
+    error: &careerbrew_vault::atomic::StoreError,
+) -> &'static str {
+    match error {
+        careerbrew_vault::atomic::StoreError::Io(error) => os_error_name(error),
+        _ => "ValueError",
     }
 }
 

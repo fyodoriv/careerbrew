@@ -2572,3 +2572,135 @@ fn a_damaged_evidence_cache_hands_over_before_git_starts() {
         assert_eq!(turn(Some(Some(body))), (0, 1, false), "{body}");
     }
 }
+
+/// #2040: a turn records a failed inbox or day log write with Python's error
+/// class and goes on, as `_rebuild` does. The next turn adds nothing again.
+#[test]
+fn a_failed_inbox_or_day_log_write_does_not_end_the_turn() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    for (fault, step, class) in [
+        ("lock", "inbox", "permissionerror"),
+        ("replace", "inbox", "oserror"),
+        ("log", "log", "isadirectoryerror"),
+    ] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        let note = home
+            .command(&["work", "note", "synthetic note", "--tags", "delivery"])
+            .output()
+            .unwrap();
+        assert!(note.status.success(), "{note:?}");
+        let data = home.data();
+        let lock = data.join("day/inbox.lock");
+        let log = data.join(format!("day/log-{today}.md"));
+        // A dismissed question of 2 MB stays in the inbox, so only that file
+        // passes the size limit. A rebuild drops the open one.
+        let filler = "x".repeat(2_000_000);
+        let stored = format!(
+            "{{\"items\": [{{\"id\": \"q-synthetic\", \"type\": \"question\", \"kind\": \
+             \"impact\", \"status\": \"open\", \"text\": \"synthetic?\", \"data\": {{}}}}, \
+             {{\"id\": \"q-closed\", \"type\": \"question\", \"kind\": \"impact\", \
+             \"status\": \"dismissed\", \"text\": \"closed?\", \"data\": \
+             {{\"filler\": \"{filler}\"}}}}]}}"
+        );
+        match fault {
+            // Every check reads past a lock that the write cannot open.
+            "lock" => {
+                home.write("day/inbox.lock", "");
+                fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+            }
+            "replace" => home.write("day/inbox.json", &stored),
+            _ => fs::create_dir_all(&log).unwrap(),
+        }
+        let turn = |limited: bool| {
+            let args = ["__day-watch", "--interval=1", "--turns=1"];
+            // A write past the file size limit fails, and no signal ends it.
+            let script = "trap '' XFSZ; ulimit -f 1024; exec \"$0\" \"$@\"";
+            let mut command = if limited {
+                let mut shell = vec!["-c", script, BIN];
+                shell.extend(args);
+                home.command_at(Path::new("/bin/sh"), &shell)
+            } else {
+                home.command(&args)
+            };
+            let before = home.events().len();
+            let out = command.output().unwrap();
+            assert!(out.status.success(), "{fault}: {out:?}");
+            assert_eq!(home.python_starts(), Vec::<String>::new(), "{fault}");
+            home.events().split_off(before)
+        };
+        let ids = || -> Vec<String> {
+            fs::read_to_string(data.join(format!("day/{today}.jsonl")))
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].to_string())
+                .collect()
+        };
+        let added = |events: &[Value]| {
+            let cycle = events.iter().find(|row| row["event"] == "day.cycle");
+            cycle.unwrap_or_else(|| panic!("{fault}: {events:?}"))["added"].clone()
+        };
+
+        let first = turn(fault == "replace");
+        let at = |name: &str| first.iter().position(|row| row["event"] == name);
+        let failed = at("day.source.error").unwrap_or_else(|| panic!("{fault}: {first:?}"));
+        assert_eq!(first[failed]["source_kind"], step, "{first:?}");
+        assert_eq!(first[failed]["error"], class, "{fault}: {first:?}");
+        assert!(at("day.cycle") > Some(failed), "{fault}: {first:?}");
+        assert_eq!(added(&first), 1, "{fault}");
+        assert!(data.join(format!("day/plan-{today}.json")).is_file());
+        let saved = ids();
+        assert_eq!(saved.len(), 1, "{fault}: {saved:?}");
+        if fault == "replace" {
+            // The stored items stay, and the notice counts them.
+            let kept = fs::read_to_string(data.join("day/inbox.json")).unwrap();
+            assert_eq!(kept.len(), stored.len());
+            assert_eq!(home.state()["last_inbox"], "0:1", "{fault}");
+        }
+
+        match fault {
+            "lock" => fs::set_permissions(&lock, fs::Permissions::from_mode(0o600)).unwrap(),
+            "log" => fs::remove_dir(&log).unwrap(),
+            _ => {}
+        }
+        let second = turn(false);
+        assert_eq!(added(&second), 0, "{fault}");
+        assert_eq!(ids(), saved, "{fault}");
+        assert!(
+            !second.iter().any(|row| row["event"] == "day.source.error"),
+            "{fault}: {second:?}"
+        );
+        assert!(log.is_file(), "{fault}");
+    }
+}
+
+/// #2040: as `daylog.build`, a focus plan that cannot be saved drops the
+/// advice and the day log is still written.
+#[test]
+fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
+    let today = record()["now"].as_str().unwrap()[..10].to_owned();
+    // `day log` and `day pm-grade` save the log on two code paths.
+    for args in [["day", "log"], ["day", "pm-grade"]] {
+        let home = Home::new();
+        let tasks: String = (1..9)
+            .map(|n| format!("- id: t{n}\n  title: Fix {n}\n  status: open\n  source: user\n"))
+            .collect();
+        home.write("work/tasks.yaml", &format!("tasks:\n{tasks}"));
+        // `day pm-grade` needs one line to grade.
+        let note = ["work", "note", "synthetic note", "--tags", "delivery"];
+        let out = home.command_at(Path::new(BIN), &note).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        // One block: the log passes under it, and the larger plan does not.
+        let script = "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\"";
+        let out = home
+            .command_at(Path::new("/bin/sh"), &["-c", script, BIN, args[0], args[1]])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{args:?}");
+        let data = home.data();
+        assert!(!data.join(format!("day/plan-{today}.json")).exists());
+        let log = fs::read_to_string(data.join(format!("day/log-{today}.md"))).unwrap();
+        assert!(!log.contains("## Focus"), "{args:?}: {log}");
+    }
+}

@@ -484,19 +484,25 @@ impl Inbox {
     }
 
     /// The open (proposals, questions) after the write.
-    pub(in crate::steps) fn write(&self, ctx: &Ctx, store: &Store<'_>) -> Option<(usize, usize)> {
+    /// Err: the Python name of the error that stopped the write.
+    pub(in crate::steps) fn write(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+    ) -> Result<(usize, usize), &'static str> {
         let Merged {
             items,
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
-            let merged = self.merged(ctx, store)?;
-            let body = inbox::inbox_json(&merged.items).ok()?;
-            store.write_text(&self.path, &body).ok()?;
-            Some(merged)
+            let merged = self.merged(ctx, store).ok_or("ValueError")?;
+            let body = inbox::inbox_json(&merged.items).map_err(|_| "ValueError")?;
+            store
+                .write_text(&self.path, &body)
+                .map_err(|error| crate::steps::unowned::store_error_name(&error))?;
+            Ok::<_, &'static str>(merged)
         })
-        .ok()
-        .flatten()?;
+        .map_err(|error| crate::steps::unowned::os_error_name(&error))??;
         let open = |kind: &str| {
             items
                 .iter()
@@ -524,6 +530,6 @@ impl Inbox {
                 ],
             );
         }
-        Some((proposals, questions))
+        Ok((proposals, questions))
     }
 }
