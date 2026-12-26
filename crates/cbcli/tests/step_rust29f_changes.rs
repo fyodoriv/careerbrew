@@ -1915,6 +1915,28 @@ fn a_start_with_run_pages_off_prints_like_python() {
     assert!(said.contains("stale: demo doc notes/demo.md"), "{said}");
 }
 
+/// A promise that is still open and past its day, as `work promise add` saves
+/// it.
+const PROMISED: &str = "projects:\n  promise-0a1b2c3d:\n    incarnation_id: eb0545af2e5943528118c819014d6c69\n    created_at: '2026-11-28T15:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    kind: promise\n    title: Send the sample notes\n    promise:\n      event: ''\n      to: Sam\n      due: '2026-11-28'\n      made_at: '2026-11-28T10:00:00-05:00'\n      steps: {}\n";
+
+/// A text start counts the open promises before the getting started line.
+#[test]
+fn a_text_start_names_your_open_promises_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-text-start-promise",
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
+        files: &[PLAIN],
+    });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), PROMISED).unwrap();
+    keep(&h);
+    same(&h, ARGS, false, "text start with a promise");
+    let said = run(&h, ARGS, &Side::Native, false).stdout;
+    let line = "promises you made: 1 open, 1 overdue (careerbrew work promise list)";
+    assert!(said.contains(line), "{said}");
+}
+
 /// A sensitive term (here the employer's name) that occurs in a line is
 /// redacted, as Python's `say` does it.
 #[test]

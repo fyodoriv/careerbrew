@@ -1,0 +1,589 @@
+//! The cases of `test_run_pages.py` that had no native proof (#2531): the run
+//! page behaviours, the web report routes, the command text and
+//! `scripts/checkup.sh` with the native program. No Python runs.
+mod port_home;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
+use port_home::{Home, BIN};
+use serde_json::Value;
+
+const NOW: &str = "2026-10-19T08:00";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn initialised() -> Home {
+    let home = Home::new(&[]);
+    home.ok(NOW, &["init"]);
+    home
+}
+
+fn pages(home: &Home) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(home.data.join("out/reports")) else {
+        return Vec::new();
+    };
+    entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".html"))
+        .collect()
+}
+
+fn item<'a>(summary: &'a Value, kind: &str, id: &str) -> &'a Value {
+    let items = summary[kind].as_array().unwrap();
+    items
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap_or_else(|| panic!("no {kind} item {id}: {summary}"))
+}
+
+#[test]
+fn a_review_page_puts_a_pivot_metric_under_blockers() {
+    let home = initialised();
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "task",
+            "a",
+            "--impact",
+            "3",
+            "--urgency",
+            "3",
+            "--hours",
+            "1",
+        ],
+    );
+    home.ok(NOW, &["work", "done", "t001", "4"]);
+    let (_, out, err) = home.run(NOW, &["review"]);
+    assert!(out.contains("\nreview: blocked: "), "{out}{err}");
+    let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
+    let pivot = item(&summary, "blockers", "estimate_ratio");
+    assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
+    assert!(
+        pivot["why"].as_str().unwrap().contains("Split tasks"),
+        "{pivot}"
+    );
+    let measured = summary["done"][0]["label"].as_str().unwrap();
+    assert!(measured.starts_with("Measured "), "{summary}");
+    assert!(summary["counts"]["pivot"].as_i64() >= Some(1), "{summary}");
+    let next = summary["next"].as_array().unwrap();
+    assert!(
+        next.iter().any(|x| x["label"]
+            .as_str()
+            .unwrap()
+            .starts_with("Act on estimate_ratio")),
+        "{summary}"
+    );
+}
+
+#[test]
+fn a_run_name_finds_its_newest_page_and_a_path_finds_none() {
+    let home = initialised();
+    home.run(NOW, &["review"]);
+    home.run(NOW, &["review"]);
+    home.ok(NOW, &["day", "plan"]);
+    let latest = home.json(NOW, &["report", "latest", "--json"]);
+    // The clock is the same, so the order of the writes decides.
+    assert_eq!(latest["run"], "day-plan");
+    let review = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
+    let id = review["id"].as_str().unwrap();
+    let ids: Vec<String> = pages(&home)
+        .into_iter()
+        .filter(|name| name.starts_with("review-"))
+        .collect();
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert!(
+        ids.iter().all(|name| name.len() <= id.len() + 5),
+        "{id}: {ids:?}"
+    );
+    for wanted in ["../../etc/passwd", "/etc/passwd"] {
+        let (code, out, err) = home.run(NOW, &["report", "latest", "--run", wanted, "--json"]);
+        assert_ne!(code, 0, "{wanted}: {out}{err}");
+        assert!(!out.contains("root:"), "{out}");
+    }
+}
+
+#[test]
+fn run_pages_off_writes_no_page_and_prints_the_step_text() {
+    let home = initialised();
+    home.ok(NOW, &["config", "set", "run_pages", "false"]);
+    for args in [&["review"][..], &["work", "linkedin", "--pack"]] {
+        let (_, out, err) = home.run(NOW, args);
+        assert!(!out.contains("page: "), "{args:?}: {out}");
+        assert!(!out.trim().is_empty(), "{args:?}: {err}");
+    }
+    assert_eq!(pages(&home), Vec::<String>::new());
+    let (code, out, _) = home.run(NOW, &["report", "latest"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("run_pages setting must be on"), "{out}");
+}
+
+#[test]
+fn a_proof_pack_prints_its_page_path_and_one_summary_line() {
+    let home = initialised();
+    let (_, out, err) = home.run(NOW, &["work", "linkedin", "--pack"]);
+    let lines: Vec<&str> = out.trim().lines().collect();
+    assert_eq!(lines.len(), 2, "{out}{err}");
+    assert!(lines[0].starts_with("page: ") && lines[0].contains("/out/reports/proof-pack-"));
+    assert!(lines[1].starts_with("proof-pack: "), "{out}");
+    assert!(
+        lines[1].contains("proof pack: 0 accomplishment(s)"),
+        "{out}"
+    );
+}
+
+/// One test uses the web front: it sets the environment of this process.
+#[test]
+fn the_report_routes_need_the_token_and_serve_no_other_file() {
+    let home = initialised();
+    home.run(NOW, &["review"]);
+    let ask = |path: &str, token: &str| {
+        let request = Request {
+            method: "GET".into(),
+            target: path.into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), token.into()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(response) = home.front(NOW).handle(&request, b"") else {
+            panic!("{path} went to Python");
+        };
+        response.status
+    };
+    for path in ["/api/reports", "/api/reports/latest"] {
+        assert_eq!(ask(path, "wrong"), 401, "{path}");
+        assert_eq!(ask(path, "synthetic-token"), 200, "{path}");
+    }
+    let outside = "/api/reports/..%2F..%2Fsettings.yaml";
+    assert_eq!(ask(outside, "synthetic-token"), 404);
+}
+
+#[test]
+fn the_agent_commands_end_by_showing_the_page_and_asking() {
+    let text = |name: &str| std::fs::read_to_string(repo().join("commands").join(name)).unwrap();
+    let start = text("careerbrew.md");
+    let check = text("careerbrew-checkup.md");
+    for command in [&start, &check] {
+        assert!(command.contains("careerbrew report latest") && command.contains("--json"));
+        assert!(command.contains("Next items as the options"));
+    }
+    assert!(start.contains("careerbrew open --report start") && start.contains("Never publish it"));
+    assert!(check.contains("may publish the page file as an Artifact"));
+    assert!(check.contains("\"personal\": false"));
+    assert!(check.contains("Bash(careerbrew report:*)"));
+}
+
+/// With run pages off too, a start whose watcher or web app cannot start is
+/// refused before its first write. Python fails on each of these homes.
+#[test]
+fn a_text_start_that_cannot_start_names_the_fix_and_writes_nothing() {
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), "").unwrap();
+    let web = [("CAREERBREW_WEB_DIST", dist.path().to_str().unwrap())];
+    for (broken, folder, flag, fix) in [
+        (
+            "logs/watcher.log",
+            true,
+            "--no-web",
+            "logs/watcher.log is a folder",
+        ),
+        (
+            "day/watch.lock",
+            true,
+            "--no-web",
+            "day/watch.lock is a folder",
+        ),
+        (
+            "day/watch.json",
+            false,
+            "--no-web",
+            "day/watch.json cannot be read",
+        ),
+        ("day/web.json", false, "--no-watch", "delete day/web.json"),
+    ] {
+        let home = initialised();
+        home.ok(NOW, &["config", "set", "run_pages", "false"]);
+        if folder {
+            std::fs::create_dir_all(home.data.join(broken)).unwrap();
+        } else {
+            home.write(broken, "{");
+        }
+        let (code, out, err) = home.run_with(NOW, &web, &["start", flag, "--no-refresh"]);
+        assert_eq!(code, 2, "{broken}: {out}{err}");
+        assert!(out.contains(fix), "{broken}: {out}{err}");
+        let log = home.data.join("day/log-2026-10-19.md");
+        assert!(!log.exists(), "{broken}");
+    }
+}
+
+fn script(path: &Path, body: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+const OPEN_PRS: &str = "printf 'OPEN  #101 feat: run pages (branch feat/x, updated 2026-10-22)\\n      next: review, then merge when the gate is green\\n'\necho '-> finish open PRs before new work: gh pr checkout <number>'\nexit 1";
+
+/// The real `checkup.sh` and `report-html.sh` beside stub sections, as a
+/// checkout with no `.venv` runs them: `native.sh` starts the built program.
+struct Checkup {
+    home: Home,
+}
+
+impl Checkup {
+    fn new() -> Self {
+        let home = Home::new(&[]);
+        let root = home.base.join("repo");
+        for name in ["checkup.sh", "report-html.sh"] {
+            let text = std::fs::read_to_string(repo().join("scripts").join(name)).unwrap();
+            std::fs::create_dir_all(root.join("scripts")).unwrap();
+            std::fs::write(root.join("scripts").join(name), text).unwrap();
+        }
+        for (name, body) in [
+            ("native.sh", format!("exec '{BIN}' \"$@\"")),
+            ("open-prs.sh", OPEN_PRS.to_owned()),
+            (
+                "doctor.sh",
+                "echo 'ok    git installed'\necho 'FAIL  gitleaks missing -> fix: brew install gitleaks'\nexit 1"
+                    .to_owned(),
+            ),
+            (
+                "hosted-gate.sh",
+                "echo 'hosted-gate: main 0123abcd passed (run 42, push)'".to_owned(),
+            ),
+            ("metrics.sh", "echo 'step runs avg_s'\necho 'unit 3 4.0'".to_owned()),
+            ("open-work.sh", "echo none".to_owned()),
+        ] {
+            script(&root.join("scripts").join(name), &body);
+        }
+        let bin = home.base.join("stub-bin");
+        script(
+            &bin.join("gh"),
+            "[ \"${FAKE_GH_FAIL:-0}\" = 1 ] && { echo 'error connecting to api.github.com' >&2; exit 1; }\ncase \" $* \" in *\" priority/P0 \"*) echo '- #7 Fix the broken export story' ;; esac",
+        );
+        script(&bin.join("cargo"), "echo 'last run: synthetic'");
+        std::fs::create_dir_all(root.join(".metrics")).unwrap();
+        std::fs::write(
+            root.join(".metrics/events.jsonl"),
+            "{\"event\":\"x\",\"ok\":false,\"story\":\"us-07\"}\n".repeat(2),
+        )
+        .unwrap();
+        Self { home }
+    }
+
+    /// Exit code, standard output and standard error of `checkup.sh`.
+    fn run(&self, envs: &[(&str, &str)]) -> (i32, String, String) {
+        let base = &self.home.base;
+        let out = Command::new("bash")
+            .arg(base.join("repo/scripts/checkup.sh"))
+            .env_clear()
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", base.join("stub-bin").display()),
+            )
+            .env("HOME", base)
+            .env("TZ", "UTC")
+            .env("CAREERBREW_HOME", &self.home.data)
+            .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+            .env("CAREERBREW_NOW", NOW)
+            .env("DO_NOT_TRACK", "1")
+            .env("WRAP_UP_SKILL", base.join("wrap-up"))
+            .env("NEW_PROJECT_SKILL", base.join("none"))
+            .envs(envs.iter().copied())
+            .output()
+            .unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    fn summary(&self) -> Value {
+        serde_json::from_str(&self.home.read("out/reports/latest.json")).unwrap()
+    }
+}
+
+fn labelled<'a>(summary: &'a Value, kind: &str, label: &str) -> &'a Value {
+    let items = summary[kind].as_array().unwrap();
+    items
+        .iter()
+        .find(|item| item["label"] == label)
+        .unwrap_or_else(|| panic!("no {kind} item {label}: {summary}"))
+}
+
+#[test]
+fn checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line() {
+    let checkup = Checkup::new();
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    let lines: Vec<&str> = out.trim().lines().collect();
+    assert_eq!(lines.len(), 2, "{out}{err}");
+    let want = format!(
+        "page: {}/out/reports/repo-checkup-",
+        checkup.home.data.display()
+    );
+    assert!(lines[0].starts_with(&want), "{out}");
+    assert!(lines[1].starts_with("repo-checkup: blocked: "), "{out}");
+    assert!(err.contains(".. Health"), "{err}");
+
+    let summary = checkup.summary();
+    assert_eq!(summary["personal"], false);
+    assert_eq!(summary["next"][0]["id"], "pr-101");
+    assert_eq!(
+        summary["next"][0]["label"],
+        "Finish PR #101 (feat: run pages): review, then merge when the gate is green"
+    );
+    assert_eq!(summary["next"][0]["command"], "gh pr checkout 101");
+    let gitleaks = labelled(&summary, "blockers", "Health: gitleaks missing");
+    assert_eq!(gitleaks["command"], "brew install gitleaks");
+    labelled(&summary, "blockers", "Story us-07 is broken");
+    labelled(
+        &summary,
+        "blockers",
+        "1 open pull request(s) to finish first",
+    );
+    let task = labelled(&summary, "next", "P0 task: #7 Fix the broken export story");
+    assert_eq!(task["command"], "/next-task");
+    for label in ["Gate passed", "No open work", "Speed report"] {
+        labelled(&summary, "done", label);
+    }
+    let commands = summary["commands"].to_string();
+    assert!(commands.contains("scripts/doctor.sh"), "{summary}");
+    assert_eq!(summary["counts"]["exit_code"], 1);
+
+    let page = std::fs::read_to_string(lines[0].strip_prefix("page: ").unwrap()).unwrap();
+    assert!(page.contains("hosted-gate: main 0123abcd passed"), "{page}");
+    assert!(
+        page.contains("<summary>Gate (the hosted checks on main)"),
+        "{page}"
+    );
+    assert!(!page.contains("check.sh: full gate passed"), "{page}");
+    let copy = checkup.home.base.join("repo/.metrics/checkup.html");
+    assert_eq!(std::fs::read_to_string(copy).unwrap(), page);
+
+    // The telemetry line reaches the page, and no install id does.
+    let telemetry = summary["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(summary["blockers"].as_array().unwrap())
+        .find(|item| item["id"] == "telemetry")
+        .unwrap()
+        .to_string();
+    assert!(telemetry.contains("pending:"), "{telemetry}");
+    assert!(!page.contains("install id"), "{page}");
+    if let Ok(state) = std::fs::read_to_string(checkup.home.data.join("telemetry.json")) {
+        let state: Value = serde_json::from_str(&state).unwrap();
+        if let Some(id) = state["install_id"].as_str() {
+            assert!(!page.contains(id), "{page}");
+        }
+    }
+}
+
+#[test]
+fn checkup_sh_says_that_the_p0_tasks_could_not_be_listed() {
+    let checkup = Checkup::new();
+    let (code, out, err) = checkup.run(&[("FAKE_GH_FAIL", "1")]);
+    assert_eq!(code, 1, "{out}{err}");
+    let summary = checkup.summary();
+    let failed = labelled(&summary, "blockers", "P0 tasks could not be listed");
+    assert_eq!(
+        failed["command"],
+        "gh issue list --label tasks.md --label priority/P0 --state open"
+    );
+    let all = format!("{}{}", summary["done"], summary["next"]);
+    assert!(!all.contains("No open P0 tasks"), "{summary}");
+    assert!(!all.contains("P0 task:"), "{summary}");
+}
+
+#[test]
+fn checkup_sh_prints_the_sections_as_text_when_pages_are_off() {
+    let checkup = Checkup::new();
+    checkup
+        .home
+        .ok(NOW, &["config", "set", "run_pages", "false"]);
+    let (code, out, err) = checkup.run(&[]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("== Health") && out.contains("FAIL  gitleaks missing"),
+        "{out}"
+    );
+    let last = "checkup: needs work (see above)";
+    assert!(out.trim_end().ends_with(last), "{out}");
+    assert!(!out.contains("page:"), "{out}");
+    let tail = out.split("== Telemetry on this machine").nth(1).unwrap();
+    for want in ["telemetry:", "pending:", "last send:"] {
+        assert!(tail.contains(want), "{want}: {tail}");
+    }
+    assert_eq!(pages(&checkup.home), Vec::<String>::new());
+}
+
+fn labels(summary: &Value, kind: &str) -> Vec<String> {
+    let items = summary[kind].as_array().unwrap();
+    items
+        .iter()
+        .map(|item| item["label"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The run page of the section logs that `checkup.sh` writes.
+fn checkup_summary(sections: &[(&str, i32, &str)]) -> Value {
+    let home = Home::new(&[]);
+    let logs = home.base.join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    for (n, (id, code, log)) in (1..).zip(sections) {
+        for (end, text) in [
+            ("title", format!("Section {id}\n")),
+            ("cmd", format!("scripts/{id}.sh\n")),
+            ("log", (*log).to_owned()),
+            ("rc", format!("{code}\n")),
+        ] {
+            std::fs::write(logs.join(format!("{n:02}-{id}.{end}")), text).unwrap();
+        }
+    }
+    let page = home.base.join("page.html");
+    let paths = [logs.to_str().unwrap(), page.to_str().unwrap()];
+    home.ok(
+        NOW,
+        &["__report-html", "html", "t", paths[0], paths[1], "1"],
+    );
+    serde_json::from_str(&home.read("out/reports/latest.json")).unwrap()
+}
+
+fn command_of<'a>(summary: &'a Value, kind: &str, label: &str) -> &'a str {
+    summary[kind]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["label"] == label)
+        .unwrap_or_else(|| panic!("no {kind} item {label}: {summary}"))["command"]
+        .as_str()
+        .unwrap()
+}
+
+/// The indented lines of the wrap-up skill are open work, not "No open work".
+#[test]
+fn the_wrap_up_skills_lines_are_a_blocker_with_their_next_steps() {
+    let skill = "~/repo\n  dirty     2 uncommitted or untracked file(s) on main\n  branch    feat/x: 3 commit(s) not on main\n  pr        #12 ready, checks red, mergeable feat/x: synthetic title\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, skill)]);
+    let done = &summary["done"][0];
+    assert_eq!(done["id"], "open-work-skill");
+    assert_eq!(done["label"], "Listed 3 open work item(s)");
+    assert_eq!(done["evidence"], "1 dirty, 1 branch, 1 pr");
+    let blocker = &summary["blockers"][0];
+    assert_eq!(blocker["id"], "open-work-skill");
+    assert_eq!(blocker["label"], "3 open work item(s) to finish first");
+    assert!(blocker["why"].as_str().unwrap().contains("draft PR"));
+    for (label, command) in [
+        (
+            "Continue: branch feat/x: 3 commit(s) not on main",
+            "git switch feat/x",
+        ),
+        (
+            "Continue: pr #12 ready, checks red, mergeable feat/x: synthetic title",
+            "gh pr checkout 12",
+        ),
+        (
+            "Continue: dirty 2 uncommitted or untracked file(s) on main",
+            "git status",
+        ),
+    ] {
+        assert_eq!(command_of(&summary, "next", label), command);
+    }
+}
+
+#[test]
+fn a_skill_that_fails_with_no_items_says_why() {
+    let summary = checkup_summary(&[("open-work-skill", 2, "open-work: not a git checkout: .\n")]);
+    let blockers = summary["blockers"].as_array().unwrap();
+    assert_eq!(blockers.len(), 1, "{summary}");
+    assert_eq!(blockers[0]["label"], "Open work could not be checked");
+    assert_eq!(blockers[0]["why"], "open-work: not a git checkout: .");
+    let done = summary["done"].as_array().unwrap();
+    assert!(
+        done.iter().all(|d| d["id"] != "open-work-skill"),
+        "{summary}"
+    );
+}
+
+/// The skill's list beside the repo's own: a landed branch and its clean
+/// worktree are cleanup, and a worktree with files still blocks.
+#[test]
+fn a_landed_branch_and_its_worktree_are_cleanup_with_their_commands() {
+    let landed = "- branch feat/old: likely landed (95% of its added lines are on main): look, then delete the branch\n";
+    let own = format!("{landed}- branch feat/new: 2 commit(s) not in main\n");
+    let skill = "~/repo\n  branch    feat/old: 1 commit(s) not on main\n  worktree  ~/wt/old [feat/old]: 1 commit(s) not on main, 0 uncommitted file(s)\n  branch    feat/new: 2 commit(s) not on main\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, skill), ("open-work", 0, &own)]);
+    let blocker = "1 open work item(s) to finish first";
+    assert_eq!(
+        command_of(&summary, "blockers", blocker),
+        "git switch feat/new"
+    );
+    let log = "git log --oneline main..feat/old";
+    let cleanup = "Clean up: branch feat/old: likely landed (95% of its added lines are on main)";
+    assert_eq!(command_of(&summary, "next", cleanup), log);
+    let worktree = "Clean up: worktree ~/wt/old [feat/old]: likely landed";
+    assert_eq!(command_of(&summary, "next", worktree), log);
+    let old = "Continue: branch feat/old: 1 commit(s) not on main".to_owned();
+    assert!(!labels(&summary, "next").contains(&old), "{summary}");
+
+    // Only landed work is left: nothing blocks.
+    let only = "~/repo\n  branch    feat/old: 1 commit(s) not on main\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, only), ("open-work", 0, landed)]);
+    assert_eq!(labels(&summary, "blockers"), Vec::<String>::new());
+
+    // Uncommitted files are work, even when the worktree's branch landed.
+    let dirty =
+        "~/repo\n  worktree  ~/wt/old [feat/old]: 1 commit(s) not on main, 2 uncommitted file(s)\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, dirty), ("open-work", 0, landed)]);
+    assert_eq!(labels(&summary, "blockers"), [blocker]);
+    let next = labels(&summary, "next");
+    assert!(
+        next.iter()
+            .all(|label| !label.starts_with("Clean up: worktree")),
+        "{next:?}"
+    );
+
+    // With no skill the repo's own list still gives the cleanup command.
+    let summary = checkup_summary(&[("open-work", 1, &own)]);
+    assert_eq!(command_of(&summary, "next", cleanup), log);
+    assert_eq!(labels(&summary, "blockers"), [blocker]);
+}
+
+/// A never-pushed branch gets a retire command; once retired, neither it nor
+/// its clean worktree blocks.
+#[test]
+fn a_never_pushed_branch_has_a_retire_command_until_it_is_retired() {
+    let skill = "~/repo\n  branch    fix/old: 8 commit(s) not on main\n  branch    feat/new: 2 commit(s) not on main\n";
+    let own = "- branch fix/old: 8 commit(s) not in main, never pushed (if its work landed elsewhere, retire it: git tag archive/fix/old fix/old)\n- branch feat/new: 2 commit(s) not in main\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, skill), ("open-work", 0, own)]);
+    let retire = "Retire: branch fix/old (only if its work landed elsewhere)";
+    assert_eq!(
+        command_of(&summary, "next", retire),
+        "git tag archive/fix/old fix/old"
+    );
+    let two = "2 open work item(s) to finish first".to_owned();
+    assert!(labels(&summary, "blockers").contains(&two));
+
+    let skill = "~/repo\n  branch    fix/old: 8 commit(s) not on main\n  worktree  ~/wt/old [fix/old]: 8 commit(s) not on main, 0 uncommitted file(s)\n";
+    let own = "(retired: branch fix/old matches tag archive/fix/old; a new commit lists it again)\nnone\n";
+    let summary = checkup_summary(&[("open-work-skill", 1, skill), ("open-work", 0, own)]);
+    assert_eq!(labels(&summary, "blockers"), Vec::<String>::new());
+    let next = labels(&summary, "next");
+    assert!(
+        next.iter().all(|label| !label.contains("fix/old")),
+        "{next:?}"
+    );
+}
