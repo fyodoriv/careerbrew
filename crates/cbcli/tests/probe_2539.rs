@@ -9,11 +9,11 @@ use web::*;
 
 #[test]
 fn day_plan_from_the_web_app_while_the_views_warm() {
-    let threads: Vec<_> = (0..8)
-        .map(|_| {
-            std::thread::spawn(|| {
+    let threads: Vec<_> = (0..16u64)
+        .map(|t| {
+            std::thread::spawn(move || {
                 let mut failed = Vec::new();
-                for _ in 0..40 {
+                for i in 0..120u64 {
                     let mut home = home("");
                     let dist = home.home.join("checkout/web/dist");
                     with_env(&mut home, "CAREERBREW_WEB_DIST", dist.to_str().unwrap());
@@ -30,6 +30,7 @@ fn day_plan_from_the_web_app_while_the_views_warm() {
                         ("BROWSER", "/bin/false"),
                     ];
                     let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
+                    std::thread::sleep(std::time::Duration::from_millis((i * 16 + t) % 400));
                     let body = json!({"values": {}}).to_string();
                     let reply = ask_within(&server, 60, "POST", "/api/actions/day.plan", &[token(TOKEN)], &body);
                     if reply.status != 200 {
@@ -49,5 +50,5 @@ fn day_plan_from_the_web_app_while_the_views_warm() {
         })
         .collect();
     let failed: Vec<String> = threads.into_iter().flat_map(|t| t.join().unwrap()).collect();
-    assert!(failed.is_empty(), "{} of 320: {:#?}", failed.len(), &failed[..failed.len().min(8)]);
+    assert!(failed.is_empty(), "{} of 1920: {:#?}", failed.len(), &failed[..failed.len().min(8)]);
 }
