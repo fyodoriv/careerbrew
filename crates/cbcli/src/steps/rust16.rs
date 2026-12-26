@@ -512,13 +512,13 @@ pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
 /// change that the two sides could read differently. It also exports the
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
-    let settings = zone_settings(root)?;
+    let settings = zone_settings(root).tr(line!())?;
     let pinned = careerbrew_vault::clock::read().ok();
     let aware = match &pinned {
-        Some(text) => stamp_form(text)?,
+        Some(text) => stamp_form(text).tr(line!())?,
         None => false,
     };
-    let (now, day, offset) = local_now(root)?;
+    let (now, day, offset) = local_now(root).tr(line!())?;
     if !aware {
         // Python combines a naive clock time with the zone at that time;
         // the components use the current offset. They agree unless the
@@ -528,7 +528,7 @@ pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
             let edge = local_now(root).map(|(_, _, edge)| edge);
             if edge != Some(offset) {
                 restore_now(pinned.as_deref());
-                return None;
+                return None::<()>.tr(line!()).and(None);
             }
         }
     }
@@ -2837,11 +2837,11 @@ fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 /// `keyfile.key_path` does (copied from `rust24`).
 pub(crate) fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
     if std::env::var("HOME").map_or(true, |home| home.is_empty()) {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     if let Ok(key) = std::env::var("CAREERBREW_KEY_FILE") {
         if key.starts_with('~') && key != "~" && !key.starts_with("~/") {
-            return None;
+            return None::<()>.tr(line!()).and(None);
         }
     }
     careerbrew_vault::transfer::Context::from_env().ok()
@@ -3922,12 +3922,12 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
     if let Ok(pin) = careerbrew_vault::clock::read() {
-        if !pin.is_empty() && stamp_form(&pin)? {
-            return None;
+        if !pin.is_empty() && stamp_form(&pin).tr(line!())? {
+            return None::<()>.tr(line!()).and(None);
         }
     }
     let plaintext = root.join(".plaintext").is_file();
-    let settings = pin_clock(root)?;
+    let settings = pin_clock(root).tr(line!())?;
     let mut start = "09:00".to_owned();
     let mut end = "17:30".to_owned();
     let mut run_pages_off = false;
@@ -3937,9 +3937,9 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
                 "timezone" => {}
                 "ladder" | "target_level" | "selected_team" if promotion => {}
                 "work_start" | "work_end" => {
-                    let text = value.as_str()?;
+                    let text = value.as_str().tr(line!())?;
                     if !clock_form(text) {
-                        return None;
+                        return None::<()>.tr(line!()).and(None);
                     }
                     if key == "work_start" {
                         start = text.to_owned();
@@ -3947,7 +3947,7 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
                         end = text.to_owned();
                     }
                 }
-                "run_pages" => run_pages_off = !value.as_bool()?,
+                "run_pages" => run_pages_off = !value.as_bool().tr(line!())?,
                 _ if super::rust15::initial_setting_ok(key, value) => {}
                 _ => return None,
             }
@@ -3959,13 +3959,13 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
         false => super::rust15::init_settings_ok(&settings),
     };
     if !init_ok {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     let at = careerbrew_workday::now();
-    let context = inbox_vault()?;
+    let context = inbox_vault().tr(line!())?;
     let sealed = context.store().encryption_enabled();
     if !sealed && !plaintext {
-        return None;
+        return None::<()>.tr(line!()).and(None);
     }
     Some(PlanCtx {
         context,

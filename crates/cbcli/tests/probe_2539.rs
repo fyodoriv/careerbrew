@@ -14,11 +14,21 @@ fn day_plan_from_the_web_app_while_the_views_warm() {
             std::thread::spawn(|| {
                 let mut failed = Vec::new();
                 for _ in 0..40 {
-                    let mut home = home("web_token_max_days: 36500\n");
+                    let mut home = home("");
+                    let dist = home.home.join("checkout/web/dist");
+                    with_env(&mut home, "CAREERBREW_WEB_DIST", dist.to_str().unwrap());
                     let repo = repo();
                     with_env(&mut home, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
                     store(&home, TOKEN, &chrono::Utc::now().to_rfc3339());
-                    let envs = [("CAREERBREW_NOTIFY", "off")];
+                    std::fs::write(home.data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+                    let fixtures = repo.join("tests/fixtures/http");
+                    let commands = home.home.join("commands");
+                    let envs = [
+                        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+                        ("CAREERBREW_NOTIFY", "off"),
+                        ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+                        ("BROWSER", "/bin/false"),
+                    ];
                     let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
                     let body = json!({"values": {}}).to_string();
                     let reply = ask_within(&server, 60, "POST", "/api/actions/day.plan", &[token(TOKEN)], &body);
