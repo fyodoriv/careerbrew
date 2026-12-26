@@ -75,10 +75,6 @@ check_answer() {
     ' "$file") || return 1
     if [[ $count != 0 ]]; then
         echo "${file##*/}: $count machine path(s)" >&2
-        jq -r --arg tmp "$RUNNER_TEMP" '.cases | to_entries[] | .key as $case
-            | .value | .. | (strings, (objects | keys[]))
-            | select(contains("/home/") or contains($tmp) or contains("/Users/") or contains("/var/folders"))
-            | "HELD \($case): \(.[0:900])"' "$file" || true
         return 1
     fi
 }

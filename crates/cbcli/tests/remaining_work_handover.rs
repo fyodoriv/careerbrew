@@ -144,6 +144,8 @@ fn provided(home: &mut Home, provider: &std::path::Path) {
 fn portable(home: &Home, value: Value) -> Value {
     let root = home._dir.path().to_str().unwrap();
     let text = serde_json::to_string(&value).unwrap();
+    // The data folder is named `home`, which the recorder reads as a machine path.
+    let text = text.replace(home.data.to_str().unwrap(), "<data>");
     serde_json::from_str(&text.replace(root, "<root>")).unwrap()
 }
 
