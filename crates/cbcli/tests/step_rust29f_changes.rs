@@ -1241,6 +1241,225 @@ fn remove(h: &Home, rels: &[&str]) {
     copy_tree(live, &snap);
 }
 
+/// Two projects as `work project` writes them: a source checked this week,
+/// one never checked, two proposed sources and no notes file.
+const PROJECTS: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-9, checked_at: null, status: ''}\n    tasks: [t1]\n    proposed:\n    - {kind: tracker, ref: PAR-3, title: Synthetic child ticket, parent: PAR-1}\n    - {kind: repo, ref: example/app, via: memory}\n  docs:\n    sources: []\n    parent: parser\n";
+/// A project whose notes file holds a status line and a new ticket.
+const NOTED: &str = "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: '2026-11-29T09:00:00+00:00', status: ''}\n    memory: '~/notes/parser.md'\n    tasks: []\n";
+const NOTES: &str = "# Parser\n\nstatus: in review\n\n- PAR-7 follow-up\n";
+/// A pull request with a known and an unknown ticket, and a commit.
+const TICKETS: &str = "{\"id\": \"pr:example/app#7\", \"at\": \"2026-11-30T08:10:00\", \"kind\": \"pr\", \"title\": \"PAR-1 PAR-2: Ship the parser cleanup\", \"source\": \"evidence\", \"origin\": \"user\"}\n{\"id\": \"commit:abc\", \"at\": \"2026-11-30T08:20:00\", \"kind\": \"commit\", \"title\": \"PAR-4 PAR-2 tidy\", \"source\": \"evidence\", \"origin\": \"user\"}\n";
+
+/// A work turn beside a project file: the notes file is read, a stale source
+/// is marked unread, and the inbox asks and proposes what the projects give.
+#[test]
+fn a_work_turn_with_a_project_file_is_like_python() {
+    strict(NOW);
+    for (id, projects) in [
+        ("rust29f-projects", PROJECTS),
+        ("rust29f-projects-notes", NOTED),
+        ("rust29f-projects-none", "projects: {}\n"),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", TASKS),
+                ("work/projects.yaml", projects),
+                ("day/2026-11-30.jsonl", TICKETS),
+            ],
+        );
+        std::fs::create_dir_all(h.home.join("notes")).unwrap();
+        std::fs::write(h.home.join("notes/parser.md"), NOTES).unwrap();
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// Notes with CRLF and lone CR line ends, which Python reads as LF.
+const NOTES_CRLF: &str = "# Parser\r\n\r\nstatus: in review\r\r- PAR-7 follow-up\r\n";
+
+/// A home beside a project file with no day log yet, so the turn rebuilds it.
+fn unbuilt_project_home(id: &'static str, projects: &str, notes: &str) -> Home {
+    let h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    remove(&h, &["day/log-2026-11-30.md"]);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/projects.yaml", projects),
+            ("day/2026-11-30.jsonl", TICKETS),
+        ],
+    );
+    std::fs::create_dir_all(h.home.join("notes")).unwrap();
+    std::fs::write(h.home.join("notes/parser.md"), notes).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    h
+}
+
+/// The rebuild beside a project file: source proposals, stale marks, the
+/// ticket question, and a notes import followed by the rebuild.
+#[test]
+fn a_work_turn_that_rebuilds_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    for (id, projects, notes) in [
+        ("rust29f-projects-rebuild", PROJECTS, NOTES),
+        ("rust29f-projects-rebuild-notes", NOTED, NOTES),
+        ("rust29f-projects-rebuild-crlf", NOTED, NOTES_CRLF),
+    ] {
+        same_turn(&unbuilt_project_home(id, projects, notes), id);
+    }
+}
+
+/// A damaged record of the notes files fails the `memory` source only.
+#[test]
+fn a_work_turn_with_a_damaged_notes_record_is_like_python() {
+    strict(NOW);
+    // An empty list is no damage: Python reads it as no record.
+    for (id, record) in [
+        ("rust29f-projects-damaged-sync", "{"),
+        ("rust29f-projects-empty-sync", "[]"),
+    ] {
+        let h = unbuilt_project_home(id, NOTED, NOTES);
+        plant(&h, &[("work/memory-sync.json", record)]);
+        keep(&h);
+        same_turn(&h, id);
+    }
+}
+
+/// A note written for an event that is personal now is removed, and logged.
+#[test]
+fn a_work_turn_that_forgets_a_personal_note_is_like_python() {
+    strict(NOW);
+    let id = "rust29f-projects-forget";
+    let line = "- 2026-11-28 github: Sample private page";
+    let notes = format!("# Parser\n\n## 2026-11-28 work tools: 1 new item(s)\n{line}\n");
+    let h = unbuilt_project_home(id, NOTED, &notes);
+    let path = h.home.join("notes/parser.md").canonicalize().unwrap();
+    let record = serde_json::json!({"files": {path.to_str().unwrap(): {
+        "hash": careerbrew_memory::digest(&notes),
+        "notes": {careerbrew_memory::digest("feed-1"): [careerbrew_memory::digest(line), "2026-11-28"]},
+        "own": [],
+    }}});
+    let event = "{\"at\": \"2026-11-28T08:20:00Z\", \"id\": \"feed-1\", \"kind\": \"review\", \"origin\": \"user\", \"personal\": true, \"source\": \"github\", \"title\": \"Sample private page\", \"triage\": \"fyi\"}\n";
+    plant(
+        &h,
+        &[
+            ("work/memory-sync.json", &record.to_string()),
+            ("work/feed/events.jsonl", event),
+        ],
+    );
+    keep(&h);
+    same_turn(&h, id);
+}
+
+/// One native watcher turn with a stand-in Python, which notes that it ran and
+/// turns the watcher off, so a hand-over ends the loop. True for a hand-over.
+fn turn_starts_python(h: &Home) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    // Not a Python name: the replay check counts every such run.
+    let script = h.home.join("stand-in");
+    let ran = h.home.join("python-ran");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n: > \"$HOME/python-ran\"\necho '{\"state\": \"off\", \"version\": 2}' > \"$CAREERBREW_HOME/day/watch.json\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["__day-watch", "--interval=1", "--turns=1"]);
+    base(&mut cmd, h);
+    cmd.env("CAREERBREW_NATIVE_PYTHON", &script);
+    assert!(cmd.output().unwrap().status.success());
+    ran.exists()
+}
+
+/// The turn goes to Python before the notes are read or the log is built.
+fn assert_turn_goes_to_python(h: &Home, label: &str) {
+    let projects = || std::fs::read(h.data.join("work/projects.yaml")).unwrap();
+    let before = projects();
+    assert!(turn_starts_python(h), "{label}: served natively");
+    assert_eq!(projects(), before, "{label}: wrote the projects");
+    for rel in ["work/memory-sync.json", "day/log-2026-11-30.md"] {
+        assert!(!h.data.join(rel).exists(), "{label}: wrote {rel}");
+    }
+}
+
+/// An import the later steps cannot read is found before the first write.
+#[test]
+fn a_notes_file_that_adds_a_ref_outside_ascii_goes_to_python() {
+    strict(NOW);
+    let cafe = NOTED.replace("parser.md", "caf\u{e9}.md");
+    for (id, projects, file, notes) in [
+        (
+            "rust29f-projects-ellipsis",
+            NOTED,
+            "notes/parser.md",
+            "see https://example.com/spec\u{2026}\n",
+        ),
+        (
+            "rust29f-projects-percent",
+            NOTED,
+            "notes/parser.md",
+            "https://%s.example.com/api\n",
+        ),
+        (
+            "rust29f-projects-cafe",
+            cafe.as_str(),
+            "notes/caf\u{e9}.md",
+            NOTES,
+        ),
+    ] {
+        let h = unbuilt_project_home(id, projects, NOTES);
+        std::fs::write(h.home.join(file), notes).unwrap();
+        assert_turn_goes_to_python(&h, id);
+    }
+}
+
+/// A plugin that only adds redaction terms is served, until the notes add a
+/// link: its rules decide who may read one.
+#[test]
+fn a_notes_link_beside_a_terms_plugin_goes_to_python() {
+    strict(NOW);
+    let id = "rust29f-projects-terms";
+    let h = unbuilt_project_home(id, NOTED, NOTES);
+    plant(
+        &h,
+        &[
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo/terms.txt", "Cinderholt\n"),
+            (
+                "plugins.lock.json",
+                "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\"}}}",
+            ),
+        ],
+    );
+    keep(&h);
+    // The control: without a link the same home is served.
+    assert!(!turn_starts_python(&h), "{id}: handed over without a link");
+    same_turn(&h, id);
+    restore(&h);
+    std::fs::write(h.home.join("notes/parser.md"), "https://example.com/spec\n").unwrap();
+    assert_turn_goes_to_python(&h, id);
+}
+
 /// `feed.mark` takes a mark back while the turn plans: the row is not saved
 /// again. The control run proves that the source saves a kept mark.
 #[test]

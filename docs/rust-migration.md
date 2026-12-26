@@ -4334,7 +4334,7 @@ cases.
 
 Any turn:
 
-- a project file (`work/projects.yaml`), or a configured connector;
+- a configured connector;
 - a broken PM record beside a sent update: a saved text, shown draft, edit history or reset date;
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
@@ -4518,6 +4518,12 @@ A value that is not `true` or `false` still uses Python.
 - Success: 0 differences from Python with the setting absent, `true` and `false`.
 - Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+A review of yours or a green CI run in the feed can have a time with no zone, bad text, a number or no time.
+As in Python, a time with no zone is local time, and the others count as after the ask.
+This covers asks from plugin suggestions, agent tasks and pull request references.
+An ask with no readable `created_at` stays open as "maybe done".
+Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
 
 #### Populated inbox and task writes (#929, 2026-12-15)
 
@@ -6131,8 +6137,8 @@ promotion case.
 - **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
-Some parts still return to Python before the first write: a plugin home with
-source pages, a home the native planner cannot read, and damaged saved files.
+Some parts still return to Python before the first write: a home the native
+planner cannot read, and damaged saved files.
 Each has a row in `config/handover-ledger.csv`.
 
 Beside the files of the promotion case, a re-plan takes the shared rule of the
@@ -6143,10 +6149,40 @@ A ladder may write `window_months` as plain digits in text (`'6'`), and `expect`
 `work promo` reads ladders the same way.
 A run with `--fetch` builds the plan once, before
 the first request.
-A ladder or level name may hold any printable ASCII text, such as spaces and
-brackets, as in Python. A name with `/` or of more than 100 characters stays
-with Python.
+A ladder or level name may hold letters, digits and printable ASCII, such as
+spaces and brackets, as in Python.
 
+#### The last four `changes` hand-overs (#2274)
+
+- **Hypothesis**: `changes` needs no Python for the four inputs it still handed
+  over: a proxy, a strategy rebuild with a plugin, and two shapes of a
+  promotion replan.
+- **Measurement**: `python3 -c "import csv;print(sum(r['decision']=='port' and 'rust25.rs' in r['where'] for r in csv.DictReader(open('config/handover-ledger.csv'))))"`
+  and `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust25 step_replan step_jobs_levels"`.
+- **Success**: the count goes from 4 to 0 by 4 January 2027.
+- **Pivot**: a row that needs more than 300 new lines of Rust gets a sentence.
+- **Anchor**: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+The count is now 2: the proxy and plugin rows are `done`. The two replan rows
+stay `port` for the cases listed last.
+
+The replan now does this:
+
+- It reads ladder forms Python accepts, such as a `weight` of `true`, one text
+  in place of a list of `tags` or `keywords`, and an empty `how_to_close`.
+- It writes the document of a ladder name with `/` into folders, as Python does.
+- With no task or goal, it follows a linked `out` folder or metrics file, as
+  Python does; these two are compared with Python. It also accepts a linked day
+  plan, event log, evidence or goal file; no test compares those four.
+
+It stops before the first write, with exit 2 and one sentence, only where
+Python stops too: a name part over 255 bytes, a ladder field Python fails on,
+an `out` that is a file or a broken link, or a day file Python cannot use.
+
+Still handed over: a linked output in a home with tasks or goals (the full
+planner's home check), a day file in an odd shape that Python reads, a ladder
+`id` or `name` that is not text, odd `signals`, number text that only Python
+reads, `.nan` or `.inf`, and a float, list or mapping where Python prints text.
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -9861,9 +9897,9 @@ Observed (filled from hosted CI logs, `calibration` and `inheritance` lines):
   frozen tool contract, `G03` in `xtask/tests/support/gate_primary.rs`, refuses
   extra arguments). So the tests also append each `calibration`,
   `inheritance` and `tree calibration` line to the file that
-  `CAREERBREW_RESOURCES_RECORD` names. The hosted gate sets it, and its
-  "Resource calibration and US-58 timing lines" step prints the file to the job
-  log and the job summary: `gh run view --job <native-job-id> --log | rg calibration`.
+  `CAREERBREW_RESOURCES_RECORD` names. Until #2269 the hosted gate set it, and
+  its "Resource calibration and US-58 timing lines" step printed the file to the
+  job log and the job summary. That step is gone with the harness.
 
 ### Process-tree resource accounting (pre-registered 2026-11-17)
 
@@ -12472,6 +12508,13 @@ to a pipe. Conflicting terminal hints and terminal input with redirected
 output hand off before writing. Tests compare the last line with the generated file
 and mask it before comparing the three outputs.
 
+### Recorded terminal and sealed day inputs (#2247)
+
+The focus, promise and update suites replay pinned terminal answers. The
+terminal pairing comparison checks each generated key before masking it.
+The sealed day suite compares opened test records as well as the CLI output.
+The blocked run-page test prepares its home with native `init`.
+
 ## One answer for business text on a terminal (#1420)
 
 Python's `may_show_business()` is true on a terminal.
@@ -13846,9 +13889,13 @@ The suite runs the turn of both sides in a plaintext and a sealed home, and the 
 It fetches the source pages of the companies in the saved job strategy, as `research.page` does.
 A page that differs from the last fetch rebuilds the strategy and marks prep stale.
 A page that does not answer is left out, as in Python.
-The pages go through the proxy that Python's `urllib` picks; a proxy the Rust client cannot use, such as SOCKS, still runs in Python (#1835).
+The pages go through the proxy that Python's `urllib` picks (#2274).
+`urllib` sends `CONNECT` to the proxy's host whatever its scheme says, so `socks5://host:port` is used as that address, and a real SOCKS server answers no page, as in Python.
+A proxy port that is not a number ends the run with exit 2 and names the setting, before the first request, as Python fails there.
+A proxy value with no `//` after its scheme leaves every page out, as in Python.
+Some forms still hand over: a bad port that only a redirect would use, a port such as `+80`, a value that is not UTF-8, other IPv6 spellings and system settings the client cannot read.
 A plugin home is served too, and keeps the plugin policy's `allowed_hosts`.
-It runs in Python only when a page change would rebuild the job strategy from scored reports, because that rebuild reads plugin files.
+A page change there rebuilds the job strategy natively: the rebuild reads no company file of a plugin, in either language (#2274).
 The check is `-f suites=step_rust25`.
 A fetch run reads every input before the first request, so a hand-over never follows a saved page.
 A snapshot that cannot be written after the pages ends the run with exit 2.
@@ -13896,7 +13943,7 @@ The page keeps each text as it is stored. Only the JSON summary, which an agent 
 A start with a refresh also serves a long task title and a profile term, when `work/tasks.yaml` is as careerbrew writes it. A hand-edited file still uses Python there.
 It serves saved evidence, feed events and feed rules, with the checks of a watcher turn.
 A start that turns a paused watcher on ends the pause and refreshes.
-A home with projects or promises still uses Python.
+A home with promises still uses Python.
 A connector file is served only when it lists no connector, and saved notifications only when each item has a text `id` and `key`.
 This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
 Two damaged states stop the start with their fix and write nothing: a `day/watch.json` that Python cannot read, and a `day/watch.lock` folder.
@@ -13974,7 +14021,9 @@ These are still handed over:
 - A saved `jobs/pay-bands.json` or cache file that is not valid JSON: native names it, exits 2 and sends nothing. Python stops on it only after the request.
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
-These inputs go to Python before the token is read: a proxy the native client cannot use, a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
+A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
+A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read, but only when a batch will be requested; a cached answer is printed.
+These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
 ## Plugin command rows the native collect refuses (#2162)
 
@@ -13995,12 +14044,50 @@ A yes is saved before any count is sent, and the test points the send at a close
 - Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A project file beside a watcher turn or a start (#1835)
+
+A home with `work/projects.yaml` handed the watcher's turn and the start to Python.
+Both are native now. With no plugin, Python reads no project source, so the turn needs no network:
+
+- the `memory` source reads each changed notes file, as `work project sync` does;
+- the daily rebuild marks each stale source as unread, unless it was checked today;
+- the inbox proposes the sources a refresh or a notes file found, asks which project a ticket belongs to, and asks where notes go;
+- the start page lists up to 3 stale sources and counts all of them.
+
+A project that is a promise still uses Python at the start.
+A later start is native when the day's log is saved and there is no new result.
+`day watch once` beside a project file can still use Python.
+A project name or source ref outside printable ASCII, and `stale_after_days` saved as text, keep the turn on Python.
+The turn previews the notes import before its first write.
+An import that adds a ref outside printable ASCII or one the refresh cannot read, or with a plugin a link, keeps the whole turn on Python.
+A damaged `work/memory-sync.json` fails only the `memory` source: the turn records the error on its cursor and goes on, as Python does.
+
+- Hypothesis: a watcher turn and a start beside a project file need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes step_rust29f_used"`.
+- Success: 0 differences from Python in the synthetic homes of the two suites (answer, events and files).
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `CAREERBREW_EXTRA_KNOWLEDGE=0` in the planner (#2167)
 
 Python reads this variable only for the company and source files.
 So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0`, as the browser tests do.
 Any other value still goes to Python.
 The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
+
+### `day inbox` in the browser-test home (#2165)
+
+`day inbox` now runs without Python in the seeded home.
+Two checks kept it on Python.
+It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
+
+- Hypothesis: these two checks are why the seeded `day inbox` needs Python.
+- Measurement: `grep -c '^day.inbox,seeded,native,' config/python-need.csv`.
+- Success: 1, with 0 differences from Python's recorded answers in `step_rust13`.
+- Pivot: 1 or more differences; then that input stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 ## Four more hand-overs (#2171)
 
