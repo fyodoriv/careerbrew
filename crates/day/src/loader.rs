@@ -131,6 +131,9 @@ pub enum Plan {
     /// A non-empty map: `next_step` reads it and builds none. It holds the
     /// task ids of its schedule.
     Kept(Vec<String>, Vec<Option<String>>),
+    /// A plan that Python stops on when it reads it. The day log then gives
+    /// no advice and leaves the file.
+    Unusable,
 }
 
 /// One field of a JSON object.
