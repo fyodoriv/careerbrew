@@ -2,14 +2,6 @@
 //! Native program only, synthetic data only.
 
 mod common;
-#[allow(dead_code)]
-#[path = "common/oracle.rs"]
-mod oracle;
-#[allow(dead_code)]
-#[path = "common/seed.rs"]
-pub mod seed;
-#[path = "common/terminal.rs"]
-mod terminal;
 
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
@@ -41,11 +33,15 @@ fn home(id: &'static str, sealed: bool, files: &[(&'static str, String)]) -> Hom
     for (name, text) in files {
         all.push((*name, text.clone().leak()));
     }
-    let mut home = oracle::prepare_setup(&Setup {
+    // Times in the fixtures and the answers are read in one zone.
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
+    let setup = Setup {
         id,
         cli: &[],
         files: all.leak(),
-    });
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut home = common::prepare_step(&setup, dir, |_, _| {});
     common::restore(&home);
     common::native_checkout(&mut home);
     let fixtures = common::repo().join("tests/fixtures/http");
@@ -104,8 +100,7 @@ fn the_log_is_sealed_listed_and_named_in_the_pm_update() {
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(8).any(|part| part == b"Backfill"));
     assert!(run(&h, &["day", "history"]).contains("2026-10-16"));
-    seed::snapshot(&h);
-    let shown = terminal::observe_tty(&h, &["day", "send"], &Side::Native).stdout;
+    let shown = common::terminal_current(&h, &["day", "send"]).stdout;
     let (sent, _own) = shown.split_once("Why it matters").expect(&shown);
     for part in ["backfill old invoices", "next: write the queue design doc"] {
         assert!(sent.contains(part), "{part}: {shown}");
@@ -128,8 +123,7 @@ fn the_pm_update_names_later_today_work_as_next() {
     );
     run(&h, &["day", "log"]);
     assert!(text(&h, "day/log-2026-10-16.md").contains("today's plan holds every open task"));
-    seed::snapshot(&h);
-    let shown = terminal::observe_tty(&h, &["day", "send"], &Side::Native).stdout;
+    let shown = common::terminal_current(&h, &["day", "send"]).stdout;
     assert!(
         shown.contains("next: write the queue design doc"),
         "{shown}"
