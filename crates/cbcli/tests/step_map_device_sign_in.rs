@@ -412,6 +412,20 @@ fn an_expired_sign_in_shows_the_reconnect_step_and_a_new_one_clears_it() {
     assert!(out.contains(RECONNECT), "{out}");
     assert!(reconnect_saved(&home));
 
+    // The calendar gives the reconnect note, not an empty day without one.
+    let out = home.piped(&["day", "plan"]);
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    let plan = home.read("data/day/plan-2026-10-19.json");
+    let plan: serde_json::Value =
+        serde_json::from_str(&plan).unwrap_or_else(|_| panic!("{}", said(&out)));
+    assert_eq!(
+        plan["calendar_errors"],
+        serde_json::json!(["Reconnect Outlook: run `careerbrew connect outlook` in your terminal"])
+    );
+    assert_eq!(plan["meetings"], serde_json::json!([]));
+    let out = home.piped(&["day", "next"]);
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+
     // A feed pull fails and says how to reconnect.
     let out = home.piped(&["work", "feed", "pull"]);
     let text = said(&out);
