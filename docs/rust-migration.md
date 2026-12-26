@@ -7297,16 +7297,16 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
   route, extra attempt, leaked line or changed process ID.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-The console routing tests run in Rust. They compare the route table with
-the generated registry, the native dispatcher and the live Python console.
-A disposable executable records the arguments and process ID in a separate
-home per case. The tests still exercise both Python module entry points
-while the console owns rollback. The default launcher stays unchanged.
+The console routing suite compares the route table with the generated
+registry and native dispatcher. It uses shell stubs for process replacement
+and checkup arguments, and synthetic rows for the local hand-over report.
+The checkup proof verifies that native writes one daily count under
+`~/.local/state/careerbrew/handovers/` before `exec` and leaves application
+files unchanged.
 
-For #2247, the console routing suite keeps the native registry, refusal
-and web launch contracts. It uses shell stubs for process replacement and
-checkup argv, and synthetic rows for the local hand-over report. The Python
-entry point, rollback and import checks retire with the dispatcher.
+As of #2247, this suite no longer runs the Python dispatcher. Its Python
+entry point, rollback, signal handling, console fallback and delegated
+event counting checks are retired from this suite.
 
 #### Action registry controls in Rust (#302, 2026-12-19)
 

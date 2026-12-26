@@ -40,6 +40,13 @@ impl Case {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     }
+
+    fn application_files(&self) -> Vec<String> {
+        let mut files = Vec::new();
+        common::walk(&self.0.data, &self.0.data, &mut files);
+        files.sort();
+        files
+    }
 }
 
 fn run(cmd: &mut Command, code: i32) -> Output {
@@ -117,12 +124,20 @@ exit 1"#,
     let saved: Value =
         serde_json::from_slice(&fs::read(h.data.join("day/web.json")).unwrap()).unwrap();
     assert_eq!(saved, serde_json::json!({}));
-    let rows = case.events();
+    let mut rows = case.events();
     assert_eq!(rows.len(), 1);
-    let row = &rows[0];
-    assert_eq!(row["event"], "cli.error");
-    assert_eq!(row["command"], args.join("."));
-    assert_eq!(row["error"], "runtimeerror");
+    let mut row = rows.pop().unwrap();
+    assert!(row.as_object_mut().unwrap().remove("ts").is_some());
+    assert_eq!(
+        row,
+        serde_json::json!({
+            "command": args.join("."),
+            "error": "runtimeerror",
+            "event": "cli.error",
+            "v": careerbrew_vault::events::project_version(),
+            "via": "cli",
+        })
+    );
     let detail = if args[0] == "notify" {
         "[REDACTED]"
     } else {
@@ -251,6 +266,7 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
     fs::create_dir_all(h.data.join("work")).unwrap();
     fs::write(h.data.join(".plaintext"), "").unwrap();
     fs::write(h.data.join("work/projects.yaml"), "projects: [1]\n").unwrap();
+    let application_files = case.application_files();
     let invalid = ["actions", "--json=secret_argument"];
     for (args, reason) in [
         (&invalid[..], b"arguments".as_slice()),
@@ -264,6 +280,7 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
         );
         assert!(out.stdout.is_empty());
         assert_eq!(out.stderr, reason);
+        assert_eq!(case.application_files(), application_files);
     }
     let streamed = run(
         case.native()
@@ -272,7 +289,8 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
         64,
     );
     assert!(streamed.stdout.is_empty() && streamed.stderr.is_empty());
-    assert!(case.events().is_empty());
+    assert_eq!(case.application_files(), application_files);
+    assert!(!log.exists());
     fs::create_dir_all(log.parent().unwrap()).unwrap();
     let now = chrono::Utc::now() - chrono::Duration::seconds(1);
     let rows = [
@@ -280,6 +298,7 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
         ("actions", "arguments"),
         ("work.project.list", "handler"),
         ("actions", "secret_argument"),
+        ("unregistered.command", "handler"),
     ]
     .map(|(command, reason)| {
         serde_json::json!({
@@ -296,6 +315,7 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
     let out = run(case.native().args(["metrics", "field", "--handovers"]), 0);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(!text.contains("secret_argument"), "{text}");
+    assert!(!text.contains("unregistered.command"), "{text}");
     assert_eq!(
         text.matches("actions arguments 2\nwork.project.list handler 1\n")
             .count(),
@@ -305,13 +325,15 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
 }
 
 #[test]
-fn native_checkup_passes_the_full_argv_and_counts_only_once() {
+fn native_checkup_passes_the_full_argv_and_records_one_local_handover() {
     for blocked_log in [false, true] {
         let case = Case::new();
         let h = &case.0;
         fs::create_dir_all(h.data.join("work")).unwrap();
         fs::write(h.data.join(".plaintext"), "").unwrap();
         fs::write(h.data.join("work/projects.yaml"), "projects: {alpha: {}}\n").unwrap();
+        let application_files = case.application_files();
+        // Before exec, native writes its daily hand-over counter outside the data root.
         let counter = h.home.join(".local/state/careerbrew/handovers");
         if blocked_log {
             fs::create_dir_all(counter.parent().unwrap()).unwrap();
@@ -336,6 +358,8 @@ fn native_checkup_passes_the_full_argv_and_counts_only_once() {
             b"checkup\noff\n-m\ncareerbrew\ncheckup\n--offline\n"
         );
         assert!(out.stderr.is_empty());
+        assert_eq!(case.application_files(), application_files);
+        assert!(!h.data.join("logs/events.jsonl").exists());
         if blocked_log {
             assert_eq!(fs::read_to_string(&counter).unwrap(), "blocked");
         } else {
