@@ -154,6 +154,49 @@
         "metric",
         "income-per-hour"
       ],
+      "label": "income-half-even",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 73 c9adcdfc067a70e7"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.12\n"
+      },
+      "served": true,
+      "start": "b66540a608ec071cfe53ac05f152af4b94931c4b2f1eb7ea6d1ac7f0d94899ca"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#13": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-half-even",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 73 c9adcdfc067a70e7"
+        ],
+        "stdout": "{\"baseline\": null, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": null, \"started\": null, \"target\": null, \"unit\": \"CAD per hour\", \"value\": 1.12}\n"
+      },
+      "served": true,
+      "start": "c767a03f3993aa9c70e415f402f233652a38a1ba211717850f5406531f6a26fd"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#14": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
       "label": "income-cents",
       "python": {
         "code": 0,
@@ -169,7 +212,7 @@
       "served": true,
       "start": "b449a1a66bbbddb1c79173d839c4289bf161e3a174d4458fb1495f899e6dee6b"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#13": {
+    "saved_preferences_give_the_ratio_or_name_the_key#15": {
       "args": [
         "jobs",
         "metric",
@@ -191,7 +234,7 @@
       "served": true,
       "start": "feab6df4b4770decaa5406c695abff7c1c1581ee747e353e37535ab921aa7308"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#14": {
+    "saved_preferences_give_the_ratio_or_name_the_key#16": {
       "args": [
         "jobs",
         "metric",
@@ -212,7 +255,7 @@
       "served": true,
       "start": "bfee1c0f9aca9e69a867c85846567686e2d352a0fc4c06e8fda45c77962c834c"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#15": {
+    "saved_preferences_give_the_ratio_or_name_the_key#17": {
       "args": [
         "jobs",
         "metric",
@@ -234,7 +277,7 @@
       "served": true,
       "start": "c9ea956ef3bc8fb3d23373cf73fa8710ffc6732324b81c2b5af248371014fb13"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#16": {
+    "saved_preferences_give_the_ratio_or_name_the_key#18": {
       "args": [
         "jobs",
         "metric",
@@ -255,7 +298,7 @@
       "served": true,
       "start": "076df3a8ca125c59d350cc1e14158723e3c960f0ebc9ee3313e25ebb579da358"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#17": {
+    "saved_preferences_give_the_ratio_or_name_the_key#19": {
       "args": [
         "jobs",
         "metric",
@@ -276,49 +319,6 @@
       },
       "served": true,
       "start": "90490acd5c58065e0a64a201e8d9b1d03dd449479a581955021408194e34e44f"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#18": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour"
-      ],
-      "label": "income-pay-three",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 55 88caa238edb57c50"
-        ],
-        "stdout": "error: current_pay_cad_year must be a number or a [low, high] pair\n"
-      },
-      "served": true,
-      "start": "032d52ff5ea43b5e5b559a851cc15badec7291123b59e7ffcc7424b655269942"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#19": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour",
-        "--json"
-      ],
-      "label": "income-pay-three",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 55 88caa238edb57c50"
-        ],
-        "stdout": "error: current_pay_cad_year must be a number or a [low, high] pair\n"
-      },
-      "served": true,
-      "start": "eb9b2789e96e180662fe1f51847a40f13fa05b7ae4c0c3025594814921b9bdd1"
     },
     "saved_preferences_give_the_ratio_or_name_the_key#2": {
       "args": [
@@ -347,6 +347,49 @@
         "metric",
         "income-per-hour"
       ],
+      "label": "income-pay-three",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 55 88caa238edb57c50"
+        ],
+        "stdout": "error: current_pay_cad_year must be a number or a [low, high] pair\n"
+      },
+      "served": true,
+      "start": "032d52ff5ea43b5e5b559a851cc15badec7291123b59e7ffcc7424b655269942"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#21": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-pay-three",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 55 88caa238edb57c50"
+        ],
+        "stdout": "error: current_pay_cad_year must be a number or a [low, high] pair\n"
+      },
+      "served": true,
+      "start": "eb9b2789e96e180662fe1f51847a40f13fa05b7ae4c0c3025594814921b9bdd1"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#22": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
       "label": "income-pay-reversed",
       "python": {
         "code": 2,
@@ -362,7 +405,7 @@
       "served": true,
       "start": "04092dd70253168e4fe1fd5c342b857d9e81a43c9298a468244319b230ae3bf3"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#21": {
+    "saved_preferences_give_the_ratio_or_name_the_key#23": {
       "args": [
         "jobs",
         "metric",
@@ -384,7 +427,7 @@
       "served": true,
       "start": "726c1e699b99091015fc59d355893d50c1c27ad1c01757635a8749b790d4864b"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#22": {
+    "saved_preferences_give_the_ratio_or_name_the_key#24": {
       "args": [
         "jobs",
         "metric",
@@ -405,7 +448,7 @@
       "served": true,
       "start": "7bd93393f3c0ada2cd7660450dd10a43204b12e02e334d20f0fa60a0abab8973"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#23": {
+    "saved_preferences_give_the_ratio_or_name_the_key#25": {
       "args": [
         "jobs",
         "metric",
@@ -427,7 +470,7 @@
       "served": true,
       "start": "67b2bc7b2289c8a5a7f1bbfea0c0f5643c5ec319c0105b5cd40326610895e013"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#24": {
+    "saved_preferences_give_the_ratio_or_name_the_key#26": {
       "args": [
         "jobs",
         "metric",
@@ -448,7 +491,7 @@
       "served": true,
       "start": "aed48014914a5e5e475d886bd19ad06c549c3a22d24e6f2a55b94b2ef3d40c6c"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#25": {
+    "saved_preferences_give_the_ratio_or_name_the_key#27": {
       "args": [
         "jobs",
         "metric",
@@ -470,7 +513,7 @@
       "served": true,
       "start": "df2316f1d6773b337ec44cd96df41fb37bb294eda058b8c0c66f7e68ce3e6ced"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#26": {
+    "saved_preferences_give_the_ratio_or_name_the_key#28": {
       "args": [
         "jobs",
         "metric",
@@ -491,7 +534,7 @@
       "served": true,
       "start": "dc569909ee376e3fe7f0282619e84b5fc6199deca958a82df45af2ffb391cca4"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#27": {
+    "saved_preferences_give_the_ratio_or_name_the_key#29": {
       "args": [
         "jobs",
         "metric",
@@ -512,49 +555,6 @@
       },
       "served": true,
       "start": "43a0f969bfc66be7f254df54cbd77d3a2bacfecd1b04fcdbb16c0ab3faac5a67"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#28": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour"
-      ],
-      "label": "income-pay-zero-pair",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 52 c8d43034a49be046"
-        ],
-        "stdout": "error: income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0\n"
-      },
-      "served": true,
-      "start": "33309410b8fe0d01557fd12220f405f7c2a593709e7432c7dce0af304a3bec82"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#29": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour",
-        "--json"
-      ],
-      "label": "income-pay-zero-pair",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 52 c8d43034a49be046"
-        ],
-        "stdout": "error: income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0\n"
-      },
-      "served": true,
-      "start": "8e4782e898b972e4b2264aac092f6c73b751a4c5442d88b5ff54c53eae79ecea"
     },
     "saved_preferences_give_the_ratio_or_name_the_key#3": {
       "args": [
@@ -584,6 +584,49 @@
         "metric",
         "income-per-hour"
       ],
+      "label": "income-pay-zero-pair",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 52 c8d43034a49be046"
+        ],
+        "stdout": "error: income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0\n"
+      },
+      "served": true,
+      "start": "33309410b8fe0d01557fd12220f405f7c2a593709e7432c7dce0af304a3bec82"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#31": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-pay-zero-pair",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 52 c8d43034a49be046"
+        ],
+        "stdout": "error: income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0\n"
+      },
+      "served": true,
+      "start": "8e4782e898b972e4b2264aac092f6c73b751a4c5442d88b5ff54c53eae79ecea"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#32": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
       "label": "income-pay-negative",
       "python": {
         "code": 2,
@@ -599,7 +642,7 @@
       "served": true,
       "start": "459a21b590bd48b604ee37420a713a1e4010134166e049f80c9359de87c1b40d"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#31": {
+    "saved_preferences_give_the_ratio_or_name_the_key#33": {
       "args": [
         "jobs",
         "metric",
@@ -621,7 +664,7 @@
       "served": true,
       "start": "31f216337b7a29479fb19968363b4e8a1edcebcc26f690cd2d5dd013a11413b3"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#32": {
+    "saved_preferences_give_the_ratio_or_name_the_key#34": {
       "args": [
         "jobs",
         "metric",
@@ -642,7 +685,7 @@
       "served": true,
       "start": "0d876e1ddf61a93b6b8eb3934623ec73f097ec098659c4f217c3f2fdcda3b8a9"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#33": {
+    "saved_preferences_give_the_ratio_or_name_the_key#35": {
       "args": [
         "jobs",
         "metric",
@@ -664,7 +707,7 @@
       "served": true,
       "start": "29d5a88c5cc00ef41d6e1f7f77f55f8f4d1c16858efee80fdb7dea23d50583d9"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#34": {
+    "saved_preferences_give_the_ratio_or_name_the_key#36": {
       "args": [
         "jobs",
         "metric",
@@ -685,7 +728,7 @@
       "served": true,
       "start": "39eb16ef0aaa4de17a07b86b9053fe16c7682e39149eaa521fa78c8280df811e"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#35": {
+    "saved_preferences_give_the_ratio_or_name_the_key#37": {
       "args": [
         "jobs",
         "metric",
@@ -707,7 +750,7 @@
       "served": true,
       "start": "ac10ae896d126fe8d75d312b4bf29b239123f25bfd75901824a6caed4f6c1d8b"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#36": {
+    "saved_preferences_give_the_ratio_or_name_the_key#38": {
       "args": [
         "jobs",
         "metric",
@@ -728,7 +771,7 @@
       "served": true,
       "start": "65d5f8ba31af42d94653e914c9a8c5b5d26a23c5272148c8bb8d13e142c55c8a"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#37": {
+    "saved_preferences_give_the_ratio_or_name_the_key#39": {
       "args": [
         "jobs",
         "metric",
@@ -749,49 +792,6 @@
       },
       "served": true,
       "start": "913ac3ef2bc474a5fd56f6de9af81a1fae82761526d57dc892c080c05e703659"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#38": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour"
-      ],
-      "label": "income-hours-missing",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 28 2f777c9a3f116781"
-        ],
-        "stdout": "error: income-per-hour: current_hours_week is missing in jobs/preferences-2027.yaml\n"
-      },
-      "served": true,
-      "start": "ca72967230d32a8d7c6dd94fb4176da4bb2d7dc53f04bb0eccd88a8063592bb1"
-    },
-    "saved_preferences_give_the_ratio_or_name_the_key#39": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour",
-        "--json"
-      ],
-      "label": "income-hours-missing",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/preferences-2027.yaml 28 2f777c9a3f116781"
-        ],
-        "stdout": "error: income-per-hour: current_hours_week is missing in jobs/preferences-2027.yaml\n"
-      },
-      "served": true,
-      "start": "2f48371eb7cc96df2615ebdfb4f964319ca062d46ae0bd7bec4912154710566c"
     },
     "saved_preferences_give_the_ratio_or_name_the_key#4": {
       "args": [
@@ -820,6 +820,49 @@
         "metric",
         "income-per-hour"
       ],
+      "label": "income-hours-missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 28 2f777c9a3f116781"
+        ],
+        "stdout": "error: income-per-hour: current_hours_week is missing in jobs/preferences-2027.yaml\n"
+      },
+      "served": true,
+      "start": "ca72967230d32a8d7c6dd94fb4176da4bb2d7dc53f04bb0eccd88a8063592bb1"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#41": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-hours-missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.metric\";error\": \"searcherror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/preferences-2027.yaml 28 2f777c9a3f116781"
+        ],
+        "stdout": "error: income-per-hour: current_hours_week is missing in jobs/preferences-2027.yaml\n"
+      },
+      "served": true,
+      "start": "2f48371eb7cc96df2615ebdfb4f964319ca062d46ae0bd7bec4912154710566c"
+    },
+    "saved_preferences_give_the_ratio_or_name_the_key#42": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
       "label": "income-weeks-over",
       "python": {
         "code": 2,
@@ -835,7 +878,7 @@
       "served": true,
       "start": "8167341251ca0c9ac8c03254b95d6c0b9bedf2334f9eb8876180f8f574246fdd"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#41": {
+    "saved_preferences_give_the_ratio_or_name_the_key#43": {
       "args": [
         "jobs",
         "metric",
@@ -857,7 +900,7 @@
       "served": true,
       "start": "8f4d9c6859e81aae48cc112bb98c3e4dc5e9358bf4cb6a9f1f106149ac676318"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#42": {
+    "saved_preferences_give_the_ratio_or_name_the_key#44": {
       "args": [
         "jobs",
         "metric",
@@ -878,7 +921,7 @@
       "served": true,
       "start": "d8e049d212900325b75dec02c748eccb5c577ce92f4f49f4978f67544a9f2c50"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#43": {
+    "saved_preferences_give_the_ratio_or_name_the_key#45": {
       "args": [
         "jobs",
         "metric",
@@ -900,7 +943,7 @@
       "served": true,
       "start": "f111711a6d94989159ec5a5eb62067de6c3dac78faad38f242f0bdc9c262e0ce"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#44": {
+    "saved_preferences_give_the_ratio_or_name_the_key#46": {
       "args": [
         "jobs",
         "metric",
@@ -921,7 +964,7 @@
       "served": true,
       "start": "12f7cdfc8b7a4c9fdb0d1a03188369ea65834a379dfa08fcbe4163f379df9815"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#45": {
+    "saved_preferences_give_the_ratio_or_name_the_key#47": {
       "args": [
         "jobs",
         "metric",
@@ -943,7 +986,7 @@
       "served": true,
       "start": "9765442aec412e0cfa28406a630e8bbf92bc39b83c5992c665002436131219ca"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#46": {
+    "saved_preferences_give_the_ratio_or_name_the_key#48": {
       "args": [
         "jobs",
         "metric",
@@ -964,7 +1007,7 @@
       "served": true,
       "start": "70df0845ded1da298acf5ba77b4da9c3825dc5cfafa7de3a148b4c43374de21b"
     },
-    "saved_preferences_give_the_ratio_or_name_the_key#47": {
+    "saved_preferences_give_the_ratio_or_name_the_key#49": {
       "args": [
         "jobs",
         "metric",
@@ -1148,6 +1191,76 @@
         "income-per-hour",
         "--json"
       ],
+      "label": "income-bet-zero-baseline",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 127 710c2c442a7e8118",
+          "indie/measures.jsonl 80 fe1bcdebba25deea",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": 0, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "997e8ca27857c4144b32ecd92b197325085860d040bb7cdf9599bf9952fda139"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#11": {
+      "args": [
+        "indie",
+        "bet",
+        "careerbrew"
+      ],
+      "label": "income-bet-zero-baseline",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"indie.bet\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 127 710c2c442a7e8118",
+          "indie/measures.jsonl 80 fe1bcdebba25deea",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "bet careerbrew: active, kind -, lacks kind, hypothesis, metric\n  success: 2, pivot: 1.0\n"
+      },
+      "served": true,
+      "start": "ac34b59857a1557606dce26322c2eddc8bfcb06bc13b14df3d686a68be291d1f"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#12": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
+      "label": "income-bet-other-measure",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 119 966540b9a90a38ac",
+          "indie/measures.jsonl 82 23d1a6d7eaaffdf0",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
+      },
+      "served": true,
+      "start": "c44e0e6df163fad56f370bd15f4b6f050a64e2855559548a2c97f472ffb2c3c1"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#13": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
       "label": "income-bet-other-measure",
       "python": {
         "code": 0,
@@ -1165,7 +1278,7 @@
       "served": true,
       "start": "459a57e0188486e56a40aed194116a2062db9f4242120827c781b66dee67d856"
     },
-    "the_careerbrew_bet_adds_its_lines_and_baseline#11": {
+    "the_careerbrew_bet_adds_its_lines_and_baseline#14": {
       "args": [
         "indie",
         "bet",
@@ -1287,6 +1400,76 @@
         "metric",
         "income-per-hour"
       ],
+      "label": "income-bet-falls",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 82 9be24512b109387d",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better; -16.7% against the baseline\n1.00\n"
+      },
+      "served": true,
+      "start": "9422c442e37b1f26dcf703f0c8ccbd55da93683a402efae0ea38a317d5446631"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#7": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour",
+        "--json"
+      ],
+      "label": "income-bet-falls",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 82 9be24512b109387d",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "{\"baseline\": 1.2, \"change_pct\": -16.7, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
+      },
+      "served": true,
+      "start": "4b3b2095a19ec70522d5d6732133c2c8b90f905b06536973db4c6d8dda4cc0bb"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#8": {
+      "args": [
+        "indie",
+        "bet",
+        "careerbrew"
+      ],
+      "label": "income-bet-falls",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"indie.bet\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 120 b9a7c3111e335afa",
+          "indie/measures.jsonl 82 9be24512b109387d",
+          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
+        ],
+        "stdout": "bet careerbrew: active, kind -, lacks kind, hypothesis, metric\n  success: 2, pivot: 1.0\n"
+      },
+      "served": true,
+      "start": "25953529d61601ef2fed144bb27787f2ee657f7067e92f2100fd58596483c082"
+    },
+    "the_careerbrew_bet_adds_its_lines_and_baseline#9": {
+      "args": [
+        "jobs",
+        "metric",
+        "income-per-hour"
+      ],
       "label": "income-bet-zero-baseline",
       "python": {
         "code": 0,
@@ -1303,76 +1486,6 @@
       },
       "served": true,
       "start": "2be3635e7f29b4a14a472b13816b0daefdc76cf7102c78dc2eb538b5c16bd747"
-    },
-    "the_careerbrew_bet_adds_its_lines_and_baseline#7": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour",
-        "--json"
-      ],
-      "label": "income-bet-zero-baseline",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "indie/bets.yaml 127 710c2c442a7e8118",
-          "indie/measures.jsonl 80 fe1bcdebba25deea",
-          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
-        ],
-        "stdout": "{\"baseline\": 0, \"change_pct\": null, \"metric\": \"income-per-hour\", \"pivot\": 1.0, \"started\": \"2026-11-03\", \"target\": 2, \"unit\": \"CAD per hour\", \"value\": 1.0}\n"
-      },
-      "served": true,
-      "start": "997e8ca27857c4144b32ecd92b197325085860d040bb7cdf9599bf9952fda139"
-    },
-    "the_careerbrew_bet_adds_its_lines_and_baseline#8": {
-      "args": [
-        "indie",
-        "bet",
-        "careerbrew"
-      ],
-      "label": "income-bet-zero-baseline",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"indie.bet\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "indie/bets.yaml 127 710c2c442a7e8118",
-          "indie/measures.jsonl 80 fe1bcdebba25deea",
-          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
-        ],
-        "stdout": "bet careerbrew: active, kind -, lacks kind, hypothesis, metric\n  success: 2, pivot: 1.0\n"
-      },
-      "served": true,
-      "start": "ac34b59857a1557606dce26322c2eddc8bfcb06bc13b14df3d686a68be291d1f"
-    },
-    "the_careerbrew_bet_adds_its_lines_and_baseline#9": {
-      "args": [
-        "jobs",
-        "metric",
-        "income-per-hour"
-      ],
-      "label": "income-bet-other-measure",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.metric\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "indie/bets.yaml 119 966540b9a90a38ac",
-          "indie/measures.jsonl 82 23d1a6d7eaaffdf0",
-          "jobs/preferences-2027.yaml 47 38f05c27a5f3e88f"
-        ],
-        "stdout": "income-per-hour: yearly pay divided by yearly hours worked (hours a week x working weeks); higher is better\n1.00\n"
-      },
-      "served": true,
-      "start": "c44e0e6df163fad56f370bd15f4b6f050a64e2855559548a2c97f472ffb2c3c1"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
