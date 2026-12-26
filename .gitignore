@@ -756,3 +756,4 @@ __pycache__/
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
 !/crates/cbcli/tests/web_sign_in.rs
+!/crates/cbcli/tests/web_actions.rs
