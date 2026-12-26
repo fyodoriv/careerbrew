@@ -207,8 +207,9 @@ fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
     {
         return Some(None);
     }
-    // Python reads `NaN` and lone surrogates, serde does not: refuse those.
-    Some(Some(serde_json::from_str(text).ok()?))
+    // Broken JSON is Python's None too. Node has run, so a hand-over here
+    // would lose the report.
+    Some(serde_json::from_str(text).ok())
 }
 
 /// Python truthiness of a JSON value.

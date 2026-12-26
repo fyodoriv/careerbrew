@@ -1202,14 +1202,22 @@ const NULL_TIME: &str = r#"{"at": null, "id": "e1", "kind": "review", "origin": 
 fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
     strict(NOW);
     let args = &["day", "watch", "once"];
-    for (id, machine, starts) in [
+    for (id, machine, printed, starts) in [
         (
             "rust29f-calibrate-once",
             "{\"machine_id\": \"0123456789abcdef\"}",
+            "{}",
+            1,
+        ),
+        // Broken JSON is no calibration data, and the report is written.
+        (
+            "rust29f-calibrate-broken",
+            "{\"machine_id\": \"0123456789abcdef\"}",
+            "{broken",
             1,
         ),
         // The machine id is read after the review: Python's to answer.
-        ("rust29f-calibrate-refused", "[1]", 0),
+        ("rust29f-calibrate-refused", "[1]", "{}", 0),
     ] {
         let mut h = started(Setup {
             id,
@@ -1218,17 +1226,21 @@ fn a_work_turn_starts_calibrate_once_and_never_before_a_hand_over() {
         });
         fake_tools(
             &mut h,
-            &[("node", "echo start >> \"$HOME/node-starts\"; echo '{}'")],
+            &[(
+                "node",
+                &format!("echo start >> \"$HOME/node-starts\"; echo '{printed}'"),
+            )],
         );
         let code = h.home.join("career-ops-code");
         std::fs::create_dir_all(&code).unwrap();
         std::fs::write(code.join("calibrate.mjs"), "").unwrap();
         with_env(&mut h, "CAREERBREW_CAREER_OPS_DIR", code.to_str().unwrap());
         std::fs::create_dir_all(h.data.join("career-ops")).unwrap();
-        weekly_due(&mut h, machine, &[]);
+        let out = weekly_due(&mut h, machine, &[]);
         if starts == 1 {
             let done = observe(&h, args, &Side::Native);
             assert_eq!(done.code, Some(0), "{id}: {done:?}");
+            assert!(out.join("weekly-2026-W49.json").is_file(), "{id}: {done:?}");
         } else {
             assert_refused_unwritten(&h, args, id);
         }

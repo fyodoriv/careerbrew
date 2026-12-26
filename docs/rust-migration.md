@@ -15259,3 +15259,4 @@ The watcher checks the weekly numbers before its first write.
 That check started career-ops' `calibrate.mjs`, so the program ran twice, or ran before a hand-over.
 The check now only reads where the program is.
 The write step starts it once.
+Output that is not valid JSON is no calibration data, and the weekly report is still written.
