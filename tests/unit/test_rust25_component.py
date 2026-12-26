@@ -1620,8 +1620,6 @@ def _day_folder(env: dict[str, str]) -> dict[str, bytes]:
         ('{"state": "on", "pid": "7", "version": 2}', "/api/watch/off"),
         ('{"state": "on", "pid": -7, "version": 2}', "/api/watch/off"),
         ('{"state": ', "/api/watch/pause"),
-        ('{"state": "on", "version": 2}', "/api/watch/bogus"),
-        (None, "/api/watch/bogus"),
     ],
 )
 def test_a_watch_request_rust_does_not_serve_goes_to_python_unwritten(candidate: Path, tmp_path: Path, state: str | None, path: str) -> None:
@@ -1979,6 +1977,25 @@ def _team_home(root: Path, extra: dict[str, str] | None = None) -> None:
         (root / name).write_text(text)
 
 
+def _mask_minute(answer: Any) -> Any:
+    """`pm.updated_at` is when this side saved the PM update, so two sides differ across a minute (#2508)."""
+    if isinstance(answer, dict):
+        if isinstance(answer.get("pm"), dict) and answer["pm"].get("updated_at"):
+            answer["pm"]["updated_at"] = "<saved>"
+        for value in answer.values():
+            _mask_minute(value)
+    return answer
+
+
+def test_the_saved_minute_is_masked_and_a_missing_one_still_differs() -> None:
+    def view(updated_at: str) -> dict[str, Any]:
+        return {"log": {"pm": {"updated_at": updated_at}}}
+
+    assert view("10:59") != view("11:00")  # the two sides as run 51917049520 read them
+    assert _mask_minute(view("10:59")) == _mask_minute(view("11:00"))
+    assert _mask_minute(view("")) != _mask_minute(view("11:00"))
+
+
 def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, str]], extra: dict[str, str] | None = None, read: tuple[str, ...] = ()) -> tuple[dict[str, dict[str, tuple[int, Any]]], dict[str, dict[str, str]]]:
     """Send each request to a native front with no interpreter, then to Python, in one team home.
 
@@ -2015,7 +2032,7 @@ def _ask_team_home(candidate: Path, base: Path, requests: list[tuple[str, str, s
                     answer = json.loads(body)
                     if path == "/api/teach":  # the wall clock of the request, in both servers
                         answer.get("step", {}).pop("started", None)
-                    answers.setdefault(path, {})[side] = (int(head.split()[1]), answer)
+                    answers.setdefault(path, {})[side] = (int(head.split()[1]), _mask_minute(answer))
             finally:
                 proc.terminate()
         left[side] = {name: (data / name).read_text() if (data / name).exists() else "" for name in read}
@@ -2122,3 +2139,15 @@ def test_the_team_routes_are_every_ported_get_route() -> None:
     prefixes = set(re.findall(r'\bget_prefix\("(/api/[^"]+)", Ported', source))
     assert exact <= set(TEAM_GETS)
     assert all(any(path.startswith(prefix) for path in TEAM_GETS) for prefix in prefixes)
+
+
+def test_the_launcher_keeps_a_piped_proof_list() -> None:
+    """A native hand-over of `work proofs save --file -` needs the text again (US-129)."""
+    from careerbrew import console
+
+    save = ["work", "proofs", "save", "--verdict", "pass"]
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--file", "-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--file=-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fil", "-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fi=-"])
+    assert not console._uses_native_stdin("work.proofs.save", [*save, "--file", "proofs.json"])

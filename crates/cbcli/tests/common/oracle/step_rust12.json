@@ -63,7 +63,7 @@
       },
       "start": "1b6683fcce96ed3260cb83b40a95ef031d2d97f5f93f37d1a571edfcb4d24f03"
     },
-    "card-decimal-id": {
+    "card-date-id": {
       "answer": {
         "code": 0,
         "events": [
@@ -72,11 +72,26 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
-          "learn/alpha/srs/decks/concepts.yaml 32 abecf5d094b7502d"
+          "learn/alpha/srs/decks/concepts.yaml 39 c2b0e54c7236233f"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "ce58bdf3ceb975247434f6dc4fe15e7bf8b9ae44d22cdd61b020e9b99c5b26ff"
+      "start": "6c867f52d533eb2eef318fa888f63451d4b0fc36529602c491df8e2bd51c7827"
+    },
+    "card-list-id": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 32 45997a396268292c"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "start": "f13a13b1a20451fef917940f3d808d3593e6e0659edab39730304eb13c780b5a"
     },
     "cards-empty-map": {
       "answer": {
@@ -91,22 +106,24 @@
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "0774b8a1af0bf082cd3985b87b7194bd54134ccb2a2efb588cb559f21c678a24"
+      "start": "9dd6348aae61c4a4379475885997ab001b84741d16c23768acb17aff0affa512"
     },
-    "concept-number-id": {
+    "cards-of-two-decks-due": {
       "answer": {
         "code": 0,
         "events": [
           "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          "learn/alpha/concepts.yaml 32 5e6b9d0393ce4aaa",
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 452 e5263a3fcad6f8ce",
+          "learn/alpha/srs/decks/concepts.yaml 32 abecf5d094b7502d",
+          "learn/alpha/srs/decks/more.yaml 49 90105ce95d83d529"
         ],
-        "stdout": "alpha: 0/1 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 3 due\n1 learn project(s).\n"
       },
-      "start": "c1b42e77464cddd19439fd36d2d04388ae0f5d976f59204d98d41a74d1d56fe8"
+      "start": "4e65831dcf2fe305debe86010bb3754ebf731c77ea411c38c46f2e4ff952726c"
     },
     "concepts-empty-map": {
       "answer": {
@@ -121,7 +138,7 @@
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "2a166cfa0a50c171ad78b59c98a85f2f71879ed6415a235009b2a30a3f452b7e"
+      "start": "d40879f76bd4730794c4e8a7014d133b71aaf120508549ff0a01ca2d0207f88a"
     },
     "damaged/cut-log": {
       "answer": true,
@@ -161,11 +178,12 @@
           "learn/Other/manifest.json 15 52cc8de056252c6d",
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/other/concepts.yaml 32 087fc5db882e0abc",
           "learn/other/manifest.json 15 52cc8de056252c6d"
         ],
-        "stdout": "Other: 0/0 mastered, 0 due\nalpha: 0/0 mastered, 0 due\nother: 0/0 mastered, 0 due\n3 learn project(s).\n"
+        "stdout": "Other: 0/1 mastered, 0 due\nalpha: 0/0 mastered, 0 due\nother: 0/1 mastered, 0 due\n3 learn project(s).\n"
       },
-      "start": "4e1b5c2451443475cd2f0325ebfb0f70376beaf10c5a0e063523a89d9c0447a4"
+      "start": "19c8fa41a9cc6431085e1ef8ecae7a7195c735185451e49e31cf739da9586bd4"
     },
     "learn_concepts_check_matches_python#1": {
       "args": [
@@ -2018,20 +2036,21 @@
       "served": true,
       "start": "ae71a3d0336ee829faf86f8bda30051ea9a5388a33fb51e8528ee0b35739989e"
     },
-    "levels-never-read": {
+    "level-not-reached": {
       "answer": {
         "code": 0,
         "events": [
           "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          "learn/alpha/concepts.yaml 32 087fc5db882e0abc",
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 138 045308025a4beff5",
+          "learn/alpha/log.jsonl 169 67d223f6872cfd59",
           "learn/alpha/manifest.json 637"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 1/1 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "b08358df9796ebef426f5fc3b3924b14041b00775fd4938121184b89031a8323"
+      "start": "88c481406c7925939d84a247e21892da9590f703213ffb1b82302cc6cb3e61a2"
     },
     "log-nan": {
       "answer": {
@@ -2041,14 +2060,14 @@
         ],
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 60 a216922da3ef33f4",
+          "learn/alpha/log.jsonl 41 1b3e30caf6b64691",
           "learn/alpha/manifest.json 637"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "b250aa8286f3d7533e5a84d9e257283337d51a146f09bd726a1c08d901d927ce"
+      "start": "ceb668700283913692dfea83910c918b270c85ca55af73cc4b2d014346d240e8"
     },
-    "log-null-concept": {
+    "log-number-and-null": {
       "answer": {
         "code": 0,
         "events": [
@@ -2056,29 +2075,126 @@
         ],
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 53 7f96fbac056e4365",
+          "learn/alpha/log.jsonl 169 9873d8367e0ec55d",
           "learn/alpha/manifest.json 637"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "6dbac5ba5ad6c3b09d17a705591acfc006b9a98831e4cb2501830f4e296f46ea"
+      "start": "9a86ce0c2c7202d5b5849ff5110f1f3beabce8c7925702965029eeba41b76749"
     },
-    "log-number-concept": {
+    "missed-review": {
       "answer": {
         "code": 0,
         "events": [
           "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          "learn/alpha/concepts.yaml 32 087fc5db882e0abc",
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 50 a74ea46dacb2bc6d",
+          "learn/alpha/log.jsonl 252 d2eada5c9eee6536",
           "learn/alpha/manifest.json 637"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/1 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "18d01adb13ef07525e2f74a14c62dda25edfbfa5237ea9449d3e5bd56e30a219"
+      "start": "c6e1f6d0748361db694a2af9203e034120fb25af01766b5db20879368a66942c"
     },
-    "retest-log-empty-map": {
+    "named/concepts.yaml/concepts: [{id: a}]\n": {
+      "answer": true,
+      "start": "dd5b91375dcb0afc31c2216a1a0221c060ca850215fa08d0fa45940c0489891d"
+    },
+    "named/concepts.yaml/concepts: null\n": {
+      "answer": true,
+      "start": "d247b83c0ff7612b700f3f74eeefdb279015f46824f767eb3f9744c8606d652d"
+    },
+    "named/deck-folder": {
+      "answer": true,
+      "start": "39775a9c535f9b9b4c6faed055bcbeaca55d235baf7daf7036f4fe5348c3c21f"
+    },
+    "named/log.jsonl/\n{\"mode\":\"quiz\"}\n": {
+      "answer": true,
+      "start": "a108d38fc2622903d862225f7254e8570495cb81463e20a0840d470da96a2171"
+    },
+    "named/log.jsonl/{\"concept\":\"a\",\"mode\":\"quiz\",\"result\":\"wrong\"}\n": {
+      "answer": true,
+      "start": "3511c49e9492f9063e0926f243ffd039311d62f7c94243a87201a5f8ee223300"
+    },
+    "named/manifest.json/{\"sources\": null}": {
+      "answer": true,
+      "start": "85a966b4b5eee91bfe4b04baf11beca48cd29d8ffc7e0e2b7b12a54d805ee9f0"
+    },
+    "named/model.json/": {
+      "answer": true,
+      "start": "679af0821389c31927ca3e07c6a492203541dc3b7b61073fcb37c9b463cb3007"
+    },
+    "named/model.json/{\"retest_log\": [{}]}": {
+      "answer": true,
+      "start": "cbe60caeebccc030fe6883ab70296ff0cc95ca4f4a146f12345ceffdef0ae269"
+    },
+    "named/model.json/{\"retests\": null}": {
+      "answer": true,
+      "start": "d6316bc3d86f57134bcb7cf448662336a48b5671f89b17ac30a8dbedd3c503e9"
+    },
+    "named/srs/card-reviews.jsonl/x\n": {
+      "answer": true,
+      "start": "93fc24fa2a81ac5cfca73b86577c1cae2964f74e51720c0fddec9b96d991e6a2"
+    },
+    "named/srs/card-state.json/[1]": {
+      "answer": true,
+      "start": "2e73f3fafd659407feed2ec7f57c4cf980a665d96e7d09036bd6755bd7010928"
+    },
+    "named/srs/decks/concepts.yaml/- one\n": {
+      "answer": true,
+      "start": "d3fd4cabff9c2570ec5a6d4eca627ca241104588b01cbda62a416134e2e26fd6"
+    },
+    "named/srs/decks/concepts.yaml/5\n": {
+      "answer": true,
+      "start": "66e27516103bfb232ebe464b7b705467363f9561b1e6ac2abc97c4ef6b79b997"
+    },
+    "named/srs/decks/concepts.yaml/cards: []\n# �\n": {
+      "answer": true,
+      "start": "c6bc0015737ab37ac693bf08521adcbcc19623cb076602155b92a476307763e4"
+    },
+    "named/srs/decks/concepts.yaml/cards: [words]\n": {
+      "answer": true,
+      "start": "c5ec4732295f9b2fa6b7623ce1df4f525bda0c048a20665497cefab759921c91"
+    },
+    "named/srs/decks/concepts.yaml/cards: [{id: one, topic: [a]}]\n": {
+      "answer": true,
+      "start": "959ae7e26bb4df0005ae84aefd4664b236246ddc86fad205b99f692ac80b6267"
+    },
+    "named/srs/decks/concepts.yaml/cards: [{id: one}]\n": {
+      "answer": true,
+      "start": "553e2d5577f939b370312852a5c801cfcf95ae4e68fa57c3c09d1e79d1372159"
+    },
+    "named/srs/decks/concepts.yaml/cards: [{topic: core}]\n": {
+      "answer": true,
+      "start": "31fd81e138e49da9fff5bc4f72da98b0f3d72ba9311cba6f0629e60ebbc6c473"
+    },
+    "named/srs/decks/concepts.yaml/cards: null\n": {
+      "answer": true,
+      "start": "65b5e02ba540684889070f40a36617c1035c518997546f078ab6cacf860c03e1"
+    },
+    "named/srs/decks/concepts.yaml/cards: words\n": {
+      "answer": true,
+      "start": "717b276f3dfaffd44b137de6bc9705bdbe962daede8fc4fe6007c665b22bbf73"
+    },
+    "number-ids": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 55 32363741cbe32d0f",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 170 a5694ad2b7ae89c8",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "alpha: 1/2 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "start": "e16693a8635549588204bd433917d041e5b07ee426c1e5f05e27cbc7a1d180f7"
+    },
+    "replaced-card-without-a-topic": {
       "answer": {
         "code": 0,
         "events": [
@@ -2087,41 +2203,28 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 18 e60205e27419c7f7"
+          "learn/alpha/srs/decks/concepts.yaml 42 ffe94c74ca652d58",
+          "learn/alpha/srs/decks/more.yaml 50 0421a27a5cd1ad8a"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "166c71864682f064af86dd5ee69c3a5a8b0ba4a253e46e9d298ede3f4f74ee89"
+      "start": "cb069af5094238b0fa00f6f93d0dd970bb7a2ff3cfad7c150e30860ab276c063"
     },
-    "retest-number-kind": {
+    "retests": {
       "answer": {
         "code": 0,
         "events": [
           "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
+          "learn/alpha/concepts.yaml 32 087fc5db882e0abc",
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 29 01a70b094a8a5c5c"
+          "learn/alpha/model.json 157 62a6fd2c43f5bbeb"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/1 mastered, 1 due\n1 learn project(s).\n"
       },
-      "start": "f0fa48fcb256b08b861c86850f9743722f95c714495737edb546ac3ddc028e61"
-    },
-    "second-deck": {
-      "answer": {
-        "code": 0,
-        "events": [
-          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/srs/decks/more.yaml 10 ef1b0d6d7bbba634"
-        ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
-      },
-      "start": "c1f8d882335ceca0431b2c5ffc0f0502ef933a3497767b609e321f6583f07f21"
+      "start": "a0e2bdd26edb1d25d91deefc7967c9cbe5646864ef2f43f651e1908c54f3481a"
     },
     "setup/a_bad_concepts_file_gives_a_different_check#0": {
       "answer": {
@@ -2689,7 +2792,7 @@
           "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "start": "cdd6c1a8bb4d84efa3c99c7952b0a689f8e1ea1ace96a4fb803d411786cd92a3"
+      "start": "c8fb0e43e95e69f00582ea416bf1076300d0cab1172df1a4743a58bf8f7398ed"
     },
     "setup/learn_list_matches_python#1": {
       "answer": {
@@ -3072,6 +3175,33 @@
         }
       },
       "start": "9c472a48b4f342aa0b82ee9845e4b50743630021d46cc81d4b61f435c9c247d6"
+    },
+    "setup/learn_list_serves_odd_forms_as_python_does#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "cdd6c1a8bb4d84efa3c99c7952b0a689f8e1ea1ace96a4fb803d411786cd92a3"
     },
     "setup/learn_note_matches_python#0": {
       "answer": {
@@ -4373,7 +4503,7 @@
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "957e0d127e2125f5b7df636287565b082fed39025d753972678c05c066649924"
+      "start": "72f5dc2a8d5580e0e914e76ae62fd3b88f014d45f018949386031e9347c2079f"
     },
     "tour_approve_and_export_refuse_what_they_cannot_repeat#0": {
       "args": [

@@ -1,6 +1,8 @@
 //! The `careerbrew-depvec` binary: it answers a known set and refuses an
 //! unknown one.
-use std::process::Command;
+use std::fs::{File, TryLockError};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
 
 const DEPVEC: &str = env!("CARGO_BIN_EXE_careerbrew-depvec");
 
@@ -41,4 +43,76 @@ fn a_known_set_answers_every_vector() {
 #[test]
 fn an_unknown_set_is_refused() {
     assert_eq!(run("no-such-set").status.code(), Some(2));
+}
+
+/// A lock file in its own folder, open in this process.
+fn lock_file(name: &str) -> (std::path::PathBuf, File) {
+    let path = tempfile_dir(name).join("case.lock");
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    (path, file)
+}
+
+/// The other process tries the lock once.
+fn probe(path: &std::path::Path, mode: &str) -> String {
+    let output = Command::new(DEPVEC)
+        .arg("lock-peer")
+        .arg(path)
+        .args([mode, "probe"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn the_peer_sees_a_lock_held_here() {
+    let (path, file) = lock_file("held-here");
+    file.lock().unwrap();
+    assert_eq!(probe(&path, "exclusive"), "0");
+    assert_eq!(probe(&path, "shared"), "0");
+    file.unlock().unwrap();
+    assert_eq!(probe(&path, "exclusive"), "1");
+    file.lock_shared().unwrap();
+    assert_eq!(probe(&path, "shared"), "1");
+    assert_eq!(probe(&path, "exclusive"), "0");
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_lock_held_by_the_peer_is_seen_here_until_it_is_released() {
+    for mode in ["exclusive", "shared"] {
+        let (path, file) = lock_file(&format!("held-there-{mode}"));
+        let mut peer = Command::new(DEPVEC)
+            .arg("lock-peer")
+            .arg(&path)
+            .args([mode, "hold"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = peer.stdin.take().unwrap();
+        let mut output = BufReader::new(peer.stdout.take().unwrap()).lines();
+        let mut word = || output.next().unwrap().unwrap();
+        assert_eq!(word(), "ready");
+        assert!(matches!(file.try_lock(), Err(TryLockError::WouldBlock)));
+        match mode {
+            "shared" => file.try_lock_shared().unwrap(),
+            _ => assert!(matches!(
+                file.try_lock_shared(),
+                Err(TryLockError::WouldBlock)
+            )),
+        }
+        file.unlock().unwrap();
+        writeln!(input).unwrap();
+        assert_eq!(word(), "released");
+        file.try_lock().unwrap();
+        writeln!(input).unwrap();
+        assert!(peer.wait().unwrap().success());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 }

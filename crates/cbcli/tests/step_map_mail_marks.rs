@@ -453,6 +453,25 @@ fn three_marks() -> Home {
     home
 }
 
+/// The feed rules `day inbox` proposes.
+fn inbox_rules(home: &Home) -> Vec<Value> {
+    home.ok(&["day", "inbox"]);
+    let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let items = inbox["items"].as_array().unwrap().iter();
+    items
+        .filter(|item| item["kind"] == "feed-rule")
+        .cloned()
+        .collect()
+}
+
+/// Accepts the one feed rule `day inbox` proposes; returns the item.
+fn accept_from_inbox(home: &Home) -> Value {
+    let found = inbox_rules(home);
+    assert_eq!(found.len(), 1, "{found:?}");
+    home.ok(&["day", "accept", found[0]["id"].as_str().unwrap()]);
+    found[0].clone()
+}
+
 /// Saves the one proposal as an open inbox item and accepts it with the
 /// program; returns the item.
 fn accept(home: &Home) -> Value {
@@ -485,9 +504,9 @@ fn three_marks_in_one_channel_propose_an_fyi_rule_and_two_do_not() {
     let home = asks_home();
     mark(&home, "slack:C1:0", "not-ask");
     mark(&home, "slack:C1:1", "not-ask");
-    assert!(proposals(&home, &[]).is_empty());
+    assert_eq!(inbox_rules(&home), [] as [Value; 0]);
     mark(&home, "slack:C1:2", "not-ask");
-    let item = accept(&home);
+    let item = accept_from_inbox(&home);
     assert_eq!(
         item["text"],
         "Treat slack messages from #release-bot as fyi, not asks"
@@ -555,13 +574,8 @@ fn three_personal_marks_from_one_sender_propose_a_personal_rule() {
     for n in 1..4 {
         mark(&home, &format!("slack:D9:{n}"), "personal");
     }
-    let found = proposals(&home, &[]);
-    assert_eq!(found.len(), 1);
-    assert_eq!(
-        (found[0].kind, found[0].field, found[0].value.as_str()),
-        ("personal", "from", "pat")
-    );
-    let item = accept(&home);
+    let item = accept_from_inbox(&home);
+    assert_eq!(item["data"]["rule"]["name"], "personal-from-pat");
     assert_eq!(
         item["data"]["rule"]["when"],
         json!({"source": "slack", "from": "pat"})
@@ -902,6 +916,11 @@ fn a_sessions_steps_are_agent_events_under_its_project() {
     says(&shown, &["\"run\": \"sess-b\"", "\"project\": \"billing\""]);
     let both = "work agent event billing-bot x --session sess-b --project ledger";
     says(&on(&home, both, 2), &["leave out --run and --project"]);
+    let unknown = "work agent event billing-bot x --session no-such";
+    says(&on(&home, unknown, 2), &["no open session"]);
+    let groups = agents_view(&home);
+    assert_eq!(groups["groups"][0]["project"], "billing", "{groups}");
+    assert_eq!(groups["groups"][0]["runs"][0]["run"], "sess-b", "{groups}");
 }
 
 #[test]
@@ -990,12 +1009,46 @@ fn bad_claims_are_refused_with_the_fix() {
         &on(&home, &format!("{take} sess-none"), 2),
         &["no open session"],
     );
+    let spaces = "work claim take thread~with~spaces --session sess-1";
+    says(&on(&home, spaces, 2), &["uses:"]);
     for minutes in ["1000", "0"] {
         let line = format!("{take} sess-1 --minutes {minutes}");
         says(&on(&home, &line, 2), &["1 to 480"]);
     }
     let claims = on(&home, "work claim list --json", 0);
     assert!(!claims.contains("until"), "nothing is saved: {claims}");
+}
+
+/// Work's Agent activity, `GET /api/agents`. Only this test sets this
+/// process's environment; every other one gives its own to a command.
+fn agents_view(home: &Home) -> Value {
+    for (name, value) in [
+        ("HOME", home.dir.path().to_path_buf()),
+        ("CAREERBREW_HOME", home.dir.path().join("data")),
+        ("CAREERBREW_NOW", PathBuf::from(NINE)),
+    ] {
+        std::env::set_var(name, value);
+    }
+    let state = careerbrew_web::server::State::new(
+        careerbrew_vault::transfer::Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
+    );
+    let request = careerbrew_web::http::Request {
+        method: "GET".into(),
+        target: "/api/agents".into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    let careerbrew_web::server::Outcome::Answer(reply) = state.handle(&request, b"") else {
+        panic!("/api/agents handed over");
+    };
+    assert_eq!(reply.status, 200);
+    serde_json::from_slice(&reply.body).unwrap()
 }
 
 #[test]

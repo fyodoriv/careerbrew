@@ -4,6 +4,8 @@
 mod port_home;
 
 use careerbrew_vault::synthetic_transfer::write_legacy_fixture;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
 use port_home::Home;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -992,10 +994,68 @@ fn a_restore_takes_a_long_file_name_and_names_what_a_stopped_one_left() {
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&used.join(&long)), "made-up\n");
     assert!(
-        out.contains("left by a stopped restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
+        out.contains("temp file of another restore") && out.contains(".restore.123.0a1b2c3d.tmp"),
         "{out}"
     );
     assert_eq!(text(&left), "half\n");
+}
+
+/// Only the device and inode comparison sees a bind mount: its text names
+/// another folder. A mount needs root, which the hosted runner gives.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restore_refuses_a_bind_mount_of_the_data_folder() {
+    struct Mounted(PathBuf);
+    impl Drop for Mounted {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("sudo")
+                .args(["-n", "umount"])
+                .arg(&self.0)
+                .status();
+        }
+    }
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    from.write("work/note.md", "live\n");
+    let bound = from.base.join("bound");
+    std::fs::create_dir_all(&bound).unwrap();
+    let mounted = std::process::Command::new("sudo")
+        .args(["-n", "mount", "--bind"])
+        .arg(&from.data)
+        .arg(&bound)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !mounted {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "the runner must allow the bind mount"
+        );
+        return;
+    }
+    let _mounted = Mounted(bound.clone());
+    for folder in [bound.clone(), bound.join("work")] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &folder);
+        assert!(
+            code != 0 && out.contains("outside the active vault"),
+            "{folder:?}: {code} {out}"
+        );
+        assert_eq!(from.read("work/note.md"), "live\n");
+    }
+}
+
+/// A Mac reads another letter case as the same folder; the notice still shows.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_leftover_is_named_under_another_letter_case() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    std::fs::create_dir_all(from.base.join("used/work")).unwrap();
+    std::fs::write(
+        from.base.join("used/work/.restore.123.0a1b2c3d.tmp"),
+        "half\n",
+    )
+    .unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &from.base.join("USED"));
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("temp file of another restore"), "{out}");
 }
 
 #[test]
@@ -1103,6 +1163,62 @@ fn a_corporate_machine_saves_no_job_hunt_goal() {
     let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
     let (code, out) = said(&home, &OWNER, &set);
     assert_eq!(code, 0, "{out}");
+}
+
+/// `POST /api/goals` writes a goal or a queue. The same body is saved on a
+/// personal machine and is not saved on a work machine. No company: a company
+/// goal leaves the native front on every machine.
+#[test]
+fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
+    const PERSONAL: (&str, &str) = ("machine.yaml", "role: personal\nlabel: synthetic\n");
+    std::env::set_var("CAREERBREW_TEST_OWNER", "1");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    for (machine, saved) in [(PERSONAL, true), (CORPORATE, false)] {
+        for kind in ["interview", "job-search"] {
+            for field in ["queue", "upcoming"] {
+                let goals = "queue:\n- {id: topic, kind: learn, title: Made-up topic}\n";
+                let home = Home::new(&[QUIET, machine, ("goals.yaml", goals)]);
+                let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
+                std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+                let goal = json!({"kind": kind, "title": "Made-up loop"});
+                let value = if field == "queue" {
+                    json!([goal])
+                } else {
+                    goal
+                };
+                let body = json!({ field: value }).to_string();
+                let request = Request {
+                    method: "POST".into(),
+                    target: "/api/goals".into(),
+                    headers: vec![
+                        ("Host".into(), "127.0.0.1:4173".into()),
+                        ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                        ("Content-Length".into(), body.len().to_string()),
+                    ],
+                    http09: false,
+                };
+                let case = format!("{kind} {field} saved={saved}");
+                let Outcome::Answer(response) = home.front(NOW).handle(&request, body.as_bytes())
+                else {
+                    panic!("{case}: handed over");
+                };
+                let answer = String::from_utf8(response.body).unwrap();
+                let after = std::fs::read(home.data.join("goals.yaml")).unwrap();
+                if saved {
+                    assert_eq!(response.status, 200, "{case}: {answer}");
+                    assert_ne!(after, before, "{case}");
+                } else {
+                    assert_eq!(response.status, 400, "{case}: {answer}");
+                    assert!(
+                        answer.contains("Set them on your personal machine"),
+                        "{case}: {answer}"
+                    );
+                    assert_eq!(after, before, "{case}");
+                    assert!(!home.data.join("day").exists(), "{case}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

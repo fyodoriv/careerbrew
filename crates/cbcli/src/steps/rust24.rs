@@ -435,8 +435,8 @@ fn digits(text: &str, lo: u32, hi: u32) -> bool {
 }
 
 /// A `CAREERBREW_NOW` that `datetime.fromisoformat` reads for sure:
-/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` (days up to 28, so every month has it). The
-/// shared clock has added the seconds to a pin to the minute.
+/// `YYYY-MM-DDTHH:MM:SS[+HH:MM]` on a day of the calendar. The shared clock
+/// has added the seconds to a pin to the minute.
 fn simple_now(text: &str) -> bool {
     if !text.is_ascii() {
         return false;
@@ -463,7 +463,13 @@ fn simple_now(text: &str) -> bool {
         && b[13] == b':'
         && digits(&stamp[..4], 1, 9999)
         && digits(&stamp[5..7], 1, 12)
-        && digits(&stamp[8..10], 1, 28)
+        && digits(&stamp[8..10], 1, 31)
+        && civil_days(
+            stamp[..4].parse().unwrap_or(0),
+            stamp[5..7].parse().unwrap_or(0),
+            stamp[8..10].parse().unwrap_or(0),
+        )
+        .is_some()
         && digits(&stamp[11..13], 0, 23)
         && digits(&stamp[14..16], 0, 59)
 }
@@ -3285,11 +3291,6 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             links
         };
         let errors = graph_messages(&every)?;
-        if errors.iter().any(|error| {
-            error.contains("parents loop:") || error.ends_with("a project cannot be its own parent")
-        }) {
-            return None;
-        }
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
         }
@@ -4385,7 +4386,14 @@ fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     plain_rows(&rows)?;
-    publish_write(args, ctx, &store, &rows, file)
+    let mut outcome = publish_write(args, ctx, &store, &rows, file)?;
+    if careerbrew_tutor::public::application_log_unreadable(&ctx.root) {
+        outcome.stderr.insert_str(
+            0,
+            "Warning: application log unreadable. Skipped the applied-company check.\n",
+        );
+    }
+    Some(outcome)
 }
 
 // ---------- wave 7: work project add errors ----------
@@ -7874,7 +7882,7 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     };
     let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     // PyYAML and yaml-rust2 disagree on which characters end a comment.
-    if text.contains("<<") || text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+    if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return None;
     }
     // The ordinary store reader keeps the last duplicate. Require a

@@ -93,6 +93,9 @@ NATIVE_STDIN = {
 def _uses_native_stdin(name: str, rest: list[str]) -> bool:
     if name == "day.sessions-page":
         return not any(arg.startswith("--s") for arg in rest)
+    if name == "work.proofs.save":  # kept here, so a hand-over still gives Python the proof list
+        pairs = [*(arg.split("=", 1) for arg in rest if "=" in arg), *zip(rest, rest[1:], strict=False)]
+        return any(len(flag) > 2 and "--file".startswith(flag) and value == "-" for flag, value in pairs)
     if name not in NATIVE_STDIN:
         return False
     depth, flags, stdin_flag, position = NATIVE_STDIN[name]
@@ -191,8 +194,6 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
         if prefix and not any(key.startswith(prefix + ".") for key in routes):
             return None
         name = "actions"
-    if name == "day.start" and ("--update-only" in rest or "--force" in rest):
-        return None  # All launcher invocations share the Python refresh stamp and lock.
     override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()
     if (override if override in ("native", "python") else routes[name]) != "native":
         return None
@@ -210,7 +211,7 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     # Keep real terminal streams for confirmation and keep pairing keys out of captured output.
     confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
     connect_terminal = name == "connect" and ((sys.stdin is not None and sys.stdin.isatty()) or (rest[1:2] == ["outlook"] and sys.stdout.isatty()))
-    if name in NATIVE_HANDOFF or confirm_promise or connect_terminal or (name == "pair.init" and sys.stdout.isatty()) or (name == "prep.check" and sys.stdin is not None and sys.stdin.isatty()):
+    if name in NATIVE_HANDOFF or "--update-only" in rest or confirm_promise or connect_terminal or (name == "pair.init" and sys.stdout.isatty()) or (name == "prep.check" and sys.stdin is not None and sys.stdin.isatty()):
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

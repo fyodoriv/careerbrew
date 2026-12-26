@@ -637,15 +637,14 @@ fn lacks_parts(data: &Canon) -> bool {
 }
 
 /// True when PyYAML could read `text` in a way this module does not model:
-/// anchors and aliases (shared objects dump with `&id001`), tags, merge
-/// keys, directives, complex keys, a BOM or a carriage return.
+/// anchors and aliases (shared objects dump with `&id001`), tags,
+/// directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
     static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
     });
     text.contains(['\r', '\u{feff}'])
         || SPECIAL_TOKEN.is_match(text)
-        || text.contains("<<")
         || text.lines().any(|line| {
             let line = line.trim_start();
             line.starts_with('%') || line.starts_with('?')
@@ -693,7 +692,7 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if odd_yaml(&text) {
         return None;
     }
-    let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    let data = careerbrew_vault::pyyaml_read::read(&text).ok()?;
     if lacks_parts(&data) {
         return refused();
     }
@@ -1137,6 +1136,13 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .into_iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
+    let names = stdin_names(args);
+    // Two names share one input and the first read spends it, so Python takes
+    // the call before any read.
+    if streams < 2 && names.len() > 1 {
+        return None;
+    }
+    let stream = stdin_input(args, &names);
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1147,7 +1153,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         )
     } else {
         let mut bytes = Vec::new();
-        let input = if streams == 1 {
+        let input = if let Some(key) = stream {
             use std::io::Read;
             if std::io::stdin().read_to_end(&mut bytes).is_err() {
                 return super::said(
@@ -1159,14 +1165,26 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     super::Said::One,
                 );
             }
-            Some(bytes.as_slice())
+            Some((key, bytes.as_slice()))
         } else {
             None
         };
+        if notes_without_rows(args, ctx, input) {
+            super::rust04::error_row(ctx, "work.standup", "standuperror");
+            return Some(Outcome {
+                stdout: super::say_text(
+                    "error: no rows to report on yet (fix: pass them with --rows first)",
+                    terms,
+                ),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
             None if input.is_some() && !careerbrew_vault::write_mark::started() => {
-                return standup_handover(args, ctx, terms, &bytes);
+                return standup_handover(args, ctx, terms, input?);
             }
             None => return None,
         }
@@ -1197,8 +1215,70 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+/// The paths that name standard input. Only Linux has `/proc`: elsewhere
+/// Python reports a missing file for it.
+#[cfg(target_os = "linux")]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+#[cfg(not(target_os = "linux"))]
+const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
+
+/// The inputs that name standard input, as `-` or as a path.
+fn stdin_names(args: &Parsed) -> Vec<&'static str> {
+    ["rows", "talk", "extra", "proof"]
+        .into_iter()
+        .filter(|key| {
+            args.text(key)
+                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
+        })
+        .collect()
+}
+
+/// The one input to read from standard input: `-`, or else a path that names a
+/// file redirected to it. Such a file is read once, as `-` is, so a hand-over
+/// gets the same bytes (macOS shares its offset, #2529). A pipe named by a path
+/// stays unread, for Python.
+fn stdin_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
+    let &[key, ..] = names else {
+        return None;
+    };
+    let name = args.text(key)?;
+    (name == "-" || std::fs::metadata(name).is_ok_and(|file| file.is_file())).then_some(key)
+}
+
+/// Python's `save_notes` refuses notes for rows that were never saved. It
+/// reads the files and the window first, so those must pass here too.
+fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) -> bool {
+    let notes: Vec<(&str, &str)> = ["talk", "extra", "proof"]
+        .into_iter()
+        .filter_map(|key| Some((key, given(args, key)?)))
+        .collect();
+    given(args, "rows").is_none()
+        && !notes.is_empty()
+        && assembly::cfg(&ctx.root)
+            .and_then(|cfg| assembly::window(&ctx.root, &cfg))
+            .is_some()
+        && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
+            .is_ok_and(|saved| saved.is_null())
+        && notes.iter().all(|(key, name)| {
+            if let Some((_, bytes)) = stdin.filter(|(stream, _)| stream == key) {
+                return std::str::from_utf8(bytes).is_ok();
+            }
+            crate::events::expand_user(name, std::env::var("HOME").ok())
+                // A named pipe stays unread, for Python.
+                .is_some_and(|path| {
+                    std::fs::metadata(&path).is_ok_and(|file| file.is_file())
+                        && std::fs::read_to_string(path).is_ok()
+                })
+        })
+}
+
 /// Replay a consumed stream only when the native report has written nothing.
-fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) -> Option<Outcome> {
+fn standup_handover(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    (stream, input): (&str, &[u8]),
+) -> Option<Outcome> {
     use std::io::ErrorKind;
     use std::process::{Command, Stdio};
 
@@ -1213,6 +1293,7 @@ fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) ->
             ("proof", "--proof"),
         ] {
             if let Some(text) = given(args, key) {
+                let text = if key == stream { "-" } else { text };
                 command.arg(format!("{flag}={text}"));
             }
         }
@@ -1261,7 +1342,7 @@ fn standup_report(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    stdin: Option<&[u8]>,
+    stdin: Option<(&str, &[u8])>,
 ) -> Option<(String, i32, usize)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
@@ -1271,8 +1352,9 @@ fn standup_report(
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            let text = if name == "-" {
-                std::str::from_utf8(stdin?)
+            let piped = stdin.filter(|(stream, _)| *stream == key);
+            let text = if name == "-" || piped.is_some() {
+                std::str::from_utf8(piped?.1)
                     .ok()?
                     .replace("\r\n", "\n")
                     .replace('\r', "\n")
@@ -1324,7 +1406,7 @@ fn standup_report(
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
     let window = when::iso(&w.range.start);
     if save_notes && rows.is_none() {
-        return crate::handover::blame("No standup rows are saved yet");
+        return None;
     }
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)

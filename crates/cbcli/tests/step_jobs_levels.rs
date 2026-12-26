@@ -628,16 +628,18 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
     );
 }
 
-/// Python reads a lone surrogate and prints "0 companies", so the run is its.
+/// A fetch beside a lone surrogate would rewrite the file, and a list that
+/// holds one prints with `repr`: both are Python's.
 #[test]
-fn a_saved_file_only_python_holds_is_left_to_it_before_any_request() {
+fn a_lone_surrogate_that_native_does_not_serve_is_left_to_python() {
     let (url, seen) = server(200, bands());
     let home = home("levels-surrogate", &url, &[PLAIN]);
     put_bands(&home, r#"{"a":"\ud800"}"#);
-    for args in [&[][..], &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]] {
-        let (code, said) = silent(&home, args);
-        assert_eq!(code, 64, "{said}");
-    }
+    let (code, said) = silent(&home, &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]);
+    assert_eq!(code, 64, "{said}");
+    put_bands(&home, r#"{"a":{"location":["\ud800"],"levels":[]}}"#);
+    let (code, said) = silent(&home, &[]);
+    assert_eq!(code, 64, "{said}");
     assert!(seen.lock().unwrap().is_empty());
 }
 
