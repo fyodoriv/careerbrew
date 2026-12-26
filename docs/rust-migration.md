@@ -7518,7 +7518,7 @@ They also check the existing plugin path and the two shell warnings.
   the Python tests and group the gaps by risk for later ports.
 - **Anchor**: Feathers (2004), [Working Effectively with Legacy Code](https://www.oreilly.com/library/view/working-effectively-with/0131177052/).
 
-The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
+The [unit test map](plans/unit-test-map.csv) covers all tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
 index has exactly one row and each row names an indexed file. Each name in
@@ -7593,6 +7593,17 @@ Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
+
+#### Retire covered Python tests (#2276)
+
+- **Hypothesis**: Removing duplicate tests leaves the same behaviour checked by Rust.
+- **Measurement**: Run `git ls-files '*.py' | wc -l`, compare 30 random
+  proof rows with the assertions in both languages and check hosted Linux CI.
+- **Success**: At least 60 fewer files than the original 392 across all batches,
+  at most 2 wrong rows in 30 and a green hosted gate.
+- **Pivot**: If more than 2 rows are wrong, delete nothing and report the gaps.
+  Keep any file with a disputed proof or a caller outside normal pytest collection.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 #### Developer tool parity
 
