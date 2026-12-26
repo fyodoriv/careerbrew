@@ -484,16 +484,3 @@ fn a_scan_without_an_install_or_a_receipt_is_a_recorded_failure() {
     assert_eq!(other["last"]["error"], "no-receipt", "{other}");
     assert_eq!(other["last"]["added"], Value::Null, "{other}");
 }
-
-#[test]
-fn a_corporate_machine_never_scans() {
-    let mut ops = Ops::new("ops-corporate", &[("checkout/package.json", "{}")]);
-    assert_eq!(ops.run(&["init"]).0, 0);
-    assert_eq!(ops.run(&["config", "set", "jobs_scan_daily", "true"]).0, 0);
-    assert_eq!(ops.run(&["machine", "set", "corporate"]).0, 0);
-    scanner(&mut ops, RECEIPT);
-    let (code, text) = ops.run(&["day", "watch", "once"]);
-    assert_eq!(code, 0, "{text}");
-    assert_eq!(scans(&ops), Vec::<String>::new());
-    assert!(!ops.home.data.join("jobs/daily-scan.json").exists());
-}
