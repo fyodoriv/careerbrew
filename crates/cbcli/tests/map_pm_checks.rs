@@ -197,6 +197,9 @@ fn a_closed_api_pull_request_needs_merge_evidence_in_the_pm_update() {
         let (code, out, err) =
             home.run_with(NOW, &envs, &["__day-watch", "--interval=1", "--turns=1"]);
         assert_eq!(code, 0, "{out}{err}");
+        let line = ["day", "send", "--text", "shop: Build sample dashboard."];
+        let (code, out, err) = home.run_with(NOW, &envs, &line);
+        assert_eq!(code, 2, "{state}: {out}{err}");
         let shown: Value =
             serde_json::from_str(&home.read(&format!("day/pm-shown-{DAY}.json"))).unwrap();
         let lines: Vec<_> = shown["shown"]

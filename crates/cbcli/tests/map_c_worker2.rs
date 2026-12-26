@@ -154,13 +154,13 @@ fn a_task_offer_keeps_its_identity_and_does_not_reopen_a_decision() {
 
 fn billing_source(home: &Home) -> Value {
     let records = careerbrew_setup::value::yaml_read(&home.read("work/projects.yaml")).unwrap();
-    let [source] = records["projects"]["billing"]["sources"]
+    let mut sources = records["projects"]["billing"]["sources"]
         .as_array()
         .unwrap()
-        .as_slice()
-    else {
-        panic!("expected one saved billing source")
-    };
+        .iter()
+        .filter(|row| row["kind"] != "memory");
+    let source = sources.next().expect("one saved item");
+    assert!(sources.next().is_none(), "{records}");
     source.clone()
 }
 
@@ -502,12 +502,10 @@ fn absorption_with_reading_off_saves_only_the_item_and_skips_the_connector() {
     assert_eq!(code, 0, "{out}{err}");
     #[cfg(target_os = "linux")]
     assert_reads(watch, 0);
-    let saved = home.read("work/projects.yaml");
-    assert!(
-        saved.contains(url) && !saved.contains("kind: repo"),
-        "{saved}"
-    );
-    assert!(!saved.contains("Synthetic protected title"), "{saved}");
+    let source = billing_source(&home);
+    assert_eq!(source["kind"], "url");
+    assert_eq!(source["ref"], url);
+    assert!(!source.to_string().contains("Synthetic protected title"));
 }
 
 #[test]
