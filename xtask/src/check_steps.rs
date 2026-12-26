@@ -434,6 +434,16 @@ fn rust_group(group: &str) -> bool {
                 && run(
                     "cargo",
                     &[
+                        "build",
+                        "-p",
+                        "careerbrew-cli",
+                        "--bin",
+                        "careerbrew-native",
+                    ],
+                )
+                && run(
+                    "cargo",
+                    &[
                         "test",
                         "--workspace",
                         "--exclude",
@@ -457,7 +467,18 @@ fn rust_group(group: &str) -> bool {
                 args.push("--skip");
             }
             args.push("new_user");
-            run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"]) && run("cargo", &args)
+            run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"])
+                && run(
+                    "cargo",
+                    &[
+                        "build",
+                        "-p",
+                        "careerbrew-cli",
+                        "--bin",
+                        "careerbrew-native",
+                    ],
+                )
+                && run("cargo", &args)
         }
         _ => {
             eprintln!("Unknown RUST_TEST_GROUP");
