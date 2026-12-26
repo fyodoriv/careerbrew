@@ -83,6 +83,16 @@ pub fn is_digit(c: char) -> bool {
     in_ranges(tables::DIGIT, c)
 }
 
+/// The value of a Unicode decimal digit. Each table range starts at a zero and
+/// holds whole runs of ten.
+pub fn decimal_value(c: char) -> Option<u32> {
+    let n = u32::from(c);
+    tables::DECIMAL
+        .iter()
+        .find(|(low, high)| (*low..=*high).contains(&n))
+        .map(|(low, _)| (n - low) % 10)
+}
+
 /// `re` `\d` in a str pattern for one char.
 pub fn is_decimal(c: char) -> bool {
     in_ranges(tables::DECIMAL, c)
