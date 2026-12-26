@@ -1012,7 +1012,11 @@ fn session_questions_land_in_the_one_batched_ask() {
     );
     on(&home, &ask, 0);
     std::fs::remove_file(&marker).unwrap();
-    on(&home, "day question add /careerbrew A~main-session~ask", 0);
+    on(
+        &home,
+        "day question add /careerbrew A~main-session~ask --recheck true",
+        0,
+    );
     let got = json_of(&home, NINE, "day question recheck --json");
     let steps = |key: &str| -> Vec<&str> {
         let rows = got[key].as_array().unwrap().iter();
@@ -1037,7 +1041,7 @@ fn a_session_ask_keeps_the_day_files_other_keys() {
     );
     let day = || -> Value { serde_json::from_str(&home.read("day/work-2026-10-28.json")).unwrap() };
     let before = day();
-    assert!(!before["rows"].as_object().unwrap().is_empty(), "{before}");
+    assert!(!before["rows"].as_array().unwrap().is_empty(), "{before}");
     open(&home, "billing", "sess-k");
     on(&home, "work session ask sess-k kept? --recheck true", 0);
     let after = day();
