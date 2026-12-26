@@ -403,7 +403,8 @@ exec "$REAL_GIT" "$@"
             .unwrap();
     let index = parent.join(".git/index");
     let git_dir = parent.join(".git");
-    let cli = Path::new(ROOT).join(".venv/bin/careerbrew");
+    // `scripts/check.sh` builds it beside this crate's programs before these tests.
+    let cli = Path::new(env!("CARGO_BIN_EXE_eval-cases")).with_file_name("careerbrew-native");
     let out = run_with_env(
         root,
         root,

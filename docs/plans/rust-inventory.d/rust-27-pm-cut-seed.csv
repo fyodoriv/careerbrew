@@ -1,2 +1,4 @@
 crates/day/src/bin/pm-cut-seed.rs,keep-native,rust-00,Seed an owned encrypted US-59 editor world and launch the app
 crates/day/tests/pm_cut_seed.rs,keep-native,rust-00,Check US-59 draft parity and fixture ownership refusals
+xtask/tests/pm_cut_seed_app.rs,keep-native,rust-00,Check US-59 draft parity with the release program
+xtask/src/native_program.rs,keep-native,rust-00,Check the program that a seed or server helper starts

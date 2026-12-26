@@ -1,5 +1,71 @@
 {
   "cases": {
+    "a_proofs_file_with_nan_is_refused#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "NaN",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
+    "a_proofs_file_with_nan_is_refused#1": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "Infinity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
+    "a_proofs_file_with_nan_is_refused#2": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "-Infinity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "5ed95d3e2cbe048ce263eb9c4b55f2360b06c914f71d894a7f9f4b10aa970063"
+    },
     "proof_corrections_are_refused_by_name#0": {
       "args": [
         "work",
@@ -492,6 +558,30 @@
         "proofs",
         "save",
         "--file",
+        "<root>/dateclaim.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "dateclaim.yaml",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 1: a proof needs a claim (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "58381715a5348d561b72f7fee06edb20fde748ffbb4397c9aeeb45759519d642"
+    },
+    "proof_files_are_read_as_python_reads_them#11": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
         "<root>/surrogate.json",
         "--verdict",
         "pass"
@@ -510,7 +600,7 @@
       "served": true,
       "start": "462eeb29b0276501eb11dcadd9c4dfb964ab6fe4d9ab0af27e681c624058d0a8"
     },
-    "proof_files_are_read_as_python_reads_them#11": {
+    "proof_files_are_read_as_python_reads_them#12": {
       "args": [
         "work",
         "proofs",
@@ -534,7 +624,88 @@
       "served": false,
       "start": "a7eec05a5fbeead16fe1d56654ef84f7f2d7f1d535203e17727e1ec0fe739a14"
     },
-    "proof_files_are_read_as_python_reads_them#12": {
+    "proof_files_are_read_as_python_reads_them#13": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/timed.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "timed.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 386 ac3c596a2379c912"
+        ],
+        "stdout": "proofs saved: 1 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": false,
+      "start": "9ff2bc25bbc202f704012ec02f35f83623b24a8c5c8f1741cf18959a69cf895f"
+    },
+    "proof_files_are_read_as_python_reads_them#14": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/metric.yaml",
+        "--verdict",
+        "pass"
+      ],
+      "label": "metric.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 397 5484aa50d88f51e5"
+        ],
+        "stdout": "proofs saved: 1 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": false,
+      "start": "39f4fcd11dc51bc23e6b97427a869eb95ea2dad7f90d28f2a5a2f3c9b7a5f937"
+    },
+    "proof_files_are_read_as_python_reads_them#15": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/local.json",
+        "--verdict",
+        "pass"
+      ],
+      "label": "local.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 487 7c116a00c0d9c34d"
+        ],
+        "stdout": "proofs saved: 1 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": false,
+      "start": "3bbda72e0225b208f3f6b0c9a681e07ea67a295cc8f824a88094a0ae3e4f903a"
+    },
+    "proof_files_are_read_as_python_reads_them#16": {
       "args": [
         "work",
         "proofs",
@@ -561,7 +732,7 @@
       "served": false,
       "start": "dc7d9247dd6c21bc8114ba4ba94af633d0e68a743d10dda2e13a1a245b93414c"
     },
-    "proof_files_are_read_as_python_reads_them#13": {
+    "proof_files_are_read_as_python_reads_them#17": {
       "args": [
         "work",
         "proofs",
@@ -589,7 +760,7 @@
       "served": false,
       "start": "5eaebf5f4b6cad60b56d9f564f310b200c1b7c78843973badff2eed09ca0161b"
     },
-    "proof_files_are_read_as_python_reads_them#14": {
+    "proof_files_are_read_as_python_reads_them#18": {
       "args": [
         "work",
         "proofs",
@@ -613,7 +784,7 @@
       "served": false,
       "start": "92e876fb23f3af0f612eed5121790b5a935a941e9d626a6267a18c0745946f39"
     },
-    "proof_files_are_read_as_python_reads_them#15": {
+    "proof_files_are_read_as_python_reads_them#19": {
       "args": [
         "work",
         "proofs",

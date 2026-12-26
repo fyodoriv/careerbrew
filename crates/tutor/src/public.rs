@@ -506,8 +506,12 @@ fn canon_field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
 /// suffix. Read locally, never printed.
 fn applied_companies(root: &Path) -> Result<BTreeSet<String>> {
     let path = root.join("jobs/applications.jsonl");
-    if std::fs::symlink_metadata(&path).is_err() {
-        return Ok(BTreeSet::new());
+    // Only a missing log is silent. Any other failure warns, as in Python.
+    if let Err(error) = std::fs::metadata(&path) {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Ok(BTreeSet::new());
+        }
+        return Err(error.into());
     }
     let rows = crate::context()?.store().read_jsonl(&path, false)?;
     let suffix = regex::Regex::new(r"(?i),?\s+(?:inc|corp|corporation|llc|ltd|gmbh|co)\.?$")
@@ -521,6 +525,12 @@ fn applied_companies(root: &Path) -> Result<BTreeSet<String>> {
         })
         .filter(|name| !name.is_empty())
         .collect())
+}
+
+/// The application log is there but cannot be read, so `publish` does not
+/// check the questions against it.
+pub fn application_log_unreadable(root: &Path) -> bool {
+    applied_companies(root).is_err()
 }
 
 /// A question that names a company from the applications, case-sensitively
@@ -577,7 +587,8 @@ pub fn publish(
     let mut new_private: Vec<(String, Value)> = Vec::new();
     let mut problems = Vec::new();
     let samples = sample_companies(&repo_root.join("knowledge/companies"))?;
-    let applied = applied_companies(root)?;
+    // Python warns and goes on without this check; the caller prints it.
+    let applied = applied_companies(root).unwrap_or_default();
     let mut skipped_count = 0;
     for (index, row) in rows.iter().enumerate() {
         let source = text(field(row, "source_id"));
