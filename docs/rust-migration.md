@@ -295,6 +295,11 @@ five minutes on hosted Linux. One planted regression must fail the check.
 and reasons and count them until an offline test proves otherwise.
 **Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
 
+**What the last delete removes (#304, #2460).**
+It deletes only `.py` files, `pyproject.toml` and `uv.lock`.
+The other files under `tests/` stay where they are: the native program embeds `tests/fixtures`, and `tests/e2e` holds the shell stories.
+So product code must not embed a `.py` file; `xtask/tests/rust_layout.rs` fails on one.
+
 **Parallel port check (#1246).** A reduction should pass without a table
 edit. Run `cargo xtask python-need` and check the planted comparisons in
 the hosted CLI job. Expect one improvement to pass and a new refusal, a
