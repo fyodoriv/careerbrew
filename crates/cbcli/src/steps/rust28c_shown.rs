@@ -354,8 +354,18 @@ pub(super) fn horizons(
     hint: Option<(String, String)>,
 ) -> Option<Vec<Horizon>> {
     let today = day_plan.day.0;
-    let [quarter, year, company] = ladder_items(root, planner, parts)?;
-    let [quarter_empty, year_empty, company_empty] = ladder_empty(planner)?;
+    // A ladder or level that cannot be used leaves its three horizons empty,
+    // each with the reason, as in Python.
+    let (ladder_id, level) = planner.inputs.promotion_target();
+    let now = careerbrew_teacher::now_local(root);
+    let ([quarter, year, company], [quarter_empty, year_empty, company_empty]) =
+        match careerbrew_career::promo::assess(ladder_id, level, &now) {
+            Err(error) if error.class == "LadderError" => {
+                let line = format!("Fix the ladder first: {}", error.message);
+                ([None, None, None], [line.clone(), line.clone(), line])
+            }
+            _ => (ladder_items(root, planner, parts)?, ladder_empty(planner)?),
+        };
     let at = |label, item, empty: &str| Horizon {
         label,
         item,

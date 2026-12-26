@@ -204,17 +204,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
-    if grading || sender {
-        if let Some((rel, code)) = inputs::update_stops_on(&store, &ctx.root, &today, grading) {
-            args.accept(&["again"]); // Nothing is sent.
-            let story = if sender { "US-59" } else { "US-88" };
-            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
-            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
-        }
-    }
-    let planned = (name == "work.focus").then_some(today.as_str());
-    if !inputs::readable(&store, &ctx.root, planned) {
-        return None;
+    let (page, story) = match name {
+        "work.focus" => (inputs::Page::Focus, "US-88"),
+        "day.send" => (inputs::Page::Send, "US-59"),
+        _ => (inputs::Page::Grade, "US-88"),
+    };
+    if let Some((rel, code)) = inputs::stops_on(&store, &ctx.root, &today, page) {
+        args.accept(&["again"]); // Nothing is sent.
+        let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+        return super::said(super::rust16::out(line, code), &terms, super::Said::One);
     }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
@@ -332,18 +330,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if grading {
         let log = ctx.root.join(format!("day/log-{day}.md"));
         store.read_text(&log, None, false).ok()?;
-    }
-    // A level the ladder does not have gives another focus page in Python.
-    if focus {
-        let ladders = crate::steps::rust18::ladders()?;
-        let (ladder, _) = cfg.inputs.promotion_target();
-        let lacking = ladders.get(ladder).is_some_and(|found| {
-            let levels = found.get("levels").and_then(Value::as_array);
-            !levels.is_some_and(|levels| levels.iter().any(|level| *level == cfg.level))
-        });
-        if lacking {
-            return None;
-        }
     }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");

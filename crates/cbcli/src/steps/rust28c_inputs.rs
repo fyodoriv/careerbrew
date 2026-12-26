@@ -1,9 +1,6 @@
-//! Saved inputs of `work focus`, `day pm-grade` and `day send` that Python
-//! stops on, or reads another way (#2121). A command that meets one hands
-//! over before its first write.
-//!
-//! Only the shape of a record is checked here. A file that cannot be read or
-//! parsed stays with the code that reads it, which has its own answer.
+//! Saved inputs that stop Python in `work focus`, `day pm-grade`, `day send`
+//! and the day commands. A command that meets one names the file and writes
+//! nothing (#2121, #2073).
 
 use careerbrew_day::loader::DayPlan;
 use careerbrew_vault::canon::Canon;
@@ -13,16 +10,126 @@ use std::path::Path;
 
 use crate::steps::rust14::{get, read_yaml};
 
-/// Every saved input has a shape both sides read alike. Only `work.focus`
-/// reads today's saved plan, so only its `today` is given.
-pub(super) fn readable(store: &Store<'_>, root: &Path, today: Option<&str>) -> bool {
-    plain_files(root)
-        && goals(root)
-        && calendars(root)
-        && projects(root)
-        && tasks(root)
-        && evidence(store, root)
-        && today.is_none_or(|today| todays_plan(store, root, today))
+/// The command that meets the saved files: Python reads other ones in each.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Page {
+    Focus,
+    Grade,
+    Send,
+}
+
+/// The first saved record that stops Python in `work focus`, `day pm-grade` or
+/// `day send`, as a path under the data folder, with Python's exit code. Every
+/// other shape is read as Python reads it. A file that cannot be read or parsed
+/// stays with the code that reads it, which has its own answer.
+pub(super) fn stops_on(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    page: Page,
+) -> Option<(String, i32)> {
+    let stop = |rel: &str| Some((rel.to_owned(), 1));
+    // Python opens these as files and stops on a folder in their place.
+    let record = match page {
+        Page::Focus => format!("day/plan-{today}.json"),
+        Page::Grade | Page::Send => format!("day/work-{today}.json"),
+    };
+    for rel in ["work/tasks.yaml", "metrics.jsonl", &record] {
+        if root.join(rel).is_dir() {
+            return stop(rel);
+        }
+    }
+    // Python reads the notes and `long_term` only to rate a ladder it has.
+    let rated = ladder_known(root);
+    let goal = |goal: &Canon| matches!(goal, Canon::Map(_));
+    if rated
+        && read_yaml(root, "goals.yaml")
+            .is_some_and(|goals| !when_present(&goals, "long_term", |value| items_are(value, goal)))
+    {
+        return stop("goals.yaml");
+    }
+    if read_yaml(root, "day/calendars.yaml").is_some_and(|file| owner_stops(&file)) {
+        return stop("day/calendars.yaml");
+    }
+    if let Some(code) =
+        read_yaml(root, "work/projects.yaml").and_then(|file| projects_stop(&file, page))
+    {
+        return Some(("work/projects.yaml".into(), code));
+    }
+    if read_yaml(root, "work/tasks.yaml").is_some_and(|file| {
+        matches!(get(&file, "tasks"), Some(Canon::List(tasks)) if !tasks.iter().all(links_read))
+    }) {
+        return stop("work/tasks.yaml");
+    }
+    let notes = "work/evidence.jsonl";
+    if rated && store.read_jsonl(&root.join(notes), false).is_ok() && !evidence_reads(store, root) {
+        return stop(notes);
+    }
+    if page == Page::Focus {
+        let rel = format!("day/plan-{today}.json");
+        if let Some(code) = store
+            .read_json(&root.join(&rel), Canon::Null, false)
+            .ok()
+            .and_then(|plan| plan_stops(&plan))
+        {
+            return Some((rel, code));
+        }
+        return None;
+    }
+    // `day send` names a log it cannot read in its own words. The update takes
+    // `.get` on every row of the edit history (#2217).
+    let edits = careerbrew_day::pm_learn::HISTORY;
+    let rows = store.read_jsonl(&root.join(edits), false);
+    if rows.is_ok_and(|rows| !rows.iter().all(goal)) {
+        return stop(edits);
+    }
+    let log = format!("day/log-{today}.md");
+    let unread = crate::steps::rust16::existing_record(store, &root.join(&log), |_| true).is_err();
+    (page == Page::Grade && unread).then_some((log, 2))
+}
+
+/// An open project has sources Python can walk: a list, or an empty text or
+/// mapping. The update also takes `.get` on a promise.
+fn projects_stop(file: &Canon, page: Page) -> Option<i32> {
+    let Some(Canon::Map(projects)) = get(file, "projects") else {
+        return None;
+    };
+    projects.iter().find_map(|(_, project)| {
+        if !matches!(project, Canon::Map(_)) {
+            return Some(1);
+        }
+        if page != Page::Focus
+            && get(project, "promise")
+                .is_some_and(|promise| !falsy(promise) && !matches!(promise, Canon::Map(_)))
+        {
+            return Some(1);
+        }
+        if get(project, "archived_at").is_some_and(|at| !falsy(at)) {
+            return None;
+        }
+        match get(project, "sources") {
+            // Python takes `sources` by its key.
+            None => Some(2),
+            Some(Canon::List(_)) => None,
+            Some(other) => (!items_are(other, |_| false)).then_some(1),
+        }
+    })
+}
+
+/// The focus page walks today's saved steps and takes the title of each study
+/// and gate step by its key.
+fn plan_stops(plan: &Canon) -> Option<i32> {
+    match get(plan, "schedule")? {
+        Canon::List(steps) => steps
+            .iter()
+            .any(|step| {
+                matches!(get(step, "task"), Some(Canon::Str(task))
+                    if task.starts_with("goal:") || task.starts_with("gate:"))
+                    && get(step, "title").is_none()
+            })
+            .then_some(2),
+        _ => Some(1),
+    }
 }
 
 fn is_text(value: &Canon) -> bool {
@@ -46,125 +153,11 @@ fn when_present(map: &Canon, key: &str, test: impl Fn(&Canon) -> bool) -> bool {
     get(map, key).is_none_or(test)
 }
 
-/// `test` holds for every item of a list; anything but a list fails.
-fn each(value: &Canon, test: impl Fn(&Canon) -> bool) -> bool {
-    matches!(value, Canon::List(items) if items.iter().all(test))
-}
-
-/// Python opens these as files and stops on a folder in their place.
-fn plain_files(root: &Path) -> bool {
-    let named = ["work/tasks.yaml", "metrics.jsonl"];
-    if named.iter().any(|rel| root.join(rel).is_dir()) {
-        return false;
-    }
-    let Ok(days) = std::fs::read_dir(root.join("day")) else {
-        return true;
-    };
-    days.flatten().all(|entry| {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let record =
-            name.ends_with(".json") && (name.starts_with("plan-") || name.starts_with("work-"));
-        !(record && entry.path().is_dir())
-    })
-}
-
-/// `long_term` is a list.
-fn goals(root: &Path) -> bool {
-    let Some(goals) = read_yaml(root, "goals.yaml") else {
-        return true;
-    };
-    when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
-}
-
-/// A calendar's owner is empty, one address or a list of them.
-fn calendars(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "day/calendars.yaml") else {
-        return true;
-    };
-    when_present(&file, "calendars", |list| {
-        !matches!(list, Canon::List(_))
-            || each(list, |calendar| {
-                when_present(calendar, "me", |me| {
-                    falsy(me) || is_text(me) || each(me, is_text)
-                })
-            })
-    })
-}
-
-/// Each open project has a list of sources, and a promise is empty or a
-/// mapping. Python does not read the sources of an archived project.
-fn projects(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "work/projects.yaml") else {
-        return true;
-    };
-    let Some(Canon::Map(projects)) = get(&file, "projects") else {
-        return true;
-    };
-    projects.iter().all(|(_, project)| {
-        let archived = get(project, "archived_at").is_some_and(|at| !falsy(at));
-        get(project, "sources").map_or(archived, |sources| matches!(sources, Canon::List(_)))
-            && when_present(project, "promise", |promise| {
-                falsy(promise) || matches!(promise, Canon::Map(_))
-            })
-    })
-}
-
-/// A task's links are empty, or a list of texts and mappings.
-fn tasks(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "work/tasks.yaml") else {
-        return true;
-    };
-    let Some(Canon::List(tasks)) = get(&file, "tasks") else {
-        return true;
-    };
-    tasks.iter().all(|task| {
-        when_present(task, "links", |links| {
-            matches!(links, Canon::Null)
-                || each(links, |link| matches!(link, Canon::Str(_) | Canon::Map(_)))
-        })
-    })
-}
-
-/// A note's time is text that is not a time without an offset, its title is
-/// text and its tags are words. A note that counts for a competency stops
-/// Python when its time is null or a date only.
-fn evidence(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(rows) = store.read_jsonl(&root.join("work/evidence.jsonl"), false) else {
-        return true;
-    };
-    rows.iter().all(|row| {
-        when_present(
-            row,
-            "at",
-            |at| matches!(at, Canon::Str(text) if !without_offset(text)),
-        ) && when_present(row, "title", is_text)
-            && when_present(row, "tags", |tags| each(tags, is_text))
-    })
-}
-
 /// Python cannot subtract such a time from the clock. Text that is no time
 /// at all counts as now.
 fn without_offset(text: &str) -> bool {
     let text = text.replace('Z', "+00:00");
     matches!(careerbrew_career::when::parse(&text), Ok((_, None)))
-}
-
-/// Every study and gate step of today's saved plan has a title. A task's
-/// title comes from the task list, and of an older plan Python reads only the
-/// task ids.
-fn todays_plan(store: &Store<'_>, root: &Path, today: &str) -> bool {
-    let path = root.join(format!("day/plan-{today}.json"));
-    let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
-        return true;
-    };
-    when_present(&plan, "schedule", |steps| {
-        each(steps, |step| {
-            let own_title = matches!(get(step, "task"), Some(Canon::Str(task))
-                if task.starts_with("goal:") || task.starts_with("gate:"));
-            !own_title || get(step, "title").is_some_and(is_text)
-        })
-    })
 }
 
 /// A day command and the saved files that Python stops on there (#1995).
@@ -376,26 +369,6 @@ fn owner_stops(file: &Canon) -> bool {
             && get(row, "me").is_some_and(number)
             && text(row, "path").is_some_and(readable)
     }))
-}
-
-/// The saved record that stops Python in `day pm-grade` and `day send`, with
-/// Python's exit code (#2217). The grade reads today's saved log, and the
-/// update takes `.get` on every row of the edit history.
-pub(super) fn update_stops_on(
-    store: &Store<'_>,
-    root: &Path,
-    today: &str,
-    grading: bool,
-) -> Option<(String, i32)> {
-    let edits = careerbrew_day::pm_learn::HISTORY;
-    let rows = store.read_jsonl(&root.join(edits), false);
-    if rows.is_ok_and(|rows| !rows.iter().all(|row| matches!(row, Canon::Map(_)))) {
-        return Some((edits.into(), 1));
-    }
-    // `day send` names a log it cannot read in its own words.
-    let log = format!("day/log-{today}.md");
-    let unread = crate::steps::rust16::existing_record(store, &root.join(&log), |_| true).is_err();
-    (grading && unread).then_some((log, 2))
 }
 
 /// Python makes a set of a note's tags, so a list or a mapping inside a list
