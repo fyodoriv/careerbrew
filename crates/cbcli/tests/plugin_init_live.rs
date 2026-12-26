@@ -322,9 +322,10 @@ fn another_transport_is_cloned_or_refused_like_python() {
                 .stdout
                 .lines()
                 .filter(|line| !line.contains("Cloning into"))
-                .map(|line| until_the_cut(line, "fatal: unable to connect to 127.0.0.1:"))
                 .collect::<Vec<_>>()
                 .join("\n");
+            // On a Mac the lines after this one can be cut too.
+            got.stdout = until_the_cut(&got.stdout, "fatal: unable to connect to 127.0.0.1:");
         },
     );
     assert!(out

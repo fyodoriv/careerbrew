@@ -15101,8 +15101,17 @@ The same holds for a link inside a protected folder; a protected folder with no 
 `work_day_live`, `plugin_init_live`, `remaining_work_live`, `parity_live` and `consent_covers_after` start no Python.
 A case that no recording can hold compares the native result with a fact in `crates/cbcli/tests/common/facts.json`.
 A fact is the exit code, output, files and events that Python gave in one hosted run.
-`common/facts.rs` masks only what changes from run to run: temporary folders, a write time and the file that holds a random port.
-A sealed file is compared by name, because its bytes differ on each run.
+The masks leave these out, so a fact does not check them:
+
+- the names of the temporary folders and the checkout, the checkout's commit, and a write time from today's clock;
+- the `ts` and `ms` fields of an event;
+- the content of a sealed file and of each file in `logs/` other than `events.jsonl`: only the name is compared;
+- every `.git/` file of the renamed Git source except `HEAD` and `config`;
+- the content of `work/connectors.yaml` in the redirect case, because it holds a random port;
+- every file of the terminal report case;
+- the `Cloning into` line of a clone, and every event of the file-as-source case;
+- the Git error of the file-as-source case after its first line;
+- outside Linux, the Git error after `error: '` or after the refused address, on both sides, because careerbrew keeps only 200 characters.
 A changed native answer now fails the case; write the new fact by hand, with the reason in the pull request.
 
 - **Hypothesis**: saved facts keep each check of these five files without Python.

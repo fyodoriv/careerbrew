@@ -159,13 +159,29 @@ fn day_readers_never_create_a_key_for_a_linked_log() {
         (false, &["day", "watch", "status"][..]),
     ] {
         let disk = tempfile::tempdir().unwrap();
-        let home = linked_day::linked_home(disk.path(), false, link_log);
+        let mut home = linked_day::linked_home(disk.path(), false, link_log);
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
         let log = disk.path().join("results/2026-11-20.jsonl");
         let before = fs::read(&log).unwrap();
         let seen = common::native_terminal(&home, args);
         assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
-        assert_ne!(seen.code, Some(0), "{args:?}: {seen:?}");
+        assert_eq!(seen.code, Some(2), "{args:?}: {seen:?}");
+        assert!(seen.stdout.contains("restore"), "{args:?}: {seen:?}");
         assert!(!seen.stdout.contains("Synthetic"));
+        assert!(fs::read(&log).unwrap() == before);
+
+        // The original key reads the same log, and no home key appears.
+        let original = disk.path().join("original.key");
+        with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+        let seen = common::native_terminal(&home, args);
+        assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+        let expected = if args[1] == "watch" {
+            "today: pr=2"
+        } else {
+            "Synthetic one"
+        };
+        assert!(seen.stdout.contains(expected), "{args:?}: {seen:?}");
+        assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
         assert!(fs::read(&log).unwrap() == before);
     }
 }

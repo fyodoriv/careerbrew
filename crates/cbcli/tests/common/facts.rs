@@ -92,6 +92,27 @@ fn steady(text: &str) -> String {
     out
 }
 
+/// The saved fact with the same cuts as the native result: some cuts depend on
+/// the system, and the facts come from Linux. Each mask is safe to run twice.
+fn cut(mut fact: Value, mask: fn(&mut Observed)) -> Value {
+    let rows = |value: &Value| {
+        let list = value.as_array().expect("a list in the fact").iter();
+        list.map(|row| row.as_str().expect("a text row").to_owned())
+            .collect()
+    };
+    let mut saved = Observed {
+        code: fact["code"].as_i64().map(|code| code as i32),
+        stdout: fact["stdout"].as_str().expect("no saved fact").to_owned(),
+        files: rows(&fact["files"]),
+        events: rows(&fact["events"]),
+    };
+    mask(&mut saved);
+    fact["stdout"] = saved.stdout.into();
+    fact["files"] = saved.files.into();
+    fact["events"] = saved.events.into();
+    fact
+}
+
 /// Runs the case and compares it with its fact. Returns the native result.
 pub fn check_run(
     home: &Home,
@@ -109,7 +130,8 @@ pub fn check_run(
     let got = run();
     let facts: Value = serde_json::from_str(include_str!("facts.json")).unwrap();
     let native = shown(home, &got, mask);
-    assert_eq!(facts[&key], native, "{key} ({label}): not the saved fact");
+    let fact = cut(facts[&key].clone(), mask);
+    assert_eq!(fact, native, "{key} ({label}): not the saved fact");
     got
 }
 
