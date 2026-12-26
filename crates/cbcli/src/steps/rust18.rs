@@ -913,7 +913,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             None => 0.0,
         };
         let score = (impact + urgency + bonus + project_bonus + grown) / size.sqrt();
-        if !score.is_finite() || !bonus.is_finite() {
+        if !bonus.is_finite() {
             return None;
         }
         soon.push((
