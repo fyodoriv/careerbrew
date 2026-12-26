@@ -763,8 +763,8 @@ A checkout holds `scripts/check.sh` and a name: `[workspace.metadata.careerbrew]
 in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder that
 holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
-version of `crates/vault`, which the native program reports. Until #304
-`pyproject.toml` must hold the same values (`xtask/tests/project_identity.rs`).
+version of `crates/vault`, which the native program reports.
+Release checks use only these Cargo manifests (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
 under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
 A half-done delete fails `format`, `lint`, `types` and `unit`.
