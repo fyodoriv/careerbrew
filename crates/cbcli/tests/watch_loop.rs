@@ -502,7 +502,18 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "a setting the turn reads and does not serve",
             vec![
                 ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_backend: toast\n".to_owned()),
+            ],
+        ),
+        (
+            "a notice only Python reads, with pop-ups on",
+            vec![
+                ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"refs\": [\"e1\"]}]}".to_owned(),
+                ),
             ],
         ),
         (
