@@ -27,8 +27,7 @@ fn put(h: &Home, rel: &str, text: Option<&str>) {
     }
 }
 
-#[test]
-fn probe() {
+fn probe(args: &[&str], chunk: usize) {
     strict(NOW);
     let h = home::snapshot(false);
     used::fill(&h);
@@ -167,12 +166,11 @@ fn probe() {
         cases.push((format!("folder {rel}"), rel, None));
     }
 
-    let commands: [&[&str]; 3] = [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]];
     let mut table = String::new();
-    for args in commands {
+    {
         put(&h, "goals.yaml", Some(&files["goals.yaml"]));
         let good = observe(&h, args, &Side::Native);
-        for (name, rel, text) in &cases {
+        for (name, rel, text) in cases.iter().skip(chunk).step_by(4) {
             put(&h, rel, text.as_deref());
             let python = observe(&h, args, &Side::Python);
             put(&h, rel, text.as_deref());
@@ -210,4 +208,64 @@ fn probe() {
         }
     }
     panic!("\n{table}");
+}
+
+#[test]
+fn focus_0() {
+    probe(&["work", "focus"], 0);
+}
+
+#[test]
+fn focus_1() {
+    probe(&["work", "focus"], 1);
+}
+
+#[test]
+fn focus_2() {
+    probe(&["work", "focus"], 2);
+}
+
+#[test]
+fn focus_3() {
+    probe(&["work", "focus"], 3);
+}
+
+#[test]
+fn grade_0() {
+    probe(&["day", "pm-grade"], 0);
+}
+
+#[test]
+fn grade_1() {
+    probe(&["day", "pm-grade"], 1);
+}
+
+#[test]
+fn grade_2() {
+    probe(&["day", "pm-grade"], 2);
+}
+
+#[test]
+fn grade_3() {
+    probe(&["day", "pm-grade"], 3);
+}
+
+#[test]
+fn send_0() {
+    probe(&["day", "send"], 0);
+}
+
+#[test]
+fn send_1() {
+    probe(&["day", "send"], 1);
+}
+
+#[test]
+fn send_2() {
+    probe(&["day", "send"], 2);
+}
+
+#[test]
+fn send_3() {
+    probe(&["day", "send"], 3);
 }
