@@ -297,7 +297,8 @@ pub(super) fn save_web<T>(
     today.projects = preview.projects.clone();
     today.calendar_snapshot = preview.calendar.clone();
     let view = View::Web(Some(Box::new(today)));
-    save(ctx, wall, view, &|_| false, check)
+    // The day's own records, checked as `day log` in the terminal checks them.
+    save(ctx, wall, view, &crate::steps::rust15::used_day_file, check)
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one

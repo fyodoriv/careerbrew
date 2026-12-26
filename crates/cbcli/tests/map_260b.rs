@@ -99,7 +99,8 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
     let head = git(&other, &["rev-parse", "HEAD"]);
     let settings = format!("timezone: Etc/UTC\nwork_checkouts: ['{}']\n", app.display());
     let h = home("map-260-ff", &settings);
-    let out = ok(&h, &["day", "start"]);
+    // The web app sends `--yes` with a confirmed action (#2476).
+    let out = ok(&h, &["day", "start", "--yes"]);
     assert_eq!(git(&app, &["rev-parse", "HEAD"]), head);
     assert!(out.stdout.contains("fast-forwarded 2 commit(s)"), "{out:?}");
     assert!(
@@ -249,4 +250,14 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
         assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
         assert!(out.stdout.contains("setting"), "{args:?}");
     }
+}
+
+#[test]
+fn the_web_app_reads_a_started_day_with_ordinary_settings_natively() {
+    let settings = "timezone: Etc/UTC\npm_slack: '#synthetic'\npm_report_title: Weekly\nwork_checkouts: []\nwork_wrap_minutes: 20\nserve_port: 8765\nweb_tab_cache: false\nstart_watch: false\nfirst_run_checklist: false\n";
+    let h = home("map-2476-web", settings);
+    ok(&h, &["day", "start", "--yes"]);
+    let log = ok(&h, &["__web-daylog"]);
+    assert!(log.stdout.contains("\"markdown\""), "{log:?}");
+    ok(&h, &["day", "inbox"]);
 }
