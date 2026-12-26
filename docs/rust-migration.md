@@ -4453,7 +4453,8 @@ the inbox never uses, a `work/sources.yaml` with no Jira source, saved goals,
 unread notifications, decided items and `work/projects.yaml`. It asks where
 the notes of each project tree go, as Python does.
 
-It applies saved signal resets (#2088); a damaged resets file hands over.
+It applies saved signal resets (#2088). A resets file or value that Rust
+cannot read as Python does hands over before any request.
 It still hands over with feed rules or connectors. The
 `day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
