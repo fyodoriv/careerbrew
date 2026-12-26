@@ -1645,6 +1645,10 @@ fn a_turn_names_odd_feed_places_like_python() {
     same_turn(&h, "feed places");
 }
 
+/// A project with one source that was never read. It is planted, because
+/// `work project add` saves a random id that two recordings cannot share.
+const PROJECT: &str = "projects:\n  demo:\n    title: Demo project\n    stale_after_days: 7\n    sources:\n    - kind: doc\n      ref: notes/demo.md\n      checked_at: null\n    tasks: []\n";
+
 /// With `run_pages` off a start writes no page and prints each step, the
 /// getting started line, the inbox and the stale sources as text.
 #[test]
@@ -1665,17 +1669,13 @@ fn a_start_with_run_pages_off_prints_like_python() {
     same(&fresh, ARGS, false, "text start with no profile");
     let used = started(Setup {
         id: "rust29f-text-start-used",
-        cli: &[
-            &["init"],
-            &["config", "set", "run_pages", "false"],
-            &["work", "project", "add", "demo", "--title", "Demo project"],
-            &["work", "project", "source", "demo", "doc", "notes/demo.md"],
-        ],
+        cli: &[&["init"], &["config", "set", "run_pages", "false"]],
         files: &[PLAIN],
     });
     let tasks = used.data.join("work/tasks.yaml");
     std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
     std::fs::write(tasks, TASKS).unwrap();
+    std::fs::write(used.data.join("work/projects.yaml"), PROJECT).unwrap();
     same(&used, ARGS, false, "text start in daily use");
 }
 
@@ -1686,13 +1686,11 @@ fn a_start_in_daily_use_with_no_clock_pin_finishes() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-unpinned-start",
-        cli: &[
-            &["init"],
-            &["work", "project", "add", "demo", "--title", "Demo project"],
-            &["work", "project", "source", "demo", "doc", "notes/demo.md"],
-        ],
+        cli: &[&["init"]],
         files: &[PLAIN],
     });
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), PROJECT).unwrap();
     let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
     cmd.args(ARGS);
     base(&mut cmd, &h);
