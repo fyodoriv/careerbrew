@@ -826,6 +826,38 @@ fn stdout_line(run: &Run, page_path: &str) -> Option<String> {
     ))
 }
 
+/// The lines Python prints before it starts the web app, in its order: the
+/// earlier handoff, what `cmd_init` says and the watcher.
+fn early_lines(ready: &Ready, run: &Run) -> String {
+    let mut out = String::new();
+    if let Some((day, items)) = &ready.handoff {
+        out.push_str(&format!("handoff from {day}: {items} item(s); verify each one live before acting (careerbrew day handoff show)\n"));
+    }
+    if ready.init {
+        let mut created: Vec<&str> = ready.missing.iter().map(|(rel, _)| rel.as_str()).collect();
+        created.sort_by_key(|rel| rel.split('/').collect::<Vec<_>>());
+        let list = if created.is_empty() {
+            "none (all present)".to_owned()
+        } else {
+            created.join(", ")
+        };
+        out.push_str(&format!(
+            "data root: {}\ncreated {} file(s): {list}\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n",
+            ready.root_text,
+            created.len()
+        ));
+    }
+    if let Some(state) = run
+        .done
+        .iter()
+        .find(|item| item.id == "watch")
+        .and_then(|item| item.evidence.strip_prefix("state "))
+    {
+        out.push_str(&format!("day watcher: {state} (it updates your log on every new change; `careerbrew day watch off` stops it)\n"));
+    }
+    out
+}
+
 /// `cmd_init`, `watch.start()` and `server.start_background()`: the line
 /// that goes above the answer, or how the run ended.
 fn begin(
@@ -870,7 +902,15 @@ fn begin(
             }
             // Python's RuntimeError: the server it started did not answer,
             // or another program holds the port.
-            Err(Some(why)) => return Err(cli_error(ctx, &why)),
+            Err(Some(why)) => {
+                let mut ended = cli_error(ctx, &why);
+                // With pages off Python has printed its first lines by now.
+                if let (Some((_, terms)), Some(out)) = (&ready.text, ended.as_mut()) {
+                    let printed = crate::say_lines(&early_lines(ready, run), terms);
+                    out.stdout.insert_str(0, &printed);
+                }
+                return Err(ended);
+            }
             Err(None) => return Err(crash(ctx, "web")),
         }
     }
@@ -946,31 +986,7 @@ fn text_steps(
 ) -> Option<String> {
     let mut out = String::new();
     let count = |name: &str| run.counts.iter().find(|(k, _)| *k == name).map(|(_, n)| *n);
-    if let Some((day, items)) = &ready.handoff {
-        out.push_str(&format!("handoff from {day}: {items} item(s); verify each one live before acting (careerbrew day handoff show)\n"));
-    }
-    if ready.init {
-        let mut created: Vec<&str> = ready.missing.iter().map(|(rel, _)| rel.as_str()).collect();
-        created.sort_by_key(|rel| rel.split('/').collect::<Vec<_>>());
-        let list = if created.is_empty() {
-            "none (all present)".to_owned()
-        } else {
-            created.join(", ")
-        };
-        out.push_str(&format!(
-            "data root: {}\ncreated {} file(s): {list}\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n",
-            ready.root_text,
-            created.len()
-        ));
-    }
-    if let Some(state) = run
-        .done
-        .iter()
-        .find(|item| item.id == "watch")
-        .and_then(|item| item.evidence.strip_prefix("state "))
-    {
-        out.push_str(&format!("day watcher: {state} (it updates your log on every new change; `careerbrew day watch off` stops it)\n"));
-    }
+    out.push_str(&early_lines(ready, run));
     out.push_str(link);
     // A terminal has the link with its token above.
     if ready.web && ready.link_terms.is_none() {

@@ -670,6 +670,78 @@ fn a_start_with_a_git_source_is_like_python() {
     }
 }
 
+const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
+const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
+const NO_PAGES: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
+
+/// A profile term that only the printed step lines hold is redacted.
+#[test]
+fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-pages-off-terms",
+            &[PLAIN, USED_TASKS, HANDOFF, LINE_TERMS][..],
+        ),
+        // A home with no work takes the other native path.
+        ("rust29f-pages-off-checklist", &[PLAIN, CHECKLIST_TERM][..]),
+    ] {
+        let h = used(id, NO_PAGES, files);
+        same(&h, ARGS, false, id);
+    }
+}
+
+/// The web server ends at once: the lines printed before it stay, those of
+/// `cmd_init` too. Native only, as the server is a stand-in.
+#[test]
+fn a_start_with_run_pages_off_and_a_failed_web_app_keeps_its_first_lines() {
+    strict(NOW);
+    for (id, fresh) in [
+        ("rust29f-pages-off-web-fails", false),
+        ("rust29f-pages-off-web-fails-new", true),
+    ] {
+        let mut h = used(id, NO_PAGES, &[PLAIN, USED_TASKS, HANDOFF]);
+        fake_tools(&mut h, &[("front", "exit 3")]);
+        // The home is restored first: a restore would remove the page.
+        restore(&h);
+        if fresh {
+            std::fs::remove_file(h.data.join("profile.yaml")).unwrap();
+            keep(&h);
+        }
+        let dist = h.home.join("dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+        let front = h._dir.path().join("fake-bin/front");
+        let args = &["start", "--no-watch", "--no-refresh"];
+        let got = observe_configured(&h, args, &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_WEB_BIN", &front)
+                .env("CAREERBREW_WEB_DIST", &dist)
+                .env("CAREERBREW_NATIVE_PYTHON", &front);
+        });
+        assert_eq!(got.code, Some(2), "{id}: {got:?}");
+        let lines: Vec<&str> = got.stdout.lines().collect();
+        assert!(
+            lines[0].starts_with("handoff from 2026-11-27: 2 item(s)"),
+            "{id}: {got:?}"
+        );
+        let error = if fresh {
+            assert!(lines[1].starts_with("data root: "), "{id}: {got:?}");
+            assert!(
+                lines[2].starts_with("created 1 file(s): profile.yaml"),
+                "{got:?}"
+            );
+            assert!(lines[3].starts_with("next: "), "{id}: {got:?}");
+            4
+        } else {
+            1
+        };
+        assert!(
+            lines[error].starts_with("error: the web app did not start on port "),
+            "{id}: {got:?}"
+        );
+    }
+}
+
 /// An active job search saves `jobs/search.json`, which a start reads none of.
 #[test]
 fn a_start_with_an_active_job_search_is_like_python() {
