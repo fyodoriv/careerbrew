@@ -785,6 +785,77 @@ fn checkup_refreshes_odd_refs_as_python_sends_them() {
     );
 }
 
+/// An empty ref and a ref with `#` are asked for as `urllib` sends them: a
+/// plain proxy gets the whole address.
+#[test]
+fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-empty-refs",
+        READS,
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: github, api: 'http://github.example.com/api', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gdocs, token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: slack, token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  atlas:
+    memory: work/notes.md
+    sources:
+      - {kind: tracker, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN#1", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN#1#2", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN #x", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme/billing#12", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme/a#b#c", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "a#b", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: chat, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+            ),
+        ],
+    );
+    let asked = through_proxy(&mut h);
+    compare_live(&h, &["checkup"], true, "empty refs and marks");
+    let records = saved(&h, "work/projects.yaml");
+    for said in [
+        "tracker could not be read (InvalidURL)",
+        "doc could not be read (URLError)",
+        "refreshed: ",
+    ] {
+        assert!(records.contains(said), "{said}: {records}");
+    }
+    let issue = |reference: &str| {
+        format!("GET http://jira.example.com/rest/api/3/issue/{reference}?fields=summary,status,updated,duedate HTTP/1.1")
+    };
+    let pulls = |reference: &str| {
+        format!("GET http://github.example.com/api/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1")
+    };
+    assert_eq!(
+        sent(&asked, &["/rest/api/3/issue/", "/api/repos/"]),
+        [
+            issue(""),
+            issue("SYN#1"),
+            issue("SYN#1#2"),
+            pulls(""),
+            pulls("acme/billing#12"),
+            pulls("acme/a#b#c"),
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
 /// A chat ref goes into an encoded query, and a doc ref with marks into the
 /// path: recorded service answers stand for both.
 #[test]

@@ -14447,7 +14447,7 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a refresh reads a tracker, chat, repo or doc ref with any characters, and the send refuses what `urllib` cannot send.
-An empty ref, and a `#` in a tracker, repo or doc ref, still hand over.
+An empty ref and a ref with `#` are read too: as `urllib`, the send drops what follows the last `#`, and a plain proxy gets the whole address.
 A link host and an `allowed_hosts` entry that both hold other characters are compared as Python compares them.
 `checkup` prints project text outside ASCII under a `PYTHONIOENCODING` that names UTF-8.
 It hands over such a home when stdout may not be UTF-8.

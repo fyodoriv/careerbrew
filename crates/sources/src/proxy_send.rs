@@ -159,7 +159,7 @@ fn exchange(
     let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or_default();
     // A direct request has no fragment; a proxy gets it.
-    let path = rest[netloc.len()..].split('#').next().unwrap_or_default();
+    let path = crate::transport::before_fragment(&rest[netloc.len()..]);
     let slash = if path.starts_with('/') { "" } else { "/" };
     let target = if route.direct || route.tunnel.is_some() {
         format!("{slash}{path}")

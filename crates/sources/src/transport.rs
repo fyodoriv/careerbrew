@@ -327,8 +327,8 @@ impl Transport {
         if !matches!(self, Self::Network { .. }) {
             return false;
         }
-        let sent = url.trim().split('#').next().unwrap_or_default();
-        (http::rewritten(sent) && decodes_host(sent))
+        let sent = before_fragment(url.trim());
+        (changed_by_ureq(sent) && decodes_host(sent))
             || matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
     }
 
@@ -340,7 +340,7 @@ impl Transport {
         allowed: Option<&[String]>,
     ) -> Result<Value> {
         if let Self::Recorded(root) = self {
-            return http::get_json(root, url, allowed);
+            return http::get_json(root, before_fragment(url), allowed);
         }
         let mut all = vec![("Accept", "application/json".to_owned())];
         all.extend(headers.iter().cloned());
@@ -648,13 +648,24 @@ pub struct UrllibUrl {
     pub failure: Option<&'static str>,
 }
 
+/// The address without its fragment, which `urllib` cuts at the last `#`.
+pub(crate) fn before_fragment(url: &str) -> &str {
+    url.rsplit_once('#').map_or(url, |(before, _)| before)
+}
+
+/// True when `ureq` would send another path than `urllib` does: it also
+/// cuts at a `#` that `urllib` keeps.
+fn changed_by_ureq(sent: &str) -> bool {
+    http::rewritten(sent) || sent.contains('#')
+}
+
 /// `urllib.request.Request` and `http.client` over one address: the fragment
 /// is dropped, a space or control character is `InvalidURL`, a path or query
 /// outside ASCII is `UnicodeEncodeError`, and a user name stays part of the
 /// host name, which then resolves to nothing (`URLError`).
 pub fn urllib_url(url: &str) -> UrllibUrl {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    let url = before_fragment(url);
     let Some((scheme, rest)) = url.split_once("://") else {
         return UrllibUrl {
             clean: url.to_owned(),
@@ -1095,12 +1106,14 @@ const PROXY_UNREAD: &str =
 /// matched against, as in `urllib`.
 fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(sent, _)| sent);
+    // A plain proxy gets the fragment too.
+    let fragment = url.contains('#');
+    let url = before_fragment(url);
     let (scheme, rest) = url.split_once("://")?;
     let netloc = rest.split(['/', '?', '#']).next()?;
     let authority = netloc.to_ascii_lowercase();
     let named = authority.contains('@');
-    let changed = http::rewritten(url) && !decodes_host(url);
+    let changed = changed_by_ureq(url) && !decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1115,7 +1128,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         }
     } else {
         match plain_route(&authority) {
-            Ok(Some((address, login))) if named || changed => (address, login, false),
+            Ok(Some((address, login))) if named || changed || fragment => (address, login, false),
             Ok(None) if changed => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
                 if behind_a_proxy(&value) {
@@ -3069,6 +3082,7 @@ mod tests {
         for (address, clean, failure) in [
             ("http://h.example/a?q=1#f", "http://h.example/a?q=1", None),
             ("http://h.example?q#f", "http://h.example/?q", None),
+            ("http://h.example/a#b#f", "http://h.example/a#b", None),
             (
                 "http://h.example/a b",
                 "http://h.example/",

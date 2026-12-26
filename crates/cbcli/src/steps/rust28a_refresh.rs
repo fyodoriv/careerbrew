@@ -240,9 +240,9 @@ fn prepare(
         return Some(notes.map(Job::Done));
     }
     match kind {
-        "repo" => Some(rust24::refresh_repo_target(vault, reference)?.map(Job::Repo)),
+        "repo" => Some(rust24::repo_source_target(vault, reference)?.map(Job::Repo)),
         "tracker" | "chat" | "doc" => {
-            Some(rust24::refresh_network_target(vault, kind, reference)?.map(Job::Network))
+            Some(rust24::source_target(vault, kind, reference)?.map(Job::Network))
         }
         "url" => match absorb::refs::github_item(reference)? {
             Some(_) => Some(rust24::github_item_target(vault, reference)?.map(Job::Item)),

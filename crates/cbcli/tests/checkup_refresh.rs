@@ -954,6 +954,20 @@ fn an_address_ureq_would_change_is_sent_as_it_is() {
         "{:?}",
         asked.lock().unwrap()
     );
+
+    // `urllib` cuts the fragment at the last `#` and sends the others.
+    let (server, asked) = head_proxy(&[HELLO]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/p#q#r"),
+    );
+    assert_eq!(said(&home, &[]), "refreshed: 1 note(s)");
+    assert!(
+        asked.lock().unwrap()[0].starts_with("get /p#q http/1.1\n"),
+        "{:?}",
+        asked.lock().unwrap()
+    );
 }
 
 /// An `https://` one asks the proxy for a tunnel to its host.
