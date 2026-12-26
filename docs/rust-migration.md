@@ -14165,6 +14165,8 @@ Pre-registration for these two inputs (#1835):
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 Settings that daily use saves and that change nothing a start or a turn writes keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+So do `project_priority` and `notify_min_priority`.
+An edited `sensitive-terms.txt` keeps the home native as an edited `profile.yaml` does: a start hands over only when Python would redact one of its texts.
 Python still reads `pm_email` for its "getting started" count.
 A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
 A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
@@ -14174,7 +14176,7 @@ A start and a watcher turn collect a `work/sources.yaml` that lists only local g
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
-The census home `used` still hands over: its projects and its `project_priority` need Python.
+The census home `used` still hands over (see "The start path on 2026-12-26" below).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
@@ -14754,6 +14756,34 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Success: files and events equal Python's in the 2 synthetic homes with a log and no plan.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+
+
+## The start path on 2026-12-26
+
+`start` and one watcher turn ran natively in synthetic `used` and `seeded` census homes, on train BP.
+The hand-over checks were skipped one at a time in a throwaway build, to find the reason behind each.
+The five whole-home rows of `config/handover-ledger.csv` keep their text, and their `where` column now names the site of each reason.
+
+| Reason | Used `start` | Used watcher | Seeded `start` | Seeded watcher | Ledger row |
+|---|---|---|---|---|---|
+| `run_pages: false` | yes | no | no | no | ported in #2426 |
+| `stt_command` | no | no | yes | no | `start_settings`, #1995 |
+| `notify_events: true` | no | no | yes | yes | `daily_setting`, #1835 |
+| Daily work records at the day log save | yes | yes | yes | yes | `save_for_watch`, #2456 |
+| A configured connector | no | no | yes | yes | `records_read`, #1835 |
+| A git source the port does not read | no | no | yes | yes | `git_sources`, #1995 |
+
+`project_priority`, `notify_min_priority` and an edited `sensitive-terms.txt` were reasons on train BO and are ported here.
+With the git source skipped, the seeded watcher turn showed no further reason.
+With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
+None of the five rows closes yet.
+
+- Hypothesis: an edited term list and the two settings need no Python.
+- Measurement: the hosted `step_start_terms` suite (Python's recorded answers) and `start_profile`.
+- Success: the output, the events and the written files equal Python's recorded answers in the 4 cases of `step_start_terms`, and a term on the page still hands over.
+- Pivot: 1 difference; then that input keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 ## The browser seed is native (#2246)
 

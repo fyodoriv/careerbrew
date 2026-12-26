@@ -10,7 +10,7 @@
 //! turn is one Python process (`careerbrew.day.watch --turn`), and
 //! `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
-use super::refresh::{pop_up, pop_up_args, show};
+use super::refresh::{pop_up, pop_up_args};
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
     watch_ready, watch_running,
@@ -697,12 +697,8 @@ fn suggest(
             .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
             .ok()?;
     }
-    show(&suggestion_popup(
-        nudge.kind,
-        &nudge.title,
-        &nudge.text,
-        terms,
-    ))
+    let args = suggestion_popup(nudge.kind, &nudge.title, &nudge.text, terms);
+    pop_up(root, args.last()?)
 }
 
 /// The `osascript` arguments of a next-step pop-up: the message is redacted,
@@ -834,9 +830,10 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
         ],
     );
     update_state(store, root, vec![("last_plan_day", key(today))])?;
-    pop_up(&format!(
+    let ready = format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
-    ))
+    );
+    pop_up(root, &ready)
 }
 
 /// The stamp and row count of the last cycle.
@@ -1261,6 +1258,7 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
     update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
     let _ = pop_up(
+        root,
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
 }
