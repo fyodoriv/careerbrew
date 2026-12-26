@@ -136,7 +136,6 @@ embedded,tests/e2e/us-96-work-day-stages.sh,"staged=""$(python3 -c 'import json,
 embedded,tests/e2e/us-97-live-feed.sh,"""$ROOT/.venv/bin/python"" - ""$@"" <<'PYTHON'",rust-27
 embedded,tests/e2e/us-97-live-feed.sh,"review_id=""$(data_cat work/feed/events.jsonl | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.loads(next(sys.stdin))[""id""])')""",rust-27
 embedded,tests/e2e/us-99-promises.sh,"name=""$(cb work promise list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""promises""][0][""name""])')""",rust-27
-embedded,web/e2e/mcp-repair-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-B"", ""-c"", code, String(port)], { cwd: repo, env, detached: true, stdio: [""ignore"", ""pipe"", ""pipe""] });",rust-27
 embedded,web/e2e/pm-slack-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-I"", ""-B"", ""-c"", seed], {",rust-27
 embedded,web/e2e/signin.spec.ts,"const serverPid = () => Number(execFileSync(join(ROOT, "".venv/bin/python""), [""-c"", ""from careerbrew import server, store; print(store.read_json(server.web_state_path(), {})['pid'])""], { env: ENV, encoding: ""utf8"" }).trim());",rust-27
 git-hook,hooks/lefthook/pre-push/privacy.sh,"hooks/lefthook/pre-push/privacy.sh",rust-27

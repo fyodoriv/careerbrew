@@ -3,6 +3,7 @@
 # US-117: the job-search command center. One read-only page from the data careerbrew already keeps: the target and
 # its timeline, the openings by source, the job news page, the pipeline, hours, and the next 3 actions.
 source "$(dirname "$0")/lib.sh"
+export CAREERBREW_E2E_WEB_SERVER=standalone
 browser_story  # own port and output folder: browser stories run in parallel
 cb init >/dev/null
 # 1. The builder and the endpoint on synthetic data: the timeline, openings, news, follow-ups, the empty folder,

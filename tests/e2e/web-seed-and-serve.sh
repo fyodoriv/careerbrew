@@ -68,6 +68,11 @@ export PATH="$HOME/bin:$PATH"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
 case "$server" in
+  standalone)
+    unset CAREERBREW_WEB_BIN
+    export CAREERBREW_NATIVE_PYTHON=off
+    exec "$ROOT/target/release/careerbrew-native" serve --port "${1:-8799}"
+    ;;
   python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
   native)
     if [[ -z "${CAREERBREW_SERVE_TOKEN:-}" ]]; then
@@ -80,5 +85,5 @@ case "$server" in
     export CAREERBREW_NATIVE=off CAREERBREW_NATIVE_PYTHON="$ROOT/.venv/bin/python" CAREERBREW_NATIVE_REPO="$ROOT"
     exec "$web" serve --port "${1:-8799}" --python "$ROOT/.venv/bin/python" --dist "$ROOT/web/dist"
     ;;
-  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python or native" >&2; exit 2 ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python, native or standalone" >&2; exit 2 ;;
 esac

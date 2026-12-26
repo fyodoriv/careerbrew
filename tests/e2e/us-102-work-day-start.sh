@@ -96,29 +96,29 @@ SH
 chmod +x "$SCRATCH/update-bin/uv" "$SCRATCH/update-bin/agentbrew"
 # Local plugins refresh in process. Use a separate home to exercise the child command.
 (
-export CAREERBREW_HOME="$SCRATCH/update-data" CAREERBREW_KEY_FILE="$SCRATCH/update-key/backup.key"
-: >"$SCRATCH/.update-data.careerbrew-test-owner"
-cb init >/dev/null
-cb config set work_checkouts "$SCRATCH/app" >/dev/null
-export UPDATE_LOG="$SCRATCH/update.log"
-mkdir -p "$CAREERBREW_CLIENT_HOME/.claude"
-out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" VIRTUAL_ENV="$UPDATE_VENV" PATH="$UPDATE_VENV/bin:$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
-expect "$out" '"ok": true' "self-update repairs run before any day plan"
-grep -qx sync "$UPDATE_LOG" || fail "dependency sync is called"
-expect "$(cat "$UPDATE_LOG")" 'run careerbrew plugin refresh' "installed plugins refresh in a fresh process"
-expect "$(cat "$UPDATE_LOG")" 'agentbrew sync' "configured agent commands sync outside the active virtual environment"
-expect "$(cat "$SCRATCH/launcher/careerbrew")" '# careerbrew launcher' "a missing launcher is repaired"
-# A local edit refuses update before any repair command can run.
-echo edited >>"$SCRATCH/app/commands/work.md"
-before_lines="$(wc -l <"$UPDATE_LOG")"
-set +e
-out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" PATH="$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
-update_rc=$?
-set -e
-[ "$update_rc" = 1 ] || fail "dirty self-update must exit 1"
-expect "$out" '"status": "local changes"' "dirty checkout is reported"
-[ "$(wc -l <"$UPDATE_LOG")" = "$before_lines" ] || fail "a refused update must not install local edits"
-expect "$(cat "$SCRATCH/app/commands/work.md")" edited "local edit is preserved"
+  export CAREERBREW_HOME="$SCRATCH/update-data" CAREERBREW_KEY_FILE="$SCRATCH/update-key/backup.key"
+  : >"$SCRATCH/.update-data.careerbrew-test-owner"
+  cb init >/dev/null
+  cb config set work_checkouts "$SCRATCH/app" >/dev/null
+  export UPDATE_LOG="$SCRATCH/update.log"
+  mkdir -p "$CAREERBREW_CLIENT_HOME/.claude"
+  out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" VIRTUAL_ENV="$UPDATE_VENV" PATH="$UPDATE_VENV/bin:$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
+  expect "$out" '"ok": true' "self-update repairs run before any day plan"
+  grep -qx sync "$UPDATE_LOG" || fail "dependency sync is called"
+  expect "$(cat "$UPDATE_LOG")" 'run careerbrew plugin refresh' "installed plugins refresh in a fresh process"
+  expect "$(cat "$UPDATE_LOG")" 'agentbrew sync' "configured agent commands sync outside the active virtual environment"
+  expect "$(cat "$SCRATCH/launcher/careerbrew")" '# careerbrew launcher' "a missing launcher is repaired"
+  # A local edit refuses update before any repair command can run.
+  echo edited >>"$SCRATCH/app/commands/work.md"
+  before_lines="$(wc -l <"$UPDATE_LOG")"
+  set +e
+  out="$(HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BIN_DIR="$SCRATCH/launcher" PATH="$SCRATCH/update-bin:$PATH" CAREERBREW_NATIVE_REPO="$SCRATCH/app" "$NATIVE" day start --update-only --json)"
+  update_rc=$?
+  set -e
+  [ "$update_rc" = 1 ] || fail "dirty self-update must exit 1"
+  expect "$out" '"status": "local changes"' "dirty checkout is reported"
+  [ "$(wc -l <"$UPDATE_LOG")" = "$before_lines" ] || fail "a refused update must not install local edits"
+  expect "$(cat "$SCRATCH/app/commands/work.md")" edited "local edit is preserved"
 )
 
 # Owner-approved GitHub header repair: scratch settings only, no live credentials.
@@ -147,6 +147,7 @@ jq -e '.keep == true and .mcpServers.fixture.headers == {"X-Test": "keep"}' "$co
 if grep -q synthetic-header-canary-7 "$config"; then fail "the token is written into the settings"; fi
 helper="$(jq -er .mcpServers.fixture.headersHelper "$config")"
 sh -c "$helper" | jq -e '. == {"Authorization": "Bearer synthetic-header-canary-7"}' >/dev/null || fail "the helper gives the token"
+export CAREERBREW_E2E_WEB_SERVER=standalone
 browser_story
 (cd "$ROOT/web" && env -u CAREERBREW_HOME -u CAREERBREW_NOW npx playwright test e2e/mcp-repair.spec.ts)
 echo "ok US-102 work day start"

@@ -15216,3 +15216,10 @@ US-102 started a Python wrapper twice, US-117 ran one pytest case and US-137 for
 - **Success**: 3 of 3 stories pass both runs with 0 Python starts.
 - **Pivot**: If 1 story loses an assertion or still starts Python, trace that invocation before retiring the old route.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2246
+
+US-102 uses a separate test home for the updater so local plugin refresh cannot hide a missing child command.
+The scratch checkout includes a project manifest and a fake dependency tool that only records its arguments.
+The repair browser fixture starts the native program in the same process group its cleanup checks observe.
+US-102 and US-117 request the standalone server from the shared browser launcher.
+This mode disables the Python handler and leaves the other stories' server selection unchanged.
+US-137 posts the token report action to a fresh server for each role with the same pinned date as the CLI.
