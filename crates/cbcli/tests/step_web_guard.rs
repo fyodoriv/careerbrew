@@ -165,6 +165,8 @@ fn asked(home: &Home, machine: &[u8], method: &str, path: &str) -> (Value, Optio
     let mut saved = oracle::answer(&key, inputs, || {
         prepare();
         let (status, body) = python(home, method, path);
+        // Other bodies hold a random key or a temporary path.
+        let body = (status == 403).then_some(body);
         json!({"status": status, "body": body, "events": rows(home)})
     });
     prepare();
