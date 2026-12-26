@@ -39,6 +39,10 @@ us-68-project-memory-sync	day watch once	possible causes
 us-70-task-links	work done	possible causes
 us-74-inbox-for-new-users	day inbox	possible causes
 us-77-project-watch	day next	possible causes
+us-77-project-watch	work project check billing --status	possible causes
+us-77-project-watch	work project check ledger --status	possible causes
+us-77-project-watch	work project import	possible causes
+us-77-project-watch	work project update billing project	possible causes
 us-77-project-watch	work project update ledger project	possible causes
 us-81-outlook-sign-in	connect outlook	possible causes
 us-81-outlook-sign-in	day plan	possible causes
