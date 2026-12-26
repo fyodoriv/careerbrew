@@ -14748,6 +14748,8 @@ The macOS test runs in the nightly workflow only.
 The model guard suite keeps the Rust source check for flags that bypass the Python recorder's model guard.
 `argparse_parity` generates cases from a fixed copy of the pinned parser's inputs.
 Extend that list and record again only when the pinned Python parser supports the new input.
+The replay still checks the original options when native adds an optional flag.
+When a command group grows, its diagnostic must list every choice in the live group.
 
 ### Project notes after a plugin command (#2189)
 

@@ -1,6 +1,6 @@
 //! The native argument reader against pinned argparse answers (#1835).
-//! `argparse_inputs.json` holds the command arguments and groups from the
-//! Python reference registry. To extend it, add only commands or arguments
+//! `argparse_inputs.json` holds the command arguments, groups and help
+//! fingerprints from the Python reference registry. Add only inputs
 //! that the pinned Python parser supports, then record `argparse_parity`
 //! with the hosted `record-steps` job. Keep native-only additions out.
 //! Use `jq -c .` to compact the downloaded answers before committing them.
@@ -8,8 +8,10 @@ use careerbrew_cli::args::{read, Read, Value};
 use careerbrew_cli::registry::{Json, Registry};
 use careerbrew_day::sha256_hex;
 use serde_json::Value as J;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::LazyLock;
 
 mod common;
 #[path = "common/oracle.rs"]
@@ -52,6 +54,93 @@ const INPUTS: &str = include_str!("argparse_inputs.json");
 
 fn pinned_inputs() -> Json {
     careerbrew_cli::registry::parse(INPUTS).unwrap()
+}
+
+fn added_options<'a>(reg: &'a Registry, pinned: &Json) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let rows = pinned.get("rows").unwrap().as_array().unwrap();
+    reg.rows
+        .iter()
+        .filter_map(|row| {
+            let name = row.get("name")?.as_str()?;
+            let original = rows.iter().find(|old| old.get("name") == row.get("name"))?;
+            let old = original.get("args")?.as_array()?;
+            let added: Vec<_> = row
+                .get("args")?
+                .as_array()?
+                .iter()
+                .filter_map(|arg| {
+                    let flag = arg.get("flag")?.as_str()?;
+                    (!arg.get("required").is_some_and(Json::truthy)
+                        && !old
+                            .iter()
+                            .any(|item| item.get("flag").and_then(Json::as_str) == Some(flag)))
+                    .then_some(flag)
+                })
+                .collect();
+            (!added.is_empty()).then_some((name, added))
+        })
+        .collect()
+}
+
+fn usage_without_added_options(usage: &str, added: &[&str]) -> String {
+    // Match a standalone optional argument, including a value in brackets.
+    // Keep groups joined by "|" so an original flag cannot be dropped.
+    static OPTIONAL_USAGE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\[(--?[A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+(?:[^\[\]|]|\[[^\[\]|]*\])*)?\]")
+            .unwrap()
+    });
+    OPTIONAL_USAGE
+        .replace_all(usage, |option: &regex::Captures<'_>| {
+            if added.contains(&option.get(1).unwrap().as_str()) {
+                String::new()
+            } else {
+                option[0].to_owned()
+            }
+        })
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn help_without_added_options(help: &str, added: &[&str]) -> Option<String> {
+    let (usage, body) = help.split_once("\n\n")?;
+    let usage = usage_without_added_options(usage, added);
+    let mut omit = false;
+    let words = body.lines().filter(|line| {
+        if !line.starts_with("   ") {
+            omit = line
+                .strip_prefix("  ")
+                .and_then(|entry| entry.split_ascii_whitespace().next())
+                .is_some_and(|word| added.contains(&word.trim_end_matches(',')));
+        }
+        !omit
+    });
+    Some(
+        std::iter::once(usage.as_str())
+            .chain(words)
+            .flat_map(str::split_ascii_whitespace)
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+fn help_matches(actual: &str, expected: &J, pinned: Option<&Json>, added: &[&str]) -> bool {
+    let Some(expected) = expected.get("help").and_then(J::as_str) else {
+        return false;
+    };
+    if sha256_hex(actual) == expected {
+        return true;
+    }
+    let Some(pinned) = pinned.filter(|_| !added.is_empty()) else {
+        return false;
+    };
+    pinned.get("exact").and_then(Json::as_str) == Some(expected)
+        && help_without_added_options(actual, added).is_some_and(|help| {
+            pinned
+                .get("words")
+                .and_then(Json::as_str)
+                .is_some_and(|words| words == sha256_hex(&help))
+        })
 }
 
 /// Lists that other suites send to a handler, so Python's reading of each
@@ -212,6 +301,8 @@ fn every_command_reads_its_arguments_as_argparse_does() {
     let mut rng = Rng(1835);
     let mut cases = Vec::new();
     let inputs = pinned_inputs();
+    let added = added_options(&reg, &inputs);
+    let pinned_help = inputs.get("help").unwrap();
     for row in inputs.get("rows").unwrap().as_array().unwrap() {
         let name = row.get("name").and_then(Json::as_str).unwrap();
         let args = row.get("args").and_then(Json::as_array).unwrap();
@@ -274,8 +365,14 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             }
             Read::Help => {
                 counts[2] += 1;
-                let digest = reg.help(&name.replace('.', " ")).map(sha256_hex);
-                want.get("help").and_then(J::as_str) == digest.as_deref()
+                reg.help(&name.replace('.', " ")).is_some_and(|help| {
+                    help_matches(
+                        help,
+                        want,
+                        pinned_help.get(name),
+                        added.get(name).map_or(&[], Vec::as_slice),
+                    )
+                })
             }
         };
         if !agrees {
@@ -369,12 +466,84 @@ fn native_parser(h: &common::Home, args: &[&str], columns: &str) -> J {
     )
 }
 
+fn usage_and_diagnostic(output: &J) -> Option<(&str, &str)> {
+    output["stderr"]
+        .as_str()?
+        .strip_suffix('\n')?
+        .rsplit_once('\n')
+}
+
+fn wider_usage_matches(actual: &J, pinned: &J, added: &[&str]) -> bool {
+    if actual == pinned {
+        return true;
+    }
+    let Some(((usage, diagnostic), (old_usage, old_diagnostic))) =
+        usage_and_diagnostic(actual).zip(usage_and_diagnostic(pinned))
+    else {
+        return false;
+    };
+    !added.is_empty()
+        && actual["code"] == pinned["code"]
+        && actual["stdout"] == pinned["stdout"]
+        && diagnostic == old_diagnostic
+        && usage_without_added_options(usage, added) == usage_without_added_options(old_usage, &[])
+}
+
+#[test]
+fn an_added_option_keeps_original_flags_help_and_diagnostics() {
+    let original = "usage: careerbrew demo [-h] [--old VALUE] item\n\noptions:\n  -h, --help    show help\n  --old VALUE   keep this description\n";
+    let expanded = "usage: careerbrew demo [-h]\n       [--old VALUE] [--format [STYLE]] item\n\noptions:\n  -h, --help        show help\n  --old VALUE       keep this description\n  --format [STYLE]  pick a format\n                    with a second line\n";
+    let wanted = serde_json::json!({"help": sha256_hex(original)});
+    let fingerprints = careerbrew_cli::registry::parse(
+        &serde_json::json!({
+            "exact": sha256_hex(original),
+            "words": sha256_hex(&original.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let added = ["--format"];
+    assert!(help_matches(expanded, &wanted, Some(&fingerprints), &added));
+    assert!(!help_matches(
+        &expanded.replace("[--old VALUE] ", ""),
+        &wanted,
+        Some(&fingerprints),
+        &added
+    ));
+
+    let missing_item = "careerbrew demo: error: the following arguments are required: item\n";
+    let diagnostic = |usage: &str| {
+        serde_json::json!({
+            "code": 2,
+            "stdout": "",
+            "stderr": format!("{}\n{missing_item}", usage.split_once("\n\n").unwrap().0)
+        })
+    };
+    let pinned = diagnostic(original);
+    let actual = diagnostic(expanded);
+    assert!(wider_usage_matches(&actual, &pinned, &added));
+    let missing_flag = diagnostic(&expanded.replace("[--old VALUE] ", ""));
+    assert!(!wider_usage_matches(&missing_flag, &pinned, &added));
+    let mut wrong = actual;
+    wrong["code"] = J::from(64);
+    assert!(!wider_usage_matches(&wrong, &pinned, &added));
+    wrong["code"] = J::from(2);
+    wrong["stderr"] = J::String(
+        wrong["stderr"]
+            .as_str()
+            .unwrap()
+            .replace("required: item", "required:  item"),
+    );
+    assert!(!wider_usage_matches(&wrong, &pinned, &added));
+}
+
 /// A parse error reads as argparse words it, at any terminal width.
 #[test]
 fn parser_errors_match_python_at_other_widths() {
     let h = parser_home();
     let reg = Registry::load().unwrap();
     let inputs = pinned_inputs();
+    let added = added_options(&reg, &inputs);
     let rows = inputs.get("rows").unwrap().as_array().unwrap();
     let mut cases = Vec::new();
     for row in rows {
@@ -456,9 +625,11 @@ fn parser_errors_match_python_at_other_widths() {
     });
     let answers = recorded.as_array().unwrap();
     assert_eq!(answers.len(), parse_errors.len());
-    for (((args, cols), said), want) in inputs.iter().zip(&parse_errors).zip(answers) {
+    for ((((args, cols), said), want), (name, _)) in
+        inputs.iter().zip(&parse_errors).zip(answers).zip(&cases)
+    {
         served += usize::from(!want.is_null());
-        if said != want {
+        if !wider_usage_matches(said, want, added.get(name).map_or(&[], Vec::as_slice)) {
             wrong.push(format!("{args:?} at {cols}:\n{said}\n{want}"));
         }
     }
@@ -474,35 +645,36 @@ fn parser_errors_match_python_at_other_widths() {
 /// Compare the original diagnostic when a known group gains subcommands.
 /// Extra choices can wrap the usage onto another line.
 fn group_expansion_matches(help: &str, actual: &J, pinned: &J) -> Option<bool> {
-    let usage = help.split_once("\n\n")?.0;
-    let current = usage.split_once('{')?.1.split_once('}')?.0;
-    let (prefix, choices) = pinned["stderr"].as_str()?.split_once(" (choose from ")?;
-    let old = choices.trim_end().strip_suffix(')')?;
+    let live_usage = help.split_once("\n\n")?.0;
+    let current = live_usage.split_once('{')?.1.split_once('}')?.0;
+    let (old_usage, old_diagnostic) = usage_and_diagnostic(pinned)?;
+    let (prefix, choices) = old_diagnostic.split_once(" (choose from ")?;
+    let old = choices.strip_suffix(')')?;
     let old_words: Vec<_> = old.split(", ").collect();
     let current_words: Vec<_> = current.split(',').collect();
+    if current_words == old_words {
+        return Some(actual == pinned);
+    }
     let old_in_current: Vec<_> = current_words
         .iter()
         .copied()
         .filter(|word| old_words.contains(word))
         .collect();
-    if old_in_current != old_words || current_words.len() <= old_words.len() {
+    if old_in_current != old_words {
         return Some(false);
     }
 
-    let old_usage = format!("{{{}}}", old_words.join(","));
-    let new_usage = format!("{{{current}}}");
-    let expected = format!(
-        "{} (choose from {})",
-        prefix.replacen(&old_usage, &new_usage, 1),
-        current_words.join(", ")
-    );
+    let (actual_usage, actual_diagnostic) = usage_and_diagnostic(actual)?;
+    let old_choices = format!("{{{}}}", old_words.join(","));
+    let expected_usage = old_usage.replacen(&old_choices, &format!("{{{current}}}"), 1);
+    let expected_diagnostic = format!("{prefix} (choose from {})", current_words.join(", "));
     Some(
         actual["code"] == pinned["code"]
             && actual["stdout"] == pinned["stdout"]
-            && actual["stderr"]
-                .as_str()?
-                .split_whitespace()
-                .eq(expected.split_whitespace()),
+            && actual_diagnostic == expected_diagnostic
+            && actual_usage
+                .split_ascii_whitespace()
+                .eq(expected_usage.split_ascii_whitespace()),
     )
 }
 
@@ -513,13 +685,31 @@ fn an_added_native_subcommand_preserves_the_pinned_group_error() {
         "stderr": "usage: careerbrew demo [-h] {one,two} ...\ncareerbrew demo: error: argument sub: invalid choice: 'zz' (choose from one, two)\n"
     });
     let help = "usage: careerbrew demo [-h] {one,native-only,two} ...\n\nDemo";
-    let mut actual = serde_json::json!({
+    let actual = serde_json::json!({
         "code": 2, "stdout": "",
         "stderr": "usage: careerbrew demo [-h]\n    {one,native-only,two} ...\ncareerbrew demo: error: argument sub: invalid choice: 'zz' (choose from one, native-only, two)\n"
     });
     assert_eq!(group_expansion_matches(help, &actual, &pinned), Some(true));
-    actual["code"] = J::from(0);
-    assert_eq!(group_expansion_matches(help, &actual, &pinned), Some(false));
+    assert_eq!(group_expansion_matches(help, &pinned, &pinned), Some(false));
+    let mut stale_choices = actual.clone();
+    stale_choices["stderr"] = J::String(
+        stale_choices["stderr"]
+            .as_str()
+            .unwrap()
+            .replace("one, native-only, two", "one, two"),
+    );
+    assert_eq!(
+        group_expansion_matches(help, &stale_choices, &pinned),
+        Some(false)
+    );
+    let mut wrong = actual;
+    wrong["stderr"] = J::String(
+        wrong["stderr"]
+            .as_str()
+            .unwrap()
+            .replace("invalid choice", "invalid  choice"),
+    );
+    assert_eq!(group_expansion_matches(help, &wrong, &pinned), Some(false));
 }
 
 /// A word that names no command of a group in the pinned Python parser.
@@ -550,12 +740,11 @@ fn unknown_commands_match_python() {
     let mut wrong = Vec::new();
     for (((args, columns), want), group) in inputs.iter().zip(answers).zip(groups) {
         let said = native_parser(&h, args, columns);
-        let matches_expansion = || {
-            reg.help(group.as_str().unwrap())
-                .and_then(|help| group_expansion_matches(help, &said, want))
-                == Some(true)
-        };
-        if &said != want && !matches_expansion() {
+        let agrees = reg
+            .help(group.as_str().unwrap())
+            .and_then(|help| group_expansion_matches(help, &said, want))
+            == Some(true);
+        if !agrees {
             wrong.push(format!("{args:?}:\n{said}\n{want}"));
         }
     }
