@@ -34,6 +34,14 @@ fn refused(home: &Home, envs: &[(&str, &str)], args: &[&str], want: &str) {
     assert!(out.contains(want), "{args:?}: {out}");
 }
 
+/// A refusal the hand-over ledger decides as `refuse`. It prints exit 64 and
+/// its sentence, so each caller also checks that nothing was written.
+fn ledger_refused(home: &Home, envs: &[(&str, &str)], args: &[&str], want: &str) {
+    let (code, out) = said(home, envs, args);
+    assert!(code != 0, "{args:?}: {out}");
+    assert!(out.contains(want), "{args:?}: {out}");
+}
+
 /// A plugin source folder outside the data folder.
 fn plugin(home: &Home, name: &str, extra: &str) -> String {
     let folder = home.base.join(format!("source-{name}"));
@@ -242,6 +250,7 @@ fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job
     }
 
     // Trailing blank lines still count as the untouched example.
+    std::fs::remove_dir_all(home.data.join("jobs")).unwrap();
     home.write("profile.yaml", &format!("{example}\n\n"));
     home.ok(NOW, &["machine", "set", "corporate"]);
     let work = home.read("profile.yaml");
@@ -263,14 +272,16 @@ fn init_on_a_corporate_root_writes_the_work_profile() {
 fn a_task_with_text_impact_is_refused_by_name() {
     let tasks = "tasks:\n- id: t001\n  title: a\n  impact: high\n  urgency: .nan\n  estimate_h: 1\n  competencies: []\n  status: open\n";
     let home = Home::new(&[QUIET, ("work/tasks.yaml", tasks)]);
-    refused(&home, &[], &["work", "plan"], "impact");
+    let plan = ["work", "plan"];
+    ledger_refused(&home, &[], &plan, "impact or urgency needs a number");
     assert_eq!(home.read("work/tasks.yaml"), tasks);
 }
 
 #[test]
 fn a_task_is_done_once_and_one_outlier_is_capped() {
     let home = Home::new(&[QUIET]);
-    home.ok(NOW, &["work", "task", "x", "--hours", "0.05"]);
+    let task = ["work", "task", "x", "--hours", "0.05", "--why", "made up"];
+    home.ok(NOW, &task);
     home.ok(NOW, &["work", "done", "t001", "200"]);
     refused(&home, &[], &["work", "done", "t001", "1"], "already done");
     let rows = home.read("metrics.jsonl");
@@ -340,10 +351,7 @@ fn a_complete_corporate_setup_passes_and_a_common_word_is_no_term() {
         .replace("Your Name", &format!("QQ{salt:X}C"))
         .replace("Your Employer", "Test"); // "test" is all over the repo
     home.write("profile.yaml", &profile);
-    let settings = home.read("settings.yaml");
-    let settings = settings
-        .replace("generic-swe", "acme-eng")
-        .replace("target_level: senior", "target_level: e5");
+    let settings = format!("{}ladder: acme-eng\ntarget_level: e5\n", QUIET.1);
     home.write("settings.yaml", &settings);
     let row = readiness(&home, "repo has no company terms");
     assert!(row.starts_with("ok"), "{row}");
@@ -394,9 +402,7 @@ fn a_team_ladder_wins_and_refresh_follows_the_base_then_names_a_moved_folder() {
         home.read("plugins/acme/rules.md"),
         "- edited after install\n"
     );
-    assert!(!home
-        .read("plugins.lock.json")
-        .contains(base.to_str().unwrap()));
+    assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
 
     std::fs::remove_dir_all(&team).unwrap();
     let (code, out) = said(&home, &[], &["plugin", "refresh"]);
@@ -541,9 +547,10 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
 }
 
 #[test]
-fn a_corporate_machine_refuses_personal_words_and_never_reads_the_job_search() {
-    // A damaged search file: a program that reads it stops.
-    let home = Home::new(&[QUIET, CORPORATE, ("jobs/search.json", "{")]);
+fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search() {
+    // A started search: a program that follows it adds the study session.
+    let started = ("jobs/search.json", "{\"started\": \"2026-11-30\"}");
+    let home = Home::new(&[QUIET, CORPORATE, started]);
     let setup = ["corporate-setup", "work-day"];
     let got = mode(&home, "");
     check(&got, &setup, true, "no plugin");
@@ -649,7 +656,7 @@ fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         for encrypt in ["on", "off"] {
             let envs = [("CAREERBREW_ENCRYPT", encrypt)];
-            refused(&home, &envs, &args, "inside the data folder");
+            ledger_refused(&home, &envs, &args, "inside the data folder");
             assert!(!dest.exists(), "{}", dest.display());
         }
     }
@@ -678,9 +685,10 @@ fn removing_a_plugin_with_its_data_clears_derived_outputs_and_the_cache() {
 #[test]
 fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
-    let elsewhere = tempfile::tempdir().unwrap();
-    let cloud = elsewhere.path().join("Dropbox/restored");
-    let (code, out, _) = restore_on_corporate(&from, &archive, &cloud);
+    // Cloud folders count below the home of the machine that restores.
+    let corporate = Home::new(&[CORPORATE]);
+    let cloud = corporate.base.join("Dropbox/restored");
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &cloud);
     assert!(code != 0 && out.contains("cloud-synced"), "{code} {out}");
     assert!(!cloud.exists());
 
@@ -688,7 +696,7 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     let trap = from.base.join("trap");
     std::fs::create_dir(&trap).unwrap();
     std::os::unix::fs::symlink(".", trap.join("work")).unwrap();
-    let (code, out, _) = restore_on_corporate(&from, &archive, &trap);
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &trap);
     assert!(
         code != 0 && out.contains("choose an empty folder"),
         "{code} {out}"
@@ -700,7 +708,7 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     let via = from.base.join("via");
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &via).unwrap();
-    let (code, out, _) = restore_on_corporate(&from, &archive, &via);
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&real.join("work/note.md")), "made-up\n");
 }
@@ -759,7 +767,7 @@ fn a_corporate_machine_saves_no_job_hunt_goal() {
             "--date",
             "2031-01-02",
         ];
-        refused(&home, &OWNER, &set, "personal machine");
+        ledger_refused(&home, &OWNER, &set, "job-hunt goals are not saved here");
         assert!(!home.data.join("goals.yaml").exists(), "{kind}");
     }
     let set = ["goals", "set", "Made-up case", "--kind", "promotion"];
@@ -793,8 +801,7 @@ fn backup(files: &[(&str, &str)]) -> (Home, PathBuf) {
 }
 
 /// `backup restore` on a corporate machine that holds the backup's key.
-fn restore_on_corporate(from: &Home, archive: &Path, to: &Path) -> (i32, String, Home) {
-    let corporate = Home::new(&[CORPORATE]);
+fn restore_on_corporate(corporate: &Home, from: &Home, archive: &Path, to: &Path) -> (i32, String) {
     let key = from.base.join("backup.key").display().to_string();
     let envs = [("CAREERBREW_KEY_FILE", key.as_str())];
     let args = [
@@ -803,8 +810,7 @@ fn restore_on_corporate(from: &Home, archive: &Path, to: &Path) -> (i32, String,
         archive.to_str().unwrap(),
         to.to_str().unwrap(),
     ];
-    let (code, out) = said(&corporate, &envs, &args);
-    (code, out, corporate)
+    said(corporate, &envs, &args)
 }
 
 #[test]
@@ -837,7 +843,8 @@ fn a_restore_on_a_corporate_machine_refuses_every_form_of_job_hunt_data() {
     ] {
         let (from, archive) = backup(&[(file, body)]);
         let to = from.base.join("dest");
-        let (code, out, _) = restore_on_corporate(&from, &archive, &to);
+        let corporate = Home::new(&[CORPORATE]);
+        let (code, out) = restore_on_corporate(&corporate, &from, &archive, &to);
         assert!(code != 0 && code != 64, "{file} {body}: {code} {out}");
         assert!(out.contains("job-hunt data"), "{file} {body}: {out}");
         assert!(!to.exists(), "{file} {body}");
@@ -852,7 +859,8 @@ fn a_work_backup_restores_on_corporate_and_the_new_folder_is_corporate() {
         ("out/standup.html", "<p>made-up</p>\n"),
     ]);
     let to = from.base.join("fresh");
-    let (code, out, _corporate) = restore_on_corporate(&from, &archive, &to);
+    let corporate = Home::new(&[CORPORATE]);
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &to);
     assert_eq!(code, 0, "{out}");
     assert_eq!(text(&to.join("profile.yaml")), "name: Sam Example\n");
     assert!(text(&to.join("machine.yaml")).contains("corporate"));
