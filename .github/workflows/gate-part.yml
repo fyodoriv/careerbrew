@@ -372,7 +372,7 @@ jobs:
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
-        run: |
+        run: |-
           if [[ $REHEARSE == true ]]; then
             exec bash scripts/no-python.sh gate
           fi
