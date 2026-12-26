@@ -477,7 +477,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();
-    // The doctor's native program check passes (tests/unit/test_native_build.py covers it).
+    // The doctor's native program check passes (crates/cbcli/tests/map_native_build.rs covers it).
     stub(&root.join("scripts/build-native.sh"), "exit 0");
     for case in [
         "good",
