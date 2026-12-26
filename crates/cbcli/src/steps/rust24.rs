@@ -5182,7 +5182,10 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         // engine reads them. A ref that reader cannot judge hands over here.
         let repair = super::rust28absorb::normalized_already(&every).is_none();
         if repair {
-            super::rust28absorb::normalize_for_add(&mut every.clone(), false)?;
+            // The repaired file must also be one this writer can save.
+            let mut repaired = every.clone();
+            super::rust28absorb::normalize_for_add(&mut repaired, false)?;
+            save_yaml(&repaired)?;
         }
         for name in [
             ".projects.yaml.lock",

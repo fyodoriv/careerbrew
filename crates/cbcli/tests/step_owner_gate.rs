@@ -170,3 +170,34 @@ fn a_team_file_with_a_merge_key_reads_as_python_does() {
         assert_same(&home, args, true, "merge-team-file");
     }
 }
+
+/// #2381: PyYAML reads these team files and this reader does not, so they are
+/// handed over.
+#[test]
+fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
+    strict("2026-11-20T09:00:00");
+    for (id, teams) in [
+        (
+            "two-merge-keys",
+            "a: &a {work_start: '07:30'}\nb: &b {work_start: '08:00'}\nteam-a:\n  <<: *a\n  <<: *b\n",
+        ),
+        ("int-tag", "team-a: {work_wrap_minutes: !!int 5}\n"),
+        ("nested-null-key", "team-a: {extra: {~: 1}}\n"),
+        ("map-tag", "team-a: !!map {work_wrap_minutes: 5}\n"),
+        (
+            "low-list-close",
+            "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
+        ),
+        ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
+    ] {
+        let home = team_home(id, teams);
+        let show = &["config", "show"][..];
+        assert_eq!(observe(&home, show, &Side::Python).code, Some(0), "{id}");
+        for args in [show, &["settings", "team", "team-a"]] {
+            let got = piped(&home, args, false);
+            let stderr = String::from_utf8_lossy(&got.stderr);
+            assert_eq!(got.status.code(), Some(64), "{id} {args:?}: {stderr}");
+            assert!(got.stdout.is_empty(), "{id} {args:?}");
+        }
+    }
+}

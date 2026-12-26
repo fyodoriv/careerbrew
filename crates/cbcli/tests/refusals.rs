@@ -282,21 +282,6 @@ const CASES: &[Case] = &[
         ],
         "uses a bracketed IPv6 address",
     ),
-    (
-        &[
-            (
-                "data/plugins.lock.json",
-                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
-            ),
-            (
-                "data/plugins/synth/careerbrew-plugin.yaml",
-                "name: synth\nversion: 0.1.0\ndescription: Synthetic.\nteam_settings: teams.yaml\n",
-            ),
-            ("data/plugins/synth/teams.yaml", "alpha: [\n"),
-        ],
-        &["config", "show"],
-        "team settings file is not readable YAML",
-    ),
 ];
 
 /// Refused inputs near a named cause that have another cause, with the part
