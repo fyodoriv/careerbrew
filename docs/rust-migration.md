@@ -14269,3 +14269,13 @@ An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
+
+## Record peer, sealing and day end suites (#2247)
+
+`peer_inputs`, `sealing_boundary`, `machine_readiness` and `day_end` compare with recorded Python answers, so their replay starts no Python command.
+`day_end` still reads `fixtures/day_end.json` for its first case; the two other comparisons with live Python are now recorded.
+`day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
+`owner_proof` runs its own setup commands with the native binary and records nothing.
+`exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
+Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
+`argparse_parity` reads every command of the registry, so a recording would fail on each new argument.

@@ -1,0 +1,4 @@
+crates/cbcli/tests/common/oracle/day_end.json,keep-native,rust-00,Recorded Python answers for day_end
+crates/cbcli/tests/common/oracle/machine_readiness.json,keep-native,rust-00,Recorded Python answers for machine_readiness
+crates/cbcli/tests/common/oracle/peer_inputs.json,keep-native,rust-00,Recorded Python answers for peer_inputs
+crates/cbcli/tests/common/oracle/sealing_boundary.json,keep-native,rust-00,Recorded Python answers for sealing_boundary

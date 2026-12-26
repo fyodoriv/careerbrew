@@ -2,6 +2,8 @@
 //! logs, replay checkouts, a missing key and the checkup warning.
 //! Synthetic data only.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
 use careerbrew_vault::{atomic::StoreError, canon::Canon, store::Store};
 use std::path::{Path, PathBuf};
@@ -324,15 +326,24 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
             .map(common::normalize)
             .collect();
         std::fs::remove_file(log).unwrap();
+        let text = |bytes: Vec<u8>| {
+            String::from_utf8(bytes)
+                .unwrap()
+                .replace(home.base.to_str().unwrap(), "<base>")
+        };
         let mut after = Vec::new();
         common::walk(&home.root, &home.root, &mut after);
         after.sort();
         assert_eq!(after, files);
-        (out.stdout, out.stderr, events)
+        serde_json::json!([text(out.stdout), text(out.stderr), events])
     };
-    let mut python = Command::new(repo.join(".venv/bin/python"));
-    python.args(["-m", "careerbrew"]);
-    assert_eq!(observe(Command::new(BIN), false), observe(python, true));
+    let inputs = serde_json::json!(["data decrypt --yes", "sealed head, no key"]);
+    let want = oracle::answer("missing-key", inputs, || {
+        let mut python = Command::new(repo.join(".venv/bin/python"));
+        python.args(["-m", "careerbrew"]);
+        observe(python, true)
+    });
+    assert_eq!(observe(Command::new(BIN), false), want);
 }
 
 /// A checkout with a built web app and nothing to scan, so that the only

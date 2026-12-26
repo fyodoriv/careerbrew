@@ -1,0 +1,633 @@
+{
+  "cases": {
+    "after-plan-busy-false": {
+      "answer": {
+        "code": 0,
+        "events": [
+          {
+            "blockers": 0,
+            "command": "day-plan",
+            "done": 1,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "event": "day.log",
+            "items": 1,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          },
+          {
+            "event": "workday.loop",
+            "left": 0,
+            "status": "ended",
+            "stopped": 0
+          },
+          {
+            "blockers": 0,
+            "command": "work-day",
+            "done": 0,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "action": "end",
+            "by_clock": false,
+            "event": "workday.end",
+            "loops_left": 0,
+            "needs_you": 0,
+            "pm_edited": false,
+            "prs": 3,
+            "questions": 0,
+            "status": "ended",
+            "steps_blocked": 0,
+            "steps_done": 0,
+            "steps_failed": 0,
+            "steps_running": 0,
+            "steps_waiting": 1
+          }
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 3 open PR(s), 0 open question(s), 1 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 4 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "written": {
+          "day/handoff-2026-11-05.json": {
+            "day": "2026-11-05",
+            "items": [
+              {
+                "id": "h-11111111",
+                "section": "gotchas",
+                "text": "Restart the watcher"
+              },
+              {
+                "id": "h-22fa83e7",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR Acme/Atlas#3 from /review"
+              },
+              {
+                "id": "h-a11805cd",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR acme/ledger#9 from /review"
+              },
+              {
+                "id": "h-c67e2af2",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR zed/app#2 from /inbox"
+              }
+            ]
+          },
+          "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/loops.json": "{\n  \"ended\": \"2026-11-05T17:40-05:00\",\n  \"inputs\": {},\n  \"loops\": [],\n  \"passes\": []\n}",
+          "day/pm-shown-2026-11-05.json": "{\n  \"raw\": \"atlas: add atlas export (1 PR). Open PR\",\n  \"shown\": \"atlas: add atlas export (1 PR). Open PR\"\n}",
+          "day/work-2026-11-05.json": {
+            "day": "2026-11-05",
+            "end": {
+              "at": "2026-11-05T17:40-05:00",
+              "by": "owner",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "loops": {
+                "running": 0,
+                "stopped": 0
+              },
+              "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+              "pm": {
+                "checks": 0,
+                "edited": false,
+                "lines": 1,
+                "unlinked": 0,
+                "updated_at": ""
+              }
+            },
+            "handled": {
+              "pr:acme/atlas#3": "/inbox",
+              "pr:acme/ledger#9": "/review",
+              "pr:zed/app#2": "/inbox",
+              "ticket:DEMO-4": "/inbox"
+            },
+            "rows": [
+              {
+                "at": "2026-11-05T10:00:00-05:00",
+                "link": "https://github.com/acme/atlas/pull/3",
+                "status": "done",
+                "step": "/inbox",
+                "summary": ""
+              },
+              {
+                "at": "2026-11-05T11:00:00-05:00",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "needs_you": "Approve the plan",
+                "status": "blocked",
+                "step": "/review",
+                "summary": ""
+              }
+            ],
+            "wrapup": {
+              "at": "2026-11-05T17:40-05:00",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "reminded": "not needed"
+            }
+          },
+          "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+          "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
+          "out/reports/work-day-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/work-day-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}"
+        }
+      },
+      "start": "35391bac182800dba815b5fa384eb5cbb53db3fb5848eb05dd21bec19b984042"
+    },
+    "after-plan-busy-false-files": {
+      "answer": {
+        ".plaintext": "",
+        "day/2026-11-05.jsonl": "{\"noun\": \"pr\", \"kind\": \"pr\", \"id\": \"pr:acme/atlas#3\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n",
+        "day/handoff-2026-11-05.json": "{\"day\": \"2026-11-05\", \"items\": [{\"id\": \"h-11111111\", \"section\": \"gotchas\", \"text\": \"Restart the watcher\"}, {\"id\": \"h-22222222\", \"section\": \"prs\", \"text\": \"Old PR\", \"owner\": \"end-of-day\"}]}",
+        "day/plan-2026-11-05.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-05\",\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/inbox\", \"status\": \"done\", \"at\": \"2026-11-05T10:00:00-05:00\", \"summary\": \"\", \"link\": \"https://github.com/acme/atlas/pull/3\"}, {\"step\": \"/review\", \"status\": \"blocked\", \"at\": \"2026-11-05T11:00:00-05:00\", \"summary\": \"\", \"needs_you\": \"Approve the plan\", \"link\": \"https://github.com/Acme/Atlas/pull/3/files\"}], \"handled\": {\"pr:zed/app#2\": \"/inbox\", \"pr:acme/ledger#9\": \"/review\", \"pr:acme/atlas#3\": \"/inbox\", \"ticket:DEMO-4\": \"/inbox\"}}",
+        "logs/events.jsonl": "{\"event\":\"day.plan\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"blockers\":0,\"command\":\"day-plan\",\"done\":1,\"event\":\"report.write\",\"next\":1,\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"command\":\"day.plan\",\"event\":\"cli.run\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n",
+        "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "settings.yaml": "timezone: America/New_York\n"
+      },
+      "start": "35391bac182800dba815b5fa384eb5cbb53db3fb5848eb05dd21bec19b984042"
+    },
+    "after-plan-busy-true": {
+      "answer": {
+        "code": 0,
+        "events": [
+          {
+            "blockers": 0,
+            "command": "day-plan",
+            "done": 1,
+            "event": "report.write",
+            "next": 2,
+            "status": "ok"
+          },
+          {
+            "event": "day.log",
+            "items": 1,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 2,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          },
+          {
+            "event": "workday.loop",
+            "left": 0,
+            "status": "ended",
+            "stopped": 0
+          },
+          {
+            "blockers": 0,
+            "command": "work-day",
+            "done": 0,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "action": "end",
+            "by_clock": false,
+            "event": "workday.end",
+            "loops_left": 0,
+            "needs_you": 0,
+            "pm_edited": false,
+            "prs": 3,
+            "questions": 0,
+            "status": "ended",
+            "steps_blocked": 0,
+            "steps_done": 0,
+            "steps_failed": 0,
+            "steps_running": 0,
+            "steps_waiting": 1
+          }
+        ],
+        "stdout": "  PM draft (generated, 2 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 3 open PR(s), 0 open question(s), 1 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 4 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "written": {
+          "day/handoff-2026-11-05.json": {
+            "day": "2026-11-05",
+            "items": [
+              {
+                "id": "h-11111111",
+                "section": "gotchas",
+                "text": "Restart the watcher"
+              },
+              {
+                "id": "h-22fa83e7",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR Acme/Atlas#3 from /review"
+              },
+              {
+                "id": "h-a11805cd",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR acme/ledger#9 from /review"
+              },
+              {
+                "id": "h-c67e2af2",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR zed/app#2 from /inbox"
+              }
+            ]
+          },
+          "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- T1 Write the synthetic note\n\n## Focus\n\n- This week: Write the synthetic note\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/loops.json": "{\n  \"ended\": \"2026-11-05T17:40-05:00\",\n  \"inputs\": {},\n  \"loops\": [],\n  \"passes\": []\n}",
+          "day/pm-shown-2026-11-05.json": "{\n  \"raw\": \"atlas: add atlas export (1 PR). Open PR\\nOther: next: write the synthetic note.\",\n  \"shown\": \"atlas: add atlas export (1 PR). Open PR\\nOther: next: write the synthetic note.\"\n}",
+          "day/work-2026-11-05.json": {
+            "day": "2026-11-05",
+            "end": {
+              "at": "2026-11-05T17:40-05:00",
+              "by": "owner",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "loops": {
+                "running": 0,
+                "stopped": 0
+              },
+              "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+              "pm": {
+                "checks": 0,
+                "edited": false,
+                "lines": 2,
+                "unlinked": 0,
+                "updated_at": ""
+              }
+            },
+            "handled": {
+              "pr:acme/atlas#3": "/inbox",
+              "pr:acme/ledger#9": "/review",
+              "pr:zed/app#2": "/inbox",
+              "ticket:DEMO-4": "/inbox"
+            },
+            "rows": [
+              {
+                "at": "2026-11-05T10:00:00-05:00",
+                "link": "https://github.com/acme/atlas/pull/3",
+                "status": "done",
+                "step": "/inbox",
+                "summary": ""
+              },
+              {
+                "at": "2026-11-05T11:00:00-05:00",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "needs_you": "Approve the plan",
+                "status": "blocked",
+                "step": "/review",
+                "summary": ""
+              }
+            ],
+            "wrapup": {
+              "at": "2026-11-05T17:40-05:00",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "reminded": "not needed"
+            }
+          },
+          "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (2)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>1</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(2)</span></h2><ol class=\"items\"><li>No room today for T1: split it or move its due date<div class=\"fix\"><b>Run:</b> <code>careerbrew open --view week</code></div></li><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 1\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew open --view week\",\n   \"id\": \"unplaced-T1\",\n   \"label\": \"No room today for T1: split it or move its due date\"\n  },\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+          "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
+          "out/reports/work-day-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/work-day-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}"
+        }
+      },
+      "start": "338d05328f975c082d4f4c359e8a99cee50820f81948975ba6ffb493f9d9e4f5"
+    },
+    "after-plan-busy-true-files": {
+      "answer": {
+        ".plaintext": "",
+        "day/2026-11-05.jsonl": "{\"noun\": \"pr\", \"kind\": \"pr\", \"id\": \"pr:acme/atlas#3\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n",
+        "day/handoff-2026-11-05.json": "{\"day\": \"2026-11-05\", \"items\": [{\"id\": \"h-11111111\", \"section\": \"gotchas\", \"text\": \"Restart the watcher\"}, {\"id\": \"h-22222222\", \"section\": \"prs\", \"text\": \"Old PR\", \"owner\": \"end-of-day\"}]}",
+        "day/plan-2026-11-05.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-05\",\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": [\n    \"T1\"\n  ]\n}",
+        "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/inbox\", \"status\": \"done\", \"at\": \"2026-11-05T10:00:00-05:00\", \"summary\": \"\", \"link\": \"https://github.com/acme/atlas/pull/3\"}, {\"step\": \"/review\", \"status\": \"blocked\", \"at\": \"2026-11-05T11:00:00-05:00\", \"summary\": \"\", \"needs_you\": \"Approve the plan\", \"link\": \"https://github.com/Acme/Atlas/pull/3/files\"}], \"handled\": {\"pr:zed/app#2\": \"/inbox\", \"pr:acme/ledger#9\": \"/review\", \"pr:acme/atlas#3\": \"/inbox\", \"ticket:DEMO-4\": \"/inbox\"}}",
+        "logs/events.jsonl": "{\"event\":\"day.plan\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"blockers\":0,\"command\":\"day-plan\",\"done\":1,\"event\":\"report.write\",\"next\":2,\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"command\":\"day.plan\",\"event\":\"cli.run\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n",
+        "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (2)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>1</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(2)</span></h2><ol class=\"items\"><li>No room today for T1: split it or move its due date<div class=\"fix\"><b>Run:</b> <code>careerbrew open --view week</code></div></li><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 1\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew open --view week\",\n   \"id\": \"unplaced-T1\",\n   \"label\": \"No room today for T1: split it or move its due date\"\n  },\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (2)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>1</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(2)</span></h2><ol class=\"items\"><li>No room today for T1: split it or move its due date<div class=\"fix\"><b>Run:</b> <code>careerbrew open --view week</code></div></li><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 1\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew open --view week\",\n   \"id\": \"unplaced-T1\",\n   \"label\": \"No room today for T1: split it or move its due date\"\n  },\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "settings.yaml": "timezone: America/New_York\n",
+        "work/tasks.yaml": "tasks:\n  - {id: T1, title: Write the synthetic note, estimate_hours: 1}\n"
+      },
+      "start": "338d05328f975c082d4f4c359e8a99cee50820f81948975ba6ffb493f9d9e4f5"
+    },
+    "after-plan-new-false": {
+      "answer": {
+        "code": 0,
+        "events": [
+          {
+            "blockers": 0,
+            "command": "day-plan",
+            "done": 1,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "event": "day.log",
+            "items": 0,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          },
+          {
+            "event": "workday.loop",
+            "left": 0,
+            "status": "ended",
+            "stopped": 0
+          },
+          {
+            "blockers": 0,
+            "command": "work-day",
+            "done": 0,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "action": "end",
+            "by_clock": false,
+            "event": "workday.end",
+            "loops_left": 0,
+            "needs_you": 0,
+            "pm_edited": false,
+            "prs": 0,
+            "questions": 0,
+            "status": "ended",
+            "steps_blocked": 0,
+            "steps_done": 0,
+            "steps_failed": 0,
+            "steps_running": 0,
+            "steps_waiting": 1
+          }
+        ],
+        "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+        "written": {
+          "day/handoff-2026-11-05.json": {
+            "day": "2026-11-05",
+            "items": []
+          },
+          "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/loops.json": "{\n  \"ended\": \"2026-11-05T17:40-05:00\",\n  \"inputs\": {},\n  \"loops\": [],\n  \"passes\": []\n}",
+          "day/pm-shown-2026-11-05.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+          "day/work-2026-11-05.json": {
+            "day": "2026-11-05",
+            "end": {
+              "at": "2026-11-05T17:40-05:00",
+              "by": "owner",
+              "handoff": {
+                "other": 0,
+                "prs": 0,
+                "questions": 0
+              },
+              "loops": {
+                "running": 0,
+                "stopped": 0
+              },
+              "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+              "pm": {
+                "checks": 0,
+                "edited": false,
+                "lines": 1,
+                "unlinked": 0,
+                "updated_at": ""
+              }
+            },
+            "handled": {},
+            "rows": [],
+            "wrapup": {
+              "at": "2026-11-05T17:40-05:00",
+              "handoff": {
+                "other": 0,
+                "prs": 0,
+                "questions": 0
+              },
+              "reminded": "not needed"
+            }
+          },
+          "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+          "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
+          "out/reports/work-day-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/work-day-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 2,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}"
+        }
+      },
+      "start": "1af8b033ff61dad42e13ce1ad672e35ce99a9a47e16b23478566f6dc7a49d3f0"
+    },
+    "after-plan-new-false-files": {
+      "answer": {
+        ".plaintext": "",
+        "day/plan-2026-11-05.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-05\",\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "logs/events.jsonl": "{\"event\":\"day.plan\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"blockers\":0,\"command\":\"day-plan\",\"done\":1,\"event\":\"report.write\",\"next\":1,\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n{\"command\":\"day.plan\",\"event\":\"cli.run\",\"status\":\"ok\",\"ts\":\"2000-01-01T00:00:00Z\"}\n",
+        "out/reports/day-plan-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/day-plan-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Plan for Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Plan for Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>day-plan-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">plan for Thu Nov 5: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (1)</a></p><ul class=\"kpis\"><li><b>0</b>blocks</li><li><b>0</b>meetings</li><li><b>0</b>free minutes</li><li><b>0</b>focus minutes</li><li><b>0</b>unplaced</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Connect a calendar, so meetings block time<div class=\"fix\"><b>Run:</b> <code>careerbrew data edit day/calendars.yaml</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(1)</span></h2><ul class=\"items\"><li>Planned 2026-11-05<div class=\"muted small\">0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0</div><div class=\"fix\"><b>Ran:</b> <code>careerbrew day plan --date 2026-11-05</code></div></li></ul></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day plan</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+        "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day plan\"\n ],\n \"counts\": {\n  \"blocks\": 0,\n  \"focus_minutes\": 0,\n  \"free_minutes\": 0,\n  \"meetings\": 0,\n  \"unplaced\": 0\n },\n \"done\": [\n  {\n   \"command\": \"careerbrew day plan --date 2026-11-05\",\n   \"evidence\": \"0 block(s) placed, 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n   \"id\": \"plan\",\n   \"label\": \"Planned 2026-11-05\"\n  }\n ],\n \"headline\": \"plan for 2026-11-05: 0 meeting(s), 0 free min, 0 focus min, estimates x1.0\",\n \"id\": \"day-plan-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"careerbrew data edit day/calendars.yaml\",\n   \"id\": \"calendar\",\n   \"label\": \"Connect a calendar, so meetings block time\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/day-plan-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"day-plan\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Plan for 2026-11-05\"\n}",
+        "settings.yaml": "timezone: America/New_York\n"
+      },
+      "start": "1af8b033ff61dad42e13ce1ad672e35ce99a9a47e16b23478566f6dc7a49d3f0"
+    },
+    "empty-loop-store": {
+      "answer": {
+        "code": 0,
+        "events": [
+          {
+            "event": "day.log",
+            "items": 1,
+            "status": "ok"
+          },
+          {
+            "event": "work.ladder_grade",
+            "lines": 1,
+            "none": 7,
+            "status": "ok",
+            "strong": 0
+          },
+          {
+            "event": "workday.loop",
+            "left": 0,
+            "status": "ended",
+            "stopped": 0
+          },
+          {
+            "blockers": 0,
+            "command": "work-day",
+            "done": 0,
+            "event": "report.write",
+            "next": 1,
+            "status": "ok"
+          },
+          {
+            "action": "end",
+            "by_clock": false,
+            "event": "workday.end",
+            "loops_left": 0,
+            "needs_you": 0,
+            "pm_edited": false,
+            "prs": 3,
+            "questions": 0,
+            "status": "ended",
+            "steps_blocked": 0,
+            "steps_done": 0,
+            "steps_failed": 0,
+            "steps_running": 0,
+            "steps_waiting": 1
+          }
+        ],
+        "stdout": "{\"at\": \"2026-11-05T17:40-05:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 3, \"questions\": 0, \"other\": 1}, \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n",
+        "written": {
+          "day/handoff-2026-11-05.json": {
+            "day": "2026-11-05",
+            "items": [
+              {
+                "id": "h-11111111",
+                "section": "gotchas",
+                "text": "Restart the watcher"
+              },
+              {
+                "id": "h-22fa83e7",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR Acme/Atlas#3 from /review"
+              },
+              {
+                "id": "h-a11805cd",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR acme/ledger#9 from /review"
+              },
+              {
+                "id": "h-c67e2af2",
+                "owner": "end-of-day",
+                "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+                "section": "prs",
+                "source": "careerbrew",
+                "text": "PR zed/app#2 from /inbox"
+              }
+            ]
+          },
+          "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+          "day/loops.json": "{\n  \"ended\": \"2026-11-05T17:40-05:00\",\n  \"inputs\": {},\n  \"loops\": [],\n  \"passes\": []\n}",
+          "day/pm-shown-2026-11-05.json": "{\n  \"raw\": \"atlas: add atlas export (1 PR). Open PR\",\n  \"shown\": \"atlas: add atlas export (1 PR). Open PR\"\n}",
+          "day/work-2026-11-05.json": {
+            "day": "2026-11-05",
+            "end": {
+              "at": "2026-11-05T17:40-05:00",
+              "by": "owner",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "loops": {
+                "running": 0,
+                "stopped": 0
+              },
+              "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+              "pm": {
+                "checks": 0,
+                "edited": false,
+                "lines": 1,
+                "unlinked": 0,
+                "updated_at": ""
+              }
+            },
+            "handled": {
+              "pr:acme/atlas#3": "/inbox",
+              "pr:acme/ledger#9": "/review",
+              "pr:zed/app#2": "/inbox",
+              "ticket:DEMO-4": "/inbox"
+            },
+            "rows": [
+              {
+                "at": "2026-11-05T10:00:00-05:00",
+                "link": "https://github.com/acme/atlas/pull/3",
+                "status": "done",
+                "step": "/inbox",
+                "summary": ""
+              },
+              {
+                "at": "2026-11-05T11:00:00-05:00",
+                "link": "https://github.com/Acme/Atlas/pull/3/files",
+                "needs_you": "Approve the plan",
+                "status": "blocked",
+                "step": "/review",
+                "summary": ""
+              }
+            ],
+            "wrapup": {
+              "at": "2026-11-05T17:40-05:00",
+              "handoff": {
+                "other": 1,
+                "prs": 3,
+                "questions": 0
+              },
+              "reminded": "not needed"
+            }
+          },
+          "out/reports/latest.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/latest.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
+          "out/reports/work-day-20261105-174000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 17:40 · run <code>work-day-20261105-174000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> · <a href=\"#h-next\">Next (1)</a> · <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>1</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(1)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
+          "out/reports/work-day-20261105-174000.json": "{\n \"at\": \"2026-11-05T17:40:00-05:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 1\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-174000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}"
+        }
+      },
+      "start": "8c8be52070491b1980f851a4b595daf7d21e6170f5c9dd56939e108432bf5f19"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
