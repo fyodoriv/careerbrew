@@ -4525,20 +4525,13 @@ This covers asks from plugin suggestions, agent tasks and pull request reference
 An ask with no readable `created_at` stays open as "maybe done".
 Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
 
-#### Odd kept records in a watcher turn (#1835)
-
-A watcher turn now reads kept records as Python does when Python finishes without an error:
-evidence with no time, any tags or a repeated id, and feed marks, channels or notice references of another type.
-A record on which a Python step fails still hands over, and its ledger row is `refuse`.
-An evidence row with no title or with a number as its id, and a feed event with a number as its id, still hand over before the first write.
-
 #### Summaries, impacts and feed marks in `day inbox` (#1835)
 
 A Jira summary or a note impact of any type now reads as Python writes it.
 A feed with marked events or ask marks no longer hands over, and three marks from one place propose a feed rule.
 
 - Hypothesis: these saved values need no Python.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust13 step_rust29f_changes watch_loop"`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_rust13`.
 - Success: 0 differences from Python in the new cases.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
@@ -14171,7 +14164,7 @@ It adds the marked events to `work/evidence.jsonl` and today's evidence to today
 The inbox is planned again after that, so it reads the new rows.
 The writes read the feed events and the evidence again, so a mark taken back while the turn plans is not saved.
 A note saved while the turn plans is found by that read, and the turn then rebuilds the day log and the inbox.
-A home with no work and saved evidence or a feed, marked events of today included, takes the same turn as a home with work (#1835).
+A home with no work and saved evidence, a feed, or a marked event of today still hands over.
 
 - Hypothesis: new evidence needs no Python in a watcher turn of a home with work.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.

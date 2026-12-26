@@ -248,9 +248,6 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     if root.join("work/tasks.yaml").exists()
         || root.join("goals.yaml").exists()
         || root.join("work/projects.yaml").exists()
-        // The quiet cycle below runs no evidence source.
-        || root.join("work/evidence.jsonl").exists()
-        || root.join("work/feed/events.jsonl").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
     {
         return work_turn(ctx, &vault, &examples);
@@ -416,24 +413,46 @@ fn reviewed(event: &Canon) -> bool {
     })
 }
 
+/// The evidence source turns each marked event into evidence by these fields.
+fn markable(event: &Canon) -> bool {
+    ["evidence", "personal"].iter().all(|name| {
+        matches!(
+            crate::steps::rust14::get(event, name),
+            None | Some(Canon::Null | Canon::Bool(_))
+        )
+    })
+}
+
 /// Checks `refresh::WORK_RECORDS`. A broken one hands the turn over before
 /// its first write.
 fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
     let field = crate::steps::rust14::get;
     let there = |rel: &str| root.join(rel).exists();
-    let map = |value: &Canon| matches!(value, Canon::Map(_));
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
+    let map = |value: &Canon| matches!(value, Canon::Map(_));
     let mut events = Vec::new();
     let mut notices = Vec::new();
     if there("work/evidence.jsonl") {
         let rows = store
             .read_jsonl(&root.join("work/evidence.jsonl"), false)
             .ok()?;
-        // The turn needs a text id and title. It reads any time, any tags
-        // and a repeated id, as Python does.
+        let zoned = |at: Option<&Canon>| matches!(at, Some(Canon::Str(at)) if careerbrew_vault::clock::aware_at(at).is_some());
         rows.iter()
-            .all(|row| text(field(row, "id")) && text(field(row, "title")))
+            .all(|row| {
+                text(field(row, "id"))
+                    && text(field(row, "title"))
+                    && zoned(field(row, "at"))
+                    && match field(row, "tags") {
+                        None => true,
+                        Some(Canon::List(tags)) => tags.iter().all(|tag| text(Some(tag))),
+                        Some(_) => false,
+                    }
+            })
+            .then_some(())?;
+        let mut ids = std::collections::BTreeSet::new();
+        rows.iter()
+            .all(|row| matches!(field(row, "id"), Some(Canon::Str(id)) if ids.insert(id.clone())))
             .then_some(())?;
     }
     if there("work/feed/events.jsonl") {
@@ -441,7 +460,7 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .read_jsonl(&root.join("work/feed/events.jsonl"), false)
             .ok()?;
         rows.iter()
-            .all(|row| text(field(row, "id")) && reviewed(row))
+            .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
             .then_some(())?;
         events = rows;
     }
@@ -478,27 +497,29 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         let Some(Canon::List(items)) = field(&saved, "items") else {
             return None;
         };
-        items.iter().all(map).then_some(())?;
+        items
+            .iter()
+            .all(|item| text(field(item, "id")) && text(field(item, "key")))
+            .then_some(())?;
         notices.clone_from(items);
     }
     feed_shapes(&events, &notices)
 }
 
-/// The inbox proposes feed rules from these fields; Python writes a scalar
-/// of any type as text.
+/// The inbox proposes feed rules from these fields; Python takes each as text.
 fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
-    let scalar = |value: Option<&Canon>| !matches!(value, Some(Canon::List(_) | Canon::Map(_)));
+    let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
     let marks = events.iter().all(|row| {
         ["source", "channel", "from"]
             .iter()
-            .all(|name| scalar(field(row, name)))
+            .all(|name| text(field(row, name)))
     });
     let refs = notices.iter().all(|notice| {
-        scalar(field(notice, "ref"))
+        text(field(notice, "ref"))
             && match field(notice, "refs") {
-                Some(Canon::List(refs)) => refs.iter().all(|id| scalar(Some(id))),
-                other => scalar(other),
+                Some(Canon::List(refs)) => refs.iter().all(|id| text(Some(id))),
+                other => text(other),
             }
     });
     (marks && refs).then_some(())
