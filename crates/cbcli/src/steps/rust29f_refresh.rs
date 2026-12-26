@@ -887,19 +887,32 @@ fn plan_as(
     quiet: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input;
-    // the watcher also takes team work hours and the business read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
         }
-        for plugin in careerbrew_setup::redaction::installed()? {
-            let takes = if watched {
-                careerbrew_setup::redaction::watch_served
-            } else {
-                careerbrew_setup::redaction::terms_only
-            };
-            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+        for mut plugin in careerbrew_setup::redaction::installed()? {
+            // The collector validates the original source files and execution
+            // grant. Only unrelated manifest settings can change this plan.
+            let manifest = plugin.manifest.as_object_mut()?;
+            if manifest
+                .get("provides")
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|items| items.len() == 1 && items.contains_key("evidence_sources"))
+            {
+                manifest.remove("provides");
+                manifest.remove("description");
+                manifest.remove("requires");
+            }
+            if !watched
+                && (manifest.contains_key("settings_defaults")
+                    || manifest.contains_key("team_settings"))
+            {
+                return None;
+            }
+            if !careerbrew_setup::redaction::watch_served(&plugin)
+                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
+            {
                 return None;
             }
         }

@@ -625,6 +625,35 @@ fn a_work_turn_with_daily_settings_is_like_python() {
 
 const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
 
+/// The permission comes from the lock, never from a user's source row.
+#[test]
+fn a_granted_command_runs_once_in_a_home_without_tasks() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-source-command",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    plant(&h,&[
+        ("plugins.lock.json",r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#),
+        ("plugins/demo/careerbrew-plugin.yaml","name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n"),
+        ("plugins/demo/evidence.yaml","sources:\n- kind: command\n  run: /bin/sh collect.sh\n"),
+        ("plugins/demo/collect.sh","echo called >> calls\necho '{\"id\":\"sample\",\"title\":\"Review\",\"at\":\"2026-11-30T08:00:00Z\"}'\n"),
+    ]);
+    keep(&h);
+    for args in [ARGS, &["day", "watch", "once"]] {
+        let got = run(&h, args, &Side::Native, false);
+        assert_eq!(got.code, Some(0), "{args:?}");
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("plugins/demo/calls")).unwrap(),
+            "called\n"
+        );
+        assert!(std::fs::read_to_string(h.data.join("work/evidence.jsonl"))
+            .unwrap()
+            .contains("Review"));
+    }
+}
+
 /// A `gh search prs` that prints one pull request.
 fn pr(draft: bool, state: &str) -> String {
     format!(

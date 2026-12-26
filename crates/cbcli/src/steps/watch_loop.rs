@@ -808,23 +808,18 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    if work_home(ctx)? {
+    if work_home(ctx, &store)? {
         return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
     crate::steps::rust28c::prepare_save(ctx, true, extra)?;
     refresh::plan(ctx, &store, vault, false, true)
 }
 
-fn work_home(ctx: &Ctx) -> Option<bool> {
+fn work_home(ctx: &Ctx, store: &Store<'_>) -> Option<bool> {
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     Some(
         holds_work(&ctx.root, &today)
-            || crate::steps::rust28b2_collect::any_source(
-                &ctx.root,
-                &careerbrew_vault::transfer::Context::from_env()
-                    .ok()?
-                    .store(),
-            )?,
+            || crate::steps::rust28b2_collect::any_source(&ctx.root, store)?,
     )
 }
 
@@ -835,7 +830,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = work_home(ctx)?;
+    let work = work_home(ctx, &vault.store())?;
     let extra = |rel: &str| {
         watch_extra(&ctx.root, &examples, rel)
             || (work

@@ -1328,6 +1328,65 @@ fn plain_rule(
     }))
 }
 
+/// Validate checkup's environment before either collection or refresh can send.
+/// Only return schema labels, never the configured address or credentials.
+pub fn checkup_proxy_error() -> Option<(String, &'static str, &'static str)> {
+    proxy_error(std::env::vars_os(), system_settings)
+}
+
+fn proxy_error(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    system: impl FnOnce() -> std::result::Result<String, ()>,
+) -> Option<(String, &'static str, &'static str)> {
+    let mut configured = false;
+    for (key, value) in vars {
+        let Ok(name) = key.into_string() else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with("_proxy") {
+            continue;
+        }
+        configured |= !value.is_empty();
+        if !matches!(
+            lower.as_str(),
+            "http_proxy" | "https_proxy" | "all_proxy" | "no_proxy"
+        ) {
+            continue;
+        }
+        let Some(value) = value.to_str() else {
+            return Some((
+                name,
+                "the proxy setting is not UTF-8",
+                "write the setting as UTF-8",
+            ));
+        };
+        if lower == "no_proxy" {
+            continue;
+        }
+        let rest = value.split_once("://").map_or(value, |(_, rest)| rest);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        if let Some((_, port)) = host.rsplit_once(':') {
+            let port = unquoted(port);
+            if !port.contains(']') && port.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+                return Some((
+                    name,
+                    "the proxy port contains non-ASCII digits",
+                    "write the port with digits 0 to 9",
+                ));
+            }
+        }
+    }
+    (!configured && system().is_err()).then(|| {
+        (
+            "macOS proxy settings".to_owned(),
+            "cannot read the system proxy",
+            "set HTTP_PROXY and HTTPS_PROXY to your proxy address",
+        )
+    })
+}
+
 /// `tunnel_rule` over this process and this machine.
 fn tunnel_for(authority: &str) -> std::result::Result<Option<String>, ProxyProblem> {
     let env = proxy_variables(std::env::vars_os())?;
@@ -2933,6 +2992,14 @@ esac
 
     #[test]
     fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        assert_eq!(
+            proxy_error(std::iter::empty(), || Err(())),
+            Some((
+                "macOS proxy settings".to_owned(),
+                "cannot read the system proxy",
+                "set HTTP_PROXY and HTTPS_PROXY to your proxy address"
+            ))
+        );
         for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
             let mut answers = [Err(()), second.clone()].into_iter();
             assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);

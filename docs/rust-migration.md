@@ -13548,7 +13548,8 @@ A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
 Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
 A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
-These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+Online checkup stops before any request if a proxy variable is not UTF-8, a proxy port uses non-ASCII digits or macOS proxy settings cannot be read (#2327).
+The error names the setting and a repair without printing the address.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
@@ -14969,6 +14970,14 @@ The rest of the old startup row is two narrower rows: company team settings, and
 A merge key, a key written twice and an alias read as PyYAML reads them.
 `day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
 Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+
+## Startup and watcher sources (#1995, #1835)
+
+A configured source can supply the first result even before you add a task.
+Startup and watcher turns use the same collector for GitHub searches and command sources.
+A command needs an installed plugin with permission to run it.
+A rebuild checks due project sources when the plugin grants access to business data.
+Planning checks the jobs without sending requests.
 
 ## A watcher turn runs your `github` connector (#1835)
 

@@ -914,16 +914,71 @@ fn an_address_is_read_as_urllib_reads_it() {
     }
 }
 
-/// What only Python can send is handed over before any request: Python reads
-/// the digits of this port.
+/// Check the entire home, including empty folders and lock files.
+fn tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    for item in std::fs::read_dir(root).unwrap() {
+        let path = item.unwrap().path();
+        if path.is_dir() {
+            files.extend(tree(&path));
+            files.insert(path, vec![]);
+        } else {
+            files.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    files
+}
+
+#[cfg(unix)]
 #[test]
-fn a_shape_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+fn invalid_proxy_settings_stop_before_refresh_and_collect() {
+    use std::os::unix::ffi::OsStrExt;
+    let (address, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
-    let env = [("http_proxy", "http://127.0.0.1:\u{668}\u{660}")];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    let before = tree(&home.data);
+    for (bad, why, fix) in [
+        (
+            "http://example.invalid:٨٠".as_bytes(),
+            "the proxy port contains non-ASCII digits",
+            "write the port with digits 0 to 9",
+        ),
+        (
+            &b"http://example.invalid:\xff"[..],
+            "the proxy setting is not UTF-8",
+            "write the setting as UTF-8",
+        ),
+    ] {
+        let out = std::process::Command::new(port_home::BIN)
+            .arg("checkup")
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("CAREERBREW_HOME", &home.data)
+            .env("CAREERBREW_NOW", NOW)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .env("DO_NOT_TRACK", "1")
+            .env("http_proxy", &address)
+            .env("HTTPS_PROXY", std::ffi::OsStr::from_bytes(bad))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!(
+                "error: proxy settings, HTTPS_PROXY: {why} (fix: {fix}). Nothing was changed.\n"
+            )
+        );
+        assert!(asked.lock().unwrap().is_empty());
+        assert_eq!(tree(&home.data), before);
+    }
+    assert_eq!(
+        said(
+            &home,
+            &[("http_proxy", &address), ("HTTPS_PROXY", &address)]
+        ),
+        "refreshed: 3 note(s)"
+    );
+    assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
 /// An address `ureq` would change is sent as `urllib` sends it: straight to
@@ -1109,10 +1164,10 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
-/// A collect whose connector needs Python hands over before the refresh
+/// A bad proxy setting stops a collection before the refresh
 /// sends anything.
 #[test]
-fn a_connector_only_python_sends_hands_over_before_any_request() {
+fn invalid_proxy_port_stops_a_connector_before_any_request() {
     let (_, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
@@ -1121,7 +1176,8 @@ fn a_connector_only_python_sends_hands_over_before_any_request() {
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(err,"error: proxy settings, http_proxy: the proxy port contains non-ASCII digits (fix: write the port with digits 0 to 9). Nothing was changed.\n");
     assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
 }
 
