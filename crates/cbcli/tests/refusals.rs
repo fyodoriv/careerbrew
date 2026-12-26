@@ -338,6 +338,24 @@ const CASES: &[Case] = &[
         ],
         "A --talk, --extra or --proof input is refused",
     ),
+    (
+        &[
+            (
+                "data/plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
+            (
+                "data/plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "data/plugins/example-plugin/teams.yaml",
+                "team-a: {extra: !!set {a, b}}\n",
+            ),
+        ],
+        &["config", "show"],
+        "team settings file uses a YAML form",
+    ),
 ];
 
 /// Refused inputs near a named cause that have another cause, with the part

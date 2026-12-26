@@ -6,6 +6,7 @@
 //! None before the first write on every home the work turn or the day log
 //! refuses.
 
+use super::watch_loop::daily_record;
 use super::{
     begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
     watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
@@ -70,6 +71,7 @@ pub(super) fn start(
             || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
             || results_file(rel)
+            || daily_record(root, rel)
     };
     // Python also counts the promises a project of that kind holds.
     stale(root)?;
