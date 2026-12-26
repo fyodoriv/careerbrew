@@ -3876,7 +3876,19 @@ fn the_work_day_serves_a_good_pm_update_promise() {
 
 #[test]
 fn the_work_day_refuses_a_damaged_day_file() {
-    refused_with("used-day-file", "day/work-2026-11-19.json", &["[1]", "{"]);
+    refused_with("used-day-file", "day/work-2026-11-19.json", &["{"]);
+}
+
+/// Python reads a day file that is no map as an empty record.
+#[test]
+fn the_work_day_reads_a_day_file_that_is_not_a_map_as_empty() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "list-day-file",
+        cli: &[],
+        files: &[(".plaintext", ""), ("day/work-2026-11-19.json", "[1]")],
+    });
+    assert_same(&home, &["day", "check"], true, "list day file");
 }
 
 /// A folder where the job search settings belong. It holds nothing, so the
