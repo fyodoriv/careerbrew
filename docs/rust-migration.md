@@ -1412,14 +1412,12 @@ and write nothing (#2118).
 `[A-Za-z0-9_.-]` made one `_`, `root` for no path, query and fragment
 dropped), `http-fixture-read` (the file `connectors.http_get` reads from
 synthetic fixtures: `.json`, then `.xml`, `.html`, `.csv`; no match is an
-error), `lock-probe` (flock exclusion across processes and languages: a Rust
-`File::lock` holder against a Python `fcntl.flock` peer process, and a
-Python holder against a Rust probe; exclusive and shared modes, and a
-released lock) and `run-limited` (the `exercises._limits` CPU and memory
+error), `lock-probe` (flock exclusion across processes: a `File::lock` holder
+against a second process of the same program, in both directions; exclusive
+and shared modes, and a released lock) and `run-limited` (the `exercises._limits` CPU and memory
 limits and the `exercises._child` wall timeout and outcome rules, on fixed
-`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer on the
-Rust side is `.venv/bin/python` under the repo root (verify runs the
-candidate there), or `CAREERBREW_DEPVEC_PYTHON`.
+`/bin/sh` programs: ok, exit 3, a CPU spin, a sleep). The lock peer is
+`careerbrew-depvec lock-peer` (#2463: no Python).
 
 Known gaps for `runtime`: hosts with capitals and URLs with non-ASCII or
 space characters in the path (`http::Uri` refuses some that `urlsplit`
@@ -1457,7 +1455,7 @@ HTTP client crate is pinned yet.
 | HTTP fixture URL split | `http` (`http::Uri`) | 1.5.0 | MIT OR Apache-2.0 | kept | keeps the authority as written, like `urlsplit().netloc`, and drops the fragment; pulls only `bytes` (MIT OR Apache-2.0); `http-fixture-path` and `http-fixture-read` vectors |
 | HTTP fixture URL split | `url` | 2.5.8 | MIT OR Apache-2.0 | rejected | lowercases hosts, drops default ports and percent-encodes paths, so the fixture key differs from `urlsplit`; pulls about 40 ICU crates (Unicode-3.0) |
 | HTTP client | `ureq` | none | MIT OR Apache-2.0 | deferred | no vector makes a network request yet; picked and pinned in the step that first sends one |
-| File locks | `std::fs::File::lock` | Rust 1.100.0 | MIT OR Apache-2.0 | kept | standard library since Rust 1.89; flock on Unix, the same lock as Python `fcntl.flock`; `lock-probe` vectors cross both directions |
+| File locks | `std::fs::File::lock` | Rust 1.100.0 | MIT OR Apache-2.0 | kept | standard library since Rust 1.89; flock on Unix, the same lock as Python `fcntl.flock`; `crates/depvec/tests/cli.rs` crosses two processes of the Rust program in both directions |
 | File locks | `fs4`, `fd-lock` | latest | MIT OR Apache-2.0 | rejected | the standard library now gives the same flock lock with no extra crate |
 | Subprocess CPU and memory limits | `rlimit` | 0.11.0 | MIT | kept | maintained `setrlimit` wrapper over `libc` (already in the lock file), called in `pre_exec` like `exercises._limits`; `run-limited` vectors |
 | Subprocess wall timeout | `wait-timeout` | 0.2.1 | MIT | kept | small, stable, widely used; kill and reap on timeout like `subprocess.run(timeout=)`; `run-limited` vectors |
