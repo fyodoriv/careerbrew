@@ -1262,7 +1262,7 @@ secret.set,used,native,handled
 serve,used,native,handled
 settings.team,used,native,handled
 signals,used,native,handled
-start,used,python,python-exec
+start,used,native,handled
 sync.export,used,native,handled
 sync.import,used,native,handled
 teach.complete,used,native,handled
@@ -1438,7 +1438,7 @@ POST /api/jobs/profession,used,native,ported
 POST /api/approvals/*,used,native,ported
 POST /api/cards/*,used,native,ported
 POST /api/explanations/*,used,native,ported
-watcher,used,python,python-exec
+watcher,used,native,handled
 actions,seeded,native,handled
 approvals.decide,seeded,native,handled
 approvals.guidance,seeded,native,handled
@@ -1622,7 +1622,7 @@ secret.set,seeded,native,handled
 serve,seeded,native,handled
 settings.team,seeded,native,handled
 signals,seeded,native,handled
-start,seeded,python,python-exec
+start,seeded,native,handled
 sync.export,seeded,native,handled
 sync.import,seeded,native,handled
 teach.complete,seeded,native,handled
@@ -1798,4 +1798,4 @@ POST /api/jobs/profession,seeded,native,ported
 POST /api/approvals/*,seeded,native,ported
 POST /api/cards/*,seeded,native,ported
 POST /api/explanations/*,seeded,native,ported
-watcher,seeded,python,python-exec
+watcher,seeded,native,handled
