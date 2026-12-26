@@ -14,10 +14,14 @@ const NOW: &str = "2026-11-30T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 
-const OPEN: &[&[&str]] = &[
-    &["work", "project", "add", "synth"],
-    &["work", "session", "open", "synth", "--id", "sess-1"],
-];
+/// Fixed records: `session open` writes random ids, and two recordings of a
+/// case must be equal.
+const SYNTH: (&str, &str) = ("work/projects.yaml", "projects:\n  synth: {}\n");
+const SESSION: (&str, &str) = (
+    "work/sessions.json",
+    r#"{"claims": [], "sessions": [{"day": "2026-11-30", "ended": "", "id": "sess-1", "project": "synth", "started": "2026-11-30T08:00:00+00:00"}]}"#,
+);
+const OPEN: &[(&str, &str)] = &[PLAIN, ZONE, SYNTH, SESSION];
 
 fn home(
     id: &'static str,
@@ -37,7 +41,7 @@ fn same(h: &Home, args: &[&str], label: &str) {
 #[test]
 fn a_claim_on_a_resource_the_store_refuses_matches_python() {
     strict(NOW);
-    let h = home("h1835d-claim", OPEN, &[PLAIN, ZONE]);
+    let h = home("h1835d-claim", &[], OPEN);
     let long = format!("file:{}", "a".repeat(200));
     for resource in [
         "file:a b",
@@ -100,7 +104,7 @@ fn a_claim_on_a_resource_the_store_refuses_matches_python() {
 #[test]
 fn an_agent_event_for_a_session_that_does_not_exist_matches_python() {
     strict(NOW);
-    let h = home("h1835d-agent", OPEN, &[PLAIN, ZONE]);
+    let h = home("h1835d-agent", &[], OPEN);
     let long = "n".repeat(70);
     for session in [
         "nobody",
@@ -147,11 +151,6 @@ fn an_agent_event_for_a_session_that_does_not_exist_matches_python() {
 const fn projects(quiet: &'static str) -> (&'static str, &'static str) {
     ("work/projects.yaml", quiet)
 }
-
-const SESSION: (&str, &str) = (
-    "work/sessions.json",
-    r#"{"claims": [], "sessions": [{"day": "2026-11-30", "ended": "", "id": "sess-1", "project": "synth", "started": "2026-11-30T08:00:00+00:00"}]}"#,
-);
 
 /// A running session asks while its project is quiet, on the return date,
 /// and after it.
