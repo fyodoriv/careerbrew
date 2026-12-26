@@ -15521,3 +15521,11 @@ surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
 In a snapshot object or list, a lone surrogate stays a JSON escape such as
 `\ud800`. Literal backslashes remain doubled in the saved JSON text.
+
+## Review, item and PM tests (#2276)
+
+- **Hypothesis**: Native tests catch wrong review headers, incorrect item reads and a false merge in a PM update.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="step_map_c4_review step_map_c6_recheck map_pm_checks map_c_worker2"` and inspect each retired function.
+- **Success**: 33 functions accounted for, 3 suites retired and 0 failing tests.
+- **Pivot**: Keep a suite if 1 visible behavior lacks proof or 1 focused check fails.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
