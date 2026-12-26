@@ -613,8 +613,9 @@ pub(crate) fn step_name(raw: &str) -> Result<String> {
 }
 
 fn step_strings(value: Option<&Value>, field: &str) -> Result<Vec<String>> {
+    // Python refuses a field that is written with no value.
     let items: Vec<Value> = match value {
-        None | Some(Value::Null) => Vec::new(),
+        None => Vec::new(),
         Some(Value::String(item)) => vec![Value::String(item.clone())],
         Some(Value::Array(items)) => items.clone(),
         _ => {
