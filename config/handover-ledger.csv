@@ -661,6 +661,8 @@ indie.dashboard,"The red pull request is read first, a bet has a GitHub origin, 
 indie.dashboard,"The proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.",crates/cbcli/src/steps/rust28g.rs::dashboard,state,refuse,
 work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
+work.standup,"The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
+work.standup,"No standup rows are saved yet, so pass your rows with --rows before the other inputs.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 day.next;day.plan,Plan the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan;crates/cbcli/src/steps/rust16.rs::planner_home,normal,done,#1995
 day.history,Read the work history in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::history;crates/cbcli/src/steps/rust16.rs::history_home_ok,normal,done,#1995
 work.focus;day.pm-grade;day.send,Show the focus page or grade and send the update in a home in daily use (census home used).,crates/cbcli/src/steps/rust28c.rs::run,normal,done,#1995
