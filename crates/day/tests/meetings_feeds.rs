@@ -53,6 +53,15 @@ fn a_subscribed_http_link_is_fetched() {
 }
 
 #[test]
+fn a_calendar_link_typed_as_text_is_refused_and_gives_no_meetings() {
+    let calendars =
+        "calendars:\n- {kind: ics, url: 'https://calendar.example.com/private-abc/basic.ics'}\n";
+    let loaded = read("literal", calendars, &AtomicBool::new(false)).unwrap();
+    assert!(loaded.day(20787).is_empty());
+    assert_eq!(loaded.errors_on(20787), ["ics: SecretError"]);
+}
+
+#[test]
 fn a_refused_feed_hands_over_before_a_token_refresh() {
     let feed = home().join("work.ics");
     let calendars = format!(
