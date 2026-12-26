@@ -82,7 +82,22 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
         std::fs::write(root.join("settings.yaml"), settings).unwrap();
         std::fs::write(root.join(file), body).unwrap();
         let answer = get(&state, &listener, target);
+        assert!(answer.starts_with("HTTP/1.1 502"), "{target}: {answer}");
         assert!(answer.contains(cause), "{target}: {answer}");
         assert!(!answer.contains("Possible causes"), "{target}: {answer}");
+    }
+
+    // Python reads these inputs, so no one row is the cause.
+    for (target, goal_date) in [
+        ("/api/week?days=%D9%A3", "2027-12-31"),
+        ("/api/goals", "20271231"),
+        ("/api/goals", "2027-W50-1"),
+    ] {
+        std::fs::write(root.join("settings.yaml"), zone).unwrap();
+        let goals = format!("queue:\n- {{id: g1, kind: interview, date: \"{goal_date}\"}}\n");
+        std::fs::write(root.join("goals.yaml"), goals).unwrap();
+        let answer = get(&state, &listener, target);
+        assert!(answer.starts_with("HTTP/1.1 502"), "{target}: {answer}");
+        assert!(answer.contains("Possible causes"), "{goal_date}: {answer}");
     }
 }

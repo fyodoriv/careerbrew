@@ -662,6 +662,15 @@ fn current_goal(queue: &[Canon], today: &str) -> Option<Option<Canon>> {
     Some(queue.iter().find(|g| !is_true(field(g, "date"))).cloned())
 }
 
+/// Whether `text` has the shape `dddd-dd-dd`.
+fn dashed(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
 /// `goals.days_left(goal)`.
 fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
     let Some(goal) = goal.filter(|g| truthy(g)) else {
@@ -673,7 +682,11 @@ fn days_left(goal: Option<&Canon>, today: NaiveDate) -> Option<J> {
                 .ok()
                 .filter(|date| date.format("%Y-%m-%d").to_string() == *d)
             else {
-                return crate::blame::blame("saved goal has an invalid date");
+                // Python also reads other forms (`20271231`, `2027-W50-1`),
+                // so only a `YYYY-MM-DD` text that is no date names the cause.
+                return dashed(d)
+                    .then(|| crate::blame::blame("saved goal has an invalid date"))
+                    .flatten();
             };
             Some(J::Int((date - today).num_days().max(0)))
         }

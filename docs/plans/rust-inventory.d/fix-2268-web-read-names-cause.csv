@@ -1,0 +1,2 @@
+crates/web/src/blame.rs,keep-native,rust-00,a web read names the one cause of its refusal (#2268)
+crates/web/tests/named_refusal.rs,keep-native,rust-00,a web read names the one cause of its refusal (#2268)
