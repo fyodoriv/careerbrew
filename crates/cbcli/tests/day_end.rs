@@ -680,10 +680,10 @@ fn a_draft_that_only_python_reads_hands_over_before_the_claim() {
     }
 }
 
-/// The feed is read after the claim, and only Python reads a calendar inside a
-/// calendar. The end fails in native words and keeps its claim.
+/// Python reads a calendar inside a calendar, so it does not stop the end. The
+/// step suite `step_calendar_notes` compares the answer with Python's.
 #[test]
-fn a_calendar_only_python_reads_fails_the_claimed_end() {
+fn a_calendar_inside_a_calendar_does_not_stop_the_end() {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
     let (case, root, http, _) = signed_in_home(&base);
@@ -705,8 +705,7 @@ fn a_calendar_only_python_reads_fails_the_claimed_end() {
         .env("SYNTHETIC_FEED", "https://calendar.example.com/feed.ics")
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(2), "{}", said(&out));
-    assert!(said(&out).contains("could not finish the end of day"));
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
     let day = &str_of(&case["now"])[..10];
     let end = claimed_end(&root, day);
     assert_eq!(end["by"], "owner");
@@ -858,5 +857,40 @@ fn an_end_by_clock_looks_a_secret_tool_link_up_once() {
             assert_eq!(end["by"], "clock", "{}", said(&out));
             assert_eq!(op_starts(&base), 1);
         }
+    }
+}
+
+/// The secret tool already ran, so a link it gives that is no address is a
+/// calendar error like in Python, and the end goes on. No second lookup.
+#[test]
+fn a_secret_tool_link_that_is_no_address_is_a_calendar_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let (case, root) = op_calendar_home(&base);
+    std::fs::write(
+        base.join("bin/op"),
+        format!(
+            "#!/bin/sh\necho \"$2\" >> '{}'\necho 'synthetic-not-a-link'\n",
+            base.join("op.log").display()
+        ),
+    )
+    .unwrap();
+    let out = with_op(native(&root, &base, &case), &base)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
+    assert_eq!(op_starts(&base), 1);
+    let day = &str_of(&case["now"])[..10];
+    assert_eq!(claimed_end(&root, day)["by"], "owner");
+    let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+    let errors = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "calendar.error")
+        .map(|row| (row["source_kind"].clone(), row["error"].clone()))
+        .collect::<Vec<_>>();
+    assert!(!errors.is_empty(), "{}", said(&out));
+    for (kind, error) in errors {
+        assert_eq!((str_of(&kind), str_of(&error)), ("ics", "valueerror"));
     }
 }

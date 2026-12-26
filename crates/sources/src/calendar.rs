@@ -471,16 +471,24 @@ pub fn is_calendar(source: &str) -> bool {
     unfolded.starts_with("BEGIN:VCALENDAR") && read_calendar(&unfolded).is_ok()
 }
 
+/// Every `VEVENT` at any depth, in file order, as Python's `walk` finds them.
+/// A calendar inside a calendar gives its events too.
+fn walk_events<'a, 'b>(components: &'a [Component<'b>], found: &mut Vec<&'a Component<'b>>) {
+    for component in components {
+        if component.name.as_str() == "VEVENT" {
+            found.push(component);
+        }
+        walk_events(&component.components, found);
+    }
+}
+
 pub fn parse_ics(source: &str, day: NaiveDate, tz: Tz, me: &[String]) -> Result<Vec<Event>> {
     let from = midnight(day, tz)?;
     let to = midnight(day + Duration::days(1), tz)?;
     let unfolded = upper_names(&unfold(source));
     let calendar = read_calendar(&unfolded).map_err(|_| SourceError::value("bad calendar"))?;
-    let events = calendar
-        .components
-        .iter()
-        .filter(|component| component.name.as_str() == "VEVENT")
-        .collect::<Vec<_>>();
+    let mut events = Vec::new();
+    walk_events(&calendar.components, &mut events);
     let mut exceptions = BTreeMap::<String, BTreeMap<DateTime<Tz>, &Component>>::new();
     for event in events
         .iter()

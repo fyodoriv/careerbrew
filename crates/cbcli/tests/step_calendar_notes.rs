@@ -49,6 +49,15 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
                 )
                 .into_bytes(),
         ),
+        // Tomorrow's event, in a calendar inside a calendar.
+        "/nested.ics" => (
+            ok,
+            format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\n{}END:VCALENDAR\r\n",
+                EVENT.replace("20261130", "20261201")
+            )
+            .into_bytes(),
+        ),
         "/card.ics" => (ok, b"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n".to_vec()),
         _ => ("404 Not Found", b"missing".to_vec()),
     }
@@ -130,6 +139,23 @@ fn a_link_that_gives_no_calendar_is_like_python() {
     let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
     let h = home("calendar-link-literal".to_owned(), calendars, &[]);
     compare_live(&h, &["day", "plan"], true, "link literal");
+}
+
+/// A day end claims the day and then reads its calendars, so it stays native
+/// for a nested calendar and for a link that is no link.
+#[test]
+fn a_day_end_with_a_subscribed_calendar_is_like_python() {
+    strict(NOW);
+    let base = serve();
+    for (name, link) in [
+        ("nested", format!("{base}/nested.ics")),
+        ("not-a-link", "synthetic-not-a-link".to_owned()),
+    ] {
+        let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
+        let mut h = home(format!("calendar-end-{name}"), calendars, &[]);
+        with_env(&mut h, "SYNTHETIC_ICS", &link);
+        compare_live(&h, &["day", "end"], true, &format!("end {name}"));
+    }
 }
 
 /// A case name, the path in `calendars.yaml`, and what to make there: a

@@ -146,8 +146,7 @@ enum Shape {
     One,
     /// A second top-level component closes: `icalendar` refuses the file.
     Refused,
-    /// A nested calendar, or other lines after the first component. The
-    /// reader here sees only direct events, so Python reads these.
+    /// Other lines after the first component, so Python reads these.
     Python,
 }
 
@@ -160,8 +159,7 @@ fn shape(text: &str) -> Shape {
                 .is_some_and(|start| start.eq_ignore_ascii_case(word))
         };
         if begins("BEGIN:") {
-            other |= (depth == 0 && closed > 0)
-                || (depth > 0 && line.eq_ignore_ascii_case("BEGIN:VCALENDAR"));
+            other |= depth == 0 && closed > 0;
             depth += 1;
         } else if begins("END:") && depth > 0 {
             depth -= 1;
@@ -250,21 +248,44 @@ fn looked_up(reference: &str, links: &Links) -> Option<std::result::Result<Strin
     Some(found)
 }
 
+/// True for a link that only a secret tool can give.
+fn runs_a_tool(reference: &str) -> bool {
+    ["keychain:", "op://"]
+        .iter()
+        .any(|prefix| reference.starts_with(prefix))
+}
+
+/// The name of the error Python raises for a link that this program cannot
+/// parse: `check_host` first, then `urllib`.
+fn refused_link(url: &str, allowed: Option<&[String]>) -> &'static str {
+    let host = url.split_once("://").map_or(url, |(_, rest)| {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        host.split(':').next().unwrap_or_default()
+    });
+    if !careerbrew_sources::http::host_allowed(&host.to_ascii_lowercase(), allowed) {
+        "ConnectorError"
+    } else if !url.contains(':') {
+        "ValueError"
+    } else {
+        "URLError"
+    }
+}
+
 /// `calendar._ics_text` for a `url`: the text, or the name of the error
-/// Python raises. None when only Python can fetch it.
+/// Python raises. None when only Python can fetch it. With `kept` there is no
+/// hand-over: a secret tool ran or the day is claimed, so it gives an error.
 fn subscribed(
     reference: &str,
     network: &Transport,
     allowed: Option<&[String]>,
     checks_only: bool,
     links: &Links,
+    kept: bool,
 ) -> Option<std::result::Result<String, &'static str>> {
     // With a proxy set, the link's host can still hand over. Decide before a
     // secret tool starts.
-    let tool = ["keychain:", "op://"]
-        .iter()
-        .any(|prefix| reference.starts_with(prefix));
-    if tool && network.public_page_requires_handoff() {
+    if runs_a_tool(reference) && network.public_page_requires_handoff() {
         return None;
     }
     let url = match looked_up(reference, links)? {
@@ -272,11 +293,13 @@ fn subscribed(
         Err(class) => return Some(Err(class)),
     };
     if let Some(path) = url.strip_prefix("file://") {
-        return file_text(Path::new(path));
+        return file_text(Path::new(path)).or(kept.then_some(Err("OSError")));
     }
     let url = url.replacen("webcal://", "https://", 1);
-    let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
-    if network.proxied(&host) {
+    let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
+        return kept.then(|| Err(refused_link(&url, allowed)));
+    };
+    if network.proxied(&parsed.host) {
         return None;
     }
     if checks_only {
@@ -514,6 +537,12 @@ pub fn load(
     }
     let zone = calendar::zone(zone).ok()?;
     let network = Transport::from_env().within(Duration::from_secs(30));
+    // True when the parser reads `text` on every planned day.
+    let parses = |text: &str| {
+        days.clone().all(|day| {
+            date_of(day).is_some_and(|date| calendar::parse_ics(text, date, zone, &[]).is_ok())
+        })
+    };
     let mut sources = Vec::new();
     let mut allowed_hosts = None;
     for row in rows {
@@ -527,8 +556,17 @@ pub fn load(
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
                 let link = link(&row)?;
-                let read = match subscribed(link, &network, allowed, checks_only, links)? {
-                    Ok(text) => calendar_text(text)?,
+                // A day end cannot hand over after its claim, and no run can
+                // after its secret tool: a feed it cannot read is an error row.
+                let kept = runs_a_tool(link) || refresh_started.is_some();
+                let fetched = subscribed(link, &network, allowed, checks_only, links, kept)?;
+                let read = match fetched {
+                    Ok(text) => match calendar_text(text) {
+                        Some(Ok(text)) if !kept || parses(&text) => Ok(text),
+                        Some(Err(class)) => Err(class),
+                        _ if kept => Err("ValueError"),
+                        _ => return None,
+                    },
                     Err(class) => Err(class),
                 };
                 sources.push(match read {
@@ -567,11 +605,8 @@ pub fn load(
     }
     // A feed the parser refuses hands over before a token refresh writes.
     for source in &sources {
-        if let Source::Ics(text) = source {
-            for day in days.clone() {
-                let date = date_of(day)?;
-                calendar::parse_ics(text, date, zone, &[]).ok()?;
-            }
+        if matches!(source, Source::Ics(text) if !parses(text)) {
+            return None;
         }
     }
     // Every hand-over above comes before the first request of the day.
@@ -736,6 +771,7 @@ mod tests {
         ] {
             assert_eq!(shape(&format!("{one}{tail}")), want, "{tail}");
         }
-        assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::Python);
+        // A calendar inside a calendar is read here, as Python walks it.
+        assert_eq!(shape(&format!("{open}{one}{one}{end}")), Shape::One);
     }
 }
