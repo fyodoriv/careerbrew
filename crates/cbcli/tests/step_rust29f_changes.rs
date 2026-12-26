@@ -763,9 +763,21 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
         let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
         h
     };
+    // Not `assert_refused_unwritten`: it restores the home, which drops the
+    // planted files.
+    let handed_over = |h: &Home, label: &str| {
+        let tree = || {
+            let mut rows = Vec::new();
+            walk(&h.data, &h.data, &mut rows);
+            rows
+        };
+        let before = tree();
+        assert_refused(h, args, label);
+        assert_eq!(tree(), before, "{label}: written");
+    };
     let due = home();
     plant_read_grant(&due, "null");
-    assert_refused_unwritten(&due, args, "a due source with the grant");
+    handed_over(&due, "a due source with the grant");
     let team = home();
     plant_team_hours(&team, "09:00", "15:00");
     plant(
@@ -778,7 +790,7 @@ fn a_rebuild_with_a_granted_read_or_other_team_values_goes_to_python() {
             ("settings.yaml", "selected_team: example\n"),
         ],
     );
-    assert_refused_unwritten(&team, args, "a team value besides work hours");
+    handed_over(&team, "a team value besides work hours");
 }
 
 /// Without an interval the loop turns only in work hours. 07:00 is inside the
