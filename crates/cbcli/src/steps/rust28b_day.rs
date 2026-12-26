@@ -1828,7 +1828,11 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 expand(path, &home)?;
             }
         }
-        sources.push((name, outs, step_source(root, step, &plan.installed)?));
+        sources.push((
+            name,
+            outs,
+            step_source(root, step, &plan.installed, &mut Default::default())?,
+        ));
     }
     if !need_signin.is_empty() && !probe.is_empty() {
         // `questions.record` must take the ask (its text has a length limit).

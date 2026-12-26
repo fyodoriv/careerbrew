@@ -2186,6 +2186,7 @@ pub(super) fn step_source(
     root: &Path,
     step: &Value,
     installed: &[Installed],
+    lookup: &mut super::rust28b::start::CheckoutLookup,
 ) -> Option<Option<String>> {
     let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
     if let Some(name) = origin.strip_prefix("plugin:") {
@@ -2196,7 +2197,7 @@ pub(super) fn step_source(
         return Some(if source.is_empty() {
             None
         } else {
-            super::rust28b::start::toplevel(Path::new(source))
+            super::rust28b::start::toplevel_in(Path::new(source), lookup)
         });
     }
     let Some(path) = step.get("path").and_then(Value::as_str) else {
@@ -2228,7 +2229,7 @@ pub(super) fn step_source(
     if copies.iter().any(|c| real.starts_with(c)) {
         return Some(None);
     }
-    Some(super::rust28b::start::toplevel(&real))
+    Some(super::rust28b::start::toplevel_in(&real, lookup))
 }
 
 /// `machine.role()` is `personal`: no file, no `role` key, or that word.
@@ -2267,7 +2268,12 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(root, step, &plan.installed)?);
+        sources.push(step_source(
+            root,
+            step,
+            &plan.installed,
+            &mut Default::default(),
+        )?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
