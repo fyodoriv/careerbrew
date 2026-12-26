@@ -227,11 +227,18 @@ fn a_bad_proof_file_writes_no_notes() {
     home.ok(now, &["init"]);
     let file = home.base.join("in.json");
     let path = file.to_str().unwrap();
+    // A complete action before any row is saved.
+    let action = r#"[{"title": "Ranking sync", "kind": "meeting", "at": "2026-10-16T15:00"}]"#;
+    std::fs::write(&file, action).unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--extra", path]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(err.contains("No standup rows are saved yet"), "{err}");
+    assert!(!err.contains("input is refused"), "{err}");
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
     let proof = "A --talk, --extra or --proof input is refused";
-    let no_rows = "A --rows input is invalid";
+    let no_rows = "The --rows input cannot be used";
     for (flag, bad, said, unsaid) in [
         ("--proof", r#"["a list"]"#, proof, no_rows),
         (

@@ -285,7 +285,7 @@ const CASES: &[Case] = &[
     (
         &[("empty.json", "")],
         &["work", "standup", "--rows", "empty.json"],
-        "A --rows input is invalid",
+        "The --rows input cannot be used",
     ),
     (
         &[
@@ -301,6 +301,14 @@ const CASES: &[Case] = &[
             "bad.json",
         ],
         "A --talk, --extra or --proof input is refused",
+    ),
+    (
+        &[(
+            "extra.json",
+            "[{\"title\": \"Ranking sync\", \"kind\": \"meeting\", \"at\": \"2026-10-16T15:00\"}]",
+        )],
+        &["work", "standup", "--extra", "extra.json"],
+        "No standup rows are saved yet",
     ),
 ];
 
