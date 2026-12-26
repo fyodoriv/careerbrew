@@ -431,6 +431,11 @@ fn a_refused_day_end_writes_no_data() {
         let code = if refused { 2 } else { 64 };
         assert_eq!(out.status.code(), Some(code), "{name}");
         assert_eq!(out.stdout.is_empty(), !refused, "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        let mut after = folder(&root);
+        // A refusal writes its `cli.run` row, and no user data.
+        if refused {
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+        }
+        assert_eq!(after, before, "{name}");
     }
 }
