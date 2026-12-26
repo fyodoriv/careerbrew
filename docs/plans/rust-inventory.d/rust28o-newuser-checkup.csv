@@ -1,2 +1,2 @@
-crates/cbcli/src/steps/rust28b_newuser.rs,keep-native,rust-00,native machine new-user owned by step rust28b: one company plugin (installed or a local folder); role; profile; sources; connectors; readiness rows; run page
-crates/cbcli/tests/step_rust28b_newuser.rs,keep-native,rust-00,Replay new-user output and onboarding files with native checks for installed plugins and corporate and sealed homes
+crates/cbcli/src/steps/rust28b_newuser.rs,keep-native,rust-00,Set up one company plugin from an installed copy or a local folder or a Git source and finish locally after Git starts
+crates/cbcli/tests/step_rust28b_newuser.rs,keep-native,rust-00,Replay onboarding and prove one configured Git clone for command deployment and for failures after checkout

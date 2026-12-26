@@ -3,8 +3,8 @@
 //!
 //! It serves the usual run of a second person on a corporate machine with
 //! one company plugin: the plugin is installed already, or `--plugin` names
-//! a local folder and no plugin is installed yet (`plugin_install::prepare`
-//! and `apply`, as `plugin add` does). Then, in Python's order: the role
+//! a local folder or Git source and no plugin is installed yet. Then, in
+//! Python's order: the role
 //! becomes corporate (`careerbrew_setup::machine::set_role`), the profile
 //! gets the name and the employer when they are placeholders, the git
 //! repos under `--repos` become `work/sources.yaml`, the plugin's tools
@@ -14,9 +14,7 @@
 //! with the terms Python reads once the profile is written.
 //!
 //! It refuses (exit 64, Python runs it) when:
-//! - no plugin is installed and no `--plugin` folder can be installed
-//!   natively (a git URL, a second plugin, a lock that is not empty), or
-//!   more than one plugin is installed;
+//! - a local plugin or its current lock cannot be read before installation;
 //! - `git config` cannot run or prints text that is not UTF-8 (since
 //!   rust-29n an empty email prints Python's `ValueError` line natively,
 //!   after the `--plugin` install, as `no_email` shows);
@@ -32,7 +30,7 @@
 //!   changes, a run page reads differently (`unowned::summaries`), or the
 //!   clock or zone could differ from Python's.
 //!
-//! Once writes start, a later failure stops locally.
+//! Once Git starts or writes begin, a later failure stops locally.
 use super::super::machine_facts;
 use super::super::plugin_install;
 use super::super::rust28c_policy::guide;
@@ -466,6 +464,7 @@ fn company(
     args: &Parsed,
     ctx: &Ctx,
     installed: &[careerbrew_setup::plugins::Installed],
+    must_finish: &mut bool,
 ) -> Option<Result<Company, Outcome>> {
     if let Some(first) = installed.first() {
         return Some(Ok(Company {
@@ -479,7 +478,7 @@ fn company(
     let prepared = if local.is_dir() {
         plugin_install::prepare(ctx, local.to_str()?, false)?
     } else {
-        match super::super::plugin_git::prepare_new_user(ctx, source)? {
+        match super::super::plugin_git::prepare_new_user(ctx, source, must_finish)? {
             Ok(prepared) => prepared,
             Err(error) => return Some(Err(error)),
         }
@@ -516,9 +515,9 @@ fn no_email(ctx: &Ctx, company: &Company) -> Option<Outcome> {
 
 /// Runs `machine new-user` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let mut writing = false;
-    run_checked(args, ctx, &mut writing).or_else(|| {
-        writing.then(|| {
+    let mut must_finish = false;
+    run_checked(args, ctx, &mut must_finish).or_else(|| {
+        must_finish.then(|| {
             super::super::rust14::cli_error(
                 ctx,
                 "machine.new-user",
@@ -529,7 +528,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> {
+fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outcome> {
     if !review_clock_ok() {
         return None;
     }
@@ -569,7 +568,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             "install the company plugin first: careerbrew plugin add <its git URL or folder>",
         );
     }
-    let company = match company(args, ctx, &installed)? {
+    let company = match company(args, ctx, &installed, must_finish)? {
         Ok(company) => company,
         Err(error) => return Some(error),
     };
@@ -581,7 +580,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
         if opt(args, "name").is_none() {
             git_config("user.name")?;
         }
-        *writing = company.install.is_some();
+        *must_finish |= company.install.is_some();
         return no_email(ctx, &company);
     }
     machine_facts::readiness(ctx)?;
@@ -726,7 +725,7 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     let mut prof = read_profile()?;
 
     // Once writes start, a failure must not replay setup in Python.
-    *writing = true;
+    *must_finish = true;
     if let Some(prepared) = &company.install {
         prepared.apply(ctx)?;
     }

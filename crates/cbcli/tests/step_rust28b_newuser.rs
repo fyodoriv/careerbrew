@@ -464,3 +464,147 @@ esac
         recorded_python(&h, &args, "synthetic-remote-plugin")
     );
 }
+
+#[test]
+fn new_user_inherits_git_config_and_finishes_after_one_clone() {
+    use std::{fs, process::Command};
+
+    strict(NOW);
+    for (extends, repos) in [
+        ("", "./apps"),
+        ("extends: missing-base\n", "./apps"),
+        ("", "//synthetic/apps"),
+    ] {
+        let mut h = common::prepare_step(
+            &Setup {
+                id: "new-user-configured-command-plugin",
+                cli: &[],
+                files: &[
+                    (".plaintext", ""),
+                    ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                ],
+            },
+            tempfile::tempdir().unwrap(),
+            |_, _| {},
+        );
+        let origin = h._dir.path().join("remote");
+        fs::create_dir_all(origin.join("commands")).unwrap();
+        let manifest = format!(
+            "name: demo-addon\nversion: '1'\n{extends}provides: {{commands: [commands/demo-hello.md]}}\n"
+        );
+        fs::write(origin.join("careerbrew-plugin.yaml"), &manifest).unwrap();
+        let command = "# Synthetic command\n";
+        fs::write(origin.join("commands/demo-hello.md"), command).unwrap();
+        for args in [
+            &["init", "--quiet", "--template="][..],
+            &[
+                "add",
+                "--",
+                "careerbrew-plugin.yaml",
+                "commands/demo-hello.md",
+            ],
+            &[
+                "-c",
+                "user.name=Synthetic Author",
+                "-c",
+                "user.email=author@example.com",
+                "commit",
+                "--quiet",
+                "-m",
+                "Synthetic plugin",
+            ],
+        ] {
+            let status = Command::new("/usr/bin/git")
+                .current_dir(&origin)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &h.home)
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success(), "{args:?}");
+        }
+        let url = "https://example.com/synthetic-addon.git";
+        // Only the inherited Git setting turns this URL into a local clone.
+        // Restrict the fixture to the file transport even if the rewrite breaks.
+        with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+        with_env(&mut h, "GIT_CONFIG_COUNT", "1");
+        with_env(
+            &mut h,
+            "GIT_CONFIG_KEY_0",
+            &format!("url.file://{}.insteadOf", origin.display()),
+        );
+        with_env(&mut h, "GIT_CONFIG_VALUE_0", url);
+        with_env(&mut h, "GIT_TERMINAL_PROMPT", "1");
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        let command_outputs = h.home.join("rendered-commands");
+        with_env(
+            &mut h,
+            "CAREERBREW_COMMANDS_DIR",
+            command_outputs.to_str().unwrap(),
+        );
+        fake_tools(
+            &mut h,
+            &[
+                (
+                    "git",
+                    r#"
+if [ "$1" = clone ]; then
+    printf '%s\n' "${GIT_TERMINAL_PROMPT:-unset}" >> "$HOME/clone-attempts"
+fi
+exec /usr/bin/git "$@"
+"#,
+                ),
+                ("agentbrew", r#"printf '%s\n' "$*" >> "$HOME/command-sync""#),
+            ],
+        );
+        let got = observe(
+            &h,
+            &args(&["--plugin", url, "--repos", repos]),
+            &Side::Native,
+        );
+        assert_eq!(
+            fs::read_to_string(h.home.join("clone-attempts")).unwrap(),
+            "1\n",
+            "{got:?}"
+        );
+        if !extends.is_empty() {
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert_eq!(
+                got.stdout,
+                "error: plugin demo-addon extends missing-base, which is not installed (fix: `careerbrew plugin add <missing-base repo>` first)\n"
+            );
+        } else if repos.starts_with("//") {
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(
+                got.stdout.contains("could not finish new-user setup"),
+                "{got:?}"
+            );
+        } else {
+            assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+            assert!(got
+                .stdout
+                .starts_with("set up for you with plugin demo-addon:"));
+            let path = h.data.join("plugins/demo-addon/commands/demo-hello.md");
+            assert_eq!(fs::read_to_string(&path).unwrap(), command);
+            let fragment = fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+            assert!(fragment.contains(path.to_str().unwrap()), "{fragment}");
+            let lock: serde_json::Value =
+                serde_json::from_slice(&fs::read(h.data.join("plugins.lock.json")).unwrap())
+                    .unwrap();
+            assert_eq!(
+                lock["plugins"]["demo-addon"]["commands"],
+                serde_json::json!(["demo-hello.md"])
+            );
+            assert_eq!(
+                fs::read_to_string(h.home.join("command-sync")).unwrap(),
+                "sync --only commands\n"
+            );
+            assert!(h.data.join("profile.yaml").is_file());
+            continue;
+        }
+        assert!(!h.data.join("plugins.lock.json").exists());
+        assert!(!h.data.join("profile.yaml").exists());
+        assert!(!h.home.join("command-sync").exists());
+    }
+}
