@@ -353,6 +353,26 @@ fn null_or_map(value: Option<&Canon>) -> bool {
 /// The settings `notify.settings`, `notify.backend` and
 /// `project_priority.entries` read, in the types Python's code reads
 /// without raising and the domain crates read the same way.
+/// A watcher turn's check of its pop-ups before its first write: false when
+/// `notify_events` is on and only Python reads the home's notices.
+pub(super) fn watch_notify_readable(root: &Path) -> bool {
+    !watch_notify_on(root) || (event_version_ok() && notifier_path_ok() && notify_inputs_ok(root))
+}
+
+/// `notify_events` is saved as true.
+pub(super) fn watch_notify_on(root: &Path) -> bool {
+    read_yaml(root, "settings.yaml")
+        .is_some_and(|settings| matches!(get(&settings, "notify_events"), Some(Canon::Bool(true))))
+}
+
+/// `watch._notify_events`: `notify.run`, which records its own row.
+pub(super) fn watch_notify(ctx: &Ctx) -> careerbrew_live::Result<()> {
+    careerbrew_live::notify::run_with_browser(&ctx.root, false, None, &|view| {
+        super::rust28a::open_notification_view(ctx, view)
+    })
+    .map(|_| ())
+}
+
 fn notify_settings_ok(settings: &Canon) -> bool {
     let ints = [
         "notify_min_priority",

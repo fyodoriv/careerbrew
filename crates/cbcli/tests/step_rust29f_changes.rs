@@ -444,6 +444,15 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     });
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar");
+    // The facts of each meeting: the owner organized it, and it repeats.
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let weekly = rows.lines().find(|row| row.contains("Weekly review"));
+    assert!(
+        weekly.is_some_and(
+            |row| row.contains(r#""led": true"#) && row.contains(r#""recurring": true"#)
+        ),
+        "{rows}"
+    );
     let first = one_turn(&h, &Side::Native);
     assert!(
         first.events.iter().any(|e| e.contains("calendar.error")),
@@ -510,6 +519,128 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     });
     age_cursors(&h);
     same_turn(&h, "daily settings");
+}
+
+const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
+
+/// A `gh search prs` that prints one pull request.
+fn pr(draft: bool, state: &str) -> String {
+    format!(
+        r#"echo '[{{"number":41,"title":"Build sample dashboard","url":"https://github.com/example/shop/pull/41","createdAt":"2026-11-30T08:00:00Z","isDraft":{draft},"state":"{state}","repository":{{"nameWithOwner":"example/shop"}}}}]'"#
+    )
+}
+
+/// A `gh` source gives one result for a pull request, and a turn replaces it
+/// when the draft or merge state changes. A failing `gh` is counted.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-work-gh",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[("work/tasks.yaml", TASKS), ("work/sources.yaml", GH_SOURCE)],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for (step, gh, fact) in [
+        ("draft", pr(true, "open"), Some(r#""draft": true"#)),
+        ("open", pr(false, "open"), Some(r#""draft": false"#)),
+        ("merged", pr(false, "merged"), Some(r#""state": "merged""#)),
+        ("failing", "exit 4".to_owned(), None),
+    ] {
+        fake_tools(&mut h, &[("gh", &gh)]);
+        age_cursors(&h);
+        same_turn(&h, &format!("rust29f-work-gh-{step}"));
+        let first = one_turn(&h, &Side::Native);
+        match fact {
+            Some(fact) => {
+                let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+                assert!(rows.contains(fact), "{step}: {rows}");
+                assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
+            }
+            None => assert!(
+                first
+                    .events
+                    .iter()
+                    .any(|e| e.contains("work.collect.error")),
+                "{step}: {:?}",
+                first.events
+            ),
+        }
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+const ASK: &str = r#"{"id": "acme:1", "source": "acme", "kind": "dm", "at": "2026-11-30T08:30:00-05:00", "title": "Sample ask", "to_me": true, "triage": "reply"}
+"#;
+
+/// A notice an older careerbrew saved, without the later fields.
+const OLD_NOTICE: &str = r#"{"items": [{"id": "n-old", "key": "feed:old", "ref": "old", "refs": ["old"], "kind": "ask", "title": "Old sample", "priority": 1, "status": "dismissed", "at": "2026-11-29T08:00:00-05:00"}], "popups": []}"#;
+
+/// With pop-ups on, a turn adds the notice of a new ask and keeps the older
+/// one; a turn with nothing new does not write the file again.
+#[test]
+fn a_work_turn_with_notifications_on_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-notify",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", ASK),
+            ("day/notifications.json", OLD_NOTICE),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("notify.check")),
+        "{:?}",
+        first.events
+    );
+    let notices = h.data.join("day/notifications.json");
+    let saved = std::fs::read_to_string(&notices).unwrap();
+    assert!(
+        saved.contains("Old sample") && saved.contains("Sample ask"),
+        "{saved}"
+    );
+    let written = std::fs::metadata(&notices).unwrap().modified().unwrap();
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify-again");
+    assert_eq!(
+        std::fs::metadata(&notices).unwrap().modified().unwrap(),
+        written,
+        "a turn with nothing new wrote the notices"
+    );
 }
 
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"

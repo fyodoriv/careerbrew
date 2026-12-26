@@ -100,7 +100,7 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
 impl Evidence {
     /// The git sources that failed, for the `work.collect` row.
     pub(super) fn failed(&self) -> usize {
-        self.git.failed
+        self.git.failed.len()
     }
 
     /// `evidence.collect`: the new evidence rows.

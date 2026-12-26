@@ -1184,14 +1184,15 @@ pub(super) fn evidence_sources(
 #[derive(Default)]
 pub(super) struct GitRead {
     pub(super) rows: Vec<Canon>,
-    pub(super) failed: usize,
+    /// The kind of each source that failed, in the order they ran.
+    pub(super) failed: Vec<&'static str>,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
 }
 
-/// `evidence.collect`'s sources where each one is a local git repository.
-/// Reads only. None for any other source or a repository this cannot read
-/// as Python does.
+/// `evidence.collect`'s sources where each one is a local git repository or
+/// a `gh` search. Writes nothing. None for any other source, or one this
+/// cannot read as Python does.
 pub(super) fn git_sources(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
@@ -1206,19 +1207,27 @@ pub(super) fn git_sources(
     if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
         return None;
     }
-    // Every source is checked before git runs for the first one.
+    // Every source is checked before the first one runs.
     let sources = items
         .iter()
-        .map(|(origin, item)| {
-            matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git")
-                .then(|| git_source(item, origin))?
+        .map(|(origin, item)| match get(item, "kind") {
+            Some(Canon::Str(kind)) if kind == "git" => git_source(item, origin).map(Want::Git),
+            Some(Canon::Str(kind)) if kind == "gh" => source(item, origin).map(Want::Gh),
+            _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    for source in &sources {
-        let got = collect_git(source, root, store, &mut read.writes, &mut read.cache_dir)?;
+    for wanted in &sources {
+        let (kind, got) = match wanted {
+            Want::Git(src) => (
+                "git",
+                collect_git(src, root, store, &mut read.writes, &mut read.cache_dir)?,
+            ),
+            Want::Gh(src) => ("gh", collect_gh(src)?),
+            _ => return None,
+        };
         match got {
             Ok(rows) => read.rows.extend(rows),
-            Err(_) => read.failed += 1,
+            Err(_) => read.failed.push(kind),
         }
     }
     Some(read)
@@ -1263,11 +1272,11 @@ pub(super) fn save_git(
     read: &GitRead,
 ) -> Option<()> {
     save_cache(&ctx.root, store, &read.writes, read.cache_dir).ok()?;
-    for _ in 0..read.failed {
+    for &kind in &read.failed {
         emit(
             ctx,
             "work.collect.error",
-            &[("source_kind", F::S("git")), ("story", F::S("us-08"))],
+            &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
         );
     }
     Some(())

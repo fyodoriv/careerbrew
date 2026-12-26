@@ -1317,19 +1317,32 @@ impl Refresh {
         } else {
             self.learn_sent(ctx);
         }
-        emit_fields(
-            root,
-            "notify.check",
-            &[
-                ("batched", canon_int(0)),
-                ("capped", canon_int(0)),
-                ("held", canon_int(0)),
-                ("new", canon_int(0)),
-                ("sent", canon_int(0)),
-                ("source_kind", key(self.backend)),
-                ("status", key("off")),
-            ],
-        );
+        // `watch._notify_events`: a failure never stops the cycle.
+        if !crate::steps::rust14::watch_notify_on(root) {
+            emit_fields(
+                root,
+                "notify.check",
+                &[
+                    ("batched", canon_int(0)),
+                    ("capped", canon_int(0)),
+                    ("held", canon_int(0)),
+                    ("new", canon_int(0)),
+                    ("sent", canon_int(0)),
+                    ("source_kind", key(self.backend)),
+                    ("status", key("off")),
+                ],
+            );
+        } else if crate::steps::rust14::watch_notify(ctx).is_err() {
+            emit_fields(
+                root,
+                "day.source.error",
+                &[
+                    ("error", key("error")),
+                    ("source_kind", key("notify")),
+                    ("story", key("us-62")),
+                ],
+            );
+        }
         // `watch._telemetry`: a watcher makes the day's send too (#1947).
         crate::steps::rust24::daily_send(ctx);
         crate::steps::rust19ops::watch_scan(ctx, store, pop_up);
