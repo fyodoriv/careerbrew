@@ -2318,7 +2318,7 @@ fn a_plugin_connector_keeps_its_origin_like_python() {
         // No cursor is aged: the plugin itself is not a change to note yet.
         if id.ends_with("-collect") {
             keep(&h);
-            same(&h, &["work", "collect"], false, id);
+            oracle::assert_same(&h, &["work", "collect"], false, id);
         } else {
             connector_turn(&h, id, "connector.run", true);
         }
