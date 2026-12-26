@@ -169,7 +169,7 @@ day.watch;POST /api/watch/on,"A work turn beside kept evidence, feed events and 
 day.watch;POST /api/watch/on,A work turn that writes the weekly numbers file when metrics_share is on,crates/cbcli/src/steps/watch_loop.rs::work_turn,normal,done,#2138
 day.watch;POST /api/watch/on,"A watcher turn on an edited settings file: empty, one line, or with keys no turn reads",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#2138
 day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn reads yet,crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,done,#1835
-day.watch;POST /api/watch/on,A watcher turn with pop-ups about single events turned on (notify_events),crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with pop-ups about single events turned on (notify_events),crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with your own github connector whose settings are text,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with signal resets,crates/day/src/inbox.rs::signal_resets,normal,done,#1835
@@ -897,15 +897,17 @@ start;day.watch,"A start, or a watcher turn in a home with work, where every sou
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
 start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
 start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
-start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,"A watcher turn or start with a command source, or a start with a gh source.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,A home with a configured source and no work.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 start;day.watch,"A github connector reply that is cut off, over 16 MiB, past 30 s in total or of another shape records one failed source, where Python may differ.",crates/cbcli/src/steps/rust29b_connectors.rs::as_urllib,state,done,#2520
 day.watch,A turn on a linked calendar writes organizer and recurrence facts to day results.,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
-day.watch,A turn with feed notifications enabled preserves old notices and only updates web versions for new data.,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,port,#1835
+day.watch,A turn on a local ICS calendar writes organizer and recurrence facts to day results.,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
+day.watch,A turn with feed notifications enabled preserves old notices and only updates web versions for new data.,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#1835
 GET /api/week;GET /api/today,The planner encounters an older task with an invalid saved due date.,crates/web/src/plan_views.rs::load,state,done,#1995
 GET /api/week;GET /api/today,"A saved due date that is not text, or a date written without dashes or as an ISO week.",crates/web/src/plan_views.rs::load,state,port,#1995
-day.watch,"Collect GitHub draft and merge state into the same result as a pull request changes state, from gh or a configured GitHub API connector.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
+day.watch,A watcher turn with a gh evidence source follows the draft and merge state of a pull request,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,done,#1835
+day.watch,"Collect GitHub draft and merge state into the same result as a pull request changes state, from gh or a configured GitHub API connector.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 review,"No machine time zone can be read, so the command uses UTC and needs to name the timezone setting once.",crates/feed/src/lib.rs::local_zone,state,done,#1995
 GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,done,#1995
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
