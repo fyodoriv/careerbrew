@@ -474,8 +474,13 @@ fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<V
     Some(json!({"entries":entries,"phrases":phrases,"hn_months":1}))
 }
 
-fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
-    let empty = tempfile::tempdir().ok()?;
+fn postings(
+    repo: &Path,
+    checkout: &Path,
+    request: &Value,
+    read: impl FnOnce(Command, &str, Duration) -> (Option<String>, Duration),
+) -> Result<Value, &'static str> {
+    let empty = tempfile::tempdir().map_err(|_| "OSError")?;
     let mut reader = Command::new("node");
     reader
         .env_clear()
@@ -493,9 +498,19 @@ fn postings(repo: &Path, checkout: &Path, request: &Value) -> Option<Value> {
         .current_dir(empty.path())
         .arg(repo.join("crates/web/src/profession/career_ops_postings.mjs"))
         .arg(checkout);
-    let answer =
-        transport::read_tool_input(reader, &request.to_string(), Duration::from_secs(600))?;
-    serde_json::from_str(&answer).ok()
+    let (answer, _elapsed) = read(reader, &request.to_string(), Duration::from_secs(600));
+    serde_json::from_str(&answer.ok_or("OSError")?).map_err(|_| "OSError")
+}
+
+#[test]
+fn a_timed_out_posting_reader_explains_the_limit() {
+    let repo = Path::new(".");
+    let error = postings(repo, repo, &json!({}), |_, _, limit| {
+        assert_eq!(limit, Duration::from_secs(600));
+        (None, limit)
+    })
+    .unwrap_err();
+    assert!(error.contains("more than 10 minutes"), "{error}");
 }
 
 /// Prepare the report and its cache writes. A handover cannot commit a cache.
@@ -561,7 +576,13 @@ pub(super) fn collect(ctx: &Context, repo: &Path, request: &Value) -> Option<Api
     let request = posting_request(&home, &query.2, &meanings)?;
     let reply = reads
         .cached(json!(["profession-postings", commit, request]), DAY, |_| {
-            postings(repo, &home, &request).ok_or("OSError")
+            postings(repo, &home, &request, |reader, input, limit| {
+                let start = std::time::Instant::now();
+                (
+                    transport::read_tool_input(reader, input, limit),
+                    start.elapsed(),
+                )
+            })
         })
         .ok()?;
     let mut boards = reply["boards"].as_array()?.clone();
