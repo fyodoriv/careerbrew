@@ -107,7 +107,7 @@ fn a_refused_teach_step_is_400_and_writes_nothing() {
     }
 }
 
-/// `files_only` of a folder and of each folder in it.
+/// `files` of a folder and of each folder in it, lock files too.
 fn tree(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut folders = vec![folder.to_owned()];
@@ -120,7 +120,7 @@ fn tree(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
                 folders.push(format!("{folder}/{name}"));
             }
         }
-        for (name, bytes) in files_only(home, &folder) {
+        for (name, bytes) in files(home, &folder) {
             found.insert(format!("{folder}/{name}"), bytes);
         }
     }

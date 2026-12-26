@@ -272,17 +272,15 @@ fn exchange(port: u16, case: &Value) -> String {
 }
 
 /// The reason and headers of one answer, with Python's `normalize` exceptions:
-/// no `Server` or `Date`, and no port in the cookie name. A length counts the
-/// masked body, so a path of this home does not change it.
+/// no `Server` or `Date`, and no port in the cookie name. A length stays as sent.
 fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>) {
-    let Some((head, body)) = answer
+    let Some((head, _)) = answer
         .starts_with("HTTP/")
         .then(|| answer.split_once("\r\n\r\n"))
         .flatten()
     else {
         return (String::new(), Vec::new());
     };
-    let extra = body.len() as i64 - mask(home, body).len() as i64;
     let mut lines = head.split("\r\n");
     let reason = lines.next().unwrap().splitn(3, ' ').nth(2).unwrap_or("");
     let headers = lines
@@ -290,12 +288,8 @@ fn head(home: &Home, port: u16, answer: &str) -> (String, Vec<(String, String)>)
         .map(|(name, value)| (name.trim().to_lowercase(), value.trim()))
         .filter(|(name, _)| name != "server" && name != "date")
         .map(|(name, value)| {
-            let value = if name == "content-length" {
-                (value.parse::<i64>().unwrap() - extra).to_string()
-            } else {
-                let cookie = format!("careerbrew-{port}=");
-                portable(home, &value.replace(&cookie, "careerbrew-<port>="))
-            };
+            let cookie = format!("careerbrew-{port}=");
+            let value = portable(home, &value.replace(&cookie, "careerbrew-<port>="));
             (name, value)
         })
         .collect();
@@ -755,7 +749,7 @@ fn work_tree(home: &Home) -> BTreeMap<PathBuf, Vec<u8>> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
-            } else if !path.to_string_lossy().ends_with(".lock") {
+            } else {
                 let bytes = std::fs::read(&path).unwrap();
                 found.insert(path, bytes);
             }
