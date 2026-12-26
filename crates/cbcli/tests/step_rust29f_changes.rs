@@ -340,6 +340,57 @@ fn a_work_turn_notes_a_company_change_like_python() {
     }
 }
 
+/// A start turns the watcher on, and its turn serves an active job search.
+#[test]
+fn a_work_turn_with_an_active_job_search_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-search",
+        cli: &[
+            &["init"],
+            ARGS,
+            &["jobs", "search-start", "--date", "2026-11-02"],
+        ],
+        files: &[PLAIN],
+    });
+    let tasks = h.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "job search");
+}
+
+/// A turn reads no PM email, own `/work` step, transcript source or
+/// `run_pages`, so a home that saved them stays native.
+#[test]
+fn a_work_turn_with_daily_settings_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-settings",
+        cli: &[
+            &["init"],
+            &["config", "set", "pm_send_via", "email"],
+            &["config", "set", "pm_email", "pm@example.invalid"],
+            &["config", "set", "work_steps", "/sample-step"],
+            &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+            ARGS,
+            &["config", "set", "run_pages", "false"],
+        ],
+        files: &[PLAIN],
+    });
+    let tasks = h.data.join("work/tasks.yaml");
+    std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+    std::fs::write(tasks, TASKS).unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "daily settings");
+}
+
 const RECEIPT: &str = r#"/bin/mkdir -p "$CAREER_OPS_ROOT"
 echo "$*" >>"$CAREER_OPS_ROOT/asked"
 echo 'scanning'
@@ -1164,8 +1215,11 @@ fn local_model_home(id: &'static str) -> Home {
 /// a home with tasks. One test, because the route has one port.
 #[test]
 fn a_failed_replan_counts_nothing_like_python() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:11434").unwrap();
-    let (_, asked) = model::serve(listener, "200 OK", serde_json::json!({"choices": []}));
+    // Both addresses of `localhost`, so no call reaches a real local model.
+    let [asked, asked6] = ["127.0.0.1:11434", "[::1]:11434"].map(|address| {
+        let listener = std::net::TcpListener::bind(address).unwrap();
+        model::serve(listener, "200 OK", serde_json::json!({"choices": []})).1
+    });
     strict(NOW);
     let h = local_model_home("rust29f-model-fails");
     edit_snapshot(&h, ladder_changed);
@@ -1196,7 +1250,9 @@ fn a_failed_replan_counts_nothing_like_python() {
         turn.events
     );
     same_turn(&h, "rust29f-work-model-fails");
-    assert!(asked.load(std::sync::atomic::Ordering::SeqCst) > 0);
+    let calls =
+        |count: &std::sync::atomic::AtomicUsize| count.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(calls(&asked) + calls(&asked6) > 0);
 }
 
 /// A re-plan the refresh cannot serve: a folder where the promotion document

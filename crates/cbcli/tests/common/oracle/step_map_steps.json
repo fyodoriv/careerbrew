@@ -658,6 +658,34 @@
       "served": true,
       "start": "d22c116499548bbbba6f8a45f9fec5eb9b6d6e2092d7769666637757aed8d97e"
     },
+    "terminal/the_next_morning_reads_the_handoff#11": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "handoff",
+            "show"
+          ],
+          "the owner reads the text"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+            "day/.handoff-2026-10-22.json.lock 0 cbf29ce484222325",
+            "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+            "day/handoff-2026-10-22.json 151 f6fe1fdd85c5556f",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "handoff from 2026-10-21: 1 item(s). Verify each one live before acting.\nPromises you made (1):\n- [h-c79c0780] Send the synthetic doc https://example.com/d\n"
+        }
+      },
+      "start": "34dd686b2fa5d6fa630d155186ba86542fd69cea4c863f58cebd668b60a1ac68"
+    },
     "the_default_timeout_and_long_running_steps_show_in_day_run#0": {
       "args": [
         "day",
@@ -899,6 +927,284 @@
       },
       "served": true,
       "start": "395777b771aac8125b637bae1632f505cdf5c4cc0350f484001e1834ee0e534f"
+    },
+    "the_next_morning_reads_the_handoff#0": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "promises",
+        "Send the synthetic doc",
+        "--link",
+        "https://example.com/d"
+      ],
+      "label": "day handoff add promises Send the synthetic doc --link https://example.com/d",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff: added h-c79c0780 to promises for tomorrow\n"
+      },
+      "served": true,
+      "start": "ada6dd2175b77c22422b6ca2dd4ab81274a1ad4cef3c8ebd4f2318b591d183f9"
+    },
+    "the_next_morning_reads_the_handoff#1": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "gotchas",
+        "Synthetic gotcha"
+      ],
+      "label": "day handoff add gotchas Synthetic gotcha",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 288 57a8117a082a44d1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff: added h-2f871bd4 to gotchas for tomorrow\n"
+      },
+      "served": true,
+      "start": "4271cf3fef9a9cec1ca7144fcd127e176b31e6c79bb83d9bf4bda8440c0236a9"
+    },
+    "the_next_morning_reads_the_handoff#10": {
+      "args": [
+        "day",
+        "handoff",
+        "show",
+        "--json"
+      ],
+      "label": "day handoff show --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.handoff-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "day/handoff-2026-10-22.json 151 f6fe1fdd85c5556f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"day\": \"2026-10-21\", \"verify_live_before_acting\": true, \"items\": [{\"id\": \"h-c79c0780\", \"link\": \"https://example.com/d\", \"section\": \"promises\"}], \"open_questions\": 0}\n"
+      },
+      "served": true,
+      "start": "140abef0192f115000555c0d89f5fb0ba50aabc21d5ff1fbe4e87abd2f9e5fcd"
+    },
+    "the_next_morning_reads_the_handoff#2": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "gotchas",
+        "Synthetic  gotcha"
+      ],
+      "label": "day handoff add gotchas Synthetic  gotcha",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 288 57a8117a082a44d1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff: added h-2f871bd4 to gotchas for tomorrow\n"
+      },
+      "served": true,
+      "start": "e97dcaf6558c01188f1b6354495b2cb4888029c35946ffdb8ad7993b33359234"
+    },
+    "the_next_morning_reads_the_handoff#3": {
+      "args": [
+        "day",
+        "handoff",
+        "done",
+        "h-2f871bd4"
+      ],
+      "label": "day handoff done h-2f871bd4",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff: dropped h-2f871bd4\n"
+      },
+      "served": true,
+      "start": "d886689039763eb2ce5262c700052b632f7963da07d10dc956400f43dc245055"
+    },
+    "the_next_morning_reads_the_handoff#4": {
+      "args": [
+        "day",
+        "handoff",
+        "done",
+        "h-2f871bd4"
+      ],
+      "label": "day handoff done h-2f871bd4",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no handoff item h-2f871bd4 today (see: careerbrew day handoff show --today) (breaks US-85)\n"
+      },
+      "served": true,
+      "start": "8ec792cc070bc7f4ec88937d5e3a39d60b548c366fc4f227de0c868c6e8c5cae"
+    },
+    "the_next_morning_reads_the_handoff#5": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "nope",
+        "x"
+      ],
+      "label": "day handoff add nope x",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown section 'nope'; use one of: calendar, prs, waiting, questions, promises, unverified, lessons, gotchas, projects (breaks US-85)\n"
+      },
+      "served": true,
+      "start": "86cf1735cb5151138777451865c84db9d3685ea5156e0112eb7b329c83bfca0f"
+    },
+    "the_next_morning_reads_the_handoff#6": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "waiting",
+        "   "
+      ],
+      "label": "day handoff add waiting    ",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the item text is empty (breaks US-85)\n"
+      },
+      "served": true,
+      "start": "f3e7ec59281f68f0f45b63e7688c6fddbc1fc6920bb4a75e2c4ad59b9578d19c"
+    },
+    "the_next_morning_reads_the_handoff#7": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "waiting",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "label": "day handoff add waiting xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: keep an item short: 201 characters, at most 200 (put the detail behind a link) (breaks US-85)\n"
+      },
+      "served": true,
+      "start": "e04f95e81923d0eaa19c22aa142bbca5bf09294095866cccbbbbdf51bfd3c2a3"
+    },
+    "the_next_morning_reads_the_handoff#8": {
+      "args": [
+        "day",
+        "handoff",
+        "add",
+        "lessons",
+        "a later item for tomorrow"
+      ],
+      "label": "day handoff add lessons a later item for tomorrow",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.handoff-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "day/handoff-2026-10-22.json 151 f6fe1fdd85c5556f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff: added h-ddd61e99 to lessons for tomorrow\n"
+      },
+      "served": true,
+      "start": "53e3add534f89084b76e24b48b7f4212d31578f458f548cea9b5ff43874fe4cc"
+    },
+    "the_next_morning_reads_the_handoff#9": {
+      "args": [
+        "day",
+        "handoff",
+        "show"
+      ],
+      "label": "day handoff show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.handoff\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-10-21.json.lock 0 cbf29ce484222325",
+          "day/.handoff-2026-10-22.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-10-21.json 188 9ef8a30bb496818f",
+          "day/handoff-2026-10-22.json 151 f6fe1fdd85c5556f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "handoff from 2026-10-21: 1 item(s). Verify each one live before acting.\nPromises you made (1):\n- [h-c79c0780] (text hidden) https://example.com/d\n"
+      },
+      "served": true,
+      "start": "4f8964da9125b5ffe0493a84b107cf0a0a2e8aab56702cf6fa90a8329e162cd1"
     },
     "verify_proves_done#0": {
       "args": [
@@ -1172,5 +1478,5 @@
       "start": "fce37a69c318c6f91f74f135ba97ab5f66791dcd1bfb85141d4a3ba9e6613bb8"
     }
   },
-  "revision": "6c58d7660d6684f7ce342f915bd110d31774dfe4"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

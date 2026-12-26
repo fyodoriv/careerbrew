@@ -90,6 +90,13 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "first_run_checklist",
     "jobs_last_funnel",
     "jobs_weakest_first",
+    // Read by `/work`, the PM send, the run pages or the transcript hook,
+    // not by a turn.
+    "work_steps",
+    "pm_send_via",
+    "pm_email",
+    "run_pages",
+    "feed_tool_sources",
     // Where the PM update goes: the cycle finds the sent one in the feed.
     "pm_slack",
     "indie_roots",
@@ -511,12 +518,13 @@ pub(super) fn plan_work(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
     if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
         return None;
     }
-    let mut cycle = plan_as(ctx, store, vault, false, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds.
     if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {

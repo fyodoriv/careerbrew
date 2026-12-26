@@ -169,13 +169,15 @@ fn github_header(server: &Value) -> Option<&str> {
         .then_some(name)
 }
 
+fn registry() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    Some(home.join(".config/agentbrew/state.yaml"))
+}
+
 fn ownership(name: &str) -> Result<(), &'static str> {
     const INVALID: &str =
         "connector source ownership is unreadable; repair the agentbrew source registry and retry";
-    let path = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or(INVALID)?
-        .join(".config/agentbrew/state.yaml");
+    let path = registry().ok_or(INVALID)?;
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
@@ -268,6 +270,11 @@ pub fn fix(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn repair(args: &Parsed) -> Option<Outcome> {
     if !args.flag("yes") {
         return Some(fail(NO_YES));
+    }
+    // Python reads a registry with a second byte-order mark.
+    let saved = registry().and_then(|path| std::fs::read_to_string(path).ok());
+    if saved.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
+        return None;
     }
     let requested = config_path()?;
     let toml = requested.extension().and_then(|e| e.to_str()) == Some("toml");

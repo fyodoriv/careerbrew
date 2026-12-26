@@ -1556,3 +1556,32 @@ fn a_watcher_turn_makes_the_daily_send() {
         assert_eq!(received.try_iter().count(), sends, "{answer}");
     }
 }
+
+/// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
+/// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
+/// with the reason it hands over. Else one saved value keeps every later turn
+/// on Python (#1835). `notify_events: true` hands over by value.
+#[test]
+fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
+    const HANDED_OVER: &[&str] = &[];
+    let read = |path: &str| fs::read_to_string(repo().join(path)).unwrap();
+    let section = |text: &str, from: &str, to: &str| {
+        let rest = text.split_once(from).expect(from).1;
+        rest.split_once(to).expect(to).0.to_owned()
+    };
+    let config = read("src/careerbrew/config.py");
+    let defaults = section(&config, "\nDEFAULTS", "\n}");
+    let keys: Vec<&str> = defaults
+        .lines()
+        .filter_map(|line| line.strip_prefix("    \"")?.split_once("\":"))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(keys.len() > 60, "{keys:?}");
+    let steps = read("crates/cbcli/src/steps/rust29f_refresh.rs");
+    let served = section(&steps, "const GAP_KEYS: &[&str] = &[", "];");
+    let forgotten: Vec<&&str> = keys
+        .iter()
+        .filter(|key| !served.contains(&format!("\"{key}\"")) && !HANDED_OVER.contains(key))
+        .collect();
+    assert!(forgotten.is_empty(), "{forgotten:?}");
+}

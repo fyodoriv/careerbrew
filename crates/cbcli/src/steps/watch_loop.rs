@@ -61,6 +61,10 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
             "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
+            "pm_email" => matches!(value, Canon::Str(_)),
+            "run_pages" => matches!(value, Canon::Bool(_)),
+            "work_steps" | "feed_tool_sources" => text_list(value),
             other => daily_setting(other, value),
         };
         typed && refresh::GAP_KEYS.contains(&name.as_str())
@@ -118,6 +122,12 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
             if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
         _ => true,
     }
+}
+
+/// A list of texts, as `config set` writes a list setting. A list with
+/// mappings stays Python's.
+pub(super) fn text_list(value: &Canon) -> bool {
+    matches!(value, Canon::List(items) if items.iter().all(|i| matches!(i, Canon::Str(_))))
 }
 
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
@@ -319,7 +329,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
 
 /// Saved shapes Python stops on, or reads in another way than the turn
 /// does. None before any write: Python runs the turn (#2083).
-fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
+pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let root = ctx.root.as_path();
     let today = crate::steps::rust18::py_now(ctx)?.date_naive();
     let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
@@ -588,7 +598,7 @@ fn work_turn(
             || rel == "work/feed/originals.jsonl"
     };
     let terms = ctx.say_terms()?;
-    let cycle = refresh::plan_work(ctx, &store, vault, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first

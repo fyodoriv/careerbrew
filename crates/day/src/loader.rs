@@ -499,6 +499,9 @@ fn plain_goals(root: &Path) -> Option<()> {
             Some(Value::Object(goal)) if goal.is_empty() => Vec::new(),
             Some(goal) => vec![goal.clone()],
         },
+        // An empty text or mapping has no goals in Python either.
+        Some(Value::String(text)) if text.is_empty() => Vec::new(),
+        Some(Value::Object(map)) if map.is_empty() => Vec::new(),
         Some(queue) => queue.as_array()?.clone(),
     };
     for goal in &queue {
@@ -812,6 +815,10 @@ pub fn planner_with_sources(
     at: &DateTime<FixedOffset>,
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
+    // Staged rows come from the same file, so the check covers both.
+    if files.tasks {
+        plan::impacts_convert(root, store)?;
+    }
     let tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
         plan::tasks_from_rows(rows)?
     } else if files.tasks {
