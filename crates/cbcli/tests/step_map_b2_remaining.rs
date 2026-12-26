@@ -200,6 +200,23 @@ fn gitlinks_even_when_ignored_non_utf8_blobs_and_unmerged_entries_fail_closed() 
     assert!(result(scan(&home, &repo, true), 1).contains("scan-incomplete"));
 }
 
+/// A staged path with a byte that is no UTF-8 and a line break is one entry.
+#[test]
+fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
+    let (home, repo) = checkout();
+    let blob = home.home.join("blob");
+    fs::write(&blob, TERM).unwrap();
+    let oid = git(&repo, &["hash-object", "-w", blob.to_str().unwrap()]);
+    let added = git_cmd(&repo)
+        .args(["update-index", "--add", "--cacheinfo", "100644", oid.trim()])
+        .arg(OsStr::from_bytes(b"odd-\xff\nname.txt"))
+        .output()
+        .unwrap();
+    assert!(added.status.success(), "{added:?}");
+    let text = result(scan(&home, &repo, true), 1);
+    assert!(text.contains("1 finding(s)"), "{text}");
+}
+
 #[test]
 fn git_read_errors_and_index_rewrites_fail_closed() {
     let (home, repo) = checkout();

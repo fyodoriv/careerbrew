@@ -579,4 +579,32 @@ mod tests {
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 0);
     }
+
+    #[test]
+    fn the_export_rechecks_a_link_and_an_output_changed_after_collection() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().join("records");
+        let protected = root.join("work");
+        let external = scratch.path().join("external");
+        std::fs::create_dir_all(&protected).unwrap();
+        std::fs::create_dir(&external).unwrap();
+        let link = scratch.path().join("link");
+        std::os::unix::fs::symlink(&external, &link).unwrap();
+        // The command checks before it collects, and the writer checks again.
+        assert!(safe_destination(&link, "weekly.json", &root));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&protected, &link).unwrap();
+        let refused = export_parent(&link, "weekly.json", &root).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read_dir(&protected).unwrap().count(), 0);
+
+        let kept = protected.join("existing.json");
+        std::fs::write(&kept, "synthetic original").unwrap();
+        assert!(safe_destination(&external, "weekly.json", &root));
+        std::os::unix::fs::symlink(&kept, external.join("weekly.json")).unwrap();
+        let refused = export_parent(&external, "weekly.json", &root).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        assert!(write_private_export(&external, "weekly.json", &root, "{}").is_err());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "synthetic original");
+    }
 }
