@@ -15087,3 +15087,48 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## The last delete: second dry run (#304)
+
+Measured on 26 December 2026 with hosted run 51966036579.
+The tree was train BV with #2594 and #2611, and with `src/careerbrew`, `tests/unit`, `pyproject.toml`, `uv.lock` and every `.py` file deleted.
+The first list is [2026-12-26-no-python-breaks.csv](plans/2026-12-26-no-python-breaks.csv) (#2487).
+
+| Part | First dry run | Second dry run | Change |
+|---|---|---|---|
+| `native`, failed tests | did not compile | 2 | not comparable |
+| `native-cli`, failed tests of those run | 746 of 5035 | 551 of 2652 | failed: -26%; run: -47% |
+| `e2e`, failed story files of 135 | 82 | 76 | -7% |
+| `xtask`, failed tests of 876 | stopped early | 2 | not comparable |
+| Total failed tests and story files | 828 and two stops | 631 | -24% on the two parts both runs measured (828 to 627) |
+
+The two `native-cli` runs cover different test sets, so read the counts and not the rate.
+
+### Repaired
+
+- The native program and `xtask` compile without Python files (S-G01, C-C1, C-N1).
+- The `xtask` tests pass except the two below (C-N6).
+- The release reads the version without `pyproject.toml` (S-G22, #2611).
+
+### Still breaks, with an owner
+
+| What breaks | Size | Owner |
+|---|---|---|
+| CLI tests compare with a live `.venv` Python, mostly through `crates/cbcli/tests/common/mod.rs` | most of the 551 | #2247 |
+| Story files start Python | 76 of 135 files; causes not split | #2246 |
+| `repo_monitor` checkup tests: `repo-checkup` asks for a Python interpreter | 2 tests | #2463 |
+
+### Still breaks, found with no owner
+
+| What breaks | Size | Issue |
+|---|---|---|
+| The daily update has no `dependencies` step | 14 tests | #2630 |
+| Exercise checks need `python3` | 5 tests | #2633 |
+| Tests that read deleted files or start `.venv` | 5 tests | #2632 |
+| A bare `careerbrew start` still hands a home to Python | 2 tests | #2631 |
+
+### Not measured
+
+- The `checks` part stopped at its `merges` step, because of how the scratch branch was built. Every later step is unmeasured: S-G02, S-G04, S-G11 to S-G13.
+- Public readiness, the installer, the launcher, `doctor.sh`, the evals, the hooks and the CI workflows did not run.
+- #2249, #2251 and #2355 are closed. The run does not show that each of their points is repaired.
