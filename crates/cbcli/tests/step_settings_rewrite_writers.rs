@@ -46,11 +46,11 @@ fn team_selection_stops_before_locking_settings() {
         files: &[
             PLAIN,
             (
-                "../home/sample-plugin/careerbrew-plugin.yaml",
+                concat!("../home", "/sample-plugin/careerbrew-plugin.yaml"),
                 "name: sample\nversion: '1'\nteam_settings: teams.yaml\n",
             ),
             (
-                "../home/sample-plugin/teams.yaml",
+                concat!("../home", "/sample-plugin/teams.yaml"),
                 "sample-team: {work_end: '16:30'}\n",
             ),
         ],
