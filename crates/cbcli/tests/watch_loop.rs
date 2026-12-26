@@ -2243,6 +2243,10 @@ fn a_failed_focus_plan_save_drops_the_advice_and_keeps_the_log() {
             .map(|n| format!("- id: t{n}\n  title: Fix {n}\n  status: open\n  source: user\n"))
             .collect();
         home.write("work/tasks.yaml", &format!("tasks:\n{tasks}"));
+        // `day pm-grade` needs one line to grade.
+        let note = ["work", "note", "synthetic note", "--tags", "delivery"];
+        let out = home.command_at(Path::new(BIN), &note).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
         // One block: the log passes under it, and the larger plan does not.
         let script = "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\"";
         let out = home
