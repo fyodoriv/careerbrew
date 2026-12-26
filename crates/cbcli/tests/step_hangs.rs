@@ -129,7 +129,12 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
         Duration::from_secs(28),
         pulls.clone(),
     );
-    let settings = "timezone: Etc/UTC\nnotify_events: false\nwork_steps:\n- step: /owner-review\n  review_ask_cycle: /bin/false\n  timeout: 1\n";
+    // The mark shows a listing that starts after the shared deadline.
+    let listed = certs.path().join("listed");
+    let settings = format!(
+        "timezone: Etc/UTC\nnotify_events: false\nwork_steps:\n- step: /owner-review\n  review_ask_cycle: /usr/bin/touch {}\n  timeout: 1\n",
+        listed.display()
+    );
     let connectors = format!(
         "connectors:\n- {{kind: github, api: 'https://{api}', token: 'env:FIXTURE_REVIEW_AUTH'}}\n"
     );
@@ -145,7 +150,7 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
         .collect();
     let day = json!({"day": "2026-11-04", "rows": [], "handled": {}, "questions": questions});
     let home = Home::new(&[
-        ("settings.yaml", settings),
+        ("settings.yaml", &settings),
         ("work/connectors.yaml", &connectors),
         ("day/work-2026-11-04.json", &day.to_string()),
     ]);
@@ -169,7 +174,10 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
 
     assert!(ended.is_some(), "the pass did not end");
     let said = fs::read_to_string(&out).unwrap();
-    assert!(said.contains("/owner-review"), "{said}");
+    let result: Value = serde_json::from_str(&said).unwrap_or_else(|_| panic!("{said}"));
+    assert_eq!(result["steps"][0]["step"], "/owner-review", "{said}");
+    assert_eq!(result["steps"][0]["result"], "failed", "{said}");
+    assert!(!listed.exists(), "the listing ran after the deadline");
     assert!(pulls.load(Ordering::SeqCst) >= 2, "the slow reads began");
     assert!(
         took < Duration::from_secs(72),
@@ -279,6 +287,23 @@ fn open_replaces_the_old_server_after(first: &str) {
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
     let new = tracked_pid(&home.data).expect("a tracked server");
     assert_ne!(new, u64::from(old.0.id()));
+    let out = Command::new(real)
+        .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        .output()
+        .unwrap();
+    let listeners = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(listeners.trim(), new.to_string(), "one listener, tracked");
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let request = format!(
+        "GET /api/overview HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: synthetic-hang-token-0123456789\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).unwrap();
+    assert!(line.contains(" 200 "), "{line}");
 }
 
 /// #2323: a lookup that never answers gets a time limit and a second try.
