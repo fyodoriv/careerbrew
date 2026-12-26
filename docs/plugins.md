@@ -159,7 +159,7 @@ Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_mi
 | Part | What it holds |
 |---|---|
 | `ladders/gitlab-backend.yaml` | one public company ladder (GitLab's Dev framework for backend engineers) mapped to careerbrew's `intermediate`, `senior` and `staff` levels, with the three source pages in its header and a `changelog` line |
-| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `tests/unit/test_pro_data_sample.py` fails when they drift |
+| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `crates/cbcli/tests/pinned_outputs.rs` fails when they drift |
 
 Install it from the folder with `careerbrew plugin add knowledge/research/pro-data-sample`, or from a signed release tag as in "Install a signed Git release" above. Then `careerbrew config set ladder gitlab-backend` and `careerbrew config set target_level senior` use the ladder. The descriptions paraphrase the public pages. The evidence counts (`expect`) are careerbrew's estimates, not GitLab's.
 
