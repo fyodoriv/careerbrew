@@ -3352,9 +3352,55 @@ fn feed_transcript_names_what_is_wrong() {
             put("settings.yaml", text)
         });
     }
-    for text in ["team: 5\n", "team: [\n", "- one\n"] {
-        assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
+    for (text, problem) in [
+        ("team: 5\n", "key team is not a list"),
+        ("team: *nope\n", "is not valid YAML"),
+        ("- one\n", "does not hold a mapping"),
+    ] {
+        let want = format!("error: work/team.yaml {problem}");
+        let key = format!("named/team/{text}");
+        let input = serde_json::json!([NOW, text]);
+        named_where_python_stops(&home, &args, &key, input, &want, &|| {
+            put("work/team.yaml", text)
+        });
     }
+    // Python reads the roster for a source with no items too.
+    let good = std::fs::read(&session).unwrap();
+    let call = CALL.lines().next().unwrap();
+    let empty = serde_json::json!({"message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "{\"messages\": []}"},
+    ]}});
+    std::fs::write(&session, format!("{call}\n{empty}\n")).unwrap();
+    let want = "error: work/team.yaml key team is not a list";
+    let input = serde_json::json!([NOW, "quiet"]);
+    named_where_python_stops(&home, &args, "named/team/quiet", input, want, &|| {
+        put("work/team.yaml", "team: 5\n")
+    });
+    std::fs::write(&session, good).unwrap();
+    let text = "feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: 999999\n";
+    let want = "error: settings.yaml key feed_keep_days reaches outside the years 1 to 9999";
+    let input = serde_json::json!([NOW, "range"]);
+    named_where_python_stops(&home, &args, "named/keep/range", input, want, &|| {
+        put("settings.yaml", text)
+    });
+    for value in ["many", "[1]", ""] {
+        let text = format!("feed_tool_sources: ['mcp__chat__*=chat']\nfeed_keep_days: {value}\n");
+        let want = "error: settings.yaml key feed_keep_days is not a whole number of days";
+        let key = format!("named/keep-days/{value}");
+        let input = serde_json::json!([NOW, text]);
+        named_where_python_stops(&home, &args, &key, input, want, &|| {
+            put("settings.yaml", &text)
+        });
+    }
+    // A mapped reply with a list as the type of a block.
+    let odd = serde_json::json!({"message": {"content": [{"type": "tool_result",
+        "tool_use_id": "t1", "content": [{"type": ["a"]}]}]}});
+    let text = format!("{}\n{odd}\n", CALL.lines().next().unwrap());
+    let want = format!("error: {session} line 2 holds a value the app cannot read");
+    let input = serde_json::json!([NOW, text]);
+    named_where_python_stops(&home, &args, "named/reply-type", input, &want, &|| {
+        std::fs::write(&session, &text).unwrap();
+    });
     let lock = home.data.join("work/feed/.lock");
     assert_hands_over_damaged(&home, &args, "lock folder", || {
         std::fs::create_dir_all(&lock).unwrap();
@@ -3375,12 +3421,21 @@ fn feed_transcript_names_what_is_wrong() {
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
         let key = format!("named/line/{line}");
-        let input = serde_json::json!([NOW, line]);
+        let input_of = |line: &str| serde_json::json!([NOW, line]);
+        let input = input_of(line);
         let damage = || std::fs::write(file, format!("{CALL}{line}")).unwrap();
         named_where_python_stops(&home, &args, &key, input, &want, &damage);
         // Python reports a bad `--since` first.
         let late = [&args[..], &["--since", "soon"]].concat();
-        assert_hands_over_damaged(&home, &late, "bad since and a damaged line", damage);
+        let run = |side: &Side| {
+            restore(&home);
+            damage();
+            oracle::result(&observe_current(&home, &late, side))
+        };
+        let want = oracle::answer(&format!("late/line/{line}"), input_of(line), || {
+            run(&Side::Python)
+        });
+        assert_eq!(run(&Side::Native), want, "bad since and a damaged line");
     }
 }
 
@@ -3510,6 +3565,198 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
     }
 }
 
+/// Forms only Python read before (#2380): `NaN` in a line, a line time of any
+/// size, a roster with other values, and settings that `int()` takes.
+#[test]
+fn feed_transcript_serves_what_python_reads_another_way() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-served");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let late = [&args[..], &["--since", "2000d"]].concat();
+    let spaced = [&args[..], &["--since", " soon "]].concat();
+    let put = |name: &str, text: &str| {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    let block = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"none","content":[{"type":["a"]}]}]}}"#;
+    let call = CALL.lines().next().unwrap().to_owned() + "\n";
+    let map = "feed_tool_sources: ['mcp__chat__*=chat']\n";
+    let days = |value: &str| format!("{map}feed_keep_days: {value}\n");
+    let line = |text: &str| format!("{CALL}{text}\n");
+    let none = String::new();
+    for (key, session_text, name, text, argv) in [
+        (
+            "served/nan",
+            line(r#"{"n":NaN,"m":1e400}"#),
+            "",
+            none.clone(),
+            &args[..],
+        ),
+        (
+            "served/huge-time",
+            line(r#"{"timestamp":1e300}"#),
+            "",
+            none.clone(),
+            &late[..],
+        ),
+        (
+            "served/unmapped-type",
+            line(block),
+            "",
+            none.clone(),
+            &args[..],
+        ),
+        (
+            "served/team-map",
+            CALL.to_owned(),
+            "work/team.yaml",
+            "team: {sam: 1}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-decimal",
+            CALL.to_owned(),
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-bool",
+            CALL.to_owned(),
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-decimal-named",
+            CALL.replace("Synthetic", "Synthetic\\\",\\\"text\\\":\\\"ping 1.5 now"),
+            "work/team.yaml",
+            "team:\n- {name: 1.5}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-bool-named",
+            CALL.replace("Synthetic", "Synthetic\\\",\\\"text\\\":\\\"ping True now"),
+            "work/team.yaml",
+            "team:\n- {name: true}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/keep-underscore",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("'1_000'"),
+            &args[..],
+        ),
+        (
+            "served/keep-wide-digits",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("'\u{ff15}'"),
+            &args[..],
+        ),
+        (
+            "served/refused-pointer",
+            CALL.lines().next().unwrap().to_owned()
+                + "\n"
+                + r#"{"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"messages\": [], \"note\": \"Full output saved to: /nope\"}"}]}}"#
+                + "\n",
+            "work/team.yaml",
+            "team: 5\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/since-spaced",
+            CALL.to_owned(),
+            "",
+            String::new(),
+            &spaced[..],
+        ),
+        (
+            "served/team-merge",
+            CALL.to_owned(),
+            "work/team.yaml",
+            "x: &x {chat: U0SAM}\nteam:\n- {<<: *x, name: Sam}\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/team-never-read",
+            call,
+            "work/team.yaml",
+            "- one\n".to_owned(),
+            &args[..],
+        ),
+        (
+            "served/keep-text",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("'30'"),
+            &args[..],
+        ),
+        (
+            "served/keep-large",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("400"),
+            &args[..],
+        ),
+        (
+            "served/keep-zero",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("0"),
+            &args[..],
+        ),
+        (
+            "served/keep-float",
+            CALL.to_owned(),
+            "settings.yaml",
+            days("2.5"),
+            &args[..],
+        ),
+        (
+            "served/sources-map",
+            CALL.to_owned(),
+            "settings.yaml",
+            "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
+            &args[..],
+        ),
+    ] {
+        // A saved original whose fate shows how many days were read: 80 days
+        // old stays with 1_000 and not with 30; 10 days old goes with 5.
+        let old = match key {
+            "served/keep-underscore" => Some(("2026-09-01T00:00:00Z", true)),
+            "served/keep-wide-digits" => Some(("2026-11-10T00:00:00Z", false)),
+            _ => None,
+        };
+        let original = old.map_or_else(String::new, |(at, _)| {
+            format!("{{\"id\":\"chat:old\",\"at\":\"{at}\",\"original\":{{}}}}\n")
+        });
+        let run = |side: &Side| {
+            restore(&home);
+            std::fs::write(&session, &session_text).unwrap();
+            if !name.is_empty() {
+                put(name, &text);
+            }
+            if !original.is_empty() {
+                put("work/feed/originals.jsonl", &original);
+            }
+            oracle::result(&observe_current(&home, argv, side))
+        };
+        let want = oracle::answer(
+            key,
+            serde_json::json!([NOW, session_text, name, text, original]),
+            || run(&Side::Python),
+        );
+        assert_eq!(run(&Side::Native), want, "{key}");
+        if let Some((_, kept)) = old {
+            let saved = std::fs::read_to_string(home.data.join("work/feed/originals.jsonl"));
+            assert_eq!(saved.unwrap().contains("chat:old"), kept, "{key}");
+        }
+    }
+}
+
 /// Native names the damage in one sentence, and Python stops on the same home.
 fn named_where_python_stops(
     home: &Home,
@@ -3571,47 +3818,19 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    let block = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"none","content":[{"type":["a"]}]}]}}"#;
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
-    for (key, line) in [
-        ("line-nan", r#"{"n":NaN}"#),
-        ("line-unmapped-block-type", block),
-        ("reply-large-number", big),
-    ] {
-        let text = format!("{CALL}{line}\n");
-        let input = serde_json::json!([NOW, text]);
-        left_to_python(&home, &args, key, input, "stored ", &|| {
+    let text = format!("{CALL}{big}\n");
+    let input = serde_json::json!([NOW, text]);
+    left_to_python(
+        &home,
+        &args,
+        "reply-large-number",
+        input,
+        "stored ",
+        &|| {
             std::fs::write(file, &text).unwrap();
-        });
-    }
-    let map = "feed_tool_sources: ['mcp__chat__*=chat']\n";
-    let days = |value: &str| format!("{map}feed_keep_days: {value}\n");
-    for (key, name, text) in [
-        ("team-map", "work/team.yaml", "team: {sam: 1}\n".to_owned()),
-        (
-            "teammate-decimal",
-            "work/team.yaml",
-            "team:\n- {name: 1.5}\n".to_owned(),
-        ),
-        (
-            "teammate-bool",
-            "work/team.yaml",
-            "team:\n- {name: true}\n".to_owned(),
-        ),
-        ("keep-days-text", "settings.yaml", days("'30'")),
-        ("keep-days-large", "settings.yaml", days("400")),
-        (
-            "sources-map",
-            "settings.yaml",
-            "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
-        ),
-    ] {
-        let input = serde_json::json!([NOW, name, text]);
-        left_to_python(&home, &args, key, input, "stored ", &|| {
-            std::fs::write(file, CALL).unwrap();
-            put(name, &text);
-        });
-    }
+        },
+    );
     // A cut emoji in a reply that would be stored is Python's.
     assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
         std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
@@ -3620,13 +3839,6 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     assert_hands_over_damaged(&home, &args, "original with a number time", || {
         std::fs::write(file, CALL).unwrap();
         put("work/feed/originals.jsonl", "{\"id\":\"x\",\"at\":5}\n");
-    });
-    // Nothing to store: Python never reads the roster.
-    let call = CALL.lines().next().unwrap();
-    let input = serde_json::json!([NOW, "roster never read"]);
-    left_to_python(&home, &args, "roster-never-read", input, "stored ", &|| {
-        std::fs::write(file, format!("{call}\n")).unwrap();
-        put("work/team.yaml", "- one\n");
     });
     // Memory sync is off: Python never reads its saved state.
     let input = serde_json::json!([NOW, "memory state never read"]);

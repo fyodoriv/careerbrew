@@ -1234,9 +1234,20 @@ pub fn run_with_browser(
     now_: Option<DateTime<FixedOffset>>,
     open: &impl Fn(&str) -> bool,
 ) -> Result<Value> {
+    run_delivery(root, wait, now_, |popup| {
+        deliver_with_browser(root, popup, wait, open)
+    })
+}
+
+fn run_delivery(
+    root: &Path,
+    wait: bool,
+    now_: Option<DateTime<FixedOffset>>,
+    deliver: impl FnOnce(&Value) -> Result<bool>,
+) -> Result<Value> {
     let (mut stats, popup) = process(root, now_)?;
     let launched = match &popup {
-        Some(popup) => deliver_with_browser(root, popup, wait, open)?,
+        Some(popup) => deliver(popup)?,
         None => false,
     };
     if popup.is_some() && !launched {
@@ -1667,6 +1678,20 @@ pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
     deliver_with_browser(root, popup, wait, &|_| true)
 }
 
+fn spawn_presenter(program: &Path, popup_id: &str) -> std::io::Result<std::process::Child> {
+    let mut presenter = Command::new(program);
+    presenter
+        .arg("present")
+        .arg(popup_id)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // Its own group, so a signal to the watcher does not close the pop-up.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut presenter, 0);
+    presenter.spawn()
+}
+
 fn deliver_with_browser(
     root: &Path,
     popup: &Value,
@@ -1677,17 +1702,7 @@ fn deliver_with_browser(
     let popup_id = text(field(popup, "id"));
     if kind == "alerter" && !wait {
         let current = std::env::current_exe()?;
-        let mut presenter = Command::new(current);
-        presenter
-            .arg("present")
-            .arg(&popup_id)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        // Its own group, so a signal to the watcher does not close the pop-up.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut presenter, 0);
-        let mut child = presenter.spawn()?;
+        let mut child = spawn_presenter(&current, &popup_id)?;
         // The watcher lives on, so it reaps each presenter.
         std::thread::spawn(move || child.wait());
         return Ok(true);
@@ -3130,14 +3145,84 @@ pub fn inbox_dismiss(root: &Path, item_id: &str) -> Result<()> {
 mod snooze_tests {
     use super::*;
 
+    static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn a_detached_presenter_that_exits_without_confirming_is_not_started_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        std::fs::create_dir_all(root.join("work/feed")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_batch_minutes: 0\nnotify_min_priority: 1\n").unwrap();
+        let previous = [
+            "CAREERBREW_HOME",
+            "CAREERBREW_EVENTS",
+            "CAREERBREW_NOTIFY",
+            "CAREERBREW_NOW",
+            "PATH",
+        ]
+        .map(|key| (key, std::env::var_os(key)));
+        std::env::set_var("CAREERBREW_HOME", root);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+        std::env::set_var("CAREERBREW_NOTIFY", "on");
+        std::env::set_var("CAREERBREW_NOW", "2026-10-21T10:00:00+00:00");
+        std::env::set_var("PATH", root);
+        let presenter = root.join("alerter");
+        std::fs::write(
+            &presenter,
+            "#!/bin/sh\nprintf '%s %s\\n' \"$1\" \"$2\" >> \"${0%/*}/launches\"\nexit 23\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&presenter, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let ask = json!({"id": "slack:D1:1", "thread": "slack:D1", "at": "2026-10-21T09:00:00Z",
+            "source": "slack", "kind": "dm", "title": "Synthetic ask", "to_me": true,
+            "actor": "other", "triage": "act"});
+        std::fs::write(root.join("work/feed/events.jsonl"), format!("{ask}\n")).unwrap();
+        let at = parse_time("2026-10-21T10:00:00+00:00").unwrap();
+        let run = || {
+            run_delivery(root, false, Some(at), |popup| {
+                let id = popup["id"].as_str().unwrap();
+                let status = spawn_presenter(&presenter, id)?.wait()?;
+                assert_eq!(status.code(), Some(23));
+                Ok(true)
+            })
+            .unwrap()
+        };
+        let first = run();
+        let view = view(root).unwrap();
+        let saved = load(root).unwrap();
+        let second = run();
+        let launches = std::fs::read_to_string(root.join("launches")).unwrap();
+        for (key, original) in previous {
+            match original {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        assert_eq!(first["reason"], "scheduled", "{first}");
+        assert!(
+            view["items"][0]["popup"]
+                .as_str()
+                .unwrap()
+                .contains("not confirmed"),
+            "{view}"
+        );
+        assert_ne!(second["reason"], "scheduled", "{second}");
+        let id = saved["popups"][0]["id"].as_str().unwrap();
+        assert_eq!(launches, format!("present {id}\n"));
+    }
+
     #[test]
     fn three_snoozes_of_one_kind_lower_its_priority() {
+        let _environment = ENVIRONMENT.lock().unwrap();
         let root = std::env::temp_dir().join(format!("cb-snooze-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("work/feed")).unwrap();
         std::fs::create_dir_all(root.join("day")).unwrap();
         std::fs::write(root.join(".plaintext"), "").unwrap();
-        // The crate's only unit test: the store reads its home from here.
+        // The store reads its test home from the process environment.
         std::env::set_var("CAREERBREW_HOME", &root);
         std::env::set_var("CAREERBREW_EVENTS", "off");
         let ask = json!({

@@ -784,6 +784,7 @@ pub fn saved_due_days(due: &str, day: i64) -> Option<i64> {
 /// The calendar and week forms accepted by Python's `date.fromisoformat`.
 pub fn iso_date(day: &str) -> Option<chrono::NaiveDate> {
     use chrono::{Datelike, NaiveDate};
+    let day = compact_date_prefix(day).unwrap_or(day);
     if !day
         .bytes()
         .all(|c| c.is_ascii_digit() || matches!(c, b'W' | b'-'))
@@ -813,6 +814,14 @@ pub fn iso_date(day: &str) -> Option<chrono::NaiveDate> {
         _ => return None,
     };
     (1..=9999).contains(&date.year()).then_some(date)
+}
+
+// CPython's ten-byte compact form reads eight bytes. It keeps the original
+// value when that date is saved with a task.
+fn compact_date_prefix(day: &str) -> Option<&str> {
+    (day.len() == 10 && day.as_bytes()[4] != b'-')
+        .then_some(day.get(..8))
+        .flatten()
 }
 
 fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<chrono::NaiveDate> {

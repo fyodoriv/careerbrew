@@ -596,7 +596,15 @@ fn a_token_age_with_a_separator_control_is_the_default_age() {
 
 #[test]
 fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
-    let home = home("synthetic_unknown_setting: 1\n");
+    let home = home("");
+    // Work reads the quiet date. The other warm views only need project links.
+    let work = home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("projects.yaml"),
+        "projects:\n  synthetic: {sources: [], quiet_until: synthetic-bad-date}\n",
+    )
+    .unwrap();
     let server = serve(&home, NOW);
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while ask(&server, "GET", "/api/ping", &[token(TOKEN)], "").json()["warm"] != "done" {
@@ -607,13 +615,17 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
         .into_iter()
         .filter(|row| row["event"] == "web.warm")
         .collect();
-    assert!(
-        warms.len() == 1 && warms[0]["status"] == "fail" && warms[0]["failed"].as_u64() > Some(0),
-        "{warms:?}"
-    );
-    // The event holds counts only, and the failed view's own request still fails.
-    let row = warms[0].to_string();
-    assert!(!row.contains("synthetic_unknown_setting"), "{row}");
-    let reply = ask(&server, "GET", "/api/today", &[token(TOKEN)], "");
+    assert_eq!(warms.len(), 1, "{warms:?}");
+    assert_eq!(warms[0]["status"], "fail");
+    assert_eq!(warms[0]["failed"], 1);
+    assert!(!warms[0].to_string().contains("synthetic-bad-date"));
+    let warm = warms[0].as_object().unwrap();
+    assert!(warm.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "ts" | "v" | "event" | "status" | "views" | "rebuilt" | "failed" | "ms"
+        )
+    }));
+    let reply = ask(&server, "GET", "/api/work", &[token(TOKEN)], "");
     assert_eq!(reply.status, 500, "{}", reply.body);
 }

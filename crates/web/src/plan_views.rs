@@ -318,7 +318,7 @@ fn parse_qs_word(word: &str) -> String {
 }
 
 /// The day count, as `parse_qs` and Python's `int` read it, or Python's 400.
-fn asked_days(target: &str) -> Option<Result<i64, (u16, String)>> {
+pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
     let query = target.split_once('?').map_or("", |(_, query)| query);
     let value = query
         .split('&')
@@ -328,7 +328,11 @@ fn asked_days(target: &str) -> Option<Result<i64, (u16, String)>> {
         return Some(Ok(7));
     };
     let value = parse_qs_word(value);
-    let refuse = |message: String| crate::acts::bad_request(&message).err().map(Err);
+    let refuse = |message: String| {
+        crate::acts::bad_request(&message)
+            .err()
+            .map(|(_, error)| Err(error))
+    };
     // `int` strips whitespace, but not `\x1c` to `\x1f`.
     let raw = value.trim_matches(|c| text::is_space(c) && !('\x1c'..='\x1f').contains(&c));
     let body = text::ascii_digits(raw.strip_prefix(['+', '-']).unwrap_or(raw));
@@ -626,12 +630,8 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
     Some(())
 }
 
-/// The body of `GET /api/week` or its 400, or None to forward.
-pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<Result<J, (u16, String)>> {
-    let days = match asked_days(target)? {
-        Ok(days) => days,
-        Err(error) => return Some(Err(error)),
-    };
+/// The body of `GET /api/week`, or None to forward.
+pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
@@ -716,8 +716,7 @@ mod asked_days_tests {
             (&format!("days={long}"), "value has 4301 digits"),
             (&format!("days={long}x"), "invalid literal for int()"),
         ] {
-            let (status, message) = days(query).unwrap_err();
-            assert_eq!(status, 400, "{words}");
+            let message = days(query).unwrap_err();
             assert!(message.contains(words), "{words}: {message}");
         }
     }

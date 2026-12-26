@@ -1351,16 +1351,24 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     }
 }
 
+/// `work_days` of the settings, Monday first.
+fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
+    let layers = Some(ctx.team_layers()?);
+    careerbrew_day::loader::day_planning_settings(store, &ctx.root, layers)
+        .map(|cfg| cfg.inputs.days)
+}
+
 /// The answer of a day command when a saved file would stop Python: one line
 /// that names the file, before the first write. `Some(None)` goes on, and
 /// `None` hands over: Python may not read that file.
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+    let days = work_days(ctx, &store);
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
     };
-    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command, days) {
         return None;
     }
     let story = match command {
@@ -1382,7 +1390,7 @@ pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
         return false;
     };
     let store = vault.store();
-    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next)
+    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next, None)
         .is_some_and(|rel| !inputs::stray_mark(&store, &ctx.root, &rel))
         && !ctx.root.join("work/projects.yaml").exists()
 }
@@ -2420,8 +2428,10 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
-        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+    let (store, command) = (context.store(), DayCommand::Log);
+    let days = work_days(ctx, &store);
+    if let Some(rel) = inputs::python_stops_on(&store, &ctx.root, &day, command, days) {
+        if inputs::python_may_skip(&store, &ctx.root, &day, &rel, command, days) {
             return None;
         }
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));

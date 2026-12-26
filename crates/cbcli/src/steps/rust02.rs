@@ -88,7 +88,13 @@ pub(super) fn company_command(
         }
     };
     let (message, code) = result?;
-    let (stdout, code) = if dry {
+    // `cmd_telemetry` prints this one line as it is: the plain sentence, or
+    // for a preview only its JSON.
+    let fixed = message == POLICY_ERROR;
+    let (stdout, code) = if dry && fixed {
+        let text = format!("{{\"would_send\": false, \"why\": \"{POLICY_ERROR}\"}}\n");
+        (text, 0)
+    } else if dry {
         let preview = match serde_json::from_str::<serde_json::Value>(&message) {
             Ok(value) => value,
             Err(_) => json!({"would_send": false, "why": message}),
@@ -145,6 +151,11 @@ fn company(
     let policy_failure = |sent| {
         // `telemetry send` reports a refusal and succeeds, as Python does.
         if name == "telemetry.send" {
+            // A corporate machine with its own collector reads the policy
+            // to check the host, so Python names the policy files there.
+            if sent == 0 && rust24::destination_refusal(ctx) == Some(Some(POLICY_ERROR)) {
+                return Some((POLICY_ERROR.to_owned(), 0));
+            }
             return stopped(sent, POLICY_UNREADABLE).ok().flatten();
         }
         let code = if status {
