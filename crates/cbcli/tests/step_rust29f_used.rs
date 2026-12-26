@@ -349,7 +349,7 @@ fn a_start_beside_a_promise_is_like_python() {
 /// `int()` reads the saved text of `stale_after_days`.
 const TEXT_LIMITS: (&str, &str) = (
     "work/projects.yaml",
-    "projects:\n  seven:\n    stale_after_days: '7'\n    sources:\n    - {kind: tracker, ref: SEV-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  wide:\n    stale_after_days: ' +3_0 '\n    sources:\n    - {kind: tracker, ref: WID-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n",
+    "projects:\n  seven:\n    stale_after_days: '7'\n    sources:\n    - {kind: tracker, ref: SEV-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  wide:\n    stale_after_days: ' +3_0 '\n    sources:\n    - {kind: tracker, ref: WID-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  other-digits:\n    stale_after_days: \"\\u0661\\u0664\"\n    sources:\n    - {kind: tracker, ref: DIG-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n  below:\n    stale_after_days: '-1'\n    sources:\n    - {kind: tracker, ref: NEG-1, checked_at: '2026-11-20T09:00:00+00:00', status: ''}\n    tasks: []\n",
 );
 
 #[test]
@@ -681,4 +681,23 @@ fn calendar_start(h: Home, label: &str) {
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
     same(&h, ARGS, false, label);
+}
+
+/// Links that `urlsplit` cleans, and ids beside a joiner or a combining mark,
+/// which Python's `\\w` leaves out.
+const ODD_LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  links:\n    sources:\n    - {kind: repo, ref: \"https://github.com/o/re\\npo\", checked_at: null, status: ''}\n    - {kind: chat, ref: \"https://x.slack.com/archives/C024\\u200d\", checked_at: null, status: ''}\n    - {kind: doc, ref: \"https://docs.google.com/document/d/abc\\u0301\", checked_at: null, status: ''}\n    - {kind: repo, ref: \"git\\thub/re\\u200dpo\", checked_at: null, status: ''}\n    tasks: []\n",
+);
+
+#[test]
+fn a_start_beside_links_that_python_cleans_is_like_python() {
+    strict(NOW);
+    for (id, args) in [
+        ("rust29f-odd-links", ARGS),
+        ("rust29f-odd-links-once", ONCE),
+    ] {
+        let h = used(id, &[&["init"]], &[PLAIN, ODD_LINKS]);
+        same(&h, args, false, id);
+    }
 }

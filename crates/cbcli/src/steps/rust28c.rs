@@ -399,6 +399,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             sources.as_ref(),
             careerbrew_teacher::now_local(&ctx.root),
             daylog::open_hosts(ctx),
+            &terms,
         )?;
         let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
         result
@@ -2108,6 +2109,7 @@ pub(super) fn next_step(
         sources.as_ref(),
         careerbrew_teacher::now_local(&ctx.root),
         daylog::open_hosts(ctx),
+        &ctx.say_terms()?,
     )?;
     let report = |line: String| super::rust16::out(warnings + &line, 0);
     let noted = || {

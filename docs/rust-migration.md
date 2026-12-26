@@ -14083,7 +14083,8 @@ Both are native now. With no plugin, Python reads no project source, so the turn
 A start counts the open promises, as Python does.
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
-`checkup` and a refresh that reads sources still take printable ASCII only.
+`checkup` and a refresh that reads sources still take printable ASCII only: a `port` row in `config/handover-ledger.csv`, under #1835.
+A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.
 A damaged `work/memory-sync.json` fails only the `memory` source: the turn records the error on its cursor and goes on, as Python does.
