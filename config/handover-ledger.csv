@@ -864,6 +864,7 @@ day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, su
 day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,done,#1835
 day.inbox,"A review of yours or a green CI run in the feed has no time and an open ask names it.",crates/day/src/done_elsewhere.rs::judge,state,done,#2242
 day.inbox,"A review or CI time in the feed is bad text, a number or has no zone and an open ask names it.",crates/day/src/done_elsewhere.rs::when,state,done,#2242
+day.inbox,"List the inbox with an agent's proposed task whose one-line text ID is not t plus ASCII digits.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 changes;jobs.levels,"A proxy setting cannot be used, so set it to an address such as http://proxy.example.com:8080 or unset it.",crates/cbcli/src/steps/mod.rs::unusable_proxy,state,refuse,
 changes,"A ladder or level name is too long for a file name, so rename it in the ladder file and settings.yaml.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A ladder writes a field in a form that cannot be used, so correct the field that the message names.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
