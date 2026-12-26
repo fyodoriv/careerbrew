@@ -291,8 +291,10 @@ fn a_home_used_day_after_day_is_served() {
             files,
         });
         for args in FORMS {
-            // `work focus` names only task ids, so links never change it.
-            if id == "rust28l-links" && args[0] == "work" {
+            // `work focus` names only task ids, so links never change it. A
+            // home with no task gets an empty plan, with or without the ladder.
+            if ["rust28l-links", "rust28l-ladder"].contains(&id) && args[0] == "work" {
+                assert!(assert_same(&home, args, true, id));
                 continue;
             }
             assert_refused(&home, args, id);
