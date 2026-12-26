@@ -2675,7 +2675,8 @@ mod tests {
             assert_eq!(rule(Ok(&format!("{on}{lines}"))), to(address), "{lines}");
         }
         assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
-        assert_eq!(rule(Err(())), Ok(None));
+        assert_eq!(rule(Ok("")), Ok(None));
+        assert_eq!(rule(Err(())), Err(ProxyProblem::Unknown));
     }
 
     #[test]
