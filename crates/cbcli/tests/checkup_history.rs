@@ -274,10 +274,25 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     let record: Value = serde_json::from_slice(&record).unwrap();
     assert_eq!(record["commits"], json!({"nested": inner}));
 
+    // The old launcher collapsed ".." without visiting the missing folder.
+    let relative = "scratch/../nested";
+    assert!(!plugin.join("scratch").exists());
+    let saved = root.join("state/checkups/demo.json");
+    let legacy = json!({"commits":{"nested":inner},"finished_at":FIRST,"result":"degraded"});
+    let bytes = serde_json::to_vec_pretty(&legacy).unwrap();
+    fs::write(&saved, &bytes).unwrap();
+    assert_eq!(
+        invoke(&["last", "demo", relative]),
+        format!("last demo checkup: Mon Oct 19 09:00 (degraded)\n  nested at {inner}: 0 commit(s) since, now at {inner}\n")
+    );
+    assert_eq!(fs::read(&saved).unwrap(), bytes);
+
     // A plugin can retain its history name and pass several checkouts.
     for result in ["green", "degraded", "blocked"] {
-        assert!(invoke(&["record", "demo", result, ".", "nested"]).is_empty());
-        let last = invoke(&["last", "demo", ".", "nested"]);
+        assert!(invoke(&["record", "demo", result, ".", relative]).is_empty());
+        let row: Value = serde_json::from_slice(&fs::read(&saved).unwrap()).unwrap();
+        assert_eq!(row["commits"], json!({"plugin":now,"nested":inner}));
+        let last = invoke(&["last", "demo", ".", relative]);
         assert!(last.contains(&format!("({result})")), "{last}");
         for (name, sha) in [("plugin", &now), ("nested", &inner)] {
             assert!(
