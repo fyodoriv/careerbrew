@@ -63,16 +63,19 @@ fn prepare_setup(setup: &Setup) -> Home {
     common::native_checkout(&mut home);
     // A recorded plugin install keeps `<repo>` for the checkout. Name it
     // again, so the commands after it can read the plugin's source. Its
-    // install times come from the real clock, so give them one value.
+    // install times come from the real clock, so give them one value. A
+    // lock that a case writes itself keeps its own times.
     let lock = home.data.join("plugins.lock.json");
     if let Ok(mut text) = std::fs::read_to_string(&lock) {
         let before = text.clone();
         text = text.replace("<repo>", &common::repo().display().to_string());
         let held: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        let added = |c: &&[&str]| c.starts_with(&["plugin", "add"]);
+        let installs = setup.cli.iter().any(added);
         for entry in held["plugins"]
             .as_object()
             .into_iter()
-            .flat_map(|m| m.values())
+            .flat_map(|m| m.values().filter(|_| installs))
         {
             for field in ["installed_at", "first_installed_at"] {
                 if let Some(at) = entry[field].as_str() {
