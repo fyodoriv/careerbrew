@@ -128,6 +128,7 @@ fn record(h: &Home, args: &[&str], label: &str) {
 fn daily_work_records_are_recorded() {
     strict(NOW);
     for (id, files) in [
+        ("day-records-plain", &[PLAIN, TASKS]),
         ("day-records-one", ONE_DAY),
         ("day-records-two", TWO_DAYS),
         ("day-records-sessions", CUT_SESSIONS),
