@@ -96,3 +96,63 @@ fn a_missing_token_is_logged() {
     let home = home(&[PLAIN], &reply());
     assert_same(&home, &["jobs", "levels", "Example Co"], true, "no token");
 }
+
+/// A lone surrogate and a number too large, which Python reads and keeps.
+#[test]
+fn a_saved_file_only_python_holds_is_shown_and_kept() {
+    let cases: [(&'static [(&str, &str)], &str); 5] = [
+        (
+            &[PLAIN, ("jobs/pay-bands.json", r#"{"a":"\ud800"}"#)],
+            "a lone surrogate that is not shown",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    r#"{"a":{"location":"x","family":"y","levels":[{"level":"L\ud800","median":1}]}}"#,
+                ),
+            ],
+            "a lone surrogate in a level",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    r#"{"a":{"location":"x","family":"y","levels":[{"level":"L1","median":1e400}]},"b":-1e400}"#,
+                ),
+            ],
+            "a number too large",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    r#"{"a\udc00":{"location":"\u00e9","family":"\\ud800","levels":[]}}"#,
+                ),
+            ],
+            "an escaped backslash beside a lone surrogate",
+        ),
+        (
+            &[
+                PLAIN,
+                (
+                    "jobs/pay-bands.json",
+                    r#"{"a":{"location":"\ud83d\ude00","family":"y","levels":[{"level":"1","median":1.5e999}]}}"#,
+                ),
+            ],
+            "a surrogate pair beside a number too large",
+        ),
+    ];
+    for (files, label) in cases {
+        for args in [
+            &["jobs", "levels"][..],
+            &["jobs", "levels", "--json"],
+            &ARGS,
+        ] {
+            assert_same(&home(files, &reply()), args, true, label);
+        }
+    }
+}

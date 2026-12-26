@@ -1107,24 +1107,31 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         None => return None,
     };
     Some(match show_bands(data, &wanted, json_out, terms) {
-        Some(text) => out(text, 0),
+        Some(Ok(text)) => out(text, 0),
+        // Python says why after the lines before the one it cannot encode.
+        Some(Err((text, error))) => out(format!("{text}{}", super::say_text(&error, terms)), 2),
         None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
     })
 }
 
-/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that stops Python too.
-fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
+/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands, or
+/// what it printed and the error of a line it cannot encode. None for a row
+/// that stops Python too.
+fn show_bands(
+    data: Canon,
+    wanted: &[Canon],
+    json_out: bool,
+    terms: &[String],
+) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
-        return Some(super::say_text(
-            &json_write(&Canon::Map(pairs)).ok()?,
-            terms,
-        ));
+        let json = json_write(&Canon::Map(pairs)).ok()?;
+        let json = super::rust19levels::with_surrogates(json);
+        return Some(Ok(super::say_text(&json, terms)));
     }
     let str_of = super::rust19levels::py_str;
     let mut rows: Vec<(String, Canon)> = pairs
@@ -1135,7 +1142,16 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
-    let mut say = |row: &str| text.push_str(&super::say_text(row, terms));
+    let mut failed = None;
+    let mut say = |row: &str| {
+        let row = super::say_text(row, terms);
+        if failed.is_none() {
+            failed = super::rust19levels::print_error(&row);
+            if failed.is_none() {
+                text.push_str(&row);
+            }
+        }
+    };
     say(&format!(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
@@ -1181,7 +1197,10 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
             ));
         }
     }
-    Some(text)
+    Some(match failed {
+        Some(error) => Err((text, error)),
+        None => Ok(text),
+    })
 }
 
 fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {

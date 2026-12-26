@@ -14270,7 +14270,9 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved file with a lone surrogate or a number too large for this client goes to Python, before the token is read and before any request.
+A saved pay-band file with a lone surrogate or a number too large is read, shown and rewritten as Python does it (#2127).
+A levels.fyi reply or a saved reply with one of these still goes to Python, before the token is read and before any request.
+So does a band file with an integer beyond 64 bits, or with a lone surrogate beside a character from U+E000 up.
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14279,7 +14281,7 @@ With no company, it says that careerbrew cannot make the `jobs` folder and exits
 
 - Hypothesis: the saved file, folder and proxy inputs of `jobs levels` need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=step_jobs_levels`.
-- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the saved file this client cannot hold.
+- Success: 1 `port` row for `jobs.levels` in `config/handover-ledger.csv`, the input this client cannot hold.
 - Pivot: 1 input that works in Python and fails natively after 2 fix rounds; then its row stays `port`.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 

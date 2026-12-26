@@ -828,7 +828,8 @@ POST /api/session/open,"No browser can open from the web app, so the answer says
 jobs.profession,Run the profession check natively,config/native-routes.txt,normal,done,#2127
 jobs.levels,"A proxy setting that the native client cannot use, a saved pay band or cache file of a shape the app does not write, or a jobs or cache folder it cannot write to, so Python answers before the first request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,done,#2127
 jobs.levels,"careerbrew cannot read a saved pay band or levels.fyi reply file, so check that the file named below can be read; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::read_saved,state,refuse,
-jobs.levels,"A saved pay band or levels.fyi reply holds a lone surrogate or a number too large, so Python answers before any request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
+jobs.levels,"A saved pay band or levels.fyi reply holds a lone surrogate or a number too large, so Python answers before any request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,done,#2127
+jobs.levels,"A levels.fyi reply or saved reply holds a lone surrogate or a number too large, or a band file holds an integer beyond 64 bits or a lone surrogate beside a character from U+E000 up, so Python answers before any request.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,port,#2127
 jobs.levels,"jobs or cache is not a folder, because a file or a broken link stands there, so move aside what is named below; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::fetch,state,refuse,
 jobs.levels,"careerbrew cannot make the jobs folder, so move aside what stands in its place or make the data folder writable.",crates/cbcli/src/steps/rust19ops.rs::levels,state,refuse,
 jobs.levels,"A saved levels.fyi reply has no usable time or value, so delete the file named below or add --no-cache; nothing was sent.",crates/cbcli/src/steps/rust19levels.rs::check_cache,state,refuse,

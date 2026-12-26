@@ -628,19 +628,6 @@ fn a_redirect_and_a_refused_connection_are_named_as_python_names_them() {
     );
 }
 
-/// Python reads a lone surrogate and prints "0 companies", so the run is its.
-#[test]
-fn a_saved_file_only_python_holds_is_left_to_it_before_any_request() {
-    let (url, seen) = server(200, bands());
-    let home = home("levels-surrogate", &url, &[PLAIN]);
-    put_bands(&home, r#"{"a":"\ud800"}"#);
-    for args in [&[][..], &["Example Co", WITH_TOKEN[0], WITH_TOKEN[1]]] {
-        let (code, said) = silent(&home, args);
-        assert_eq!(code, 64, "{said}");
-    }
-    assert!(seen.lock().unwrap().is_empty());
-}
-
 #[test]
 fn a_band_file_that_cannot_be_read_is_named() {
     let (url, seen) = server(200, bands());
@@ -683,52 +670,4 @@ fn a_jobs_folder_that_cannot_be_made_is_named_with_no_company() {
         assert!(said.contains("cannot make the jobs folder"), "{said}");
     }
     assert!(seen.lock().unwrap().is_empty());
-}
-
-/// Records what Python does with a band file that holds a lone surrogate or a
-/// number too large. It fails on purpose, to print the answers.
-#[test]
-fn zz_probe_python_odd_band_files() {
-    let replies = tempfile::tempdir().unwrap();
-    let folder = replies.path().join("mcp.levels.fyi");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("get-salaries-by-company-level.sse"), bands()).unwrap();
-    let fetch = [
-        "jobs",
-        "levels",
-        "Example Co",
-        "--no-cache",
-        WITH_TOKEN[0],
-        WITH_TOKEN[1],
-    ];
-    let cases = [
-        r#"{"a":"\ud800"}"#,
-        r#"{"a":{"location":"x","family":"y","levels":[{"level":"L\ud800","median":1}]}}"#,
-        r#"{"a":{"location":"x","family":"y","levels":[{"level":"L1","median":1e400}]},"b":-1e400}"#,
-    ];
-    let mut seen = Vec::new();
-    for bands_file in cases {
-        for args in [
-            &["jobs", "levels"][..],
-            &["jobs", "levels", "--json"],
-            &fetch,
-        ] {
-            let mut home = home("levels-probe", "http://127.0.0.1:9/", &[PLAIN]);
-            with_env(
-                &mut home,
-                "CAREERBREW_HTTP_FIXTURES",
-                replies.path().to_str().unwrap(),
-            );
-            let snap = home._dir.path().join("snap/data/jobs");
-            std::fs::create_dir_all(&snap).unwrap();
-            std::fs::write(snap.join("pay-bands.json"), bands_file).unwrap();
-            let want = observe(&home, args, &Side::Python);
-            let after = std::fs::read_to_string(home.data.join("jobs/pay-bands.json")).unwrap();
-            seen.push(format!(
-                "PROBE {bands_file} {args:?}: exit {:?} out {:?} file {after:?}",
-                want.code, want.stdout
-            ));
-        }
-    }
-    panic!("{}", seen.join("\n"));
 }

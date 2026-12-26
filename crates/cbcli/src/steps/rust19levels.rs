@@ -19,7 +19,7 @@ use careerbrew_vault::{
     atomic::StoreError,
     canon::Canon,
     helpers,
-    json_yaml::{is_python_json, json_read},
+    json_yaml::{is_python_json, json_read, json_write},
     transfer::Context,
 };
 use serde_json::{json, Value};
@@ -117,10 +117,118 @@ pub(super) fn read_bands(
     Some(match read_saved(vault, &bands_path(ctx)) {
         Ok(Some(value)) if truthy(&value) => Ok(value),
         Ok(_) => Ok(Canon::Map(vec![])),
-        Err(Saved::NotHeld) => return None,
+        Err(Saved::NotHeld) => Ok(match python_bands(vault, ctx)? {
+            value if truthy(&value) => value,
+            _ => Canon::Map(vec![]),
+        }),
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
+}
+
+/// A lone surrogate of a saved band file stands here as one private-use
+/// character, from `STAND_IN` for U+D800.
+const STAND_IN: u32 = 0x10F000;
+
+/// A pay-band file that Python reads and `json_read` refuses: each lone
+/// surrogate becomes its stand-in and each number too large becomes the
+/// infinity Python reads. None for a file that is still not held, or that
+/// also has a character the stand-ins would sort differently from.
+fn python_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
+    let text = vault
+        .store()
+        .read_text(&bands_path(ctx), None, false)
+        .ok()??;
+    json_read(&held_text(&text)?).ok()
+}
+
+fn held_text(text: &str) -> Option<String> {
+    let unit = |rest: &str| {
+        let hex = rest.strip_prefix("\\u")?.get(..4)?;
+        u32::from_str_radix(hex, 16).ok()
+    };
+    let mut held = String::with_capacity(text.len());
+    let (mut quoted, mut stood_in, mut high) = (false, false, false);
+    let mut rest = text;
+    while let Some(next) = rest.chars().next() {
+        let mut taken = next.len_utf8();
+        high |= next >= '\u{e000}';
+        if quoted && next == '\\' {
+            let pair = matches!(unit(rest), Some(0xd800..=0xdbff))
+                && matches!(rest.get(6..).and_then(unit), Some(0xdc00..=0xdfff));
+            match unit(rest) {
+                _ if pair => {
+                    high = true;
+                    taken = 12;
+                    held.push_str(rest.get(..taken)?);
+                }
+                Some(lone @ 0xd800..=0xdfff) => {
+                    stood_in = true;
+                    taken = 6;
+                    held.push(char::from_u32(STAND_IN + lone - 0xd800)?);
+                }
+                other => {
+                    high |= other.is_some_and(|code| code >= 0xe000);
+                    taken += rest.get(1..)?.chars().next()?.len_utf8();
+                    held.push_str(rest.get(..taken)?);
+                }
+            }
+        } else if !quoted && (next == '-' || next.is_ascii_digit()) {
+            taken = rest
+                .find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.' | 'e' | 'E'))
+                .unwrap_or(rest.len());
+            let number = rest.get(..taken)?;
+            match number.parse::<f64>() {
+                Ok(value) if value.is_infinite() && number.contains(['.', 'e', 'E']) => {
+                    held.push_str(if value > 0.0 { "Infinity" } else { "-Infinity" });
+                }
+                _ => held.push_str(number),
+            }
+        } else {
+            quoted ^= next == '"';
+            held.push(next);
+        }
+        rest = rest.get(taken..)?;
+    }
+    (!(stood_in && high)).then_some(held)
+}
+
+/// JSON written from held bands, with each stand-in back as Python's escape.
+pub(super) fn with_surrogates(mut json: String) -> String {
+    for lone in 0xd800..=0xdfff_u32 {
+        let code = STAND_IN + lone - 0xd800 - 0x10000;
+        let stand_in = format!(
+            "\\u{:04x}\\u{:04x}",
+            0xd800 + (code >> 10),
+            0xdc00 + (code & 0x3ff)
+        );
+        if json.contains(&stand_in) {
+            json = json.replace(&stand_in, &format!("\\u{lone:04x}"));
+        }
+    }
+    json
+}
+
+/// The error Python's `print` raises for a line that holds a lone surrogate.
+pub(super) fn print_error(line: &str) -> Option<String> {
+    let lone = |c: char| {
+        let code = u32::from(c).checked_sub(STAND_IN)?;
+        (code < 0x800).then_some(code + 0xd800)
+    };
+    let (at, first) = line.chars().enumerate().find(|(_, c)| lone(*c).is_some())?;
+    let run = line
+        .chars()
+        .skip(at)
+        .take_while(|c| lone(*c).is_some())
+        .count();
+    let what = if run == 1 {
+        format!("character '\\u{:04x}' in position {at}", lone(first)?)
+    } else {
+        format!("characters in position {at}-{}", at + run - 1)
+    };
+    Some(format!(
+        "error: 'utf-8' codec can't encode {what}: surrogates not allowed"
+    ))
 }
 
 fn bands_path(ctx: &Ctx) -> std::path::PathBuf {
@@ -201,7 +309,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // A saved file that only Python can hold goes to it before any command
     // is started.
     let held = |path: &std::path::Path| !matches!(read_saved(&vault, path), Err(Saved::NotHeld));
-    if !held(&bands_path(ctx)) {
+    if !held(&bands_path(ctx)) && python_bands(&vault, ctx).is_none() {
         return None;
     }
     if cached {
@@ -547,9 +655,10 @@ fn save(
             }
         }
     }
+    let json = json_write(&saved).map_err(|_| NOT_SAVED)?;
     vault
         .store()
-        .write_json_if_changed(&path, &saved)
+        .write_text_if_changed(&path, &with_surrogates(json))
         .map_err(|_| NOT_SAVED)?;
     Ok(())
 }
