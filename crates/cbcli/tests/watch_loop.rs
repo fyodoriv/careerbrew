@@ -1614,6 +1614,36 @@ fn a_control_that_cannot_finish_says_so() {
     assert_eq!(home.state()["state"], "off");
 }
 
+/// A running watcher keeps the pid it finds in the state; the line prints it
+/// as Python's `str()` does, and nothing starts or gets a signal.
+#[test]
+fn day_watch_on_prints_an_odd_pid_like_python() {
+    for (saved, shown) in [
+        ("\"123\"", "123"),
+        ("1.5", "1.5"),
+        ("true", "True"),
+        ("[\"a\", 1]", "['a', 1]"),
+        ("{\"a\": null}", "{'a': None}"),
+        ("NaN", "nan"),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"pid\": {saved}}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!(
+                "day watcher on (pid {shown}) \u{2014} already running. \
+                 Pause any time: careerbrew day watch pause\n"
+            )
+        );
+        assert_eq!(home.state()["state"], "on", "{saved}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).

@@ -212,11 +212,9 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
             });
         }
     };
+    // `st.get('pid')` as Python prints it, whatever a hand edit put there.
     let pid = read_state(&store, &ctx.root)
-        .and_then(|state| match get_pair(&state, "pid") {
-            Some(Canon::Int(n)) => Some(n.to_string()),
-            _ => None,
-        })
+        .and_then(|state| get_pair(&state, "pid").and_then(crate::steps::rust05::py_str))
         .unwrap_or_else(|| "None".to_owned());
     let note = if running {
         " \u{2014} already running"

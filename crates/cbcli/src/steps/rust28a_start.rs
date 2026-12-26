@@ -1384,17 +1384,6 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
         return None;
     }
     let running = watch_running(root)?;
-    // The line of a running watcher names its pid. Python words an odd one;
-    // a start of a stopped watcher writes a new one over it.
-    let odd_pid = read_state(store, root).is_some_and(|state| {
-        !matches!(
-            get_pair(&state, "pid"),
-            None | Some(Canon::Null | Canon::Int(_))
-        )
-    });
-    if running && odd_pid {
-        return None;
-    }
     if !running && root.join("logs/watcher.log").is_dir() {
         return None;
     }
