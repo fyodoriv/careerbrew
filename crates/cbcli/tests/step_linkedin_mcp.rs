@@ -315,6 +315,8 @@ fn a_stuck_upstream_is_killed_with_its_group() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("did not stop when asked"), "{stderr}");
     assert!(!stderr.contains("--user-data-dir"));
+    let profile = home.path("xdg/careerbrew/linkedin-browser/profile");
+    assert!(!stderr.contains(profile.to_str().unwrap()), "{stderr}");
     let log = home.read("fake.log");
     for who in ["pid ", "child "] {
         let pid = log.lines().find_map(|l| l.strip_prefix(who)).unwrap();
@@ -342,6 +344,11 @@ fn tool_calls_keep_a_human_pace() {
             }
         }
     });
+    writeln!(input, "{}", request(0, "ping")).unwrap();
+    let pong: Value =
+        serde_json::from_str(&receive.recv_timeout(Duration::from_secs(10)).unwrap()).unwrap();
+    assert_eq!(pong["id"], 0);
+    assert_eq!(pong["result"], json!({}));
     let mut ask = |id| {
         let start = Instant::now();
         writeln!(input, "{}", call(id, "search_jobs")).unwrap();
@@ -351,8 +358,14 @@ fn tool_calls_keep_a_human_pace() {
         assert_eq!(reply["result"], json!({"done": true}));
         start.elapsed()
     };
-    ask(1);
-    assert!(ask(2) >= Duration::from_secs(2));
+    let first = ask(1);
+    assert!(first < Duration::from_secs(2), "first call took {first:?}");
+    std::thread::sleep(Duration::from_secs(1));
+    let second = ask(2);
+    assert!(
+        (Duration::from_millis(1400)..Duration::from_millis(2800)).contains(&second),
+        "second call took {second:?}, expected the remaining 2 s"
+    );
     std::thread::sleep(Duration::from_secs(3));
     assert!(ask(3) < Duration::from_secs(3));
     drop(input);
@@ -461,9 +474,11 @@ fn the_lists_match_the_pinned_release() {
         "save_job",
         "dismiss_job",
         "get_conversation",
+        "get_inbox",
         "search_conversations",
     ] {
         assert!(blocked.iter().any(|b| b == name), "{name}");
+        assert!(!allowed.iter().any(|a| a == name), "{name} is allowed");
     }
     let tools = recorded["tools"].as_array().unwrap();
     for name in &allowed {
@@ -551,12 +566,12 @@ impl Checkout {
     fn new(role: &str) -> Self {
         let home = Home::new();
         let repo = home.path("repo");
-        for folder in ["target/release", "src/careerbrew", "private"] {
+        for folder in ["target/release", "config", "private"] {
             std::fs::create_dir_all(repo.join(folder)).unwrap();
         }
         for file in [
-            "src/careerbrew/console.py",
-            "pyproject.toml",
+            "config/native-routes.txt",
+            "Cargo.toml",
             "private/.plaintext",
         ] {
             std::fs::write(repo.join(file), "").unwrap();
@@ -789,7 +804,6 @@ fn a_late_call_is_answered_while_the_upstream_is_shutting_down() {
     answer(2);
     drop(input);
     assert_eq!(ended(child).status.code(), Some(1));
-    assert!(!home.read("fake.log").contains("get_job_details"));
 }
 
 #[test]

@@ -745,14 +745,14 @@ const SIDES: [Side; 2] = [
     Side {
         name: "indie",
         skill: "skills/careerbrew-indie",
-        sources: &["commands/work.md", "skills/careerbrew-indie", "src/careerbrew/indie.py"],
+        sources: &["commands/work.md", "skills/careerbrew-indie", "crates/cbcli/src/steps/rust28b2_indie.rs"],
         persona: "the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour",
         metrics: &["hours_per_outcome", "asks_per_outcome", "outcomes_per_week"],
     },
     Side {
         name: "work",
         skill: "skills/careerbrew-work-day",
-        sources: &["commands/work.md", "skills/careerbrew-work-day", "src/careerbrew/workday"],
+        sources: &["commands/work.md", "skills/careerbrew-work-day", "crates/workday"],
         persona: "the operator: careful, proves each step, keeps every promise, counts failed and blocked steps",
         metrics: &["step_fail_rate", "step_blocked_rate", "step_minutes"],
     },

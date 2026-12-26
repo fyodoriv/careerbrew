@@ -1,10 +1,10 @@
 //! Read-only declared/direct/adapter health and direct completion receipts.
 
 use crate::{
-    field, live, now_utc, parse_utc, read_json, read_jsonl, setting_i64, text, truthy, write_json,
-    Result,
+    field, live, now_utc, parse_time, parse_utc, read_json, read_jsonl, setting_i64, text, truthy,
+    write_json, Result,
 };
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, SecondsFormat, TimeDelta, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -44,11 +44,22 @@ pub fn declared(root: &Path) -> Result<(Vec<Value>, Vec<String>, String)> {
     Ok((sources, required, crate::json_digest(&binding)?))
 }
 
+/// `datetime.fromisoformat(value).astimezone(UTC)`: Python has no year 0, and
+/// stops on a UTC time outside the years 1 to 9999.
+fn python_utc(value: &str) -> Option<DateTime<Utc>> {
+    let at = parse_time(value)?;
+    let utc = at.with_timezone(&Utc);
+    [at.year(), utc.year()]
+        .iter()
+        .all(|year| (1..=9999).contains(year))
+        .then_some(utc)
+}
+
 fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
     let stamp = if value.is_empty() {
         None
     } else {
-        parse_utc(value)
+        python_utc(value)
     }?;
     let previous = highwater.and_then(parse_utc);
     if stamp > at || highwater.is_some_and(|_| previous.is_none_or(|previous| previous > at)) {
@@ -324,7 +335,7 @@ fn snapshot_inner(root: &Path) -> Result<Value> {
                 };
             }
         }
-        let acquisition = parse_utc(&text(field(&receipt, "acquired_at")));
+        let acquisition = python_utc(&text(field(&receipt, "acquired_at")));
         let checked = parse_utc(&text(field(&state, "checked_at")));
         adapter_rows.push(json!({
             "name": name.clone(),

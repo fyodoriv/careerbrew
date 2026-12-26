@@ -28,7 +28,7 @@ pull requests) is stored with verdict `unjudged`.
 Write the proofs to a JSON or YAML file: a list, or `{proofs: [...]}`. Then save them:
 
 ```bash
-uv run careerbrew work proofs save --file proofs.json --verdict pass --round 2
+careerbrew work proofs save --file proofs.json --verdict pass --round 2
 ```
 
 `--file -` reads stdin. `--verdict` and `--round` apply to each proof that names none. One bad proof refuses the whole
@@ -57,7 +57,7 @@ A save never makes a duplicate:
 ## Import an evidence cache
 
 ```bash
-uv run careerbrew work proofs import <folder> [--verdict pass]
+careerbrew work proofs import <folder> [--verdict pass]
 ```
 
 The folder holds one of these, or both:
@@ -76,7 +76,7 @@ A second import of the same folder changes nothing.
 ## Query
 
 ```bash
-uv run careerbrew work proofs list [--month YYYY-MM] [--project <name>] [--role led] [--status merged] [--verdict pass] [--retired] [--json]
+careerbrew work proofs list [--month YYYY-MM] [--project <name>] [--role led] [--status merged] [--verdict pass] [--retired] [--json]
 ```
 
 A month matches a proof whose day is in it or whose window touches it. The last line is the count.
@@ -84,19 +84,19 @@ A month matches a proof whose day is in it or whose window touches it. The last 
 Three views show judged proofs only (verdict `pass`, not retired):
 
 ```bash
-uv run careerbrew work proofs view promo                    # grouped by role: led, then co-led, then executed
-uv run careerbrew work proofs view monthly --month 2026-11  # grouped by project
-uv run careerbrew work proofs view linkedin                 # shipped or merged only
+careerbrew work proofs view promo                    # grouped by role: led, then co-led, then executed
+careerbrew work proofs view monthly --month 2026-11  # grouped by project
+careerbrew work proofs view linkedin                 # shipped or merged only
 ```
 
 Each LinkedIn row is flagged `privacy scan: required` with the count of your sensitive terms found in it. Run
-`uv run careerbrew privacy scan --file <draft>` on the text before any of it leaves this machine.
+`careerbrew privacy scan --file <draft>` on the text before any of it leaves this machine.
 
 ## Correct or retire
 
 ```bash
-uv run careerbrew work proofs correct <id> --field role --value co-led --reason "Sam led half"
-uv run careerbrew work proofs retire <id> --reason "superseded by the rewrite"
+careerbrew work proofs correct <id> --field role --value co-led --reason "Sam led half"
+careerbrew work proofs retire <id> --reason "superseded by the rewrite"
 ```
 
 `correct` changes one field: `claim`, `when`, `project`, `status`, `role`, `co-owners`, `metric` or `metric-scope`.

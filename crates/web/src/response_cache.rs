@@ -329,6 +329,18 @@ impl ResponseCache {
         ttl: Duration,
     ) -> Option<CachedResult> {
         let clock = view.clock(ctx);
+        self.cached((target, clock, version, ttl), || {
+            crate::server::once(|| view.build(self, ctx, dist, target))
+        })
+    }
+
+    /// The kept answer for this key, else what `build` makes now. A build
+    /// during which the cache is cleared answers its request and is not kept.
+    fn cached(
+        &self,
+        (target, clock, version, ttl): (&str, String, String, Duration),
+        build: impl FnOnce() -> Option<BuildResult>,
+    ) -> Option<CachedResult> {
         let generation = {
             let entries = self.entries.lock().expect("response cache entries");
             if let Some(entry) = entries.rows.iter().find(|e| {
@@ -341,7 +353,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = match crate::server::once(|| view.build(self, ctx, dist, target))? {
+        let body = match build()? {
             Ok(body) => body,
             Err(error) => return Some(Err(error)),
         };
@@ -415,6 +427,27 @@ impl ResponseCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A read that started before a write answers with what it read, and no
+    /// later read gets that body.
+    #[test]
+    fn a_write_during_a_build_keeps_that_body_out_of_the_cache() {
+        let cache = ResponseCache::default();
+        let ask = |body: &str, write: bool| {
+            let key = ("/api/feed/asks", String::new(), String::new(), POLL * 60);
+            let answer = cache.cached(key, || {
+                if write {
+                    cache.clear();
+                }
+                Some(Ok(body.as_bytes().to_vec()))
+            });
+            let (body, hit) = answer.unwrap().unwrap();
+            (String::from_utf8(body).unwrap(), hit)
+        };
+        assert_eq!(ask("before", true), ("before".into(), false));
+        assert_eq!(ask("after", false), ("after".into(), false));
+        assert_eq!(ask("unused", false), ("after".into(), true));
+    }
 
     #[test]
     fn a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded() {

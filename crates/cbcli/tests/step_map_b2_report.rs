@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 const DOCS: &str = "{\"ts\":\"2026-10-25T02:00:00Z\",\"event\":\"check.step\",\"name\":\"docs\",\"seconds\":1,\"ok\":true}\n";
 const UNIT: &str = "{\"ts\":\"2026-10-25T14:00:00Z\",\"event\":\"check.step\",\"name\":\"unit\",\"seconds\":1,\"ok\":true}\n";
+const NONFINITE: &str = "{\"ts\":\"2026-10-25T14:01:00Z\",\"event\":\"check.step\",\"name\":\"docs\",\"seconds\":NaN,\"ok\":false}\n";
 
 #[test]
 fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
@@ -30,7 +31,8 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
         "step docs true\nstep unit true\n",
     )
     .unwrap();
-    fs::write(repo.join(".metrics/events.jsonl"), format!("{DOCS}{UNIT}")).unwrap();
+    let events = repo.join(".metrics/events.jsonl");
+    fs::write(&events, format!("{DOCS}{UNIT}{NONFINITE}")).unwrap();
     // This binary has one test and every command is restricted to its fixture.
     std::env::set_var("HOME", root);
     std::env::set_var("CAREERBREW_HOME", &data);
@@ -44,6 +46,20 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
     assert_eq!(payload["daily"][1]["day"], "2026-10-25");
     assert_eq!(payload["daily"][1]["gate_runs"], 0);
     assert_eq!(payload["summary"]["gate_runs"], 1);
+    assert_eq!(payload["summary"]["step_runs"], 2);
+    assert_eq!(payload["summary"]["failed_steps"], 0);
+    assert_eq!(payload["daily"][1]["step_runs"], 1);
+    let docs = payload["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["step"] == "docs")
+        .unwrap();
+    assert_eq!(docs["runs"], 1);
+    assert_eq!(docs["failed"], 0);
+    assert_eq!(docs["seconds_avg"].as_f64(), Some(1.0));
+    // The CLI checks the input format before calling the report collector.
+    fs::write(&events, format!("{DOCS}{UNIT}")).unwrap();
     let summary = &payload["summary"];
     assert_eq!(summary["checkup_at"], "2026-10-25T09:00:00-04:00");
     assert_eq!(summary["checkup_status"], "blocked");
@@ -58,8 +74,11 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
         ("/summary/checkup_at", json!("2026-10-25T09:00:00\n")),
         ("/summary/gate_runs", json!(true)),
         ("/summary/gate_runs", json!(-1)),
-        ("/summary/gate_runs", json!(f64::INFINITY)),
-        ("/summary/failure_rate", json!(f64::NAN)),
+        ("/summary/gate_runs", serde_json::from_str("1e999").unwrap()),
+        (
+            "/summary/failure_rate",
+            serde_json::from_str("1e999").unwrap(),
+        ),
         ("/steps/0/step", json!("sample-slug")),
         ("/steps/0/step", json!("2026-10-25")),
         ("/steps/0/runs", json!([1])),
@@ -75,6 +94,9 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
             repo_health::validate(&changed).is_err(),
             "{pointer}: {changed}"
         );
+    }
+    for raw in [r#"{"gate_runs":Infinity}"#, r#"{"failure_rate":NaN}"#] {
+        assert!(serde_json::from_str::<Value>(raw).is_err(), "{raw}");
     }
     for pointer in ["", "/daily/0"] {
         let mut changed = payload.clone();
@@ -102,6 +124,17 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
             .output()
             .unwrap()
     };
+    let terms = data.join("sensitive-terms.txt");
+    fs::write(&terms, "unit\n").unwrap();
+    let withheld = root.join("withheld");
+    let ran = cli(&["report", "public", "--out", withheld.to_str().unwrap()]);
+    assert_eq!(ran.status.code(), Some(1), "{ran:?}");
+    assert!(
+        String::from_utf8_lossy(&ran.stdout).contains("sensitive terms"),
+        "{ran:?}"
+    );
+    assert!(!withheld.exists());
+    fs::remove_file(terms).unwrap();
     for (dest, reason) in [
         (data.join("out"), "outside"),
         (protected.join("rows"), "refused"),
