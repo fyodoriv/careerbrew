@@ -812,7 +812,7 @@ fn unread_preferences(ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.jobs("preferences-2027.yaml")?;
     match io.store().read_bytes(&path, true) {
         Ok(Some(bytes)) => {
-            let why = super::rust28a_checkup::decode_error(&bytes)?;
+            let why = super::rust28a::decode_error(&bytes)?;
             ctx.python_error("jobs.metric", "unicodedecodeerror", &why)
         }
         Err(StoreError::Io(error)) if error.kind() == ErrorKind::IsADirectory => crashed(
