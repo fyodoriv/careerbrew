@@ -462,13 +462,13 @@ fn the_day_wrap_action_moves_and_holds_the_same_clock() {
         assert!(out.status.success(), "{out:?}");
         serde_json::from_slice(&out.stdout).unwrap()
     };
-    let (code, output) = ran(&server, "day.wrap", json!({"at": "18:10"}));
+    let (code, output) = ran(&server, "day.wrap", json!({"values": {"at": "18:10"}}));
     assert_eq!(code, 0, "{output}");
     let moved = view();
     let at = moved["at"].as_str().unwrap();
     assert!(at.starts_with("2026-10-02T18:10"), "{moved}");
     assert_eq!(moved["hold"], false, "{moved}");
-    let (code, output) = ran(&server, "day.wrap", json!({"hold": true}));
+    let (code, output) = ran(&server, "day.wrap", json!({"values": {"hold": true}}));
     assert_eq!(code, 0, "{output}");
     let held = view();
     assert_eq!(held["phase"], "held", "{held}");
