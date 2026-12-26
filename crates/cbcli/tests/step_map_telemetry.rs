@@ -31,7 +31,7 @@ fn reply(status: u16) -> Reply {
 }
 
 fn collector() -> Fixture {
-    Fixture::respond(|_| reply(200)).unwrap()
+    Fixture::start(vec![reply(200); 8]).unwrap()
 }
 
 fn run(home: &Home, server: &Fixture, extra: &[(&str, &str)], args: &[&str]) -> Ran {
@@ -495,7 +495,14 @@ fn install_consent_and_outcome_events_are_one_time() {
 
 #[test]
 fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
-    let server = Fixture::respond(|_| {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    let requests = Arc::new(AtomicUsize::new(0));
+    let seen = requests.clone();
+    let server = Fixture::respond(move |_| {
+        seen.fetch_add(1, Ordering::Relaxed);
         std::thread::sleep(Duration::from_millis(1700));
         reply(200)
     })
@@ -518,10 +525,10 @@ fn daily_send_caps_wall_time_and_leaves_the_unacknowledged_batch() {
         home.read("logs/events.jsonl")[..offset].lines().count(),
         500
     );
-    assert_eq!(server.seen().len(), 2);
+    assert_eq!(requests.load(Ordering::Relaxed), 2);
     let (code, out, err) = run(&home, &server, &[("CAREERBREW_EVENTS", "on")], TICK);
     assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(server.seen().len(), 2);
+    assert_eq!(requests.load(Ordering::Relaxed), 2);
     assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
 }
 
