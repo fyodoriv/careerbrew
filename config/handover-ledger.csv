@@ -184,11 +184,15 @@ day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or
 day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/day/src/inbox_candidates.rs::note_text,state,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn with a work hour Python reads in another form than HH:MM, such as 9:00",crates/cbcli/src/steps/watch_loop.rs::turn_settings,state,port,#1835
-day.watch;POST /api/watch/on,"`POST /api/watch/on` on a day/watch.json Python cannot read, or `day watch on` beside a running watcher whose saved pid is not a number",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
-day.watch;POST /api/watch/on,`POST /api/watch/on` on a day/watch.json that Python cannot read,crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,port,#1835
+day.watch;POST /api/watch/on,`POST /api/watch/on` on a day/watch.json that Python cannot read,crates/web/src/watch_acts.rs::post,state,port,#1835
+day.watch;POST /api/watch/on,"`POST /api/watch/on` with a day/watch.json version such as ""2"", 2.0 or true, or with a saved pid that is text, negative or too big",crates/web/src/watch_acts.rs::post,state,port,#1835
+day.watch;POST /api/watch/on,"`day watch on` on a version text of 20 digits, or beside a running watcher whose saved pid is 1.5 or text",crates/cbcli/src/steps/rust28a_start.rs::watch_ready,state,done,#1835
+day.watch;POST /api/watch/on,"A watcher turn with `--interval` and a work hour that is no time, such as 9am, which Python does not read then",crates/cbcli/src/steps/watch_loop.rs::turn,state,port,#1835
+day.watch;POST /api/watch/on,"A watcher turn with a work hour that is no text: null, 900, or 17:30 without quotes",crates/cbcli/src/steps/watch_loop.rs::settings,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due where kept evidence rows exist and all lack a time,crates/reports/src/review.rs::upkeep,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,done,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
+day.watch,"day/watch.json cannot be read, so delete day/watch.json and try again.",crates/cbcli/src/steps/watch_loop.rs::watch_on,state,refuse,
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
 day.watch;POST /api/watch/on,A watcher turn with a task that holds a recorded impact,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057

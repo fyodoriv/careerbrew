@@ -1273,7 +1273,7 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-        Some(Canon::Str(text)) => token::py_int(text)?,
+        Some(Canon::Str(text)) => version_text(text)?,
         // `int()` cuts a float and reads a bool as 0 or 1.
         Some(Canon::Bool(on)) => i64::from(*on),
         Some(Canon::Float(n)) if n.is_finite() => *n as i64,
@@ -1293,6 +1293,23 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
         pairs = out;
     }
     Some(pairs)
+}
+
+/// `int(text)` of a saved version. Only its side of 2 matters, so a number
+/// that no `i64` holds keeps its sign; Python refuses more than 4300 digits.
+fn version_text(text: &str) -> Option<i64> {
+    token::py_int(text).or_else(|| {
+        let number = text.trim();
+        let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+        let long = (19..=4300).contains(&digits.len());
+        (long && digits.bytes().all(|b| b.is_ascii_digit())).then(|| {
+            if number.starts_with('-') {
+                i64::MIN
+            } else {
+                i64::MAX
+            }
+        })
+    })
 }
 
 /// `watch.running()` without creating the lock file: Some(true) when

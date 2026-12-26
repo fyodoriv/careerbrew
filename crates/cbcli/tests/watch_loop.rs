@@ -1646,6 +1646,49 @@ fn day_watch_on_prints_an_odd_pid_like_python() {
     }
 }
 
+/// `int()` reads a number text that no `i64` holds: below 2 it gets the
+/// version 2 keys, else it stays as saved.
+#[test]
+fn day_watch_on_reads_a_long_version_text_like_python() {
+    for (saved, filled) in [
+        ("99999999999999999999", false),
+        ("-99999999999999999999", true),
+    ] {
+        let home = Home::new();
+        home.write("day/watch.json", &format!("{{\"version\": \"{saved}\"}}"));
+        let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+        held.lock().unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{saved}: {out:?}");
+        let after = home.state();
+        assert_eq!(after.get("reloads").is_some(), filled, "{saved}: {after}");
+        assert_eq!(after["version"] == 2, filled, "{saved}: {after}");
+        assert!(home.python_starts().is_empty(), "{saved}");
+    }
+}
+
+/// A home with no work that keeps one row takes the work turn (#1835).
+#[test]
+fn a_watch_once_beside_a_kept_row_needs_no_python() {
+    let noted = Home::new();
+    for args in [&["init"][..], &["work", "note", "Shipped a sample change"]] {
+        let out = noted.run(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+    let fed = Home::new();
+    fed.write(
+        "work/feed/events.jsonl",
+        "{\"at\": \"2026-11-30T08:00:00Z\", \"id\": \"e1\", \"kind\": \"review\", \
+         \"origin\": \"user\", \"source\": \"github\", \"title\": \"Sample review ask\"}\n",
+    );
+    for home in [noted, fed] {
+        let out = home.run(&["day", "watch", "once"]);
+        assert!(out.status.success(), "{out:?}");
+        assert!(home.python_starts().is_empty());
+        assert_eq!(home.cycles(), 1);
+    }
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
     // A folder at the loop file is refused natively (`step_rust23`).

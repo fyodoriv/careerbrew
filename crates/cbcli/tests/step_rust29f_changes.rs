@@ -2526,8 +2526,11 @@ fn a_turn_that_rebuilds_beside_a_note_with_no_title_matches_python() {
             ),
             (
                 "work/evidence.jsonl",
-                "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"n1\", \"kind\": \"note\"}\n",
+                "{\"at\": \"2026-11-30T08:20:00Z\", \"id\": \"n1\", \"impact\": \"half the time\", \
+                 \"kind\": \"note\"}\n",
             ),
+            // A shipped result: the empty title must not answer its impact question.
+            ("day/2026-11-30.jsonl", SHIPPED),
         ],
     );
     let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
