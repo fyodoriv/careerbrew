@@ -360,6 +360,7 @@ The connector list: it is now read as the source list is, and an Outlook entry i
 `CAREERBREW_EXTRA_KNOWLEDGE=0`: Python reads it only for interview companies and sources.
 `day inbox` still needs Python there until it reads a day with saved results (PR #2156).
 `day plan` and `day next` also read a task estimate saved as text, as Python's `float()` does; a text with `_`, another alphabet's digits or a control character still hands over (#2047).
+In a home with no data folder yet, every native command makes it first with mode 0700, as Python does, so `day plan` and `day next` answer there (#2512).
 
 `learn list` and `signals` read a `CAREERBREW_NOW` with no zone as Python
 does: in the `timezone` setting, or else in the machine's zone.
