@@ -17,9 +17,7 @@ tests/unit/test_issue_423.py,covered,,refuse rows: data.decrypt data.encrypt wor
 tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse rows: work.collect work.feed day.watch plugin.add plugin.remove; proof gap; Python-only importers of calendar/feed,medium
 tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
 tests/unit/test_memory_sync.py,partly,172 439 864 865 866 867 868 869 900 907,refuse rows: work.collect work.project.sync checkup; proof gap; checkup refresh handover; py web changes view,medium
-tests/unit/test_notion_import.py,covered,,refuse rows: import.notion; refused bundle/store runs Python count check,medium
 tests/unit/test_proof_store.py,partly,,refuse rows: work.proofs.save work.proofs.import; proof gap; non-JSON save file and unreadable index handover,medium
-tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
 tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import pair.init plugin.new machine.set checkup; CLI refusals only;  checkup cloud step in Python checkup,low
 tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
 tests/unit/test_day_sessions_page.py,partly,,refuse rows: day.sessions-page; proof gap; direct Python page builder tests,medium
@@ -39,7 +37,6 @@ tests/unit/test_issue_74.py,partly,171 172 178 179 857 907 700,refuse rows: day.
 tests/unit/test_learn.py,partly,,refuse rows: learn.* learn.status cards.add; proof gap; learn start live admin inputs and stale repo checks in Python,medium
 tests/unit/test_levels.py,partly,829,refuse rows: jobs.levels; proof gap; connector/SSE code shared with other Python connectors,medium
 tests/unit/test_linkedin.py,partly,,refuse rows: work.linkedin work.proofs.save; proof gap; privacy/sealed-terms helpers used by all Python,medium
-tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.set; proof gap; mail readers run in Python watcher turns,medium
 tests/unit/test_metrics_share.py,partly,172,refuse rows: metrics.weekly plugin.add; proof gap; Python-only validate helper,medium
 tests/unit/test_outlook_connector.py,partly,172 856 871 691,refuse rows: connect mail.scan day.plan; proof gap,low
 tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium

@@ -512,6 +512,10 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         if let Some((_, server)) = imap {
             server.join().unwrap();
         }
+        assert!(
+            !text.contains("account error") && !text.contains("(partial scan)"),
+            "{text}"
+        );
         let graph_requests = graph.seen();
         assert_eq!(graph_requests.len(), 1);
         let path = &graph_requests[0].path;
@@ -538,23 +542,25 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
         assert!(text.contains("3 interview or recruiter email(s)"), "{text}");
         assert!(!text.contains("LinkedIn alerts"), "{text}");
         let saved = fs::read_to_string(inbox).unwrap();
-        assert!(saved.contains("graph-interview") && saved.contains("jmap-interview"));
-        let imap = saved
+        let rows: Vec<Value> = saved
             .lines()
-            .map(|row| serde_json::from_str::<Value>(row).unwrap())
-            .find(|row| row["id"] == "<imap-interview@example.com>")
-            .expect("IMAP interview is saved");
-        assert_eq!(imap["subject"], "Next steps: technical screen");
-        assert_eq!(imap["sender_domain"], "imap.example.com");
-        for excluded in [
-            "graph-self",
-            "jmap-self",
-            "alert",
-            "application",
-            "synthetic body",
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 3);
+        for (id, domain, subject) in [
+            ("graph-interview", "example.com", "Interview invite"),
+            ("jmap-interview", "example.com", "Technical screen"),
+            (
+                "<imap-interview@example.com>",
+                "imap.example.com",
+                "Next steps: technical screen",
+            ),
         ] {
-            assert!(!saved.contains(excluded), "{saved}");
+            let row = rows.iter().find(|r| r["id"] == id).unwrap();
+            assert_eq!(row["sender_domain"], domain);
+            assert_eq!(row["subject"], subject);
         }
+        assert!(!saved.contains("synthetic body"));
         assert_eq!(session.seen().len(), 1);
         let requests = jmap.seen();
         assert_eq!(requests.len(), 2);
@@ -570,6 +576,70 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             json!(["id", "messageId", "from", "subject", "receivedAt"])
         );
     }
+}
+
+#[test]
+fn only_the_graph_and_bridge_invites_reach_the_interview_group() {
+    use careerbrew_sources::{mail, transport::Transport};
+    common::strict("2026-10-25T12:00:00Z");
+    let token = "env:CAREERBREW_TEST_CONTENT";
+    let net = Transport::Network { deadline: None };
+    let since = "2026-10-18T12:00:00Z";
+    let graph = Fixture::start(vec![reply(
+        json!({"value":[graph_message("g","recruiter@example.com","Interview invite")]}),
+    )])
+    .unwrap();
+    let mut messages =
+        mail::scan_graph(&json!({"api":graph.url(),"token":token}), since, &net, None)
+            .unwrap()
+            .messages;
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].sender, "recruiter@example.com");
+    assert_eq!(messages[0].subject, "Interview invite");
+
+    let api=Fixture::start(vec![
+        reply(json!({"methodResponses":[["Mailbox/query",{"ids":["box"]},"0"]]})),
+        reply(json!({"methodResponses":[["Email/query",{"ids":["a","b"],"total":2},"0"],["Email/get",{"list":[
+        jmap_entry("a","jobalerts-noreply@linkedin.com","Interview invite"),
+        jmap_entry("b","jobs-noreply@linkedin.com","Interview invite")]},"1"]]}))
+    ]).unwrap();
+    let session = Fixture::start(vec![reply(
+        json!({"primaryAccounts":{"urn:ietf:params:jmap:mail":"account"},"apiUrl":api.url()}),
+    )])
+    .unwrap();
+    let linked = mail::scan_jmap(
+        &json!({"session_url":session.url(),"token":token}),
+        since,
+        &net,
+        None,
+    )
+    .unwrap()
+    .messages;
+    assert_eq!(linked.len(), 2);
+    assert_eq!(linked[0].sender, "jobalerts-noreply@linkedin.com");
+    assert_eq!(linked[1].sender, "jobs-noreply@linkedin.com");
+    messages.extend(linked);
+
+    let (port, server) = imap_interview();
+    let bridge = mail::scan_imap(
+        &json!({"host":"127.0.0.1","port":port,"starttls":false,"user":token,"password":token}),
+        "18-Oct-2026",
+        None,
+    )
+    .unwrap()
+    .messages;
+    server.join().unwrap();
+    assert_eq!(bridge.len(), 1);
+    assert_eq!(bridge[0].sender, "talent@imap.example.com");
+    assert_eq!(bridge[0].subject, "Next steps: technical screen");
+    messages.extend(bridge);
+    let groups = mail::classify(&messages);
+    assert_eq!(groups["linkedin_alert"], json!(["a"]));
+    assert_eq!(groups["linkedin_application"], json!(["b"]));
+    assert_eq!(
+        groups["interview"],
+        json!(["g", "<imap-interview@example.com>"])
+    );
 }
 
 #[test]

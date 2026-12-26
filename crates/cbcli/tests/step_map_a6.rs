@@ -1,5 +1,5 @@
 //! Recorded scenarios for project imports,
-//! `test_issue_263.py`, `test_issue_268.py` and `test_notion_import.py`.
+//! `test_issue_263.py`, `test_issue_268.py` and Notion imports.
 //! Project records hold a random
 //! `incarnation_id`, so a chain compares its output, events, file names and
 //! the project records without that field.
@@ -430,31 +430,123 @@ fn a_notion_bundle_lands_in_each_feature() {
     let evidence = rows("work/evidence.jsonl");
     assert_eq!(evidence.len(), 2);
     for row in evidence {
-        assert!(row["tags"].to_string().contains("leadership"), "{row}");
+        assert_eq!(row["origin"], "notion");
+        assert!(row["tags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("leadership")));
         assert!(row["at"].as_str().unwrap().ends_with("+00:00"), "{row}");
     }
-    let profile = read("profile.yaml");
-    for skill in ["python: 4", "typescript: 3", "graphql: 4"] {
-        assert!(profile.contains(skill), "{profile}");
+    let yaml = |name: &str| {
+        careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&read(name)).unwrap(),
+        )
+    };
+    let profile = yaml("profile.yaml");
+    for (skill, rating) in [("python", 4), ("typescript", 3), ("graphql", 4)] {
+        assert_eq!(profile["skills"][skill], rating);
     }
     let terms = read("sensitive-terms.txt");
-    assert!(
-        terms.contains("Qqperson") && terms.contains("Zzlegacy"),
-        "{terms}"
-    );
-    let board = read("jobs/notion-board.json");
-    for company in ["Zzalpha", "Zzbeta", "Zzgamma", "Zzdelta"] {
-        assert!(board.contains(company), "{board}");
+    for term in ["Qqperson", "Zzlegacy"] {
+        assert!(terms.lines().any(|line| line == term));
     }
-    assert!(read("prep/stories.yaml").contains("Sample story one"));
-    let deck = read("tutor/decks/notion.yaml");
-    assert!(deck.contains("What is a ^heap? Why useMemo?"), "{deck}");
+    let board: Vec<Value> = serde_json::from_str(&read("jobs/notion-board.json")).unwrap();
+    assert_eq!(
+        board
+            .iter()
+            .map(|job| job["company"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Zzalpha", "Zzbeta", "Zzgamma", "Zzdelta"]
+    );
+    let pages: Vec<Value> = serde_json::from_str(&read("library/notion/index.json")).unwrap();
+    for section in ["career", "how-to", "plan", "past-job"] {
+        assert!(pages.iter().any(|p| p["section"] == section));
+    }
+    assert!(pages
+        .iter()
+        .any(|p| p["id"] == "st1" && p["section"] == "story"));
+    assert!(strategy(3).contains("sample step"));
+    let jobs: Vec<_> = pages.iter().filter(|p| p["section"] == "job").collect();
+    assert_eq!(jobs.len(), 2);
+    for title in ["Zzalpha: Sample role A", "Zzgamma: Sample role C"] {
+        assert!(jobs
+            .iter()
+            .any(|p| p["title"] == title
+                && p["status"].as_str().is_some_and(|stage| !stage.is_empty())));
+    }
+    let verify =
+        || {
+            let stories = yaml("prep/stories.yaml");
+            assert_eq!(stories["stories"].as_array().unwrap().len(), 1);
+            assert_eq!(stories["stories"][0]["title"], "Sample story one");
+            let deck = yaml("tutor/decks/notion.yaml");
+            let cards = deck["cards"].as_array().unwrap();
+            assert_eq!(cards.len(), 4);
+            assert!(cards.iter().any(|card| card["id"] == "notion-f1"
+                && card["question"] == "What is a ^heap? Why useMemo?"));
+        };
+    verify();
+    let native = |args: &[&str]| {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        out.stdout
+    };
+    native(&["cards", "grade", "notion-f1", "good"]);
+    let saved = || {
+        [
+            "jobs/applications.jsonl",
+            "work/evidence.jsonl",
+            "tutor/card-reviews.jsonl",
+        ]
+        .map(rows)
+    };
+    let before = saved();
+    native(&["import", "notion"]);
+    assert_eq!(saved(), before);
+    verify();
+    assert!(native(&["cards", "stats"]).contains("reviewed today 1 "));
 
     // A lost deck fails the check.
     fs::remove_dir_all(h.data.join("tutor/decks")).unwrap();
     let check = observe_current(&h, &["import", "notion", "--check"], &Side::Native);
     assert_eq!(check.code, Some(1), "{}", check.stdout);
     assert!(check.stdout.contains("flashcards 0/4"), "{}", check.stdout);
+}
+
+#[test]
+fn a_fresh_import_creates_the_profile_and_discounts_empty_cards() {
+    strict("2025-01-01T09:00:00+00:00");
+    let h = notion("a6-notion-empty");
+    restore(&h);
+    let profile = h.data.join("profile.yaml");
+    fs::remove_file(&profile).unwrap();
+    for name in ["flashcards", "manifest"] {
+        let file = h.data.join(format!("imports/notion/{name}.json"));
+        let mut data: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        if name == "flashcards" {
+            data.as_array_mut()
+                .unwrap()
+                .push(json!({"id":"blank","question":"","answer":"","tags":[]}));
+        } else {
+            data["counts"]["flashcards"] = json!(5);
+        }
+        fs::write(file, data.to_string()).unwrap();
+    }
+    for args in [&["import", "notion"][..], &["import", "notion", "--check"]] {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        assert!(out.stdout.contains("blank cards skipped: 1"), "{out:?}");
+        if args.len() == 2 {
+            assert!(out.stdout.contains("cards in the notion deck: 4 "));
+        }
+    }
+    let saved = careerbrew_setup::value::from_canon(
+        &careerbrew_vault::json_yaml::yaml_read(&fs::read_to_string(profile).unwrap()).unwrap(),
+    );
+    for field in ["name", "current_level", "sensitive"] {
+        assert!(saved.get(field).is_some());
+    }
+    assert_eq!(saved["skills"]["graphql"], 4);
 }
 
 /// Native stops on a manifest whose counts differ, as Python does
