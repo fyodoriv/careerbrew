@@ -701,11 +701,15 @@ fn checkup_sh_makes_no_telemetry_install_id_and_never_shows_a_saved_one() {
     let checkup = Checkup::new();
     let line = |summary: &Value| {
         let items = summary["done"].as_array().unwrap().iter();
-        items
+        let item = items
             .chain(summary["blockers"].as_array().unwrap())
             .find(|item| item["id"] == "telemetry")
-            .unwrap_or_else(|| panic!("no telemetry item: {summary}"))
-            .to_string()
+            .unwrap_or_else(|| panic!("no telemetry item: {summary}"));
+        item["evidence"]
+            .as_str()
+            .or_else(|| item["why"].as_str())
+            .unwrap_or_else(|| panic!("no telemetry text: {item}"))
+            .to_owned()
     };
     let (code, out, err) = checkup.run(&[]);
     assert_eq!(code, 1, "{out}{err}");
@@ -1000,7 +1004,7 @@ fn a_day_plan_from_a_calendar_shows_titles_on_the_page_only() {
     ];
     let (code, said) = home.tty(NOW, &[], &add);
     assert_eq!(code, 0, "{said}");
-    home.ok(NOW, &["day", "plan"]);
+    let planned = home.ok(NOW, &["day", "plan"]);
 
     let printed = home.ok(NOW, &["report", "latest", "--run", "day-plan", "--json"]);
     assert!(!printed.contains(CANARY), "{printed}");
@@ -1012,10 +1016,8 @@ fn a_day_plan_from_a_calendar_shows_titles_on_the_page_only() {
     assert!(!evidence.starts_with("0 meeting"), "{evidence}");
     assert!(done.iter().any(|row| row["id"] == "t001"), "{summary}");
     assert_eq!(summary["next"][0]["command"], "careerbrew day next");
-    let id = summary["id"].as_str().unwrap();
-    assert!(home
-        .read(&format!("out/reports/{id}.html"))
-        .contains(CANARY));
+    let page = std::fs::read_to_string(printed_page(&planned)).unwrap();
+    assert!(page.contains(CANARY), "{page}");
 }
 
 /// #2579: the line itself, a yes with no time, and the event log.
@@ -1093,6 +1095,14 @@ fn a_checkup_log_line_stays_on_the_page() {
     assert_eq!(code, 1, "{out}{err}");
     let page = std::fs::read_to_string(printed_page(&out)).unwrap();
     assert!(page.contains(CANARY), "{page}");
-    let summary = checkup.summary().to_string();
-    assert!(!summary.contains(CANARY), "{summary}");
+    let saved: Vec<String> = std::fs::read_dir(checkup.home.data.join("out/reports"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    assert!(saved.len() > 1, "no dated summary beside latest: {saved:?}");
+    for name in saved {
+        let summary = checkup.home.read(&format!("out/reports/{name}"));
+        assert!(!summary.contains(CANARY), "{name}: {summary}");
+    }
 }
