@@ -846,13 +846,13 @@ fn a_missing_python_refuses_the_hand_over() {
     let h = prepare_setup(&Setup {
         id: "rust28a-nopython",
         cli: &[],
-        // A `gh` evidence source keeps `start` in Python.
+        // A source outside the collector's supported kinds needs Python.
         files: &[
             ZONE,
             PLAIN,
             (
                 "work/sources.yaml",
-                "sources: [{kind: gh, author: synthetic}]\n",
+                "sources: [{kind: sample-unsupported}]\n",
             ),
         ],
     });

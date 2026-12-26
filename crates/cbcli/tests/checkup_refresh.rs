@@ -1056,16 +1056,32 @@ fn an_https_address_ureq_would_change_asks_for_a_tunnel() {
 
 /// `urllib` tunnels to an `https://` proxy through `HTTPS_PROXY`.
 #[test]
-fn a_tls_proxy_behind_another_proxy_hands_over_before_any_request() {
-    let (address, asked) = proxy(|_| PAGE);
-    let home = with_source("url", "http://pages.example.net/plan");
-    let env = [
-        ("http_proxy", "https://proxy.example.net"),
-        ("HTTPS_PROXY", address.as_str()),
-    ];
-    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+fn a_tls_proxy_behind_another_proxy_tunnels_before_the_get() {
+    tls_proxy(true, true);
+}
+
+/// An unrelated HTTP proxy cannot prevent a device refresh over HTTPS.
+/// The failed tunnel is one source error. The form stays inside TLS.
+#[test]
+fn outlook_uses_only_the_sign_in_proxy_once() {
+    let (server, asked) = head_proxy(&["HTTP/1.1 502 Bad Gateway\r\n\r\n"]);
+    let home=Home::new(&[SETTINGS,("work/connectors.yaml","connectors:\n- {kind: outlook, token: 'env:SAMPLE_TOKEN', auth: device, client_id: demo}\n")]);
+    let setting = format!("http://{server}");
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[
+            ("http_proxy", "https://proxy.example.net"),
+            ("HTTPS_PROXY", &setting),
+            ("SAMPLE_TOKEN", "sample"),
+        ],
+        &["checkup"],
+    );
+    assert!(matches!(code, 0 | 1), "{code} {out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
+    let heads = asked.lock().unwrap();
+    assert_eq!(heads.len(), 1);
+    assert!(heads[0].starts_with("connect login.microsoftonline.com:443 "));
+    assert!(!heads[0].contains("sample"));
 }
 
 /// The proxy's password is not carried to another host by a redirect.
@@ -1688,16 +1704,16 @@ fn an_https_address_with_a_user_name_only_asks_for_a_tunnel() {
 /// certificate is checked against the system's roots.
 #[test]
 fn a_tls_proxy_reads_a_plain_address() {
-    tls_proxy(true);
+    tls_proxy(true, false);
 }
 
 /// A certificate the system does not trust gets no request.
 #[test]
 fn a_tls_proxy_with_an_untrusted_certificate_gets_no_request() {
-    tls_proxy(false);
+    tls_proxy(false, false);
 }
 
-fn tls_proxy(trusted: bool) {
+fn tls_proxy(trusted: bool, nested: bool) {
     use std::io::{BufRead, BufReader, Write};
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
@@ -1754,7 +1770,17 @@ fn tls_proxy(trusted: bool) {
     let asked = Asked::default();
     let seen = std::sync::Arc::clone(&asked);
     std::thread::spawn(move || {
-        let (link, _) = server.accept().unwrap();
+        let (mut link, _) = server.accept().unwrap();
+        if nested {
+            let head: Vec<_> = BufReader::new(&link)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            assert_eq!(head[0], "CONNECT 127.0.0.1:4443 HTTP/1.1");
+            link.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+        }
         let session = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
         let mut link = BufReader::new(rustls::StreamOwned::new(session, link));
         let mut first = String::new();
@@ -1773,8 +1799,12 @@ fn tls_proxy(trusted: bool) {
         let _ = link.flush();
     });
     let home = with_source("url", "http://pages.example.net/plan");
-    let setting = format!("https://127.0.0.1:{port}");
+    let setting = format!("https://127.0.0.1:{}", if nested { 4443 } else { port });
+    let outer = format!("http://127.0.0.1:{port}");
     let mut env = vec![("http_proxy", setting.as_str())];
+    if nested {
+        env.push(("HTTPS_PROXY", outer.as_str()));
+    }
     if trusted {
         env.push(("SSL_CERT_FILE", cert.as_str()));
     }

@@ -13548,6 +13548,7 @@ A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
 Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
 A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
+When HTTP_PROXY names an HTTPS proxy, checkup uses HTTPS_PROXY to tunnel to it unless NO_PROXY excludes it. TLS verifies the inner proxy before the request.
 Online checkup stops before any request if a proxy variable is not UTF-8, a proxy port uses non-ASCII digits or macOS proxy settings cannot be read (#2327).
 The error names the setting and a repair without printing the address.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.

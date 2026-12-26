@@ -309,7 +309,7 @@ impl Transport {
         }
         let mut names: Vec<String> = headers.iter().map(|(name, _)| (*name).to_owned()).collect();
         // `urllib`'s redirect policy counts the proxy's password as a secret.
-        if route.login.is_some() {
+        if route.login.is_some() || route.forwarded_login.is_some() {
             names.push("Proxy-Authorization".to_owned());
         }
         http::redirect(
@@ -1142,10 +1142,18 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
             Ok(Some((address, login))) if named || changed || fragment => (address, login, false),
             Ok(None) if changed => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
-                if behind_a_proxy(&value) {
-                    return None;
-                }
                 let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
+                if let Some(outer) = proxy_tunnel(&value).ok()? {
+                    let (peer, credentials) = split_login(&outer);
+                    return Some(proxy_send::Route {
+                        server: peer.strip_prefix("http://")?.to_owned(),
+                        login: credentials,
+                        tls: false,
+                        direct: false,
+                        tunnel: Some(address.strip_prefix("http://")?.to_owned()),
+                        forwarded_login: login,
+                    });
+                }
                 (address, login, true)
             }
             _ => return None,
@@ -1153,6 +1161,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
     };
     let server = address.strip_prefix("http://").unwrap_or(&address);
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: server.trim_end_matches('/').to_owned(),
         tls,
         login,
@@ -1183,6 +1192,7 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
         ":80"
     };
     Some(proxy_send::Route {
+        forwarded_login: None,
         server: format!("{netloc}{port}"),
         tls: https,
         login: None,
@@ -1192,12 +1202,12 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
 }
 
 /// `urllib` picks a proxy for an `https://` proxy too: it then tunnels to it
-/// through `HTTPS_PROXY`, which only Python does here.
-fn behind_a_proxy(setting: &str) -> bool {
+/// through the proxy selected for the inner server.
+fn proxy_tunnel(setting: &str) -> std::result::Result<Option<String>, ProxyProblem> {
     let rest = setting.split_once("://").map_or(setting, |(_, rest)| rest);
     let netloc = rest.split('/').next().unwrap_or_default();
     let netloc = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
-    !matches!(tunnel_for(&netloc.to_ascii_lowercase()), Ok(None))
+    tunnel_for(&netloc.to_ascii_lowercase())
 }
 
 /// The address and the `user:password` of a `tunnel_address`.
@@ -1234,9 +1244,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
         // `proxy_send` speaks to this one.
         Err(PlainProblem::Tls(value)) => {
             tunnel_address(&value, 443).map_err(problem)?;
-            if behind_a_proxy(&value) {
-                return Err(SourceError::connector(PROXY_UNREAD));
-            }
+            proxy_tunnel(&value).map_err(problem)?;
             return Ok(None);
         }
         other => other,

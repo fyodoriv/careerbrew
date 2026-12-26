@@ -16,6 +16,8 @@ pub(crate) struct Route {
     pub tls: bool,
     /// `user:password` of the proxy.
     pub login: Option<String>,
+    /// Credentials for the TLS proxy inside the CONNECT tunnel only.
+    pub forwarded_login: Option<String>,
     /// The peer is the address's own host: the request line holds the path.
     pub direct: bool,
     /// `host:port` to tunnel to through the proxy, for an `https://` address.
@@ -161,7 +163,8 @@ fn exchange(
     // A direct request has no fragment; a proxy gets it.
     let path = crate::transport::before_fragment(&rest[netloc.len()..]);
     let slash = if path.starts_with('/') { "" } else { "/" };
-    let target = if route.direct || route.tunnel.is_some() {
+    let target = if route.direct || (scheme.eq_ignore_ascii_case("https") && route.tunnel.is_some())
+    {
         format!("{slash}{path}")
     } else {
         url.to_owned()
@@ -180,14 +183,15 @@ fn exchange(
         ));
     }
     let https = scheme.eq_ignore_ascii_case("https");
-    let signs_in = route.login.as_ref().map(|login| {
+    let authorization = |login: &String| {
         use base64::Engine as _;
         let coded = base64::engine::general_purpose::STANDARD.encode(login);
         format!("Proxy-Authorization: Basic {coded}\r\n")
-    });
+    };
+    let signs_in = route.login.as_ref().map(authorization);
     let end = Instant::now() + limit;
     let mut stream = connect(route, end)?;
-    if https && !route.direct {
+    if (https && !route.direct) || route.tunnel.is_some() {
         let name = route.tunnel.as_deref().unwrap_or(netloc);
         let host = name.rsplit_once('@').map_or(name, |(_, host)| host);
         let port = if host.rfind(':') > host.rfind(']') {
@@ -220,6 +224,8 @@ fn exchange(
     // A tunnel already took the proxy's password.
     if route.tunnel.is_none() {
         head.push_str(signs_in.as_deref().unwrap_or_default());
+    } else if let Some(login) = &route.forwarded_login {
+        head.push_str(&authorization(login));
     }
     head.push_str("\r\n");
     send(&mut stream, &head)?;
@@ -499,6 +505,7 @@ mod tests {
             login: None,
             direct: true,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || drop(server.accept()));
         let error = get(&route, "http://pages.example.net/", &[], None)
@@ -580,6 +587,7 @@ mod tests {
             login: None,
             direct: false,
             tunnel: None,
+            forwarded_login: None,
         };
         std::thread::spawn(move || {
             let (mut link, _) = server.accept().unwrap();
