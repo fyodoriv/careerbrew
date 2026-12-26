@@ -87,6 +87,10 @@ Work-day freshness (#330, #305): run `careerbrew day start --update-only --json`
 
 The optional `day start --fix --yes` repair changes Claude connector settings. Refuse agentbrew-registered settings and change their source instead. Ask the owner before using it on owner-managed real settings; a failed preflight is not approval. Tests must pin `CAREERBREW_CLAUDE_CONFIG` to a scratch symlink and use a fake gh command. Preserve the symlink target and mode, never inspect a live token, and prove live authentication through the intended client after reconnecting.
 
+### Interrupted company terms scan (#1994)
+
+Read-only Git commands use `GIT_OPTIONAL_LOCKS=0` so a status refresh cannot replace the index during a scan. A real index change still fails the check. If the scan did not finish, let Git finish and rerun `careerbrew machine ready` before moving any files.
+
 ## Gotchas
 
 The recorded source warnings include ages in days. Keep the two synthetic

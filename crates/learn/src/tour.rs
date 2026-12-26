@@ -144,6 +144,7 @@ pub fn approve(root: &Path, project_name: &str, name: &str, by: &str) -> Result<
     let repos = repos(root, project_name)?;
     let repo = &repos[&text(field(&tour, "repo"))];
     let sha = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["rev-parse", "HEAD"])
@@ -182,15 +183,7 @@ pub fn review_state(
         .into_iter()
         .collect::<Vec<_>>();
     let sha = text(field(&tour["approved"], "sha"));
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .arg("diff")
-        .arg("--name-only")
-        .arg(sha)
-        .arg("--")
-        .args(&files)
-        .output()?;
+    let out = changed_files(repo, &sha, &files)?;
     let changed = if out.status.success() {
         String::from_utf8_lossy(&out.stdout)
             .split_whitespace()
@@ -268,4 +261,21 @@ pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, V
         out,
         json!({"state": state, "faded": faded, "steps": tour["steps"].as_array().map_or(0, Vec::len), "changed": changed}),
     ))
+}
+
+pub(crate) fn changed_files(
+    repo: &Path,
+    sha: &str,
+    files: &[String],
+) -> std::io::Result<std::process::Output> {
+    Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .arg("-C")
+        .arg(repo)
+        .arg("diff")
+        .arg("--name-only")
+        .arg(sha)
+        .arg("--")
+        .args(files)
+        .output()
 }

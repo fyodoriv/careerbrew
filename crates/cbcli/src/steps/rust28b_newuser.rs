@@ -109,6 +109,7 @@ fn repos_path(path: &str) -> Option<PathBuf> {
 /// cannot run or prints text that is not UTF-8.
 fn git_config(key: &str) -> Option<String> {
     let out = std::process::Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(["config", "--get", key])
         .stdin(std::process::Stdio::null())
         .output()

@@ -496,6 +496,7 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
         "shared": shared,
         "terms_count": terms.len(),
         "scan_ok": report.findings.is_empty(),
+        "scan_incomplete": report.findings.iter().any(|(_, kind)| kind == "scan-incomplete"),
         "files_scanned": report.files_scanned,
         "scan_files": scan_files,
     }))

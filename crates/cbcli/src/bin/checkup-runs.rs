@@ -30,6 +30,7 @@ fn history(name: &str) -> Result<PathBuf, String> {
 
 fn git(repo: &str, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(["-C", repo])
         .args(args)
         .output()

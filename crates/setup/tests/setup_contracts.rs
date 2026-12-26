@@ -667,9 +667,15 @@ fn incomplete_scan_does_not_accuse_a_file_of_containing_terms() {
     let scan = rows.last().unwrap();
     assert_eq!(scan["ok"], false);
     assert!(scan["fix"].as_str().unwrap().contains("did not finish"));
-    assert!(!scan["fix"].as_str().unwrap().contains("move company content"));
+    assert!(!scan["fix"]
+        .as_str()
+        .unwrap()
+        .contains("move company content"));
     facts["scan_incomplete"] = json!(false);
     facts["scan_files"] = json!(["example.txt"]);
     let rows = machine::readiness_rows(&facts);
-    assert!(rows.last().unwrap()["fix"].as_str().unwrap().contains("move company content out of: example.txt"));
+    assert!(rows.last().unwrap()["fix"]
+        .as_str()
+        .unwrap()
+        .contains("move company content out of: example.txt"));
 }
