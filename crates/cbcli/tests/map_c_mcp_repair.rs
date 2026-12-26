@@ -145,8 +145,9 @@ fn repair_keeps_an_edit_made_after_reading_the_config() {
     fs::write(&config, CONFIG).unwrap();
     let owner_edit = CONFIG.replace("\"keep\":true", "\"keep\":true,\"owner_edit\":true");
     fs::write(home.base.join("owner-edit"), &owner_edit).unwrap();
+    let bin = &home.base;
     executable(
-        &home.base.join("launchctl"),
+        &bin.join("launchctl"),
         "cat \"$HOME/owner-edit\" > \"$CAREERBREW_CLAUDE_CONFIG\"",
     );
     executable(&home.base.join("gh"), "exit 9");
