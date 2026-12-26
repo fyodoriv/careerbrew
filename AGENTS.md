@@ -69,7 +69,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 ## Rules
 
-1. Require the hosted `local-gate` and all selected PR jobs to pass ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: run lint, format and type checks while you work, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
+1. Require the hosted `local-gate` and all selected PR jobs to pass ([`docs/ci.md`](docs/ci.md)). Show the `gh pr checks <pr>` output. Tests run on hosted CI only: format the files you changed, push, and read `gh pr checks <pr>`. The `hooks/block-local-tests.sh` hook blocks local test runs (opt-out: `CAREERBREW_ALLOW_LOCAL_TESTS=1` exported before the agent starts).
 2. A bug fix starts with a failing test that reproduces it.
 3. Each change updates its docs in the same commit (see `## Docs upkeep`).
 4. Touch only what the task needs. Note other problems as task issues (`## Task Management`).
@@ -100,7 +100,7 @@ Keep one sentence per line in this section, so two PRs that edit different sente
 
 1. Branch `type/short-description` from `main`.
 2. Write the task's Hypothesis, Measurement, Success, and Pivot before the code.
-3. Make the change with its tests and docs. Run lint, format and type checks while you work; tests run on hosted CI only. Push as soon as the change is reviewable: a push runs only the leak and secret scans (seconds), and the hosted checks run on clean runners: keep the PR a draft while you work and mark it ready once, to run the full gate ([`docs/ci.md`](docs/ci.md), "Which event runs which jobs"). A local gate (`scripts/check.sh`, or `scripts/batch-gate.sh`) runs only with the opt-out, when the hosted checks are unavailable.
+3. Make the change with its tests and docs. Format the files you changed; lint, type checks and tests run on hosted CI, so run no local clippy, build or leak check before a push of a draft (the pre-push hook still scans). Push as soon as the change is reviewable: a push runs only the leak and secret scans (seconds), and the hosted checks run on clean runners: keep the PR a draft while you work and mark it ready once, to run the full gate ([`docs/ci.md`](docs/ci.md), "Which event runs which jobs"). A local gate (`scripts/check.sh`, or `scripts/batch-gate.sh`) runs only with the opt-out, when the hosted checks are unavailable.
 4. Commit with a conventional header (`feat:`, `fix:`, `docs:`, `chore:`).
 5. Open a PR with `## Summary`, `## Details`, `## Docs`, and Predicted / Observed / Lesson. The lesson goes in the PR body under Predicted / Observed / Lesson; add no file to the learnings folder under `docs/` (the public tree leaves that folder out, and the `public-readiness` check fails a pull request that adds one). Merge when the hosted checks are green (`gh pr checks <pr>`); read a red check with `gh run view <run-id> --log-failed` before any fix.
 6. A merge that users notice (`feat:`, `fix:` or `perf:`, or a breaking change) is released automatically by `.github/workflows/release-on-need.yml` once CI and `public-readiness` are green on `main` ([`docs/ci.md`](docs/ci.md), "Automatic releases"). It tags `vX.Y.Z` without committing to `main`; run `scripts/release.sh <x.y.z>` on a branch and merge it when the installed `pyproject.toml` version (and the version tiles in `docs/telemetry-tiles.md`) should move.
