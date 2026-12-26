@@ -84,6 +84,16 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     );
 }
 
+/// A corporate machine: Python's role error, natively.
+fn serves(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    assert!(
+        assert_same(&home, args, true, label),
+        "{label}: {args:?} handed over"
+    );
+    assert_eq!(observe(&home, args, &Side::Native).code, Some(2), "{label}");
+}
+
 /// A damaged record: one plain line, exit 2, and no output.
 fn stops(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
@@ -301,7 +311,7 @@ fn indie_goal_matches_python() {
         files: &[],
     });
     assert_same(&tie, &["indie", "goal"], true, "indie.goal tie");
-    refuses(
+    serves(
         &Setup {
             id: "goal-corp",
             cli: &[],
@@ -488,7 +498,7 @@ fn indie_bets_matches_python() {
         &["indie", "bets"],
         "indie.bets redaction",
     );
-    refuses(
+    serves(
         &Setup {
             id: "bets-corp",
             cli: &[],
@@ -1537,7 +1547,7 @@ fn indie_scan_matches_python() {
         &["indie", "scan"],
         "indie.scan roots not text",
     );
-    refuses(
+    serves(
         &Setup {
             id: "scan-corporate",
             cli: &[],
@@ -3603,7 +3613,7 @@ fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
         ],
     });
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        common::assert_refused_unwritten(&h, args, "indie run on a corporate machine");
+        common::assert_stopped_unwritten(&h, args, "indie run on a corporate machine");
     }
 }
 

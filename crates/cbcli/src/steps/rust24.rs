@@ -8485,6 +8485,10 @@ fn review_rows(
 /// branch, the agent-hours and the owner asks; then the bets and the trend.
 /// The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before the weeks are checked.
+    if ctx.root.is_absolute() && super::rust19::corporate(ctx) == Some(true) {
+        return super::rust19::role_error(ctx, "indie.review");
+    }
     let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
         Value::Missing => 4,

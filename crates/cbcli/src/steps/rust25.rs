@@ -90,6 +90,13 @@ const MAX_SESSION_HOURS: f64 = 12.0;
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Python's `machine.guard("indie")` answers before it reads anything else.
+    if name.starts_with("indie.")
+        && ctx.root.is_absolute()
+        && super::rust19::corporate(ctx) == Some(true)
+    {
+        return super::rust19::role_error(ctx, name);
+    }
     // The domain crates panic on a pinned clock they cannot parse; that is a
     // refusal here, and every handler reads its clock before any write.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(name, args, ctx)))
