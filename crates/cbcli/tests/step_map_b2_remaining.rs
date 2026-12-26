@@ -519,8 +519,16 @@ fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tamper
     )
     .unwrap();
     cli(&home, &add, 0);
+    let policy = |output: &str| -> Value {
+        let line = output
+            .lines()
+            .find_map(|line| line.strip_prefix("effective policy: "))
+            .expect("plugin list prints an effective policy");
+        serde_json::from_str(line).unwrap()
+    };
     let listed = cli(&home, &["plugin", "list"], 0);
-    assert!(listed.contains("exec=False") && listed.contains("'allowed_routes': ['local']"));
+    assert!(listed.contains("exec=False"), "{listed}");
+    assert_eq!(policy(&listed)["allowed_routes"], json!(["local"]));
     assert!(cli(&home, &["ladder", "list"], 0).contains("synthetic-ladder"));
     assert!(cli(&home, &["plugin", "verify"], 0).contains("ok  sample"));
     let draft = home.home.join("draft.md");
@@ -548,7 +556,8 @@ fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tamper
     assert!(cli(&home, &["plugin", "verify"], 1).contains("TAMPERED  sample"));
     cli(&home, &["plugin", "remove", "sample"], 0);
     let listed = cli(&home, &["plugin", "list"], 0);
-    assert!(listed.contains("no plugins installed") && listed.contains("'allowed_routes': None"));
+    assert!(listed.contains("no plugins installed"), "{listed}");
+    assert_eq!(policy(&listed).get("allowed_routes"), Some(&Value::Null));
     assert!(!cli(&home, &["ladder", "list"], 0).contains("synthetic-ladder"));
     assert!(!home.data.join("plugins/sample").exists());
 }
