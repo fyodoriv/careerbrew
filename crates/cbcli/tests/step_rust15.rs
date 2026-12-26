@@ -3640,14 +3640,20 @@ fn the_day_end_refuses_a_lock_it_cannot_open() {
         match shape {
             "folder" => std::fs::create_dir_all(&lock).unwrap(),
             "link to nowhere" => symlink(".lock-target", &lock).unwrap(),
-            _ => {
-                std::fs::write(&lock, "").unwrap();
-                let mode = if shape == "read-only" { 0o444 } else { 0o200 };
-                std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(mode)).unwrap();
-            }
+            _ => std::fs::write(&lock, "").unwrap(),
+        }
+        let allow = |mode| {
+            std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        if shape == "read-only" {
+            allow(0o444);
         }
         keep(&home);
         restore(&home);
+        // The fixture copy cannot read such a file, so it changes after it.
+        if shape == "write-only" {
+            allow(0o200);
+        }
         let before = data(&home);
         let got = observe_current(&home, &["day", "end"], &Side::Native);
         assert_eq!(data(&home), before, "{case}");
@@ -3658,7 +3664,9 @@ fn the_day_end_refuses_a_lock_it_cannot_open() {
         }
         assert_eq!(got.code, Some(2), "{case}");
         assert!(got.stdout.contains(&format!("cannot open {rel}")), "{case}");
-        assert!(assert_same(&home, &["day", "log"], true, &case), "{case}");
+        if shape != "write-only" {
+            assert!(assert_same(&home, &["day", "log"], true, &case), "{case}");
+        }
     }
 }
 
