@@ -85,7 +85,7 @@ fn saved_bets_with_missing_checkouts_match_python() {
 /// counts subprocess calls and compares competing sources across three repos.
 fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     use serde_json::{json, Value};
-    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+    use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("data");
@@ -257,6 +257,10 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
     assert_eq!(alpha["users"]["source"], "typed");
     assert_eq!(alpha["users"]["value"].as_f64(), Some(100.0));
     bets["bets"]["alpha"]["users_command"] = json!("/usr/bin/printf 4321");
+    bets["bets"]["alpha"]["mrr_stripe"] = json!("env:SYNTHETIC_STRIPE_KEY");
+    let http = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/http");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
+    std::env::set_var("SYNTHETIC_STRIPE_KEY", "rk_test_synthetic");
     fs::write(root.join("indie/bets.yaml"), bets.to_string()).unwrap();
     fs::write(
         temp.path().join("gamma/Agentfile.yaml"),
@@ -269,12 +273,19 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         Some(4321.0)
     );
     assert_eq!(project(&changed, "alpha")["users"]["source"], "command");
+    assert_eq!(project(&changed, "alpha")["mrr"]["source"], "stripe");
+    assert_eq!(
+        project(&changed, "alpha")["mrr"]["value"].as_f64(),
+        Some(40.0)
+    );
     assert_eq!(project(&changed, "gamma")["tasks"]["value"], "tasks-md");
     assert_eq!(
         project(&changed, "gamma")["tasks"]["source"],
         "Agentfile.yaml"
     );
     std::env::set_var("PATH", old_path);
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("SYNTHETIC_STRIPE_KEY");
 }
 
 /// Cent sums, an ISO week deadline and a checkout under a relative

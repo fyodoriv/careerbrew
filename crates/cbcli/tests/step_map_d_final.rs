@@ -331,6 +331,16 @@ fn measured_pm_notes_stay_out_of_the_copy_and_send_paths() {
         note.ends_with('.') && note.matches('.').count() == 1,
         "{note}"
     );
+    let web = json_out(common::observe(&h, &["__web-daylog"], &Side::Native));
+    let pm = &web["pm"];
+    assert!(pm["why"][0]["note"].as_str().unwrap().contains(NOTE));
+    for field in ["draft", "body", "subject"] {
+        let copied = pm[field].as_str().unwrap();
+        assert!(
+            !copied.contains(NOTE) && !copied.contains("fewer failed exports"),
+            "{field}: {copied}"
+        );
+    }
     for surface in [
         &actual["shown"]["lines"],
         &actual["email"],
