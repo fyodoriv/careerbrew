@@ -3226,7 +3226,13 @@ impl SavedLog {
 }
 
 /// See `SavedLog`.
-pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
+/// `watched`: the watcher's turn, which takes a plugin that sets team work
+/// hours.
+pub(crate) fn prepare_save(
+    ctx: &Ctx,
+    watched: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<SavedLog> {
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
@@ -3235,10 +3241,13 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    if ctx.team_defaults_present() {
+    let cfg = if !ctx.team_defaults_present() {
+        settings(&store, &ctx.root, false)?
+    } else if watched {
+        planner_settings(ctx, &store, false)?
+    } else {
         return None;
-    }
-    let cfg = settings(&store, &ctx.root, false)?;
+    };
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(
         &ctx.root,

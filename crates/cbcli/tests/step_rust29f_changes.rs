@@ -673,6 +673,134 @@ fn plant(h: &Home, files: &[(&str, &str)]) {
     }
 }
 
+/// A company plugin that sets team work hours and nothing else.
+fn team_hours(start: &str, end: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#.into(),
+        ),
+        (
+            "plugins/demo/careerbrew-plugin.yaml",
+            format!("name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_start: '{start}'\n  work_end: '{end}'\n"),
+        ),
+        ("plugins/demo/teams.yaml", "example: {}\n".into()),
+    ]
+}
+
+fn plant_team_hours(h: &Home, start: &str, end: &str) {
+    for (rel, text) in team_hours(start, end) {
+        plant(h, &[(rel, &text)]);
+    }
+}
+
+/// A plugin's team work hours shape the plan a work turn rebuilds.
+#[test]
+fn a_turn_beside_team_work_hours_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-team-hours",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    plant_team_hours(&h, "09:00", "15:00");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    let _ = std::fs::remove_file(h.data.join("day/plan-2026-11-30.json"));
+    age_cursors(&h);
+    same_turn(&h, "rust29f-team-hours");
+}
+
+/// Without an interval the loop turns only in work hours. 07:00 is inside the
+/// team's hours and outside the default ones, so only the team's hours let
+/// this loop turn.
+#[test]
+fn a_loop_turns_in_team_work_hours_without_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-team-window",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant_team_hours(&h, "06:00", "15:00");
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    let mut cmd = std::process::Command::new(BIN);
+    cmd.args(["__day-watch", "--turns=1"]);
+    base(&mut cmd, &h);
+    cmd.env("CAREERBREW_NOW", "2026-11-30T07:00:00")
+        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let mut child = cmd.spawn().unwrap();
+    let ends = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > ends {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert_eq!(
+        status.and_then(|s| s.code()),
+        Some(0),
+        "the loop made no turn"
+    );
+}
+
+/// Weekly numbers over an evidence log with no time: the review share is left
+/// out with its `metrics.weekly.skip` row, and the file is still written.
+#[test]
+fn weekly_numbers_over_untimed_evidence_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-weekly-untimed",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    let out = h.home.join("weekly");
+    with_env(&mut h, "CAREERBREW_METRICS_DIR", out.to_str().unwrap());
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            (
+                "metrics-share.json",
+                "{\"machine_id\": \"0123456789abcdef\"}",
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"e1\", \"kind\": \"review\", \"origin\": \"user\", \"source\": \"github\", \"title\": \"Resolved a sample incident\"}\n",
+            ),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let mut text = std::fs::read_to_string(&settings).unwrap_or_default();
+    text.push_str("metrics_share: true\n");
+    std::fs::write(settings, text).unwrap();
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-weekly-untimed");
+    let turn = one_turn(&h, &Side::Native);
+    assert!(
+        turn.events
+            .iter()
+            .any(|e| e.contains("metrics.weekly.skip")),
+        "{:?}",
+        turn.events
+    );
+}
+
 /// A marked event whose evidence row is kept in the form Python writes, and
 /// an event the agent reviewed.
 const MARKED: &[(&str, &str)] = &[

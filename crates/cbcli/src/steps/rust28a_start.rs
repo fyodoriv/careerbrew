@@ -553,7 +553,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
-    let saved = super::super::rust28c::prepare_save(ctx, &extra);
+    let saved = super::super::rust28c::prepare_save(ctx, false, &extra);
     let handoff = earlier_handoff(ctx, &store)?;
     let text = if pages {
         None
@@ -594,7 +594,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return None;
             }
             let watching = ready.watch_plan.is_some();
-            Some(refresh::plan(ctx, &store, &vault, watching)?)
+            Some(refresh::plan(ctx, &store, &vault, watching, false)?)
         };
         let goal = match cycle.as_mut() {
             Some(plan) => plan.goal.take(),
@@ -715,9 +715,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // (the plan the rebuild kept, its events).
     let wrote = match &cycle {
         None => saved.write(ctx),
-        Some(_) => {
-            super::super::rust28c::prepare_save(ctx, &extra).and_then(|again| again.write(ctx))
-        }
+        Some(_) => super::super::rust28c::prepare_save(ctx, false, &extra)
+            .and_then(|again| again.write(ctx)),
     };
     if wrote.is_none() {
         return crash(ctx, "day-log");

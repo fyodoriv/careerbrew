@@ -82,7 +82,9 @@ pub(super) fn start(
         read_as_python(ctx, &store)?;
         // A start that turns the watcher on ends a stored pause first.
         let watch_on = ready.watch_plan.is_some();
-        Some(refresh::plan_work(ctx, &store, vault, watch_on, &extra)?)
+        Some(refresh::plan_work(
+            ctx, &store, vault, watch_on, false, &extra,
+        )?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {

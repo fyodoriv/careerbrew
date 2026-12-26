@@ -269,14 +269,15 @@ struct Settings {
     weekends: bool,
 }
 
-/// `planner.settings()`. None with team defaults or a value of another
-/// type: Python then decides the turn.
+/// `planner.settings()`: the saved settings over the plugin and team
+/// defaults. None with layers Rust cannot read or a value of another type:
+/// Python then decides the turn.
 fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
-    if ctx.team_defaults_present() {
-        return None;
-    }
+    let layers = ctx.team_layers()?;
     let saved = careerbrew_vault::settings::read_settings(store).ok()?;
-    let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name) {
+    let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name)
+        .or_else(|| layers.get(name).map(|(value, _)| value))
+    {
         None => Some(default.to_owned()),
         Some(Canon::Str(s)) => Some(s.clone()),
         Some(_) => None,
@@ -594,7 +595,7 @@ fn work_turn(
             || rel == "work/feed/originals.jsonl"
     };
     let terms = ctx.say_terms()?;
-    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first
@@ -749,10 +750,10 @@ fn prepare_cycle(
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     if keeps_projects(&ctx.root) {
-        return refresh::plan_work(ctx, &store, vault, false, extra);
+        return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
-    crate::steps::rust28c::prepare_save(ctx, extra)?;
-    refresh::plan(ctx, &store, vault, false)
+    crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+    refresh::plan(ctx, &store, vault, false, true)
 }
 
 fn keeps_projects(root: &Path) -> bool {

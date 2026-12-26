@@ -115,6 +115,27 @@ pub fn terms_only(plugin: &Installed) -> bool {
     })
 }
 
+/// Whether a watcher turn serves a plugin: it adds only redaction terms, team
+/// work hours and whether an agent may read business data.
+pub fn watch_served(plugin: &Installed) -> bool {
+    let only = |value: &Value, keys: &[&str]| {
+        value
+            .as_object()
+            .is_some_and(|map| map.keys().all(|key| keys.contains(&key.as_str())))
+    };
+    plugin.manifest.as_object().is_some_and(|manifest| {
+        manifest.iter().all(|(key, value)| match key.as_str() {
+            "name" | "version" | "sensitive_terms" | "team_settings" => true,
+            "settings_defaults" => only(value, &["work_start", "work_end"]),
+            "policy" => {
+                only(value, &["agent_may_read_business"])
+                    && value["agent_may_read_business"].is_boolean()
+            }
+            _ => false,
+        })
+    })
+}
+
 /// A plugin's terms file (`sensitive_terms_path`): `str(root / terms) if
 /// terms else None`. The outer None refuses a value that is not text.
 pub fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {

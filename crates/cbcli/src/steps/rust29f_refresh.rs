@@ -519,9 +519,10 @@ pub(super) fn plan_work(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
-    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, watched, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
     // rows are not known yet, so its turn gets these checks too.
@@ -547,10 +548,13 @@ pub(super) fn plan_work(
     Some(cycle)
 }
 
-/// The `memory` source with no plugin, so no note goes out.
+/// The `memory` source. Notes are business content, so they go out only where
+/// a plugin lets an agent read it.
 /// Err names the class Python records on the `memory` cursor.
 fn sync_memory(root: &Path) -> Result<(), &'static str> {
-    let found = careerbrew_memory::memory_sync::run(root, false)
+    let allowed = careerbrew_setup::plugins::effective_policy()
+        .is_ok_and(|policy| policy["agent_may_read_business"] == true);
+    let found = careerbrew_memory::memory_sync::run(root, allowed)
         .map_err(|error| damaged_record(root).unwrap_or(error.class))?;
     let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
     let errors = count("errors");
@@ -576,6 +580,21 @@ fn sync_memory(root: &Path) -> Result<(), &'static str> {
             root,
             "work.memory.forget",
             &[("status", key("ok")), ("dropped", canon_int(dropped))],
+        );
+    }
+    let count = |name: &str| found["out"][name].as_u64().unwrap_or(0) as usize;
+    let (notes, errors) = (count("notes"), count("errors"));
+    if notes > 0 || errors > 0 {
+        let status = if errors == 0 { "ok" } else { "error" };
+        emit_fields(
+            root,
+            "work.memory.out",
+            &[
+                ("status", key(status)),
+                ("notes", canon_int(notes)),
+                ("projects", canon_int(count("projects"))),
+                ("errors", canon_int(errors)),
+            ],
         );
     }
     Ok(())
@@ -697,14 +716,16 @@ fn weekly_metrics(ctx: &Ctx) {
 }
 
 /// See the module doc. `watch_on`: the start turns the watcher on first,
-/// so a stored pause no longer holds.
+/// so a stored pause no longer holds. `watched`: the watcher's turn,
+/// which takes a plugin that `redaction::watch_served` accepts.
 pub(super) fn plan(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
 ) -> Option<Refresh> {
-    plan_as(ctx, store, vault, watch_on, true)
+    plan_as(ctx, store, vault, watch_on, watched, true)
 }
 
 /// `calendar.events_for(day)` for calendars that are local `.ics` files.
@@ -808,18 +829,23 @@ fn plan_as(
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
+    watched: bool,
     quiet: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
-    // A terms-only plugin supplies no source, policy, team or planner input.
+    // A terms-only plugin supplies no source, policy, team or planner input;
+    // the watcher also takes team work hours and the business read policy.
     if ctx.plugins_present() {
         if !root.join("plugins").is_dir() {
             return None;
         }
         for plugin in careerbrew_setup::redaction::installed()? {
-            if !careerbrew_setup::redaction::terms_only(&plugin)
-                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
-            {
+            let takes = if watched {
+                careerbrew_setup::redaction::watch_served
+            } else {
+                careerbrew_setup::redaction::terms_only
+            };
+            if !takes(&plugin) || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
                 return None;
             }
         }
@@ -1344,7 +1370,7 @@ impl Refresh {
                 "day.inbox",
                 &[("items", canon_int(p + q)), ("status", key("ok"))],
             );
-            crate::steps::rust28c::prepare_save(ctx, extra)
+            crate::steps::rust28c::prepare_save(ctx, true, extra)
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
             self.learn_sent(ctx);
