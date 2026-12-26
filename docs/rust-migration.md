@@ -14363,6 +14363,20 @@ An answer this port cannot list, such as a ticket with no key, ends with `could 
 - Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### IPv6 collector, the missing time zone and the #339 map row (#2375, #1995, #2088)
+
+The telemetry preview said it would send to `http://[::1]:<port>`, and the send then refused.
+The policy now reads the host of a bracketed address without its brackets and port, as Python does.
+A machine with no readable time zone already runs `review` natively, on UTC, and names the `timezone` setting once; a test now proves it.
+`map_2088_339.rs` proves the cases of `test_issue_339.py` that the row lacked, apart from the Python action runner.
+The send also posts to its collector over plain HTTP, as Python does, once the host policy allows the host.
+
+- Hypothesis: each open case of the three rows has a native proof or a named reason.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_map_b2_inputs step_map_2088_unowned_b map_2088_339"`.
+- Success: 1 request reaches the IPv6 collector, and at most 1 of the 23 cases stays unproven.
+- Pivot: 2 or more cases need a port; then leave them on Python and name each one.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.
