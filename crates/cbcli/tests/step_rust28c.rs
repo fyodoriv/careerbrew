@@ -252,6 +252,48 @@ fn damaged_records_of_the_focus_family_are_refused() {
         }
     }
     let home = prepare_setup(&Setup {
+        id: "day-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    for (rel, bytes, key, place) in [
+        (
+            "day/work-2026-11-30.json",
+            br#"{"rows":[{}]}"#.as_slice(),
+            "step",
+            "item 1, key step",
+        ),
+        (
+            "day/log-2026-11-30.md",
+            b"\xff".as_slice(),
+            "log",
+            "item 1, key log",
+        ),
+        (
+            "day/calendars.yaml",
+            b"calendars: [{me: 5}]".as_slice(),
+            "me",
+            "line 1",
+        ),
+    ] {
+        for args in [
+            &["day", "pm-grade", "--record"][..],
+            &["day", "send", "--via", "email", "--yes"],
+        ] {
+            restore(&home);
+            let file = home.data.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, bytes).unwrap();
+            assert_damage(&home,args,&format!("error: {rel}, {place}: invalid {key} (fix: restore it from a backup). Nothing was changed."));
+            std::fs::remove_file(file).unwrap();
+            assert_eq!(
+                observe_current(&home, &["day", "pm-grade"], &Side::Native).code,
+                Some(0),
+                "{rel}"
+            );
+        }
+    }
+    let home = prepare_setup(&Setup {
         id: "level-unknown",
         cli: &[],
         files: &[

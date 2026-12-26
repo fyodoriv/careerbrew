@@ -210,7 +210,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => (inputs::Page::Grade, "US-88"),
     };
     if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
-        args.accept(&["again"]);
+        args.accept(&["again", "via", "record", "json"]);
         return Some(damaged_stop(message));
     }
     match inputs::stops_on(&store, &ctx.root, &today, page) {

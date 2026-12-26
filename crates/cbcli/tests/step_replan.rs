@@ -531,7 +531,7 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
 /// to a folder that is not there, so the run is handed over before any write.
 #[cfg(unix)]
 #[test]
-fn changes_replan_with_a_broken_logs_link_goes_to_python() {
+fn changes_replan_stops_on_a_broken_logs_link() {
     strict(NOW);
     let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
     offline(&mut home);
@@ -622,7 +622,7 @@ fn changes_replan_with_today_hard_linked_to_yesterday_keeps_yesterday() {
 /// Python writes the document, adds a metrics row and then stops.
 #[cfg(unix)]
 #[test]
-fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
+fn changes_replan_stops_on_one_target_for_two_outputs() {
     strict(NOW);
     let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
     offline(&mut home);

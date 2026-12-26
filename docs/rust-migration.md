@@ -14442,7 +14442,7 @@ Focus, grading and sending stop before writing in the following cases.
 ### A promotion replan with linked outputs (#1995)
 
 The watcher logs a damaged planning record once per turn. `day watch status` checks the current file. The next turn retries after a repair.
-A damaged day record stops focus, grading or sending before calendar access or a write. Restore the named file from a backup and retry.
+A damaged day record stops focus, grading or sending before calendar access or a write. The PM commands check the day log and the work steps before they prepare a message. Restore the named file from a backup and retry.
 
 Before writing, `changes` checks for broken links, two outputs pointing at the same file and ladder names with a `..` path component.
 Restore a damaged input from a backup and retry `careerbrew changes`.
@@ -14494,7 +14494,7 @@ A proxy port that is not a number ends the run with exit 2 and names the setting
 A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
 A saved band file or reply nested too deeply for the native reader stops the command before token lookup or a request (#2562).
-`jobs metric income-per-hour` names an unreadable preferences file or a nonfinite latest baseline and suggests restoring a backup.
+`jobs metric income-per-hour` names an unreadable preferences file or a nonfinite latest baseline and suggests restoring a backup. Reading sealed preferences never creates a replacement key.
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.

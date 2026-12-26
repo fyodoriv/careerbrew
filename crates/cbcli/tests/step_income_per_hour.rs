@@ -71,7 +71,7 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
     }
 }
 
-/// The reader does not decide about a `!` tag on quoted text, so Python answers.
+/// A refused YAML tag and a broken seal both stop before a write.
 #[test]
 fn an_unreadable_preference_stops_before_writes() {
     strict(NOW);
@@ -90,6 +90,8 @@ fn an_unreadable_preference_stops_before_writes() {
     let args = &["jobs", "metric", "income-per-hour"];
     restore(&home);
     assert_damage(&home,args,"error: jobs/preferences-2027.yaml, line 1: unreadable preferences (fix: restore it from a backup). Nothing was changed.");
+    std::fs::write(home.data.join(PREFERENCES), b"CBV1\nbroken").unwrap();
+    assert_damage(&home,args,"error: jobs/preferences-2027.yaml, item 1, key preferences: unreadable preferences (fix: restore it from a backup). Nothing was changed.");
     std::fs::write(home.data.join(PREFERENCES), PAY).unwrap();
     assert_eq!(observe_current(&home, args, &Side::Native).code, Some(0));
 }

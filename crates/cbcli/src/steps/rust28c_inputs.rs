@@ -186,6 +186,23 @@ pub(super) fn damage(
         else {
             return Some(problem(&record, &[key], 1, key));
         };
+        if key == "work" {
+            if let Some(rows) = get(&plan, "rows") {
+                let Canon::List(rows) = rows else {
+                    return Some(problem(&record, &["rows"], 1, "rows"));
+                };
+                for (index, row) in rows.iter().enumerate() {
+                    if !matches!(get(row,"step"), Some(Canon::Str(name)) if !name.is_empty()) {
+                        return Some(problem(
+                            &record,
+                            &["rows", &index.to_string(), "step"],
+                            index + 1,
+                            "step",
+                        ));
+                    }
+                }
+            }
+        }
         if key == "schedule" {
             if let Some(rows) = get(&plan, key) {
                 let Canon::List(rows) = rows else {
