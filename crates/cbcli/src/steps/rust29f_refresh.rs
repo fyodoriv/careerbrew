@@ -444,6 +444,21 @@ fn merge(
     Some(items)
 }
 
+/// `_rebuild` after a failed inbox step: it records the error and counts the
+/// items saved before.
+fn inbox_failed(root: &Path, store: &Store<'_>, class: &str) -> Option<(usize, usize)> {
+    emit_fields(
+        root,
+        "day.source.error",
+        &[
+            ("error", Canon::Str(class.to_ascii_lowercase())),
+            ("source_kind", key("inbox")),
+        ],
+    );
+    let (_, stored) = crate::steps::rust13::inbox_items(store, &root.join("day/inbox.json"))?;
+    Some(open_counts(&stored))
+}
+
 /// (proposals, questions) among the open items, as `_rebuild` counts them.
 fn open_counts(items: &[Canon]) -> (usize, usize) {
     let open = |kind: &str| {
@@ -1323,7 +1338,10 @@ impl Refresh {
                     &fresh
                 }
             };
-            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
+            let (p, q) = match inbox.failed {
+                Some(class) => inbox_failed(root, store, class).ok_or("inbox")?,
+                None => inbox.write(ctx, store).ok_or("inbox")?,
+            };
             if crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &also, true) != Some(true) {
                 return Err("day-log");
             }

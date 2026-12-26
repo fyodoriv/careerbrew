@@ -1016,3 +1016,4 @@ work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
 start;day.watch,"A start or a watcher turn on a corporate machine, whose study blocks differ from a personal one.",crates/cbcli/src/steps/rust28a_start.rs::served_extra;crates/cbcli/src/steps/watch_loop.rs::python_reads,normal,port,#1995
 work.feed.add,"On a terminal, work/projects.yaml holds a list or a bare value, or is a folder; native prints the added line and stops as Python does.",crates/cbcli/src/steps/rust09.rs::memory_stop,state,done,#2496
+day.watch;POST /api/watch/on,A watcher turn in a home with work whose saved notices (day/notifications.json) are no JSON,crates/cbcli/src/steps/rust13_watch.rs::broken_notices,state,done,#1835

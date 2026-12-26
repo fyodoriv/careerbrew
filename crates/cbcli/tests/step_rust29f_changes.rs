@@ -846,6 +846,41 @@ fn a_work_turn_reads_kept_records_like_python() {
     }
 }
 
+/// Saved notices that are no JSON fail the notify step, and the inbox step of
+/// a turn that rebuilds. The other steps run.
+#[test]
+fn a_work_turn_with_broken_notices_is_like_python() {
+    strict(NOW);
+    for (id, rebuild) in [
+        ("rust29f-notices-broken", false),
+        ("rust29f-notices-broken-rebuild", true),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", TASKS),
+                ("day/notifications.json", "{\"items\": ["),
+            ],
+        );
+        let settings = h.data.join("settings.yaml");
+        let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+        std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+        if rebuild {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        age_cursors(&h);
+        same_turn(&h, id);
+    }
+}
+
 /// The turn's evidence source: a marked event of today joins the evidence,
 /// an older form of a row is replaced, and today's evidence joins the
 /// results, where the inbox reads it.
