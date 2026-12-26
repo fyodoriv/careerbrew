@@ -1632,12 +1632,18 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
 }
 
 /// A Python server as an older version started and saved it: a stand-in that
-/// answers the token on `port`, and its `day/web.json`.
+/// runs under the name `careerbrew serve`, answers the token on `port`, and
+/// its `day/web.json`.
 fn older_python_server(h: &Home, port: u16) -> Child {
-    let launcher = server::launcher(h);
-    let mut cmd = Command::new(launcher);
-    cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
+    let named = h._dir.path().join("careerbrew");
+    if !named.exists() {
+        std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &named).unwrap();
+    }
+    let mut cmd = Command::new(named);
+    cmd.args(["serve", "--exact", "server::run_child"]);
     base(&mut cmd, h);
+    cmd.env("STEP_CHILD", port.to_string())
+        .stdout(std::process::Stdio::null());
     let child = Child(cmd.spawn().unwrap());
     for _ in 0..100 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
@@ -2332,4 +2338,64 @@ fn a_running_server_reads_a_plugin_installed_after_its_start() {
     let (status, after) = get(port, "/api/config");
     assert!(status.contains("200"), "{status} {after}");
     assert!(after.contains("15:07"), "{after}");
+}
+
+/// A saved pid that another program holds now is never signalled, although it
+/// holds the port and answers: `open` leaves it and says so.
+#[test]
+fn open_never_signals_a_saved_pid_that_is_another_program() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-stale-pid", port);
+    let browser = fake_browser(&h.home);
+    let mut cmd = Command::new(server::launcher(&h));
+    cmd.args(["serve", "--port", &port.to_string()]);
+    base(&mut cmd, &h);
+    let mut other = Child(cmd.stdout(std::process::Stdio::null()).spawn().unwrap());
+    let state = save_server(&h, other.0.id(), port, "");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.stdout.contains("so it keeps running"), "{}", out.stdout);
+    assert!(out.links.is_empty());
+    assert!(other.0.try_wait().unwrap().is_none(), "it was signalled");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// Two builds started one after the other end with the newer one, and the
+/// older one does not take the port back.
+#[test]
+fn an_older_build_keeps_the_server_of_a_newer_one() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-two-builds", port);
+    let browser = fake_browser(&h.home);
+    let older = h._dir.path().join("older-build");
+    std::fs::create_dir_all(&older).unwrap();
+    let older = older.join("careerbrew-native");
+    // Another process writes the copy, so no thread here holds it open.
+    let copied = Command::new("/bin/cp")
+        .arg(BIN)
+        .arg(&older)
+        .status()
+        .unwrap();
+    assert!(copied.success());
+    let built = std::fs::metadata(BIN).unwrap().modified().unwrap();
+    std::fs::File::open(&older)
+        .unwrap()
+        .set_modified(built - std::time::Duration::from_secs(3600))
+        .unwrap();
+    let open = |program: &Path| {
+        let mut cmd = Command::new(program);
+        cmd.arg("open");
+        base(&mut cmd, &h);
+        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{program:?}: {said}");
+        tracked_pid(&h.data)
+    };
+    let _rust = RustServer(h.data.clone(), port);
+    let first = open(&older);
+    let newer = open(Path::new(BIN));
+    assert_ne!(newer, first);
+    assert_eq!(open(&older), newer);
+    assert_eq!(open(Path::new(BIN)), newer);
 }

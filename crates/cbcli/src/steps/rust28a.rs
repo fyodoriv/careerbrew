@@ -521,7 +521,12 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             ));
             return None;
         }
-        stop_answering(spid, sport, tok)?;
+        if stop_answering(spid, sport, tok).is_none() {
+            *failed = Some(format!(
+                "the older web server (pid {spid}, port {sport}) cannot be proven yours and stopped, so it keeps running (fix: stop it, then try again)"
+            ));
+            return None;
+        }
         let was = match kind {
             Some(Canon::Str(kind)) if kind == "python" => "the Python web server",
             _ => "the web server an older careerbrew started",
@@ -622,38 +627,46 @@ fn settle_token(vault: &Context, ctx: &Ctx, port: i64, failed: &mut Option<Strin
     Some(())
 }
 
-/// The size and change time of a server program: another build has others.
+/// The size and change time of a server program, saved with its server.
 fn build_of(program: &std::path::Path) -> Option<String> {
-    let meta = std::fs::metadata(program).ok()?;
-    let changed = meta.modified().ok()?;
-    let nanos = changed
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_nanos();
-    Some(format!("{}-{nanos}", meta.len()))
+    let size = std::fs::metadata(program).ok()?.len();
+    Some(format!("{size}-{}", changed_at(program)?))
 }
 
-/// `build_of` the program a start would launch now.
-fn served_build() -> Option<String> {
+/// The change time of a program, in nanoseconds: a later build has a higher one.
+fn changed_at(program: &std::path::Path) -> Option<u128> {
+    let changed = std::fs::metadata(program).ok()?.modified().ok()?;
+    let since = changed.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(since.as_nanos())
+}
+
+/// `changed_at` the program a start would launch now.
+fn served_change() -> Option<u128> {
     let program = match std::env::var_os("CAREERBREW_WEB_BIN") {
         Some(named) if front_named() => PathBuf::from(named),
         _ => std::env::current_exe().ok()?,
     };
-    build_of(&program)
+    changed_at(&program)
 }
 
-/// True when the tracked server is not the Rust one of this build, and its
-/// pid holds the port, so that the stop can be proven. A server saved with no
-/// kind or no build was started by an older version (#2011).
+/// True when the tracked server is an older one and its pid holds the port.
+/// Older means another kind than the Rust one, no saved build (#2011), or a
+/// build changed before this program's. A newer server stays, so two builds
+/// do not replace each other in turns.
 pub(super) fn other_server(
     kind: Option<&Canon>,
     build: Option<&Canon>,
     port: u16,
     pid: i64,
 ) -> bool {
+    let saved = match build {
+        Some(Canon::Str(saved)) => saved
+            .split_once('-')
+            .and_then(|(_, changed)| changed.parse::<u128>().ok()),
+        _ => None,
+    };
     let current = matches!(kind, Some(Canon::Str(kind)) if kind == "native")
-        && served_build()
-            .is_none_or(|now| matches!(build, Some(Canon::Str(saved)) if *saved == now));
+        && served_change().is_none_or(|ours| saved.is_some_and(|saved| saved >= ours));
     !current && listening_pids(port).contains(&pid)
 }
 
@@ -662,12 +675,45 @@ fn answering_pids(port: u16) -> Vec<i64> {
     lsof_pids(&[&["-i4TCP@127.0.0.1:", &port.to_string()].concat()])
 }
 
-/// Stops the tracked server, only while its pid still answers the token.
+/// When the process `pid` started: with the pid, it names one process.
+fn started_at(pid: i64) -> Option<String> {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        // The name in brackets can hold spaces; the start is field 22.
+        let fields = stat.rsplit_once(')')?.1;
+        return fields.split_whitespace().nth(19).map(str::to_owned);
+    }
+    // macOS has no `/proc`.
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
+    let text = bounded_output(ps)?.trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// The holders of TCP `port` that are processes of this user.
+fn user_listeners(port: u16) -> Vec<i64> {
+    // SAFETY: getuid has no preconditions.
+    let user = unsafe { libc::getuid() }.to_string();
+    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+    let mine = owned();
+    // No answer can be a lookup that failed or timed out: ask once more (#2398).
+    if mine.is_empty() {
+        return owned();
+    }
+    mine
+}
+
+/// Stops the tracked server: a careerbrew server of this user that answers the
+/// token. Before each signal the same process must still hold the port.
 fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
-    if !(answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
+    let started = started_at(pid)?;
+    let ours = user_listeners(port).contains(&pid) && runs_serve(pid);
+    if !(ours && answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
+        if !(answering_pids(port).contains(&pid) && started_at(pid).as_ref() == Some(&started)) {
+            return None;
+        }
         let _ = Command::new("/bin/kill")
             .args([signal, &pid.to_string()])
             .output();
@@ -844,14 +890,7 @@ fn stop_untracked(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
         return Ok(());
     }
     let answers = answers_as_careerbrew(port);
-    // SAFETY: getuid has no preconditions.
-    let user = unsafe { libc::getuid() }.to_string();
-    let owned = || lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
-    let mut mine = owned();
-    // No answer can be a lookup that failed or timed out: ask once more (#2398).
-    if mine.is_empty() {
-        mine = owned();
-    }
+    let mine = user_listeners(port);
     let (ours, others): (Vec<i64>, Vec<i64>) = holders
         .into_iter()
         .partition(|pid| (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid));
