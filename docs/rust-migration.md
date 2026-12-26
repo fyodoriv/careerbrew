@@ -14244,7 +14244,7 @@ So does a calendar path that is relative or `~user`, a folder or unreadable, a f
 
 Four inputs no longer hand over to Python.
 `GET /api/jobs/search` reads broken and odd job-switch files, and a week setting that holds text.
-It also closes a job trends page comment as Python does (#1995): `--!>` closes one, and `<!-->` and `<!--->` are empty.
+It also closes a job trends page comment as Python does (#1995): `--!>` closes one, and with no later close `<!-->` and `<!--->` are empty.
 `config set` saves `jobs_weakest_first` and `jobs_last_funnel`.
 `work live status` shows a saved direct cycle.
 Some shapes still go to Python, and each has an open row in `config/handover-ledger.csv`.

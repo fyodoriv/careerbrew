@@ -74,20 +74,17 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
     let mut buffer = String::new();
     while !html.is_empty() {
         if let Some(comment) = html.strip_prefix("<!--") {
-            // As `HTMLParser`: `<!-->` and `<!--->` are empty comments, and
-            // `--!>` closes one as `-->` does.
-            let rest = match comment
-                .strip_prefix('>')
-                .or_else(|| comment.strip_prefix("->"))
-            {
-                Some(rest) => rest,
-                None => {
-                    let end = ["-->", "--!>"]
-                        .iter()
-                        .filter_map(|mark| comment.find(mark).map(|at| (at, at + mark.len())))
-                        .min()?;
-                    comment.get(end.1..)?
-                }
+            // As `HTMLParser`: `--!>` closes a comment as `-->` does. With
+            // neither, `<!-->` and `<!--->` are empty comments.
+            let close = ["-->", "--!>"]
+                .iter()
+                .filter_map(|mark| comment.find(mark).map(|at| (at, at + mark.len())))
+                .min();
+            let rest = match close {
+                Some((_, end)) => comment.get(end..)?,
+                None => comment
+                    .strip_prefix('>')
+                    .or_else(|| comment.strip_prefix("->"))?,
             };
             html = rest;
             continue;

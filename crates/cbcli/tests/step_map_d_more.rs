@@ -383,6 +383,10 @@ fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
             "news-comment-arrow",
             "<title>Arrow</title><h2>One</h2><p><!--> a -->kept</p><p><!---> b -->more</p>",
         ),
+        (
+            "news-comment-abrupt",
+            "<title>Abrupt</title><h2>One</h2><p><!-->alone</p><p><!--->also</p>",
+        ),
     ];
     let code = "import json; from careerbrew.server import job_search; print(json.dumps(job_search()['news']))";
     // Every page is checked before the test fails.
