@@ -1,0 +1,33 @@
+{
+  "cases": {
+    "weekly_reports_count_local_days_and_keep_the_sunday_note#0": {
+      "args": [
+        "metrics",
+        "weekly",
+        "--dry-run"
+      ],
+      "label": "the Sunday evidence and two local days are in W43",
+      "python": {
+        "code": 0,
+        "events": [
+          "",
+          "",
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"metrics.weekly\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics-share.json 34 15915cb2398f7b2c",
+          "review.jsonl 881 9d1d13dc57c26fd1",
+          "settings.yaml 26 18420f561acccad8",
+          "work/evidence.jsonl 61 b430787f5dc7e386"
+        ],
+        "stdout": "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 0,\n  \"evidence_items\": 1,\n  \"keep_share\": 1.0,\n  \"sessions\": 2\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W43\"\n}\nmetrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written\n"
+      },
+      "served": true,
+      "start": "b337d75642991ce65bb65dde24330757b869afe1ac89a1443cf525500c821d63"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

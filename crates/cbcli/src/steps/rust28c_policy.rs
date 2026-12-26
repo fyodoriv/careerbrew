@@ -594,17 +594,21 @@ fn ask(out: &mut String, prompt: &str) -> Option<String> {
 }
 
 /// What a new connection says for a plain HTTP address (ledger row `connect`).
-const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again and give the https:// address).";
+const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).";
 
-/// True for an `http://` address of another machine.
+/// True for an `http://` address that is not surely this machine: one that
+/// does not parse counts too.
 fn clear_text_address((key, value): &(String, Cfg)) -> bool {
     let Cfg::Text(text) = value else {
         return false;
     };
     matches!(key.as_str(), "base_url" | "api")
-        && careerbrew_sources::http::parse_url(text).is_ok_and(|url| {
-            url.scheme == "http" && !matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1")
-        })
+        && text
+            .trim_start()
+            .to_ascii_lowercase()
+            .starts_with("http://")
+        && !careerbrew_sources::http::parse_url(text)
+            .is_ok_and(|url| matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1"))
 }
 
 /// Drop what was typed or pasted after the hidden line.

@@ -326,18 +326,30 @@ fn a_failed_settings_write_says_where_the_token_is() {
 
 #[test]
 fn a_new_plain_http_address_is_refused_before_the_token() {
-    for args in [
-        &["connect", "jira"][..],
-        &["connect", "jira", "--no-verify"],
+    // The last three do not parse as an address: the prefix alone refuses them.
+    for address in [
+        "http://jira.example.com",
+        "http://you@jira.example.com",
+        "http://jira.example.com?x",
+        "http://jira example.com",
     ] {
-        let home = Home::new(&[]);
-        let mut talk = Talk::start(&home, Path::new(BIN), args);
-        talk.type_in("http://jira.example.com\nyou@example.com\n");
-        let (status, out, _) = talk.end();
-        assert_eq!(status.code(), Some(1), "{out}");
-        assert!(out.contains("connect needs an https:// address"), "{out}");
-        assert!(!out.contains("Paste the jira token"), "{out}");
-        nothing_saved(&home);
+        for args in [
+            &["connect", "jira"][..],
+            &["connect", "jira", "--no-verify"],
+        ] {
+            let home = Home::new(&[]);
+            let mut talk = Talk::start(&home, Path::new(BIN), args);
+            talk.type_in(&format!("{address}\nyou@example.com\n"));
+            let (status, out, _) = talk.end();
+            assert_eq!(status.code(), Some(1), "{address}: {out}");
+            assert!(
+                out.contains("connect needs an https:// address"),
+                "{address}: {out}"
+            );
+            assert!(out.contains("--base-url or --api"), "{address}: {out}");
+            assert!(!out.contains("Paste the jira token"), "{address}: {out}");
+            nothing_saved(&home);
+        }
     }
 }
 
