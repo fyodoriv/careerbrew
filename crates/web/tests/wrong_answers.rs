@@ -74,8 +74,8 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
         ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, None),
         ("/api/tasks/t001/done", r#"{"hours":-3}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":0}"#, Some(400)),
-        // A body that is not an object keeps Python's answer.
-        ("/api/tasks", "[]", None),
+        // A body that is not an object is refused, as in Python.
+        ("/api/tasks", "[]", Some(400)),
     ] {
         assert_eq!(send(&state, "POST", target, body), want, "{target} {body}");
     }
