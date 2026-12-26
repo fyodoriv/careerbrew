@@ -223,7 +223,8 @@ fn address_and_plugin_policy_checks_run_without_connecting() {
     let label = "a".repeat(63);
     let overlong = format!("https://{}", [label.as_str(); 5].join("."));
     for (url, valid) in cases.into_iter().chain([(overlong.as_str(), false)]) {
-        let (code, out, err) = run(&home, &server, &[("CAREERBREW_TELEMETRY_URL", url)], DRY_JSON);
+        let endpoint = ("CAREERBREW_TELEMETRY_URL", url);
+        let (code, out, err) = run(&home, &server, &[endpoint], DRY_JSON);
         assert_eq!(code, 0, "{url}: {out}{err}");
         let preview: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(preview["would_send"], valid, "{url}: {preview}");
@@ -441,19 +442,18 @@ fn install_consent_and_outcome_events_are_one_time() {
     for (first, final_ok) in [("true", true), ("false", false)] {
         let server = collector();
         let home = home("timezone: Etc/UTC\n");
-        let env = [("CAREERBREW_EVENTS", "on")];
         for args in [record(first), record("false")] {
-            assert_eq!(run(&home, &server, &env, &args).0, 0);
+            assert_eq!(run(&home, &server, &[EVENTS_ON], &args).0, 0);
         }
         assert_eq!(state(&home)["install"]["ok"], final_ok);
         let before = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
         assert!(!before.contains("careerbrew.install"));
-        let (code, dry, err) = run(&home, &server, &env, DRY_JSON);
+        let (code, dry, err) = run(&home, &server, &[EVENTS_ON], DRY_JSON);
         assert_eq!(code, 0, "{dry}{err}");
         let preview: Value = serde_json::from_str(&dry).unwrap();
         assert_eq!(preview["body"]["batch"], json!([]));
         assert!(ok(&home, &server, SEND).contains("not answered"));
-        assert_eq!(run(&home, &server, &env, TICK).0, 0);
+        assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
         assert!(server.seen().is_empty());
         for args in [
             &["telemetry", "on"][..],
@@ -462,7 +462,7 @@ fn install_consent_and_outcome_events_are_one_time() {
             &record("false")[..],
             SEND,
         ] {
-            let (code, out, err) = run(&home, &server, &env, args);
+            let (code, out, err) = run(&home, &server, &[EVENTS_ON], args);
             assert_eq!(code, 0, "{args:?}: {out}{err}");
         }
         let sent: Vec<_> = events(&server)
