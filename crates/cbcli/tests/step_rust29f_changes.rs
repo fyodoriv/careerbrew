@@ -1608,3 +1608,61 @@ fn a_note_saved_after_the_plan_reaches_the_day_log() {
     let text = std::fs::read_to_string(&log).unwrap();
     assert!(text.contains("A sample late note"), "{text}");
 }
+
+/// A configured connector runs in the watcher turn: its pull request joins
+/// the evidence, and a connector with no answer records its error.
+#[test]
+fn a_work_turn_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    let found = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
+    for (id, answer) in [
+        ("rust29f-connector", Some(found)),
+        ("rust29f-connector-down", None),
+    ] {
+        let mut h = started(Setup {
+            id,
+            cli: &[ARGS],
+            files: &[PLAIN],
+        });
+        let replies = h.home.join("replies");
+        std::fs::create_dir_all(replies.join("api.github.com")).unwrap();
+        if let Some(answer) = answer {
+            std::fs::write(replies.join("api.github.com/search_issues.json"), answer).unwrap();
+        }
+        with_env(
+            &mut h,
+            "CAREERBREW_HTTP_FIXTURES",
+            replies.to_str().unwrap(),
+        );
+        with_env(&mut h, "CB_SYNTH_ITEM", "synthetic");
+        plant(
+            &h,
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "work/connectors.yaml",
+                    "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n",
+                ),
+            ],
+        );
+        edit_state(&h, |state| {
+            state.insert("state".into(), "on".into());
+        });
+        let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        age_cursors(&h);
+        same_turn(&h, id);
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap_or_default();
+        assert_eq!(
+            saved.contains("Sample connector change"),
+            answer.is_some(),
+            "{id}: {saved}"
+        );
+        let row = if answer.is_some() {
+            "connector.run"
+        } else {
+            "work.collect.error"
+        };
+        assert!(events.contains(row), "{id}: {events}");
+    }
+}
