@@ -266,6 +266,23 @@ impl Ctx<'_> {
         Some(outcome)
     }
 
+    /// Python crashes on a refused installed plugin, because `say` loads every
+    /// plugin for its redaction (#2353). One line names the repair, and
+    /// nothing runs. The line names no plugin: its terms are unknown here.
+    pub(super) fn refused_plugin(&self, command: &str) -> Option<Outcome> {
+        // The manifest reader would create a missing plugins folder.
+        if !self.plugins_present() || !self.root.join("plugins").is_dir() {
+            return None;
+        }
+        let error = careerbrew_setup::plugins::installed().err()?;
+        if !error.message.contains("has an invalid manifest") {
+            return None;
+        }
+        let mut outcome = rust14::cli_error(self, command, "pluginerror", "");
+        outcome.stdout = "error: an installed company plugin has an invalid manifest, so nothing ran (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <its name>`) (breaks US-94)\n".into();
+        Some(outcome)
+    }
+
     /// `python_error` for a `KeyError`: Python prints the message as a
     /// `repr`. None for a text whose `repr` needs escapes.
     pub fn python_key_error(&self, command: &str, message: &str) -> Option<Outcome> {

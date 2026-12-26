@@ -1642,6 +1642,97 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
     }
 }
 
+/// Settings work steps with the optional fields, and both spellings of one
+/// (#2346). No command of a field runs.
+#[test]
+fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
+    strict(NOW);
+    for (label, fields) in [
+        ("cycle", "cycle: touch ran"),
+        ("empty cycle field", "cycle: null"),
+        ("review ask cycle", "review_ask_cycle: touch ran"),
+        ("watch list", "watch: [feed:chat, 'file:a']"),
+        ("watch text", "watch: feed:chat"),
+        ("operator turn", "operatorTurn: true"),
+        ("snake operator turn", "operator_turn: true"),
+        (
+            "camel then snake",
+            "operatorTurn: true, operator_turn: false",
+        ),
+        (
+            "snake then camel",
+            "operator_turn: false, operatorTurn: true",
+        ),
+        ("long then snake", "longRunning: true, long_running: false"),
+        ("snake then long", "long_running: false, longRunning: true"),
+        ("bad cycle and watch", "cycle: 5, watch: [chat]"),
+        ("bad watch", "watch: [chat]"),
+    ] {
+        let text = format!("timezone: Etc/UTC\nwork_steps: [{{step: /one, {fields}}}]\n");
+        let home = prepare_setup(&Setup {
+            id: "work-day-step-fields",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("settings.yaml", &*Box::leak(text.into_boxed_str())),
+            ])),
+        });
+        for argv in [
+            &["day", "check", "--json"][..],
+            &["day", "update", "/one", "--status", "running"][..],
+            &["day", "check"][..],
+        ] {
+            assert_same(&home, argv, true, label);
+        }
+    }
+}
+
+/// Python crashes on a refused installed plugin, so no plan exists to port.
+/// The native program names the repair and writes no record (#2353).
+#[test]
+fn the_day_run_and_day_start_name_the_repair_of_a_refused_plugin() {
+    strict(NOW);
+    for role in ["role: personal\n", "role: corporate\nlabel: synthetic\n"] {
+        let home = prepare_setup(&Setup {
+            id: "work-day-refused-plugin",
+            cli: &[],
+            files: Box::leak(Box::new([
+                (".plaintext", ""),
+                ("machine.yaml", role),
+                (
+                    "plugins.lock.json",
+                    "{\"plugins\": {\"steps-co\": {\"origin\": \"plugin:steps-co\"}}}",
+                ),
+                ("plugins/steps-co/careerbrew-plugin.yaml", "name: BAD\n"),
+            ])),
+        });
+        for argv in [
+            &["day", "run"][..],
+            &["day", "run", "--json"][..],
+            &["day", "start"][..],
+        ] {
+            let records = |mut rows: Vec<String>| {
+                rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
+                rows.sort();
+                rows
+            };
+            let python = observe(&home, argv, &Side::Python);
+            assert_ne!(python.code, Some(0), "{role} {argv:?}: {python:?}");
+            let native = observe(&home, argv, &Side::Native);
+            assert_eq!(native.code, Some(2), "{role} {argv:?}: {native:?}");
+            assert!(
+                native.stdout.contains("careerbrew plugin remove"),
+                "{native:?}"
+            );
+            assert_eq!(
+                records(native.files),
+                records(python.files),
+                "{argv:?} wrote"
+            );
+        }
+    }
+}
+
 /// Negative control: two statuses leave different day files and lines, so
 /// the comparison would see a wrong write.
 #[test]
