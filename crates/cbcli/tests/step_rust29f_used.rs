@@ -789,6 +789,14 @@ fn a_start_with_an_odd_git_source_is_like_python() {
             "sources:\n- {kind: git, path: ~/sample-repo, authors: [5, true, null, sample@example.invalid]}\n",
         ),
         (
+            "rust29f-used-git-map-authors",
+            "sources:\n- {kind: git, path: ~/sample-repo, authors: {sample@example.invalid: yes, other: [1]}}\n",
+        ),
+        (
+            "rust29f-used-git-dated-authors",
+            "sources:\n- {kind: git, path: ~/sample-repo, authors: [2026-01-02, '2026-01-02 10:00:00', 2026-01-02 10:00:00, 1.5, [a], {b: 2}, sample@example.invalid]}\n",
+        ),
+        (
             "rust29f-used-git-zero-authors",
             "sources:\n- {kind: git, path: ~/sample-repo, authors: 0}\n",
         ),
@@ -808,6 +816,31 @@ fn a_start_with_an_odd_git_source_is_like_python() {
         }
     }
     std::fs::remove_dir_all(&relative).unwrap();
+}
+
+/// A repository read through another user's home folder. `daemon` has a home
+/// that every user may pass through on Linux, so the path leads on to `/tmp`.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_reads_a_repository_through_a_users_home_like_python() {
+    strict(NOW);
+    const PLACE: &str = "/tmp/careerbrew-rust29f-user-repo";
+    let _ = std::fs::remove_dir_all(PLACE);
+    let h = odd_git(
+        "rust29f-used-git-user-repo",
+        "sources:\n- {kind: git, path: ~daemon/../../tmp/careerbrew-rust29f-user-repo}\n",
+    );
+    // The same commits, outside the home.
+    crate::common::copy_tree(&h.home.join("sample-repo"), std::path::Path::new(PLACE));
+    same(&h, ARGS, false, "rust29f-used-git-user-repo");
+    let got = observe(&h, ARGS, &Side::Native);
+    assert!(
+        got.files
+            .iter()
+            .any(|line| line.starts_with("work/evidence.jsonl")),
+        "{got:?}"
+    );
+    std::fs::remove_dir_all(PLACE).unwrap();
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.

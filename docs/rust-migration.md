@@ -14228,7 +14228,7 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
 A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
 A `~user` that the machine does not know fails that source.
-`authors` that are a number or a map still use Python.
+`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
 A start or a watcher turn also runs your own GitHub connector natively.
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.

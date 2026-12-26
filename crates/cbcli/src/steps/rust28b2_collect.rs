@@ -238,6 +238,8 @@ struct GitSource {
 enum Authors {
     Listed(Vec<Canon>),
     Text(String),
+    /// A map with entries: Python asks its keys.
+    Keys(Vec<(Canon, Canon)>),
 }
 
 impl Authors {
@@ -250,6 +252,9 @@ impl Authors {
                         .any(|item| matches!(item, Canon::Str(text) if text == email))
             }
             Self::Text(text) => text.contains(email),
+            Self::Keys(pairs) => pairs
+                .iter()
+                .any(|(key, _)| matches!(key, Canon::Str(text) if text == email)),
         }
     }
 
@@ -258,6 +263,7 @@ impl Authors {
         match self {
             Self::Listed(items) => Canon::List(items.clone()),
             Self::Text(text) => Canon::Str(text.clone()),
+            Self::Keys(pairs) => Canon::Map(pairs.clone()),
         }
     }
 }
@@ -486,7 +492,8 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
 }
 
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
-/// for no path text, or authors that Python cannot ask (a number, a map).
+/// for no path text, or authors that Python cannot ask (a number, a date).
+/// A map with a key that is not text stops later, at the cache name.
 fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
@@ -525,16 +532,8 @@ fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
         Some(Canon::Map(pairs)) if pairs.is_empty() => Authors::Listed(Vec::new()),
         Some(Canon::Str(text)) if text.is_empty() => Authors::Listed(Vec::new()),
         Some(Canon::Str(text)) => Authors::Text(text.clone()),
-        Some(Canon::List(items))
-            if items.iter().all(|item| {
-                matches!(
-                    item,
-                    Canon::Str(_) | Canon::Int(_) | Canon::Bool(_) | Canon::Null
-                )
-            }) =>
-        {
-            Authors::Listed(items.clone())
-        }
+        Some(Canon::List(items)) => Authors::Listed(items.clone()),
+        Some(Canon::Map(pairs)) => Authors::Keys(pairs.clone()),
         Some(_) => return None,
     };
     Some(GitSource {
