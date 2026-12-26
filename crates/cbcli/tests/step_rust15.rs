@@ -2028,7 +2028,8 @@ fn wave_nine_reads_used_project_and_command_records() {
             "/careerbrew",
             "q",
             "--recheck",
-            "true",
+            // The replay's PATH has no `true`.
+            "/usr/bin/true",
         ]],
         files: PLAIN,
     });
@@ -3013,7 +3014,10 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
         });
         let args = ["day", command];
         match stop {
-            Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
+            Some(code) => {
+                let python = control(&home, &args);
+                assert_stopped_like(&home, &args, code, rel, rel, python);
+            }
             None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
         }
     }
