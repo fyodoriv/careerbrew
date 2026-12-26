@@ -8,6 +8,7 @@ use careerbrew_workexec::watch;
 use port_home::Home;
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 const DAY: &str = "2026-10-27T09:00:00+00:00";
 const NEXT: &str = "2026-10-28T09:00:00+00:00";
@@ -112,6 +113,16 @@ fn make_legacy(h: &Home) {
     save(h, &state);
 }
 
+/// The library reads its data folder from this process. One lock keeps the
+/// tests that call it apart.
+fn in_process(h: &Home) -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let guard = LOCK.lock().unwrap_or_else(|held| held.into_inner());
+    std::env::set_var("CAREERBREW_HOME", &h.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", h.base.join("backup.key"));
+    guard
+}
+
 /// An installed made-up plugin lets an agent read business text.
 fn let_business(h: &Home) {
     let at = "2026-10-01T09:00:00+00:00";
@@ -177,7 +188,7 @@ fn a_restricted_open_prints_no_handoff() {
         shown.get("brief").is_none() && !out.contains(CANARY),
         "{out}"
     );
-    let lines = events(&h.data.join("events"), "work.session");
+    let lines = events(&h.data.join("logs"), "work.session");
     assert!(!lines.is_empty() && lines.iter().all(|l| !l.contains(CANARY)));
 }
 
@@ -196,7 +207,7 @@ fn a_session_adds_one_loop_event_without_its_names() {
         ];
         assert_eq!(h.run_with(DAY, &on, &args).0, 0);
     }
-    let added = events(&h.data.join("events"), "workday.loop");
+    let added = events(&h.data.join("logs"), "workday.loop");
     assert_eq!(added.len(), 1, "{added:?}");
     assert!(added[0].contains("added"));
     assert!(!added[0].contains("synthetic-session") && !added[0].contains("billing"));
@@ -444,6 +455,7 @@ fn a_late_stop_leaves_the_new_session_that_reuses_the_id() {
         .to_owned();
     finish(&h, DAY, "same-id", "SYNTHETIC-HANDOFF");
     open(&h, DAY, "billing", "same-id");
+    let _library = in_process(&h);
     watch::stop(&h.data, "same-id", &old, true).unwrap();
     assert_eq!(running(&h), ["same-id"]);
 }
@@ -453,23 +465,24 @@ fn a_recreated_project_starts_with_nothing() {
     for quieted in [false, true] {
         let h = home();
         prior(&h, DAY);
-        let mut now = NEXT;
+        let mut back = NEXT;
         if quieted {
             quiet(&h, DAY, "2026-10-28");
             open(&h, NEXT, "billing", "resumed");
             finish(&h, NEXT, "resumed", "SYNTHETIC-OLD-PROJECT");
-            now = "2026-10-29T09:00:00+00:00";
+            back = "2026-10-29T09:00:00+00:00";
         }
+        // The project commands take no pinned day past 28.
         let old = saved(&h, "quiet_generation");
         let identity = saved(&h, "incarnation_id");
-        h.ok(now, &["work", "project", "remove", "billing", "--yes"]);
-        h.ok(now, &["work", "project", "add", "billing"]);
+        h.ok(NEXT, &["work", "project", "remove", "billing", "--yes"]);
+        h.ok(NEXT, &["work", "project", "add", "billing"]);
         assert_ne!(saved(&h, "incarnation_id"), identity);
         if quieted {
             quiet(&h, NEXT, "2026-10-29");
             assert_ne!(saved(&h, "quiet_generation"), old);
         }
-        open(&h, now, "billing", "new-project-session");
+        open(&h, back, "billing", "new-project-session");
         assert_eq!(brief(&h, "new-project-session"), "", "{quieted}");
     }
 }
@@ -575,11 +588,10 @@ fn a_refused_open_saves_no_project_identity() {
 
 /// The library the command calls refuses the store and writes nothing.
 fn refuses_open(h: &Home, project: &str, id: &str) {
+    let _library = in_process(h);
     let before = h.read("work/sessions.json");
-    assert!(
-        sessions::open_session_with_loop(&h.data, project, id).is_err(),
-        "{before}"
-    );
+    let error = sessions::open_session_with_loop(&h.data, project, id).unwrap_err();
+    assert!(error.message.starts_with("saved "), "{}", error.message);
     assert_eq!(h.read("work/sessions.json"), before);
 }
 
@@ -625,13 +637,20 @@ fn a_damaged_store_stops_the_day_end() {
     let none = json!({"sessions": [], "claims": []}).to_string();
     let empty = json!({"loops": []}).to_string();
     let rows = |row: Value| json!({"sessions": [row], "claims": []}).to_string();
+    // The same call ends a healthy store.
+    let h = home();
+    h.write("work/sessions.json", &none);
+    h.write("day/loops.json", &empty);
+    let library = in_process(&h);
+    watch::end_loops(&h.data).unwrap();
+    drop(library);
     for (sessions, loops) in [
         (
             rows(json!({"id": "bad", "ended": "garbage"})),
             empty.clone(),
         ),
         (rows(complete), empty.clone()),
-        ("{".to_owned(), empty),
+        ("{".to_owned(), empty.clone()),
         (none.clone(), "[\"synthetic\"]".to_owned()),
         (
             none.clone(),
@@ -642,6 +661,7 @@ fn a_damaged_store_stops_the_day_end() {
         let h = home();
         h.write("work/sessions.json", &sessions);
         h.write("day/loops.json", &loops);
+        let _library = in_process(&h);
         assert!(watch::end_loops(&h.data).is_err(), "{sessions} {loops}");
         assert_eq!(h.read("work/sessions.json"), sessions);
         assert_eq!(h.read("day/loops.json"), loops);
@@ -660,7 +680,9 @@ fn a_damaged_loop_store_keeps_the_session_and_its_claim() {
     h.ok("", &["work", "session", "handoff", "first", CANARY]);
     h.write("day/loops.json", "[\"synthetic\"]");
     let before = h.read("work/sessions.json");
-    assert!(sessions::end(&h.data, "first", false).is_err());
+    let _library = in_process(&h);
+    let error = sessions::end(&h.data, "first", false).unwrap_err();
+    assert!(error.message.contains("loop records"), "{}", error.message);
     assert_eq!(h.read("work/sessions.json"), before);
     assert_eq!(h.read("day/loops.json"), "[\"synthetic\"]");
 }
