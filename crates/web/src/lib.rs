@@ -19,6 +19,7 @@ pub mod mime;
 pub mod plan_views;
 pub mod pm_send;
 mod profession;
+pub use profession::SOURCE_READER;
 pub mod refusal;
 /// `careerbrew jobs profession`, for the command line.
 pub use profession::cli as profession_cli;

@@ -655,27 +655,29 @@ fn a_normal_install_still_runs_these_through_uv() {
     );
 }
 
-/// The count for "no command needs Python" (#1236): the plain start on a clean
-/// home refuses while the `machine.yaml` that the install wrote is there
-/// (#2488). Without that file it runs, with no Python. When the refusal is
-/// fixed, keep only the second half. The web app is left out: the test would
-/// leave its server running.
+/// The count for "no command needs Python" (#1236): a start on a clean home
+/// runs with no Python, with the `machine.yaml` that the install wrote there
+/// (#2488). The second start takes the refresh. A file that is not a mapping
+/// still refuses, because Python stops on it. The web app and the watcher are
+/// left out: the test would leave them running.
 #[test]
-fn a_start_on_a_clean_home_refuses_only_for_the_machine_file() {
+fn a_start_on_a_clean_home_runs_no_python() {
     if triple().is_none() {
         return;
     }
     let machine = machine();
     machine.install();
-    let args = ["start", "--no-web", "--no-watch", "--no-refresh"];
+    let file = machine.checkout.join("private/machine.yaml");
+    assert!(file.is_file());
+    machine.careerbrew(&["start", "--no-web", "--no-watch", "--no-refresh"]);
+    machine.careerbrew(&["start", "--no-web", "--no-watch"]);
+    std::fs::write(&file, "- personal\n").unwrap();
     let done = machine
         .command(machine.launcher())
-        .args(args)
+        .args(["start", "--no-web", "--no-watch", "--no-refresh"])
         .output()
         .unwrap();
     assert_eq!(done.status.code(), Some(64), "{}", text(&done));
-    std::fs::remove_file(machine.checkout.join("private/machine.yaml")).unwrap();
-    machine.careerbrew(&args);
     let calls = machine.home.join("python-calls");
     assert!(
         !calls.exists(),

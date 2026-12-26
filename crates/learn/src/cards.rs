@@ -435,16 +435,31 @@ pub fn review_queue(root: &Path, folder: &Path, at: DateTime<FixedOffset>) -> Re
     ))
 }
 
+/// How many of these cards are due: reviewed, not suspended, and past `due`.
+fn due_among<'a>(
+    root: &Path,
+    folder: &Path,
+    ids: impl Iterator<Item = &'a String>,
+    at: DateTime<FixedOffset>,
+) -> Result<u64> {
+    let states = states(root, folder)?;
+    let suspended = suspended(root, folder)?;
+    Ok(ids
+        .filter(|id| {
+            !suspended.contains(*id) && states.get(*id).is_some_and(|state| state.due <= at)
+        })
+        .count() as u64)
+}
+
+/// The cards among `ids` that are due now, and now as a saved `due` text.
+pub fn due_now(root: &Path, folder: &Path, ids: &BTreeSet<String>) -> Result<(u64, String)> {
+    let at = now();
+    Ok((due_among(root, folder, ids.iter(), at)?, stamp_at(at)))
+}
+
 pub fn stats(root: &Path, folder: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
     let cards = all_cards(root, folder)?;
-    let all_states = states(root, folder)?;
-    let suspended = suspended(root, folder)?;
-    let due_now = cards
-        .keys()
-        .filter(|id| {
-            !suspended.contains(*id) && all_states.get(*id).is_some_and(|state| state.due <= at)
-        })
-        .count() as u64;
+    let due_now = due_among(root, folder, cards.keys(), at)?;
     let since = stamp_at(at - Duration::days(7));
     let week = reviews(root, folder)?
         .into_iter()
