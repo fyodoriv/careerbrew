@@ -21,7 +21,7 @@ mod num_like {
             Canon::Bool(v) => Some(i64::from(*v)),
             Canon::Int(v) => v.to_string().parse().ok(),
             Canon::Float(v) if v.is_finite() => Some(v.trunc() as i64),
-            Canon::Str(v) => super::py_int(v),
+            Canon::Str(v) => super::py_int(&super::ascii_digits(v)),
             _ => None,
         }
     }
@@ -77,8 +77,8 @@ pub fn token_days(ctx: &Context) -> i64 {
 }
 
 /// `str(_token_days())`, for the line `web rotate-token` prints. Python's
-/// numbers have no size limit, so this is text. None where Rust cannot say
-/// what Python prints: digits outside ASCII, or infinity.
+/// numbers have no size limit, so this is text. None for infinity, where
+/// Python raises.
 pub fn token_days_text(ctx: &Context) -> Option<String> {
     let saved = settings(ctx);
     let default = DEFAULT_TOKEN_DAYS.to_string();
@@ -87,8 +87,9 @@ pub fn token_days_text(ctx: &Context) -> Option<String> {
         Some(Canon::Int(v)) => at_least_one(&v.to_string()),
         Some(Canon::Float(v)) if v.is_infinite() => return None,
         Some(Canon::Float(v)) if !v.is_nan() => at_least_one(&format!("{:.0}", v.trunc())),
-        Some(Canon::Str(v)) if !v.is_ascii() => return None,
-        Some(Canon::Str(v)) => py_int_digits(v).map_or(default, |v| at_least_one(&v)),
+        Some(Canon::Str(v)) => {
+            py_int_digits(&ascii_digits(v)).map_or(default, |v| at_least_one(&v))
+        }
         _ => default,
     })
 }
@@ -103,7 +104,22 @@ fn at_least_one(number: &str) -> String {
     }
 }
 
-/// Python `int(text)` for ASCII text of any size, as decimal text with its
+/// `text` as `int()` reads it: whitespace stripped, and each Unicode decimal
+/// digit written in ASCII.
+fn ascii_digits(text: &str) -> String {
+    use careerbrew_policy::text::decimal_value;
+    // Not Python's `str.strip`: `int()` refuses \x1c to \x1f, and `trim` keeps them.
+    text.trim()
+        .chars()
+        .map(|c| {
+            decimal_value(c)
+                .and_then(|v| char::from_digit(v, 10))
+                .unwrap_or(c)
+        })
+        .collect()
+}
+
+/// Python `int(text)` for text of any size, as decimal text with its
 /// sign. None where Python raises ValueError: bad syntax, or more than 4300
 /// digits.
 fn py_int_digits(text: &str) -> Option<String> {
@@ -241,6 +257,18 @@ pub fn expires(ctx: &Context, created: DateTime<FixedOffset>) -> DateTime<FixedO
     created + Duration::days(token_days(ctx))
 }
 
+/// The name of the `OSError` class Python raises for `kind`.
+pub fn os_error_name(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::PermissionDenied => "PermissionError",
+        ErrorKind::IsADirectory => "IsADirectoryError",
+        ErrorKind::NotADirectory => "NotADirectoryError",
+        ErrorKind::NotFound => "FileNotFoundError",
+        _ => "OSError",
+    }
+}
+
 /// `TokenSource`: a pinned token never changes or expires; otherwise the file
 /// is read again whenever its inode, size or mtime changes.
 /// Lifecycle: server-instance scope, owned by one `Server`.
@@ -261,6 +289,28 @@ impl TokenSource {
             pinned: pinned.unwrap_or_default(),
             cached: Mutex::new((None, None)),
         }
+    }
+
+    /// The Python exception name of a token file that cannot be read, or of a
+    /// token age Python cannot count. A missing file is no fault, and a pinned
+    /// token reads neither.
+    pub fn fault(&self, ctx: &Context) -> Option<&'static str> {
+        if !self.pinned.is_empty() {
+            return None;
+        }
+        if token_days_text(ctx).is_none() {
+            return Some("OverflowError");
+        }
+        let path = web_token_path(&ctx.root);
+        let failed = match std::fs::metadata(&path) {
+            Ok(found) if found.is_dir() => return Some("IsADirectoryError"),
+            Ok(found) if found.is_file() => std::fs::File::open(&path).err(),
+            Ok(_) => None,
+            Err(error) => Some(error),
+        };
+        failed
+            .filter(|error| error.kind() != std::io::ErrorKind::NotFound)
+            .map(|error| os_error_name(error.kind()))
     }
 
     pub fn current(&self, ctx: &Context) -> (String, Option<DateTime<FixedOffset>>) {
