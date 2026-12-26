@@ -9,6 +9,7 @@ scripts/doctor.sh,rust-27,"uv run --quiet python -c ""import careerbrew, fsrs, c
 scripts/doctor.sh,rust-27,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync"""
 scripts/doctor.sh,rust-27,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)"""
 scripts/e2e.sh,rust-27,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true"
+scripts/step-oracle.sh,rust-23,"""$SCRATCH/reference/.venv/bin/python"" -I ""$SCRATCH/reference/evals/run.py"" > ""$SCRATCH/report-$pass"" || {"
 src/careerbrew/day/watch.py,rust-17,"args = cmd.split() if cmd else [sys.executable, ""-c"", check, str(code_dir())]"
 src/careerbrew/day/watch.py,rust-17,"subprocess.run([""osascript"", *script, msg], check=False, capture_output=True, timeout=10)"
 src/careerbrew/tutor/exercises.py,rust-22,"[sys.executable, ""-I"", ""-c"", HARNESS],"

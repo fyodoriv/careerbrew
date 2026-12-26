@@ -5674,7 +5674,7 @@ checks how often unchanged YAML files are parsed.
   bar stays as it is.
 - **Component pre-registration (2026-11-27):** base `feat/rust-20-component`
   (PR 232). The new crate `crates/voice` builds the bin `voice-component`.
-  The Python oracle `tests/oracles/rust23.py` runs the real `models.py`,
+  The pinned oracle `f4a32505:tests/oracles/rust23.py` runs the real `models.py`,
   `judge.py`, `tutor/voice.py` and `cmd_drill_speak` code in 10 cases:
   `routes-config`, `allowed-routes`, `complete-routing`, `judge-text`,
   `judge-cache`, `http-transports`, `labels`, `agreement-run`,

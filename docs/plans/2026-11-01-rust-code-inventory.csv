@@ -206,7 +206,6 @@ src/careerbrew/goals.py,port,rust-21,Runtime capability; tests port with the cap
 src/careerbrew/interview.py,port,rust-19,Runtime capability; tests port with the capability
 src/careerbrew/jobs/__init__.py,port,rust-19,Runtime capability; tests port with the capability
 src/careerbrew/jobs/strategy.py,port,rust-19,Runtime capability; tests port with the capability
-src/careerbrew/judge.py,port,rust-23,Runtime capability; tests port with the capability
 src/careerbrew/learn/__init__.py,port,rust-12,Runtime capability; tests port with the capability
 src/careerbrew/learn/project.py,port,rust-12,Runtime capability; tests port with the capability
 src/careerbrew/learn/replay.py,port,rust-12,Runtime capability; tests port with the capability
