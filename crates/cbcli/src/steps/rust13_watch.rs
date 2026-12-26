@@ -477,8 +477,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>, keys: &[&str]) -> Opt
     };
     inbox.merged(ctx, store, &dry)?;
     if let Some(config) = &jira {
-        inbox.tickets = Some(Tickets {
-            search: TicketSearch::check(config)?,
+        // `Some(None)`: Python gets no ticket from this source.
+        inbox.tickets = TicketSearch::check(ctx, config)?.map(|search| Tickets {
+            search,
             tracked: tracked.join(" "),
             at: tickets_at,
         });

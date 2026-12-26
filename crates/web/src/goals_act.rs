@@ -7,7 +7,8 @@
 //! - a body that does not hold exactly one of `long_term`, `upcoming` and
 //!   `queue`, or a value of an unexpected type;
 //! - a change Python refuses (a bad kind, title, date or minutes, two equal
-//!   titles, a job-hunt goal on a corporate machine);
+//!   titles). A job-hunt goal on a corporate machine is refused here, with
+//!   Python's sentence;
 //! - an interview goal that names a company (its loop stays in Python);
 //! - a home whose day plan this port cannot build: a plugin, projects, a
 //!   calendar, an Outlook source, a setting that is not listed here, or a
@@ -572,6 +573,10 @@ fn set_queue(
     now: &DateTime<FixedOffset>,
 ) -> Option<Answer> {
     let rows = kept_dates(queue, &data.queue);
+    if job_hunt_on_work_machine(ctx, teacher, &rows) {
+        let text = format!("bad request: {}", goals::CORPORATE_JOB_HUNT);
+        return Some(Err((400, text)));
+    }
     apply_queue(
         ctx,
         teacher,
@@ -585,6 +590,31 @@ fn set_queue(
             Some(json::obj(fields))
         },
     )
+}
+
+/// True when Python refuses this queue for its job-hunt goal: every goal
+/// reads, the titles differ, and the role is corporate. Nothing is written.
+fn job_hunt_on_work_machine(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    queue: &[Value],
+) -> bool {
+    if !matches!(ctx.role(), Ok(careerbrew_vault::sync::Role::Corporate)) {
+        return false;
+    }
+    let Some(rows) = queue
+        .iter()
+        .map(|goal| clean(teacher, goal).map(Canon::Map))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let mut titles = HashSet::new();
+    rows.iter().all(|row| {
+        text_of(row, "title").is_some_and(|title| titles.insert(careerbrew_tutor::casefold(title)))
+    }) && rows
+        .iter()
+        .any(|row| text_of(row, "kind").is_some_and(|kind| goals::JOB_HUNT_KINDS.contains(&kind)))
 }
 
 // A legacy writer may have saved another list during validation.

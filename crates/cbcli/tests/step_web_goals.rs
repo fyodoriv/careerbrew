@@ -419,8 +419,20 @@ fn goal_saves_match_the_python_handler() {
     forwards(&filled, &[UP_KNOWN_COMPANY]);
     std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
 
+    // A job-hunt goal on a work machine gets Python's refusal, and no write.
+    for request in [UP_SEARCH, UP_INTERVIEW] {
+        restore(&corporate);
+        let goals = std::fs::read(corporate.data.join("goals.yaml")).ok();
+        let (status, answer) =
+            native_post(&corporate, "UTC", GOALS, request).expect("refusal handed over");
+        assert_eq!(status, 400, "{answer}");
+        assert!(
+            answer.contains("Set them on your personal machine"),
+            "{answer}"
+        );
+        assert_eq!(std::fs::read(corporate.data.join("goals.yaml")).ok(), goals);
+    }
     // Python must answer these, so the front writes nothing first.
-    forwards(&corporate, &[UP_SEARCH, UP_INTERVIEW]);
     forwards(
         &filled,
         &[
