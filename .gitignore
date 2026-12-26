@@ -717,6 +717,9 @@ __pycache__/
 !/xtask/src/replay/rust21.rs
 !/xtask/tests/deployment_doctor.rs
 !/xtask/tests/portable_hooks.rs
+!/xtask/tests/portable_hooks/
+/xtask/tests/portable_hooks/*
+!/xtask/tests/portable_hooks/native.rs
 !/xtask/tests/live_health_fixture.rs
 !/xtask/tests/pm_cut_seed_app.rs
 !/xtask/tests/unit_isolation.rs
