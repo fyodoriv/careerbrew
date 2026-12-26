@@ -1013,25 +1013,28 @@ fn the_agentfile_line_starts_what_the_checkout_has() {
     std::fs::remove_file(bin.join("careerbrew")).unwrap();
     let said = String::from_utf8(run().stderr).unwrap();
     assert!(said.contains("launcher was not found"), "{said}");
-    assert!(!said.contains("/scripts/"), "{said}");
+    assert!(
+        said.contains("scripts/install-launcher.sh --native"),
+        "{said}"
+    );
     std::fs::write(bin.join("careerbrew"), launcher).unwrap();
     std::fs::set_permissions(
         bin.join("careerbrew"),
         std::fs::Permissions::from_mode(0o755),
     )
     .unwrap();
-    // No program yet: the Python server, while its module exists.
-    script(&bin.join("uv"), "echo \"python $*\"");
+    // Even an installed legacy server must not answer for a missing or old build.
+    script(&bin.join("uv"), "echo unexpected");
     std::fs::write(repo.join("src/careerbrew/linkedin_mcp.py"), "").unwrap();
-    let said = String::from_utf8(run().stdout).unwrap();
-    assert!(
-        said.contains("-P -m careerbrew.linkedin_mcp serve"),
-        "{said}"
-    );
-    // A build from before this command: the Python server still.
-    script(&built.join("careerbrew-native"), "exit 64");
-    let said = String::from_utf8(run().stdout).unwrap();
-    assert!(said.contains("-m careerbrew.linkedin_mcp serve"), "{said}");
+    for old in [false, true] {
+        if old {
+            script(&built.join("careerbrew-native"), "exit 64");
+        }
+        let output = run();
+        assert_eq!(output.status.code(), Some(127));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("scripts/build-native.sh"));
+    }
     // Built: the program.
     script(
         &built.join("careerbrew-native"),
