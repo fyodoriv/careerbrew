@@ -2419,7 +2419,7 @@ fn open_stops_only_the_process_that_holds_the_answering_address() {
         std::fs::write(&web, &state).unwrap();
         let (code, said, errors) = opened(&h, &browser);
         assert_eq!(code, Some(0), "{id}: {said}{errors}");
-        let link = format!("http://127.0.0.1:{port}/#token=synthetic-rust-token-0123456789");
+        let link = format!("http://127.0.0.1:{port}/#/today&token=synthetic-rust-token-0123456789");
         assert_eq!(lines(&browser.1), [link], "{id}");
         assert!(answering.0.try_wait().unwrap().is_none(), "{id}");
         assert!(stale.0.try_wait().unwrap().is_none(), "{id}");
@@ -2445,7 +2445,8 @@ until ($gone) {
     close $c;
 }
 close $s;
-sleep 600;
+# The trial and the real start each signal once: a signal ends one sleep.
+sleep 600 while 1;
 "#;
 
 /// The old server gives up the address while the new one is tried: it gets no

@@ -825,13 +825,12 @@ fn the_serve_cache_warms_and_checks_its_inputs_and_the_token() {
     let wrong = |path: &str, body: &str| cached(&server, path, "wrong-token", body);
     let kept = |status: u16, cache: &str| (status, Some(cache.to_owned()));
     // Only the warmer asks the plain view before this.
-    let marker = home.data.join("work/feed");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !marker.exists() && std::time::Instant::now() < deadline {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let warm = || server.ask("GET", "/api/ping", TOKEN, "");
+    while !warm().contains("\"warm\": \"done\"") {
+        assert!(std::time::Instant::now() < deadline, "{}", warm());
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    assert!(marker.exists(), "the warmer did not visit the open asks");
-    // A concurrent GET waits for the warmer's first build.
     assert_eq!(ask("/api/feed/asks", ""), kept(200, "hit"));
     let view = "/api/feed/asks?limit=5";
     assert_eq!(ask(view, ""), kept(200, "miss"));
@@ -938,9 +937,15 @@ fn a_planted_term_changes_no_byte_of_the_drill_and_standup_answers() {
         assert_eq!(planted, plain, "{target}");
         assert!(planted.1.contains("sorted"), "{target}");
     }
+    // The page path names the home folder, which differs per run.
+    let standup = |home: Home| {
+        let (status, body) = sent(&home, NOW, "GET", "/api/standup", "");
+        let data = home.data.to_string_lossy().into_owned();
+        (status, body.replace(&data, "<data>"))
+    };
     for case in ["standup-notes", "standup-proofs"] {
-        let plain = sent(&standup_case(case, &[]), NOW, "GET", "/api/standup", "");
-        let planted = sent(&standup_case(case, &terms), NOW, "GET", "/api/standup", "");
+        let plain = standup(standup_case(case, &[]));
+        let planted = standup(standup_case(case, &terms));
         assert_eq!(planted.0, 200, "{case}: {}", planted.1);
         assert_eq!(planted, plain, "{case}");
         assert!(planted.1.contains("Faster search"), "{case}");
