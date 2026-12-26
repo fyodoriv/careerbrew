@@ -274,6 +274,32 @@
       },
       "served": true,
       "start": "510d38c603502f57c0f9c3be46142b3bed94483f55f37011f4276388a6463fc5"
+    },
+    "stored_projects_and_goals_match_the_python_report#8": {
+      "args": [
+        "checkup"
+      ],
+      "label": "a synced memory source",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"refresh\";count\": 0;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 197 73c5f860abbc9f98"
+        ],
+        "stdout": "FAIL  project sources fresh (1 stale; stalest: sample memory notes.md; refreshed 0, proposed 0 new source(s))  -> read it, then careerbrew work project check sample notes.md\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 9/11 passed\n"
+      },
+      "served": true,
+      "start": "0497bc90627dcea1076060862fec67af54fd6cb18e3aa2758e7d969dcf36cc58"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

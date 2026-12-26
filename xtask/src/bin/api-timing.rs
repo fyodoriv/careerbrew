@@ -208,6 +208,8 @@ impl Seed {
             "LC_ALL",
             "CAREERBREW_E2E_WEB_SERVER",
             "CAREERBREW_WEB_BIN",
+            "CAREERBREW_WEB_SEED_BIN",
+            "CI",
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);

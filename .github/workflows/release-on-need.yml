@@ -18,6 +18,9 @@ name: release-on-need
 # every action pinned to a 40-character commit SHA. `CI` and `public-readiness` are
 # separate workflows, so either completing on `main` re-checks the gate: whichever
 # finishes last can release.
+#
+# After this run published a release, it starts `release-program.yml`, which adds the ready program
+# to the release (#2251).
 
 on:
   workflow_run:
@@ -48,7 +51,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      actions: read
+      # write: the last step starts release-program.yml.
+      actions: write
       checks: read
       contents: write
     steps:
@@ -120,6 +124,7 @@ jobs:
           gitleaks stdin --no-banner --redact --ignore-gitleaks-allow < "$NOTES"
 
       - name: Publish the annotated tag and GitHub Release
+        id: publish
         if: steps.plan.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -151,4 +156,12 @@ jobs:
               exit 1
             fi
           fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
           echo "release-on-need: published $TAG at $SHA"
+
+      - name: Start the build of the ready programs
+        if: steps.publish.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh workflow run release-program.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG"
