@@ -607,3 +607,43 @@ fn an_unclear_update_after_a_skipped_workday_changes_no_old_promise() {
         }
     }
 }
+
+/// The child of the next test: a save whose text is over the file size limit.
+/// Without `CB389_ROOT` it does nothing.
+#[test]
+fn child_save_under_a_size_limit() {
+    let Some(root) = std::env::var_os("CB389_ROOT") else {
+        return;
+    };
+    let d: Value = serde_json::from_str(HISTORIES).unwrap();
+    let body = format!("{}\n{}", text(&d["O02"]["sent"]), "x".repeat(20_000));
+    let day = text(&d["next_day"]);
+    let receipt = Some(&d["next_receipt"]);
+    save_to(Path::new(&root), day, &body, receipt, &ProsePromises).unwrap();
+}
+
+#[test]
+fn a_failed_write_of_the_sent_text_retires_the_old_proposal() {
+    let (fx, original) = setup();
+    fx.next("O01");
+    let old = fx.id(&original);
+    let day = text(&fx.d["next_day"]).to_owned();
+    let sent = fx.root.join(pm_learn::sent_relative(&day));
+    let before = std::fs::read(&sent).unwrap();
+    // `ulimit -f` counts blocks of 512 or 1024 bytes: the long text does not
+    // fit, and the small files before it do.
+    let limited = r#"ulimit -c 0; ulimit -f 16; exec "$0" --exact child_save_under_a_size_limit"#;
+    let done = std::process::Command::new("/bin/sh")
+        .args(["-c", limited])
+        .arg(std::env::current_exe().unwrap())
+        .env("CB389_ROOT", &fx.root)
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "the write did not fail: {done:?}");
+    assert_eq!(std::fs::read(&sent).unwrap(), before);
+    assert!(fx.outcomes().iter().all(|row| row["id"] != old.as_str()));
+    stale(&fx.root, &old);
+    assert!(fx.record(&original)["promise"].get("closed").is_none());
+    fx.next("O02");
+    assert_eq!(fx.row(&original)["state"], "moved");
+}
