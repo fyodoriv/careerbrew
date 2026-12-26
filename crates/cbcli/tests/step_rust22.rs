@@ -2,7 +2,10 @@
 //! the served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{strict, Setup};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
@@ -85,25 +88,30 @@ const PARTIAL: &str = concat!(
     "- id: 42\n",
 );
 
-/// Every required field, with a solution that does not parse.
-const FULL: &str = concat!(
-    "id: broken-ref\n",
-    "order: 1\n",
-    "pattern: arrays and hashing\n",
-    "difficulty: easy\n",
-    "title: Broken\n",
-    "statement: s\n",
-    "function: f\n",
-    "signature: 'def f(x):'\n",
-    "tests:\n",
-    "  - {args: [1], expected: 1}\n",
-    "solution: 'def f(x) return'\n",
-    "hints: [a, b]\n",
-    "lesson: l\n",
-);
-
 fn data_path(home: &common::Home, rel: &str) -> String {
     home.data.join(rel).display().to_string()
+}
+
+// Incomplete rows never execute a solution. Runner discovery requires
+// execute permission. The marker has no executable format.
+fn validation_home(setup: &Setup) -> common::Home {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut home = prepare_setup(setup);
+    let checkout = home._dir.path().join("validator");
+    let interpreter = checkout.join(".venv/bin/python");
+    std::fs::create_dir_all(interpreter.parent().unwrap()).unwrap();
+    std::fs::write(&interpreter, "discovery only").unwrap();
+    std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+    home.oracle_inputs.push(interpreter);
+    common::with_env(
+        &mut home,
+        "CAREERBREW_NATIVE_REPO",
+        checkout.to_str().unwrap(),
+    );
+    let catalog = common::repo().join("knowledge/exercises");
+    common::with_env(&mut home, "CAREERBREW_EXERCISES", catalog.to_str().unwrap());
+    home
 }
 
 #[test]
@@ -118,11 +126,10 @@ fn exercises_check_matches_python() {
             ("rows.yaml", PARTIAL),
             ("one.yaml", "id: lonely\nlesson: l\n"),
             ("empty-list.yaml", "[]\n"),
-            ("full.yaml", FULL),
             ("scalar.yaml", "just text\n"),
         ],
     };
-    let home = prepare_setup(&setup);
+    let home = validation_home(&setup);
     for rel in ["rows.yaml", "one.yaml", "empty-list.yaml"] {
         let path = data_path(&home, rel);
         assert_same(
@@ -145,9 +152,6 @@ fn exercises_check_matches_python() {
         true,
         "exercises.check missing relative file",
     );
-    // A full row runs its reference solution in a child.
-    let full = data_path(&home, "full.yaml");
-    assert_same(&home, &["exercises", "check", &full], true, "full row");
     // Negative control: a row Python cannot read as a mapping.
     let scalar = data_path(&home, "scalar.yaml");
     assert!(
@@ -168,7 +172,7 @@ fn exercises_check_matches_python() {
 
 /// A home whose catalog is the small fixture one, for both sides.
 fn practice_home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> common::Home {
-    let mut home = prepare_setup(&Setup {
+    let mut home = validation_home(&Setup {
         id,
         cli: &[],
         files,
@@ -178,54 +182,10 @@ fn practice_home(id: &'static str, files: &'static [(&'static str, &'static str)
         ("CAREERBREW_HTTP_FIXTURES", "tests/fixtures/http"),
     ] {
         let dir = common::repo().join(dir).display().to_string();
+        home.oracle_inputs.push(std::path::PathBuf::from(&dir));
         home.env.push((key.to_owned(), dir));
     }
     home
-}
-
-#[test]
-fn a_known_exercise_runs_and_records_as_python() {
-    strict(NOW);
-    let home = practice_home(
-        "exercises-run",
-        &[
-            PLAIN,
-            (
-                "good.py",
-                "def contains_duplicate(nums):\r\n    return len(set(nums)) != len(nums)\r\n",
-            ),
-            (
-                "bad.py",
-                "def contains_duplicate(nums):\n    return False\n",
-            ),
-        ],
-    );
-    for (file, label) in [
-        ("bad.py", "fails"),
-        ("bad.py", "fails again"),
-        ("good.py", "passes"),
-    ] {
-        let answer = data_path(&home, file);
-        assert_same(
-            &home,
-            &[
-                "exercises",
-                "submit",
-                "contains-duplicate",
-                &answer,
-                "--seconds",
-                "60",
-            ],
-            true,
-            label,
-        );
-    }
-    assert_same(
-        &home,
-        &["exercises", "check"],
-        true,
-        "exercises.check catalog",
-    );
 }
 
 #[test]
@@ -424,7 +384,7 @@ fn exercises_submit_matches_python() {
 #[test]
 fn exercise_outputs_with_matching_terms() {
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let h = validation_home(&Setup {
         id: "exercise-matching-terms",
         cli: &[],
         files: &[
@@ -455,7 +415,7 @@ fn exercise_outputs_with_matching_terms() {
 #[test]
 fn exercises_use_plugin_terms() {
     strict(NOW);
-    let h = prepare_setup(&Setup {
+    let h = validation_home(&Setup {
         id: "exercises-plugin-terms",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[PLAIN, ("partial.yaml", "id: PROJECTZEBRA\n")],

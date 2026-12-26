@@ -12571,6 +12571,20 @@ The output is redacted one Python `say` text at a time, so a private word split 
 **Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
 
+### Recorded metrics, sessions, exercises and PM inputs (#2247)
+
+The rust-22, rust-28e, rust-28e2, rust-28g and populated rust-29g suites
+read pinned answers. Sessions-page receipts sign stdin. Telemetry signs
+synthetic service replies and checks the native request during replay.
+Field receipts verify the machine label against the saved salt and host name
+before replacing it with a placeholder in the report.
+
+Exercise solution execution still starts the configured language interpreter.
+`step_rust22_runtime.rs` checks Python's expected output, saved attempts,
+mistakes, and events for failure, repeat failure and success. It also checks
+the catalog and a reference solution that does not parse. The recorded
+exercise suite covers the CLI comparisons that need no language execution.
+
 ## `indie run` with a company plugin (#302)
 
 **Hypothesis.** `indie run` reads no plugin file, so the plugin guard can go.
