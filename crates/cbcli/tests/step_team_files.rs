@@ -84,7 +84,7 @@ fn a_team_file_with_a_low_flow_close_answers_as_python_does() {
     for (id, teams) in [
         (
             "low-list-close",
-            "team-a:\n  work_days: [\n    mon,\n    tue\n  ]\n",
+            "team-a:\n  work_days: [\n    0,\n    1\n  ]\n",
         ),
         ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
     ] {
