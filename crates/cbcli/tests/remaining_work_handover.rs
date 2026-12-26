@@ -31,7 +31,47 @@ fn prepare(setup: &Setup) -> Home {
     let mut home = oracle::prepare_setup(setup);
     let root = home._dir.path().to_str().unwrap().to_owned();
     home.aliases.push((root, "<root>"));
+    let path = home.data.join("work/projects.yaml");
+    if let Ok(text) = fs::read_to_string(&path) {
+        let fixed = fixed_ids(&text);
+        if fixed != text {
+            fs::write(&path, fixed).unwrap();
+            keep(&home);
+        }
+    }
     home
+}
+
+/// `work project add` gives each home a new random id. Name it, so that a
+/// recording and its replay start from the same files. The id holds letters,
+/// so that YAML never reads it as a number.
+fn fixed_ids(text: &str) -> String {
+    let mut out = String::new();
+    let mut run = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_ascii_hexdigit() {
+            run.push(c);
+            continue;
+        }
+        if run.len() == 32 {
+            out.push_str("aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa");
+        } else {
+            out.push_str(&run);
+        }
+        run.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Saves the live home as the one each run starts from.
+fn keep(home: &Home) {
+    let live = home.home.parent().unwrap();
+    let saved = live.with_file_name("snap");
+    fs::remove_dir_all(&saved).unwrap();
+    common::copy_tree(live, &saved);
 }
 
 /// The memory state holds digests of a note file that names the random
@@ -66,10 +106,7 @@ fn seeded(setup: &Setup, seed: impl FnOnce(&Home)) -> Home {
     common::restore(&home);
     seed(&home);
     let _ = fs::remove_file(home.data.join("logs/events.jsonl"));
-    let live = home.home.parent().unwrap();
-    let saved = live.with_file_name("snap");
-    fs::remove_dir_all(&saved).unwrap();
-    common::copy_tree(live, &saved);
+    keep(&home);
     home
 }
 
@@ -570,7 +607,9 @@ fn project_absorb_writes_notes_to_the_projects_own_or_inherited_memory() {
     for name in ["alpha", "beta"] {
         let args = ["work", "project", "absorb", name, source.to_str().unwrap()];
         let capture = |side: &Side| {
-            let mut seen = terminal::observe_tty(&home, &args, side);
+            // Recorded as filtered: the whole screen record would hold digests
+            // of files that name the random folder.
+            let mut seen = common::observe_tty(&home, &args, side);
             seen.files.retain(|file| {
                 !file.starts_with("work/projects.yaml ")
                     && !file.starts_with("work/memory-sync.json ")
