@@ -350,3 +350,189 @@ fn syncing_notes_matches_only_the_exact_item_number() {
         assert!(!notes.contains("Wrong numbered item"), "{notes}");
     }
 }
+
+/// `test_issue_371.py`: a made-up home with these tasks and no business grant.
+fn inbox_home(tasks: &[Value]) -> Home {
+    let settings = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    let tasks = json!({ "tasks": tasks }).to_string();
+    Home::new(&[settings, ("work/tasks.yaml", &tasks)])
+}
+
+fn proposal(id: &str, n: usize, why: &str) -> Value {
+    json!({"id": id, "title": format!("SYN-TITLE-{n}"), "why": why, "source": "agent",
+        "status": "proposed", "due": "2026-11-03",
+        "links": [{"label": format!("SYN-LINK-{n}"), "url": format!("https://example.com/syn/{n}")}]})
+}
+
+fn inbox_plugin(home: &Home, allow: bool) {
+    let dir = home.base.join("syn-inbox");
+    fs::create_dir_all(&dir).unwrap();
+    let manifest = format!(
+        "name: syn-inbox\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic.\npolicy:\n  agent_may_read_business: {allow}\n"
+    );
+    fs::write(dir.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    home.ok(NOW, &["plugin", "add", dir.to_str().unwrap()]);
+}
+
+/// The first word of `out` that starts with `prefix`.
+fn id_in(out: &str, prefix: &str) -> String {
+    let found = out.split_whitespace().find(|word| word.starts_with(prefix));
+    found.unwrap_or_else(|| panic!("{out}")).to_owned()
+}
+
+#[test]
+fn the_owner_adds_an_open_task_with_no_inbox_row() {
+    let home = inbox_home(&[]);
+    let marker = home.base.join(".data.careerbrew-test-owner");
+    fs::write(marker, "").unwrap();
+    let env = [("CAREERBREW_TEST_OWNER", "1")];
+    let args = ["work", "task", "SYN-TITLE", "--source", "user"];
+    let (code, out, err) = home.run_with(NOW, &env, &args);
+    assert_eq!((code, out.trim()), (0, "added t001"), "{err}");
+    let tasks = home.read("work/tasks.yaml");
+    assert!(tasks.contains("status: open"), "{tasks}");
+    assert!(tasks.contains("source: user"), "{tasks}");
+    assert!(!home.data.join("day/inbox.json").exists());
+}
+
+#[test]
+fn a_decision_moves_the_task_and_is_not_asked_again() {
+    for (action, status, task_status) in [
+        ("accept", "accepted", "open"),
+        ("dismiss", "dismissed", "dismissed"),
+    ] {
+        let home = inbox_home(&[]);
+        let add = [
+            "work",
+            "task",
+            "SYN-TITLE",
+            "--source",
+            "agent",
+            "--why",
+            "SYN-WHY",
+        ];
+        home.ok(NOW, &add);
+        let id = id_in(&home.ok(NOW, &["day", "inbox"]), "agent-task-");
+        home.ok(NOW, &["day", action, &id]);
+        let again = home.ok(NOW, &["day", "inbox"]);
+        assert!(!again.contains(&id), "{again}");
+        let tasks = home.read("work/tasks.yaml");
+        assert!(tasks.contains(&format!("status: {task_status}")), "{tasks}");
+        let inbox: Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+        let rows = inbox["items"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["id"] == id.as_str()).unwrap();
+        assert_eq!(row["status"], status);
+        assert!(row["decided_at"]
+            .as_str()
+            .is_some_and(|at| at.starts_with("2026-10-20")));
+    }
+}
+
+#[test]
+fn legacy_task_ids_are_listed_and_stay_hidden() {
+    let invalid = [
+        "t160x",
+        "prefix-t160",
+        "t\u{ff11}\u{ff16}\u{ff10}",
+        "t160\nSYN-REF-CANARY",
+        "SYN-REF-CANARY",
+        "",
+    ];
+    let tasks: Vec<Value> = std::iter::once("t160")
+        .chain(invalid)
+        .enumerate()
+        .map(|(n, id)| proposal(id, n, &format!("SYN-WHY-{n}")))
+        .collect();
+    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    assert_eq!(out.matches("proposal agent-task-").count(), 7, "{out}");
+    for hidden in [
+        "SYN-TITLE",
+        "SYN-WHY",
+        "SYN-LINK",
+        "example.com/syn",
+        "SYN-REF",
+    ] {
+        assert!(!out.contains(hidden), "{out}");
+    }
+    for id in invalid.iter().filter(|id| !id.is_empty()) {
+        assert!(!out.contains(id), "{out}");
+    }
+    assert_eq!(out.matches("agent-task t160 ").count(), 1, "{out}");
+}
+
+#[test]
+fn a_business_grant_shows_the_whole_group_and_its_removal_hides_it() {
+    let tasks: Vec<Value> = (1..=3)
+        .map(|n| proposal(&format!("t{n:03}"), n, "SYN-WHY"))
+        .collect();
+    let home = inbox_home(&tasks);
+    inbox_plugin(&home, true);
+    let group = id_in(&home.ok(NOW, &["day", "inbox"]), "grp-");
+    let out = home.ok(NOW, &["day", "inbox", "--group", &group]);
+    for n in 1..=3 {
+        assert!(out.contains(&format!("SYN-TITLE-{n}")), "{out}");
+    }
+    for text in [
+        "why: an agent added it: SYN-WHY",
+        "from: an agent",
+        "accept: Moves the task from proposed to open, so it shows in Week and the planner can schedule it.",
+        "dismiss: Sets the task to dismissed; it is never planned.",
+    ] {
+        assert_eq!(out.matches(text).count(), 3, "{text}\n{out}");
+    }
+    home.ok(NOW, &["plugin", "remove", "syn-inbox"]);
+    let out = home.ok(NOW, &["day", "inbox", "--group", &group]);
+    assert!(
+        !out.contains("SYN-TITLE") && !out.contains("SYN-WHY"),
+        "{out}"
+    );
+}
+
+#[test]
+fn groups_hold_only_alike_items_and_the_list_stops_at_one_hundred() {
+    let mut tasks: Vec<Value> = (1..=3)
+        .map(|n| proposal(&format!("t{n:03}"), n, "SYN-WHY"))
+        .collect();
+    tasks.push(proposal("t004", 4, "SYN-WHY-OTHER"));
+    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    assert!(out.contains("(3 alike:"), "{out}");
+    assert_eq!(out.matches("proposal agent-task-").count(), 1, "{out}");
+
+    let home = inbox_home(&[]);
+    inbox_plugin(&home, false);
+    let mut ids = Vec::new();
+    for n in 0..3 {
+        let (what, saved) = (format!("SYN-PLUGIN-{n}"), format!("ref-{n}"));
+        let out = home.ok(
+            NOW,
+            &[
+                "day",
+                "suggest",
+                "--plugin",
+                "syn-inbox",
+                "--what",
+                &what,
+                "--why",
+                "SYN-WHY",
+                "--accept",
+                "Record this synthetic decision",
+                "--ref",
+                &saved,
+            ],
+        );
+        ids.push(id_in(&out, "plugin-"));
+    }
+    let group = id_in(&home.ok(NOW, &["day", "inbox"]), "grp-");
+    let out = home.ok(NOW, &["day", "inbox", "--group", &group]);
+    for id in &ids {
+        assert_eq!(out.matches(id.as_str()).count(), 1, "{out}");
+    }
+
+    let tasks: Vec<Value> = (1..=101)
+        .map(|n| proposal(&format!("t{n:03}"), n, &format!("SYN-WHY-{n}")))
+        .collect();
+    let out = inbox_home(&tasks).ok(NOW, &["day", "inbox"]);
+    assert_eq!(out.matches("proposal agent-task-").count(), 100, "{out}");
+    assert!(out.contains(" t100 ") && !out.contains(" t101 "), "{out}");
+    assert!(out.contains("more of"), "{out}");
+}

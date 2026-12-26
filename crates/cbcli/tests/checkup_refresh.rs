@@ -694,6 +694,48 @@ fn a_ref_a_later_sync_run_holds_is_counted() {
     a_ref_imported_after_its_read_is_counted(true);
 }
 
+/// `test_project_research.py`: the memory file and the tracker refresh, the
+/// address with no answer stays stale, and child issues are only proposed.
+#[test]
+fn a_refresh_reads_each_stale_source_and_proposes_children() {
+    let home = synced_home();
+    let connectors = [
+        "kind: jira, token: 'env:CB_T', base_url: 'https://jira.example.com', email: me@example.com",
+        "kind: github, token: 'env:CB_T', user: me",
+        "kind: gdocs, token: 'env:CB_T'",
+        "kind: slack, token: 'env:CB_T'",
+    ];
+    let list: String = connectors
+        .iter()
+        .map(|row| format!("- {{{row}}}\n"))
+        .collect();
+    home.write("work/connectors.yaml", &format!("connectors:\n{list}"));
+    memory_project(&home, "billing", "work/billing-notes.md");
+    let url = "https://unknown-host.example.com/x";
+    for (kind, reference) in [("tracker", "PROJ-7"), ("url", url)] {
+        home.ok(
+            NOW,
+            &["work", "project", "source", "billing", kind, reference],
+        );
+    }
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/http");
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", fixtures),
+        ("CB_T", "synthetic"),
+    ];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert!(out.contains("1 stale;"), "{out}{err}");
+    assert!(out.contains("refreshed 2, proposed"), "{out}{err}");
+    let rows = sources(&home, "billing");
+    let bad = rows.iter().find(|row| row["kind"] == "url").unwrap();
+    assert!(bad["stale_reason"].is_string(), "{rows:?}");
+    assert!(rows.iter().all(|row| row["ref"] != "PROJ-101"), "{rows:?}");
+    let saved = home.read(LEDGER);
+    let proposed = saved.split("proposed:").nth(1).unwrap();
+    assert!(proposed.contains("ref: PROJ-101"), "{saved}");
+}
+
 fn jira(home: &Home, address: &str) {
     home.write(
         "work/connectors.yaml",
