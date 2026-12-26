@@ -27,6 +27,12 @@ the selected team. Connector checks still run in the source readers.
 A damaged plugin lock stops the turn and identifies the plugins key.
 Restore the lock from a backup before retrying.
 
+[Run 52020877069](https://github.com/fyodoriv/careerbrew/actions/runs/52020877069)
+recorded two identical sets of answers from Python revision `58dc01c8`.
+All 81 tests passed on native replay. The selected team moved the first task
+from the plugin default of 09:00 to 10:30. The unknown-key test kept the
+home unchanged. `damaged_watch` checks the lock error and repair separately.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
