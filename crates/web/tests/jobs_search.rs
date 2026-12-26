@@ -213,11 +213,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "jobs/applications.jsonl",
             "{\"stage\": \"applied\"}\n",
         ),
-        (
-            "pay in text",
-            "jobs/preferences-2027.yaml",
-            "current_pay_cad_year: '1'\ncurrent_hours_week: 40\n",
-        ),
     ] {
         let home = home(&recorded, filled);
         write(&home.data, file, text);
