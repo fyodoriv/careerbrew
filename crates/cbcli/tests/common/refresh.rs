@@ -160,6 +160,9 @@ fn git(repo: &std::path::Path, args: &[&str]) {
     let done = Command::new("git")
         .args(["-c", "user.name=fixture"])
         .args(["-c", "user.email=sample@example.invalid"])
+        // Background maintenance would change the repository while a test
+        // copies it.
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(repo)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
