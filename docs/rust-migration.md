@@ -15095,22 +15095,12 @@ It now takes the settings that a watcher turn takes.
 It also reads a linked `changes` or `prep` folder when its refresh replans a promotion: it writes into the linked folder, and the link stays.
 The other commands that share this folder walk read such a link too.
 
-The old row "Startup with configured refresh and watcher work" is closed.
-Each reason that is left has its own row in `config/handover-ledger.csv`:
-
-- `run_pages` off with a start that cannot finish.
-- A connector, a command or `gh` source, an odd git source, or a source with no work.
-- A calendar the parser refuses.
-- A corporate machine.
-- A company plugin that sets team settings.
-- A broken kept work record.
-- A settings name or value type that the turn does not know.
-- A changed `mail.yaml`.
-- A redaction term on the run page.
-- A `machine.yaml` or `work/team.yaml` that Python cannot read.
+The row "Startup with configured refresh and watcher work" stays open.
+It still covers these reasons: a changed `mail.yaml`, a settings name or value type that the turn does not know,
+a redaction term on the run page, a `machine.yaml` or `work/team.yaml` that Python cannot read, and a ladder file in the home.
 
 - Hypothesis: a start with daily settings or a linked folder needs no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites="step_start_day_records step_rust28h"`.
-- Success: the output, the events and the files equal Python's recorded answers in 3 settings homes, 2 linked homes and 1 edited home.
+- Success: the output, the events and the files equal Python's recorded answers in 3 settings homes, 2 linked homes and 1 edited home, and an odd setting hands over.
 - Pivot: 1 difference; then that setting keeps its hand-over.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.

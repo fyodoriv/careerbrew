@@ -208,18 +208,8 @@ fn a_second_run_reads_the_team_and_machine_records_first() {
     }
 }
 
-const CHANGES: &[&str] = &["changes"];
-const PROMOTION: (&str, &str) = (
-    "settings.yaml",
-    "ladder: synthetic-ladder\ntarget_level: two\n",
-);
-const SYNTHETIC_LADDER: (&str, &str) = (
-    "ladders/synthetic.yaml",
-    "id: synthetic-ladder\nname: Synthetic ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 0.5\n    signals: {tags: [quality], keywords: [widget*]}\n    expect: {one: 1, two: 3}\n",
-);
-
-/// The refresh of this start replans a promotion, and `changes` or `prep` is
-/// a link to a folder outside the data folder (#1835).
+/// The refresh of this start replans the promotion, and `changes` or `prep`
+/// is a link to a folder outside the data folder (#1835).
 #[test]
 fn a_start_that_replans_in_a_home_with_a_linked_folder() {
     strict(NOW);
@@ -227,10 +217,14 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         ("day-records-linked-changes", "changes"),
         ("day-records-linked-prep", "prep"),
     ] {
-        let mut h = after(id, &[PLAIN, TASKS], &[&["init"], CHANGES]);
-        with_env(&mut h, "CAREERBREW_LLM", "off");
-        std::fs::write(h.data.join(PROMOTION.0), PROMOTION.1).unwrap();
-        late(&h, SYNTHETIC_LADDER);
+        let h = after(id, &[PLAIN], &[START]);
+        // The shipped ladder reads as changed since the last start.
+        let path = h.data.join("changes/snapshot.json");
+        let mut snapshot: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        snapshot["ladders"]["generic-swe"] = "0000000000000000".into();
+        std::fs::write(&path, snapshot.to_string()).unwrap();
+        age_cursors(&h);
         let link = h.data.join(folder);
         let kept = h.data.join(format!("../kept-{folder}"));
         if link.is_dir() {
@@ -241,27 +235,8 @@ fn a_start_that_replans_in_a_home_with_a_linked_folder() {
         let target = format!("../kept-{folder}");
         std::os::unix::fs::symlink(&target, &link).unwrap();
         keep(&h);
-        let end = || {
-            let mut names: Vec<String> = std::fs::read_dir(&kept)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .collect();
-            names.sort();
-            let linked = std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target));
-            serde_json::json!({"kept": names, "linked": linked})
-        };
-        let start = oracle::start(&h, START);
-        let want = oracle::answer(
-            &format!("day-records/{id}-start"),
-            serde_json::json!([start]),
-            || {
-                let expected = run(&h, START, &Side::Python, false);
-                serde_json::json!({"python": oracle::result(&expected), "end": end()})
-            },
-        );
-        let direct = run(&h, START, &Side::Native, false);
-        assert_eq!(oracle::result(&direct), want["python"], "{id}");
-        assert_eq!(end(), want["end"], "{id}");
+        same(&h, START, false, id);
+        assert!(std::fs::read_link(&link).is_ok_and(|to| to.to_str() == Some(&target)));
     }
 }
 
