@@ -420,10 +420,8 @@ pub(super) fn install(
         return failed(&message);
     }
     if command == "plugin.add" {
-        match plugin_install::add_settings_preflight(ctx, &store, &checkout.root) {
-            Some(Ok(())) => {}
-            Some(Err(message)) => return Some(super::rust05::settings_refusal(message)),
-            None => return failed("could not read the plugin manifest or settings.yaml"),
+        if let Err(message) = plugin_install::add_settings_preflight(ctx, &store, &checkout.root)? {
+            return Some(super::rust05::settings_refusal(message));
         }
     }
     let mut prepared = plugin_install::prepare_source(

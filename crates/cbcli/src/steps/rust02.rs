@@ -278,9 +278,11 @@ fn company(
                     blocked.unwrap_or("the host policy forbids this collector"),
                 );
             }
-            careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)
-                .ok_or("the telemetry settings could not be read")?
-                .map_err(CompanyError::Settings)?;
+            if enable && user_no {
+                careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)
+                    .ok_or("the telemetry settings could not be read")?
+                    .map_err(CompanyError::Settings)?;
+            }
             if !bound || user_no {
                 // Include any partial tail in the checkpoint so a record started
                 // before consent cannot be sent after its newline arrives.

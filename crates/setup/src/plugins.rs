@@ -1631,7 +1631,9 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
     let source_path = crate::expand_user(Path::new(source), &home);
     let local = source_path.is_dir();
     // Read the candidate before changing anything in the data folder.
-    let scratch = tempfile::tempdir()?;
+    let scratch = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()?;
     let candidate = scratch.path().join("candidate");
     if local {
         copy_tree(&source_path, &candidate, false)?;
@@ -1659,7 +1661,8 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
     validate_manifest(&manifest, &candidate)?;
     let defaults = value::get(&manifest, "settings_defaults")
         .filter(|_| value::get(&manifest, "team_settings").is_none())
-        .and_then(Value::as_object);
+        .and_then(Value::as_object)
+        .filter(|items| !items.is_empty());
     if defaults.is_some() {
         careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
             .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?

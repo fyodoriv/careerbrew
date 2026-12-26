@@ -93,6 +93,64 @@ fn plugin_add_with_defaults_leaves_no_installed_copy() {
 }
 
 #[test]
+fn git_plugin_add_with_defaults_leaves_no_installed_copy() {
+    let h = home("git-add-settings-tabs", &[PLAIN, ("settings.yaml", TAB)]);
+    let plugin = source(&h, DEFAULTS_PLUGIN);
+    for args in [
+        &["init", "-q"][..],
+        &["add", "careerbrew-plugin.yaml"],
+        &["commit", "-qm", "synthetic plugin"],
+    ] {
+        let result = Command::new("git")
+            .current_dir(&plugin)
+            .args([
+                "-c",
+                "user.name=Synthetic",
+                "-c",
+                "user.email=s@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    let url = format!("file://{}", plugin.display());
+    reject(&h, &["plugin", "add", &url]);
+}
+
+#[test]
+fn company_sink_add_checks_settings_only_when_replacing_consent() {
+    let h = home("sink-add-settings-tabs", &[PLAIN, ("settings.yaml", TAB)]);
+    let plugin = source(&h, COMPANY_PLUGIN);
+    let args = &["plugin", "add", plugin.to_str().unwrap()];
+    keep(&h);
+    let installed = observe(&h, args, &Side::Native);
+    assert_eq!(installed.code, Some(0), "{}", installed.stdout);
+    assert!(h
+        .data
+        .join("plugins/sample/careerbrew-plugin.yaml")
+        .is_file());
+    assert_eq!(
+        fs::read_to_string(h.data.join("settings.yaml")).unwrap(),
+        TAB
+    );
+
+    restore(&h);
+    fs::write(
+        h.data.join("settings.yaml"),
+        format!("{TAB}telemetry_consent: 'yes'\n"),
+    )
+    .unwrap();
+    reject(&h, args);
+}
+
+#[test]
 fn plugin_new_stops_before_creating_the_scaffold() {
     let h = home("plugin-new-settings-tabs", &[PLAIN, ("settings.yaml", TAB)]);
     let dest = h.home.join("new-plugin");
@@ -114,9 +172,12 @@ fn plugin_new_stops_before_creating_the_scaffold() {
 fn setup_component_add_checks_defaults_before_installing() {
     // The component command adapter runs in a child with its own synthetic home.
     if let Some(source) = std::env::var_os("CB_SETTINGS_REWRITE_COMPONENT_SOURCE") {
-        let error =
-            careerbrew_setup::cli::cmd_plugin_add(&PathBuf::from(source), false).unwrap_err();
-        assert_eq!(error.message, MESSAGE);
+        let added = careerbrew_setup::cli::cmd_plugin_add(&PathBuf::from(source), false);
+        if std::env::var_os("CB_SETTINGS_REWRITE_EMPTY_DEFAULTS").is_some() {
+            assert!(added.unwrap().contains("added plugin sample"));
+        } else {
+            assert_eq!(added.unwrap_err().message, MESSAGE);
+        }
         return;
     }
     let h = home("component-settings-tabs", &[PLAIN, ("settings.yaml", TAB)]);
@@ -128,7 +189,7 @@ fn setup_component_add_checks_defaults_before_installing() {
             "--exact",
             "setup_component_add_checks_defaults_before_installing",
         ])
-        .env("CB_SETTINGS_REWRITE_COMPONENT_SOURCE", plugin)
+        .env("CB_SETTINGS_REWRITE_COMPONENT_SOURCE", &plugin)
         .output()
         .unwrap();
     assert!(
@@ -139,6 +200,28 @@ fn setup_component_add_checks_defaults_before_installing() {
     assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
     assert!(!h.data.join("plugins").exists());
     assert!(!h.data.join("plugins.lock.json").exists());
+    assert_eq!(
+        fs::read_to_string(h.data.join("settings.yaml")).unwrap(),
+        TAB
+    );
+    fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '1'\nsettings_defaults: {}\n",
+    )
+    .unwrap();
+    let result = cmd
+        .env("CB_SETTINGS_REWRITE_EMPTY_DEFAULTS", "1")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    assert!(h
+        .data
+        .join("plugins/sample/careerbrew-plugin.yaml")
+        .is_file());
     assert_eq!(
         fs::read_to_string(h.data.join("settings.yaml")).unwrap(),
         TAB
@@ -168,8 +251,17 @@ fn company_telemetry_on_leaves_the_consent_cursor_alone() {
 }
 
 #[test]
-fn managed_telemetry_send_does_not_initialize_a_cursor() {
+fn company_commands_can_initialize_a_cursor_without_rewriting_settings() {
     let h = company_home("company-send-settings-tabs");
     fs::write(h.data.join("settings.yaml"), TAB).unwrap();
-    reject(&h, &["telemetry", "send"]);
+    keep(&h);
+    for action in ["send", "on"] {
+        let got = observe(&h, &["telemetry", action], &Side::Native);
+        assert_eq!(got.code, Some(0), "{action}: {}", got.stdout);
+        assert!(h.data.join("telemetry-hec.json").is_file());
+        assert_eq!(
+            fs::read_to_string(h.data.join("settings.yaml")).unwrap(),
+            TAB
+        );
+    }
 }

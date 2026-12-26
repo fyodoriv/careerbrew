@@ -1146,15 +1146,24 @@ pub(super) fn add_settings_preflight(
         .read_yaml(&source.join(plugins::MANIFEST), Canon::Null, false)
         .ok()?;
     let manifest = value::from_canon(&manifest);
-    let defaults = manifest.get("team_settings").is_none()
-        && manifest["settings_defaults"]
-            .as_object()
-            .is_some_and(|items| !items.is_empty());
     let company_sink = matches!(
         manifest["policy"]["telemetry_sink"]["kind"].as_str(),
         Some("splunk-hec" | "off")
     );
-    if defaults || company_sink {
+    let defaults = (manifest.get("team_settings").is_none() || company_sink)
+        && manifest["settings_defaults"]
+            .as_object()
+            .is_some_and(|items| !items.is_empty());
+    if defaults
+        || (company_sink
+            && matches!(
+                super::rust24::get(
+                    &super::rust05::editable_settings(&ctx.root, store)?,
+                    "telemetry_consent",
+                ),
+                Some(Canon::Str(answer)) if answer == "yes"
+            ))
+    {
         careerbrew_vault::settings::rewrite_preflight(&ctx.root, store)
     } else {
         Some(Ok(()))
