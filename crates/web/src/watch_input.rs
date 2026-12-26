@@ -57,9 +57,15 @@ impl<'a> Record<'a> {
         let line = if self.sealed {
             None
         } else {
-            self.raw
-                .as_deref()
-                .and_then(|raw| line_of(raw, format, path))
+            self.raw.as_deref().and_then(|raw| {
+                line_of(raw, format, path).or_else(|| {
+                    if format == "yaml" {
+                        json_yaml::yaml_error_line(raw)
+                    } else {
+                        None
+                    }
+                })
+            })
         };
         let place = line.map_or_else(
             || format!("item {}, key {key}", index + 1),
@@ -321,11 +327,15 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     if let Some(problem) = plugin_lock(store, root) {
         return Some(problem);
     }
+    // Only a refresh upserts the results. Status summarizes them by kind.
+    rows(store, root, &format!("day/{today}.jsonl")).or_else(|| status(store, root, today))
+}
+
+pub fn status(store: &Store, root: &Path, today: &str) -> Option<String> {
     for name in [
         "work/evidence.jsonl",
         "work/feed/events.jsonl",
         "work/feed/originals.jsonl",
-        &format!("day/{today}.jsonl"),
     ] {
         if let Some(problem) = rows(store, root, name) {
             return Some(problem);
@@ -399,10 +409,26 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
             continue;
         };
         let Some(saved) = file.yaml() else {
-            continue;
+            return Some(file.invalid(
+                &[field],
+                0,
+                field,
+                &format!("cannot read {field}"),
+                RESTORE,
+            ));
         };
-        let Some(Canon::List(items)) = get(&saved, field) else {
-            continue;
+        let items = match get(&saved, field) {
+            None if matches!(saved, Canon::Null | Canon::Map(_)) => continue,
+            Some(Canon::List(items)) => items,
+            _ => {
+                return Some(file.invalid(
+                    &[field],
+                    0,
+                    field,
+                    &format!("{field} must be a list"),
+                    RESTORE,
+                ))
+            }
         };
         for (i, item) in items.iter().enumerate() {
             let Some(Canon::Str(kind)) = get(item, "kind") else {

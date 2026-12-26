@@ -69,7 +69,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if let Some(problem) = watch_damage::turn(ctx, &context.store()) {
+    if let Some(problem) = careerbrew_web::watch_input::plugin_lock(&context.store(), &ctx.root) {
         return Some(watch_damage::stop(problem));
     }
     // Read before the probe lock is made: this refusal must come first.
@@ -126,6 +126,9 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
+    if let Some(problem) = careerbrew_web::watch_input::status(&store, &ctx.root, &today) {
+        return Some(watch_damage::stop(problem));
+    }
     let (_, summary) = super::rust17::summary(&ctx.root, &today)?;
     let summary = if summary.is_empty() {
         "nothing yet"

@@ -2815,3 +2815,36 @@ fn each_damaged_turn_logs_once_then_retries_without_restarting() {
     assert_eq!(said(&log, message), 2);
     assert!(home.python_starts().is_empty());
 }
+
+#[test]
+fn an_interval_with_a_saved_plan_and_a_bad_start_hands_over_before_collection() {
+    let home = Home::new();
+    home.write("settings.yaml", "work_start: 9am\nwork_end: '17:30'\n");
+    home.write(
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Check the parser\n  status: open\n  est: 1\n  source: user\n",
+    );
+    let plan = r#"{"schedule":[{"task":"t1","start":"09:00","end":"10:00"}],"meetings":[]}"#;
+    let name = "day/plan-2026-12-03.json";
+    home.write(name, plan);
+    let output = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-12-03T09:00:00")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        home.python_starts(),
+        ["-m careerbrew.day.watch --turn --interval=1"]
+    );
+    assert_eq!(home.cycles(), 0);
+    assert_eq!(fs::read_to_string(home.data().join(name)).unwrap(), plan);
+    for path in [
+        "day/cursors.json",
+        "day/inbox.json",
+        "day/log-2026-12-03.md",
+        "day/suggestions.jsonl",
+    ] {
+        assert!(!home.data().join(path).exists(), "{path}");
+    }
+}

@@ -2051,10 +2051,9 @@ fn a_replan_beside_a_folder_at_its_document_goes_to_python() {
     assert_eq!(tree(), before, "a handed-over start writes nothing");
 }
 
-/// A stored row with no id stops the results append, so that home is handed
-/// over before anything is written.
+/// An append matches existing results by id, unlike the status summary.
 #[test]
-fn a_change_beside_a_result_with_no_id_goes_to_python() {
+fn a_change_beside_a_result_with_no_id_stops_before_writing() {
     strict(NOW);
     let h = started(Setup {
         id: "rust29f-ladder",
@@ -2066,7 +2065,14 @@ fn a_change_beside_a_result_with_no_id_goes_to_python() {
     std::fs::write(h.data.join("day/2026-11-30.jsonl"), row).unwrap();
     edit_snapshot(&h, move_companies);
     age_cursors(&h);
-    assert_refused(&h, ARGS, "a result row with no id");
+    keep(&h);
+    assert_ended_unwritten(&h, ARGS, 1, "a result row with no id");
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd.args(ARGS).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr,b"error: day/2026-11-30.jsonl, line 1: missing or invalid result id (fix: restore it from a backup). Nothing was changed.\n");
 }
 
 /// A first start that stopped half-way through `init`: some examples are

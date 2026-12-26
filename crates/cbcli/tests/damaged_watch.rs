@@ -195,6 +195,36 @@ fn watch_on_refuses_before_launch_and_accepts_the_restored_file() {
     assert_eq!(body["error"], "error: plugins.lock.json, line 2: plugins must map names to objects (fix: restore it from a backup). Nothing was changed.");
     assert_eq!(snapshot(&h.data), before);
     fs::remove_file(h.data.join("plugins.lock.json")).unwrap();
+    for (file, raw, why) in [
+        (
+            "work/sources.yaml",
+            "sources: @bad\n",
+            "cannot read sources",
+        ),
+        (
+            "work/sources.yaml",
+            "sources: {}\n",
+            "sources must be a list",
+        ),
+        (
+            "work/connectors.yaml",
+            "connectors: @bad\n",
+            "cannot read connectors",
+        ),
+        (
+            "work/connectors.yaml",
+            "connectors: 3\n",
+            "connectors must be a list",
+        ),
+    ] {
+        h.write(file, raw);
+        let before = snapshot(&h.data);
+        let (status, body) = post("on");
+        assert_eq!(status, 400, "{file}: {body}");
+        assert_eq!(body["error"],format!("error: {file}, line 1: {why} (fix: restore it from a backup). Nothing was changed."));
+        assert_eq!(snapshot(&h.data), before);
+        fs::remove_file(h.data.join(file)).unwrap();
+    }
     let (status, body) = post("on");
     let stopped = post("off");
     assert_eq!(status, 200, "{body}");
@@ -241,9 +271,18 @@ fn check_turn(file: &str, raw: &str, place: &str, why: &str) {
     };
     let message = format!("error: {file}, {place}: {why} (fix: {repair}). Nothing was changed.\n");
     guarded(&h, &["day", "watch", "once"], &message);
-    guarded(&h, &["day", "watch", "status"], &message);
     if file == "plugins.lock.json" {
         guarded(&h, &["day", "watch", "on"], &message);
+    }
+    if file == "day/2026-10-19.jsonl" {
+        // Summary counts by kind, even for rows an append cannot match.
+        let status = h.ok(NOW, &["day", "watch", "status"]);
+        assert!(
+            status.contains("today:") && !status.contains("nothing yet"),
+            "{status}"
+        );
+    } else {
+        guarded(&h, &["day", "watch", "status"], &message);
     }
     if matches!(
         file,

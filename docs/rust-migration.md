@@ -15477,3 +15477,10 @@ With an explicit `--interval`, the loop skips the work-hours gate.
 An invalid hour can still prevent planning without stopping collection.
 For sealed records the message identifies an item and a key because
 the encrypted file has no editable line numbers.
+
+Watcher status counts today's results by kind even when a row has no ID.
+A refresh needs each ID to match saved results before it appends new rows.
+With a saved plan and a usable end hour, an interval turn can still suggest
+a task despite a malformed start hour. Python handles that turn before any
+native collection. The web watcher checks that the source and connector
+files are readable and their collections are lists before starting.
