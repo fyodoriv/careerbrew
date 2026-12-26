@@ -14,7 +14,7 @@ printf '%s\n' \
 out="$(cb work promise list)"
 expect "$out" "promises: 1 open" "only my own sent message holds a promise"
 expect "$out" "due 2026-11-03: (text hidden) next: research https://slack.example.com/archives/D1/p2" "an agent sees the due day, the next step, and the link, never the text"
-name="$(cb work promise list --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["promises"][0]["name"])')"
+name="$(cb work promise list --json | jq -er '.promises[0].name')"
 mkdir -p "$SCRATCH/p" && printf 'name: allow\nversion: 0.1.0\npolicy: {agent_may_read_business: true}\n' > "$SCRATCH/p/careerbrew-plugin.yaml"
 cb plugin add "$SCRATCH/p" >/dev/null
 expect "$(cb work promise list)" "$name due 2026-11-03: Look into the timeout tomorrow to Sam next: research" "with the owner's policy: the promised action and who it was made to"

@@ -1,4 +1,4 @@
-//! `careerbrew learn` as `tests/unit/test_learn.py` checks it (#2088), run on
+//! `careerbrew learn` (#2088), run on
 //! the native program with a pinned clock. Synthetic data only.
 mod common;
 
@@ -210,9 +210,15 @@ fn a_start_reads_the_repository_in_place_and_seals_the_fetched_text() {
     let read = |path: &std::path::Path| store.read_text(path, None, false).unwrap().unwrap();
     assert_eq!(read(&stored), "Deploy with make ship.\n");
     let manifest = read(&toy.home.data.join("learn/toy/manifest.json"));
-    for source in ["repo:toyrepo", "doc:runbook"] {
-        assert!(manifest.contains(source), "{manifest}");
-    }
+    let manifest: Value = serde_json::from_str(&manifest).unwrap();
+    let mut keys: Vec<_> = manifest["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["key"].as_str().unwrap())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["doc:runbook", "repo:toyrepo"]);
     assert_eq!(toy.status(T0)["sources"], 2);
 }
 
@@ -228,9 +234,8 @@ fn a_second_start_names_the_changed_sources_and_keeps_them_stale() {
         .contains("changed: repo:toyrepo; unchanged: 0"));
     toy.start_repo();
     assert_eq!(toy.status(T0)["stale"], json!(["repo:toyrepo"]));
-    // An import of the concepts teaches from the new text.
-    let cited = QUEUE.replace("src/queue.py", "README.md");
-    toy.import(&[&cited]);
+    // Reimporting a concept clears staleness for the whole repository.
+    toy.import(&[QUEUE]);
     assert_eq!(toy.status(T0)["stale"], json!([]));
 }
 
@@ -337,7 +342,10 @@ fn each_section_starts_with_a_pretest_and_prerequisites_come_first() {
     let toy = Toy::staged("learn-order");
     assert_eq!(toy.next(T0), step("pretest", "queue"));
     toy.answer(T0, "queue", "dontknow", "low", "understand", "pretest");
-    assert_eq!(toy.next(T0), step("pretest", "deploy"));
+    let second = toy.json(T0, "next");
+    assert_eq!(second["mode"], "pretest");
+    assert_eq!(second["concept"], "deploy");
+    assert_eq!(second["section"], "ops");
     toy.answer(T0, "deploy", "wrong", "low", "apply", "pretest");
     let (mode, concept) = toy.next(T0);
     assert_eq!(mode, "teach");
@@ -376,6 +384,7 @@ fn a_removed_concept_does_not_break_the_next_step_or_the_status() {
 #[test]
 fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
     let toy = Toy::staged("learn-leech");
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
     let mut leech = false;
     for round in 0..12 {
         // One correct answer, a month, then a miss at the review.
@@ -384,11 +393,62 @@ fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
         let later = day + chrono::Duration::days(30);
         let [day, later] = [day, later].map(|date| format!("{date}T09:00:00+00:00"));
         toy.answer(&day, "queue", "correct", "high", "apply", "quiz");
+        if round == 11 {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            base(&mut child, &toy.home);
+            let done = child
+                .args([
+                    "--exact",
+                    "last_review_returns_the_leech_field",
+                    "--nocapture",
+                ])
+                .env("LAST_REVIEW_AT", &later)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+            assert!(String::from_utf8_lossy(&done.stdout).contains("checked final review"));
+            continue;
+        }
         let said = toy.answer(&later, "queue", "wrong", "high", "apply", "review");
         leech |= said.contains("leech");
     }
     assert!(leech);
     assert_eq!(toy.status("2027-12-01T09:00:00+00:00")["answers"], 24);
+    let log = std::fs::read_to_string(toy.home.data.join("learn/toy/log.jsonl")).unwrap();
+    let saved: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(saved.iter().any(|row| row["leech"] == true), "{log}");
+    assert_eq!(
+        saved.iter().filter(|row| row["mode"] == "review").count(),
+        12,
+        "{log}"
+    );
+}
+
+// The vault reads its key path from the environment. Isolate it from parallel tests.
+#[test]
+fn last_review_returns_the_leech_field() {
+    let Ok(later) = std::env::var("LAST_REVIEW_AT") else {
+        return;
+    };
+    let root = careerbrew_learn::root().unwrap();
+    let last = careerbrew_learn::project::answer(
+        &root,
+        "Toy",
+        "queue",
+        "wrong",
+        "high",
+        "apply",
+        "review",
+        "open",
+        None,
+        Some(later.parse().unwrap()),
+    )
+    .unwrap();
+    assert!(last["leech"].is_boolean(), "{last}");
+    println!("checked final review");
 }
 
 #[test]

@@ -93,6 +93,7 @@ fn json_output(result: Result<cli::Invocation>) -> Result<Value> {
 
 fn git(repo: &Path, args: &[&str]) -> Result<String> {
     let out = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(GIT_CONFIG)
         .arg("-C")
         .arg(repo)
@@ -128,6 +129,7 @@ fn learning_repo(base: &Path) -> Result<PathBuf> {
     )?;
     std::fs::write(repo.join("src/queue.py"), "class Queue: ...\n")?;
     let status = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(GIT_CONFIG)
         .args(["init", "-q", "-b", "main"])
         .arg(&repo)
@@ -533,6 +535,7 @@ fn replay_repo(base: &Path) -> Result<PathBuf> {
     let repo = base.join("toyrepo");
     std::fs::create_dir_all(&repo)?;
     let status = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args(GIT_CONFIG)
         .args(["init", "-q", "-b", "main"])
         .arg(&repo)
@@ -839,4 +842,66 @@ fn duplicate_control(base: &Path) -> Result<String> {
     crate::write_text(&out, &existing)?;
     let cases = vec![json!({"id": DUPLICATE_CONTROL, "result": {"ok": true}})];
     Ok(python_json(&json!({"cases": typed(&json!({"cases": cases}))["cases"]}))? + "\n")
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn reading_a_touched_checkout_keeps_the_index() {
+    use std::os::unix::fs::MetadataExt;
+    let base = tempfile::tempdir().unwrap();
+    let repo = replay_repo(base.path()).unwrap();
+    let state = || {
+        let meta = std::fs::metadata(repo.join(".git/index")).unwrap();
+        (meta.ino(), meta.len(), meta.modified().unwrap())
+    };
+    let file = std::fs::File::options()
+        .write(true)
+        .open(repo.join("README.md"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
+        .unwrap();
+    let before = state();
+    assert!(git(&repo, &["status", "--porcelain"]).unwrap().is_empty());
+    assert_eq!(state(), before);
+    let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
+    assert!(diff.status.success() && diff.stdout.is_empty());
+    assert_eq!(state(), before, "git diff after a timestamp change");
+    std::fs::write(repo.join("README.md"), "real change").unwrap();
+    let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
+    assert!(diff.status.success());
+    assert_eq!(diff.stdout, b"README.md\n");
+    assert_eq!(state(), before, "git diff after a content change");
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn tour_detects_a_same_size_edit_in_the_index_tick() {
+    use std::fs::File;
+    use std::time::{Duration, SystemTime};
+    let base = tempfile::tempdir().unwrap();
+    let repo = replay_repo(base.path()).unwrap();
+    // Model a filesystem where ctime cannot distinguish the two writes.
+    git(&repo, &["config", "core.trustctime", "false"]).unwrap();
+    let path = repo.join("README.md");
+    let tick = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    let write = |bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        File::open(&path).unwrap().set_modified(tick).unwrap();
+    };
+    write(b"first\n");
+    git(&repo, &["add", "README.md"]).unwrap();
+    git(&repo, &["commit", "-qm", "docs: initial tour step"]).unwrap();
+    let index = repo.join(".git/index");
+    File::open(&index).unwrap().set_modified(tick).unwrap();
+    let before = std::fs::read(&index).unwrap();
+    let saved = path.metadata().unwrap();
+    write(b"other\n");
+    let edited = path.metadata().unwrap();
+    assert_eq!(edited.len(), saved.len());
+    assert_eq!(edited.modified().unwrap(), saved.modified().unwrap());
+    let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
+    assert!(diff.status.success());
+    assert_eq!(diff.stdout, b"README.md\n");
+    assert_eq!(std::fs::read(&index).unwrap(), before);
+    assert_eq!(index.metadata().unwrap().modified().unwrap(), tick);
 }

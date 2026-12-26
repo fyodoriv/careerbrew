@@ -3979,6 +3979,10 @@ fn planner_home(
             if !(links && linked_output(&rel)) {
                 return None;
             }
+            // Python reads a link to a file not there yet as no file.
+            if super::rust25::links_to_new_file(&path) {
+                continue;
+            }
             kind = std::fs::metadata(&path).ok()?.file_type();
         }
         if kind.is_dir() {

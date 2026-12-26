@@ -297,7 +297,16 @@ pub(super) fn save_web<T>(
     today.projects = preview.projects.clone();
     today.calendar_snapshot = preview.calendar.clone();
     let view = View::Web(Some(Box::new(today)));
-    save(ctx, wall, view, &|_| false, check)
+    // The day's own records, checked as `day log` in the terminal checks them.
+    // The PM draft of this view reads the edit history and its resets
+    // and the sent update of the workday before, for its promises (`pm_report`).
+    let used = |rel: &str| {
+        crate::steps::rust15::used_day_file(rel)
+            || crate::steps::rust15::pm_plan_file(rel)
+            || rel == careerbrew_day::pm_learn::HISTORY
+            || rel == careerbrew_day::pm_learn::RESETS
+    };
+    save(ctx, wall, view, &used, check, &mut "")
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
@@ -312,7 +321,14 @@ pub(in crate::steps) fn save_for_grading<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, View::Grading(Box::new(cfg)), also, check)
+    save(
+        ctx,
+        wall,
+        View::Grading(Box::new(cfg)),
+        also,
+        check,
+        &mut "",
+    )
 }
 
 /// A first day end can read an Outlook calendar with a saved bearer token.
@@ -328,7 +344,7 @@ pub(in crate::steps) fn save_for_end<T>(
         cfg: cfg.map(Box::new),
         refresh_started,
     };
-    save(ctx, wall, view, also, check)
+    save(ctx, wall, view, also, check, &mut "")
 }
 
 pub(super) fn save_for_sending<T>(
@@ -338,7 +354,14 @@ pub(super) fn save_for_sending<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, View::Sending(Box::new(cfg)), also, check)
+    save(
+        ctx,
+        wall,
+        View::Sending(Box::new(cfg)),
+        also,
+        check,
+        &mut "",
+    )
 }
 
 /// `daylog.save()` for the watcher's turn, which checks the files `also`
@@ -350,11 +373,24 @@ pub(in crate::steps) fn save_for_watch(
     also: &dyn Fn(&str) -> bool,
     write: bool,
 ) -> Option<bool> {
+    save_for_watch_why(ctx, wall, also, write, &mut "")
+}
+
+/// `save_for_watch`, with the Python name of the error that stopped a
+/// failed save in `why`.
+pub(in crate::steps) fn save_for_watch_why(
+    ctx: &Ctx,
+    wall: i64,
+    also: &dyn Fn(&str) -> bool,
+    write: bool,
+    why: &mut &'static str,
+) -> Option<bool> {
     let mut checked = false;
-    let saved = save(ctx, wall, View::Log(None), also, |_| {
+    let check = |_: &Saved| {
         checked = true;
         write.then_some(())
-    });
+    };
+    let saved = save(ctx, wall, View::Log(None), also, check, why);
     match saved {
         Some(saved) => Some(saved.is_some()),
         None => (checked && !write).then_some(true),
@@ -367,7 +403,7 @@ pub(in crate::steps) fn save_for_start(
     wall: i64,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<serde_json::Value> {
-    let (saved, ()) = save(ctx, wall, View::Log(None), also, |_| Some(()))??;
+    let (saved, ()) = save(ctx, wall, View::Log(None), also, |_| Some(()), &mut "")??;
     Some(saved.day)
 }
 
@@ -377,7 +413,7 @@ pub(super) fn save_log(
     day: Option<NaiveDate>,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Option<(Saved, ())>> {
-    save(ctx, wall, View::Log(day), also, |_| Some(()))
+    save(ctx, wall, View::Log(day), also, |_| Some(()), &mut "")
 }
 
 enum View {
@@ -398,6 +434,7 @@ fn save<T>(
     view: View,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
+    why: &mut &'static str,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
         View::Log(_) | View::Sending(_) => !crate::steps::unowned::knowledge_changed(),
@@ -486,6 +523,8 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // The PM draft reads the learned edits and their resets.
+            || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web
                 && (cache_record(rel)
                     || matches!(
@@ -660,10 +699,13 @@ fn save<T>(
     let path = root.join(format!("day/log-{}.md", report_clock.day));
     // A dated request must keep a log another writer saved while we built it.
     let lock = if log {
-        let Ok(lock) = careerbrew_vault::lock::acquire_parent(&path) else {
-            return Some(None);
-        };
-        Some(lock)
+        match careerbrew_vault::lock::acquire_parent(&path) {
+            Ok(lock) => Some(lock),
+            Err(error) => {
+                *why = crate::steps::unowned::os_error_name(&error);
+                return Some(None);
+            }
+        }
     } else {
         None
     };
@@ -687,12 +729,34 @@ fn save<T>(
     let calendar = &focus_planner.inputs.calendar;
     calendar_errors_on(ctx, &planner.inputs.calendar, day..=day + ahead);
     let locked = lock.is_some();
+    let mut focus_failed = "";
     let focused = if unusable {
         Some(())
     } else {
-        focus_writes(ctx, &store, &today, calendar, &parts, locked, focus_page)
+        focus_writes(
+            ctx,
+            &store,
+            &today,
+            calendar,
+            &parts,
+            locked,
+            focus_page,
+            &mut focus_failed,
+        )
     };
-    let written = focused.and_then(|()| store.write_text_if_changed(&path, &saved.text).ok());
+    if focused.is_none() {
+        // As Python: a focus plan that cannot be saved drops the advice, not
+        // the log. Another session's plan still stops the save.
+        if focus_failed.is_empty() {
+            return Some(None);
+        }
+        saved.day["advice"] = Value::Array(Vec::new());
+        saved.text = log_view::render(&log_build::log_day(&saved.day));
+    }
+    let written = store
+        .write_text_if_changed(&path, &saved.text)
+        .map_err(|error| *why = crate::steps::unowned::store_error_name(&error))
+        .ok();
     if written.is_none() {
         return Some(None);
     }

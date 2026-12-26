@@ -17,6 +17,7 @@ pub const TEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
     let out = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(args)

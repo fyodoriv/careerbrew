@@ -185,6 +185,7 @@ fn git(args: &[&str], strip_git_env: bool) -> Option<Result<String, ()>> {
             }
         }
     }
+    cmd.env("GIT_OPTIONAL_LOCKS", "0");
     let out = cmd.output().ok()?;
     let text = String::from_utf8(out.stdout).ok()?;
     Some(if out.status.success() {
@@ -270,6 +271,7 @@ fn resolve(repo: &str) -> Option<std::path::PathBuf> {
 /// or `Some(None)` when it works.
 fn log_failure(repo: &str) -> Option<Option<String>> {
     let out = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .args([
             "-C",
             repo,

@@ -153,7 +153,49 @@ impl<'a> Store<'a> {
     pub fn sealable(&self, path: &Path) -> bool {
         // The root and the path go through one function. A path that does not
         // resolve (a loop of links) is sealed: never plain text (#2431).
-        let (Some(root), Some(found)) = (on_disk(&self.root), on_disk(path)) else {
+        self.sealable_location(on_disk(path))
+    }
+
+    /// A rename replaces the last entry, even if it is a dangling link.
+    /// Protect both the old target and the entry that takes its place.
+    fn seal_replacement(&self, path: &Path) -> bool {
+        self.encryption_enabled()
+            && (self.sealable(path)
+                || self.sealable_location(
+                    path.parent()
+                        .and_then(on_disk)
+                        .zip(path.file_name())
+                        .map(|(dir, name)| dir.join(name)),
+                ))
+    }
+
+    // After a link is replaced, only the header records that these rows were sealed.
+    fn sealed_rows(&self, path: &Path) -> Result<bool, StoreError> {
+        if self.encryption_enabled() && self.sealable(path) {
+            return Ok(true);
+        }
+        let mut header = [0; crate::MAGIC.len()];
+        let read = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|mut file| file.read_exact(&mut header));
+        match read {
+            Ok(()) => Ok(header == crate::MAGIC),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::UnexpectedEof) => {
+                Ok(false)
+            }
+            // A plaintext append only needs write access. With encryption on,
+            // an unreadable header cannot rule out previously sealed rows.
+            Err(e) if e.kind() == ErrorKind::PermissionDenied && !self.encryption_enabled() => {
+                Ok(false)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn sealable_location(&self, location: Option<PathBuf>) -> bool {
+        let (Some(root), Some(found)) = (on_disk(&self.root), location) else {
             return true;
         };
         let Ok(relative) = found.strip_prefix(&root) else {
@@ -185,16 +227,27 @@ impl<'a> Store<'a> {
     }
 
     pub fn read_bytes(&self, path: &Path, create_key: bool) -> Result<Option<Vec<u8>>, StoreError> {
+        Ok(self.read_record(path, create_key)?.map(|(bytes, _)| bytes))
+    }
+
+    /// Return opened bytes and whether this exact record was sealed. A sealed
+    /// file has no useful physical line number for an editor.
+    pub fn read_record(
+        &self,
+        path: &Path,
+        create_key: bool,
+    ) -> Result<Option<(Vec<u8>, bool)>, StoreError> {
         let raw = match std::fs::read(path) {
             Ok(raw) => raw,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         if !raw.starts_with(crate::MAGIC) {
-            return Ok(Some(raw));
+            return Ok(Some((raw, false)));
         }
         let key = self.key(create_key)?;
-        self.open_sealed_bytes(path, &key, &raw).map(Some)
+        self.open_sealed_bytes(path, &key, &raw)
+            .map(|bytes| Some((bytes, true)))
     }
 
     /// Open sealed file bytes, retaining appended lines in the root terms file.
@@ -263,14 +316,19 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
+        self.replace_text(path, text, self.seal_replacement(path))
+    }
+
+    fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
+        let key = if seal { Some(self.key(true)?) } else { None };
+        let bytes = atomic::encode(key.as_deref(), seal, text)?;
+        crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
-        let seal = self.encryption_enabled() && self.sealable(path);
-        let key = if seal { Some(self.key(true)?) } else { None };
         if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
-            atomic::write_private_text(path, key.as_deref(), seal, text)?;
+            atomic::write_private_bytes(path, &bytes)?;
         } else {
-            atomic::write_text(path, key.as_deref(), seal, text)?;
+            atomic::write_bytes(path, &bytes)?;
         }
         trace_write(path)
     }
@@ -303,7 +361,7 @@ impl<'a> Store<'a> {
         second: (&Path, &str),
     ) -> Result<(), StoreError> {
         let encode = |path: &Path, text: &str| {
-            let seal = self.encryption_enabled() && self.sealable(path);
+            let seal = self.seal_replacement(path);
             let key = if seal { Some(self.key(true)?) } else { None };
             atomic::encode(key.as_deref(), seal, text)
         };
@@ -413,8 +471,12 @@ impl<'a> Store<'a> {
             std::fs::create_dir_all(parent)?;
         }
         let new = jsonl_text(rows)?;
-        let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(), StoreError> {
+            let seal = if checked {
+                self.encryption_enabled() && self.sealable(path)
+            } else {
+                self.sealed_rows(path)?
+            };
             let old = if checked {
                 match Self::read_regular_bytes(path) {
                     Ok(raw) => {
@@ -456,7 +518,7 @@ impl<'a> Store<'a> {
                 file.write_all(new.as_bytes())?;
                 return Ok(());
             }
-            self.write_text(path, &(old + &new))
+            self.replace_text(path, &(old + &new), true)
         })??;
         Ok(rows.len())
     }
@@ -470,8 +532,8 @@ impl<'a> Store<'a> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(usize, usize), StoreError> {
+            let seal = self.sealed_rows(path)?;
             let old = self.read_jsonl(path, true)?;
             let mut out: Vec<(String, Canon)> = Vec::new();
             let mut replaced = Vec::<String>::new();
@@ -521,7 +583,11 @@ impl<'a> Store<'a> {
                     .map(|(_, row)| row)
                     .chain(added.iter().cloned())
                     .collect();
-                self.write_jsonl(path, &all)?;
+                self.replace_text(
+                    path,
+                    &jsonl_text(&all)?,
+                    seal || self.seal_replacement(path),
+                )?;
             } else if !added.is_empty() {
                 crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
@@ -817,6 +883,133 @@ mod tests {
             Err(StoreError::NoKey)
         ));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rewrites_keep_sealed_rows_even_in_a_plain_folder() {
+        let root = scratch("linked-rows");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        let original = root.join("rows.jsonl");
+        store
+            .write_jsonl(&original, &[row("a", 1), row("b", 2)])
+            .unwrap();
+        let before = std::fs::read(&original).unwrap();
+        for append in [true, false] {
+            let path = root.join(format!("out/{append}.jsonl"));
+            std::os::unix::fs::symlink(&original, &path).unwrap();
+            let mut expected = vec![row("a", 1), row("b", 2)];
+            if append {
+                store.append_jsonl(&path, &[row("c", 3)]).unwrap();
+                expected.push(row("c", 3));
+            } else {
+                store.upsert_jsonl(&path, &[row("b", 4)], &["v"]).unwrap();
+                expected[1] = row("b", 4);
+            }
+            assert!(!path.is_symlink());
+            assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_jsonl(&path, false).unwrap(), expected);
+            store.append_jsonl(&path, &[row("d", 5)]).unwrap();
+            expected.push(row("d", 5));
+            store.upsert_jsonl(&path, &[row("a", 6)], &["v"]).unwrap();
+            expected[0] = row("a", 6);
+            assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_jsonl(&path, false).unwrap(), expected);
+            assert_eq!(std::fs::read(&original).unwrap(), before);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn write_only_metrics_allow_plaintext_append_only_with_encryption_off() {
+        let root = scratch("write-only");
+        let out = root.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let path = out.join("metrics.jsonl");
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let plain = Store::new(&root, false, &keys);
+        let encrypted = Store::new(&root, true, &keys);
+        plain.write_jsonl(&path, &[row("a", 1)]).unwrap();
+        let mode =
+            |bits| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits)).unwrap();
+        mode(0o200);
+        // Privileged runners may still have read access.
+        if std::fs::File::open(&path).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) {
+            assert!(matches!(encrypted.append_jsonl(&path,&[row("denied",3)]),
+                Err(StoreError::Io(e)) if e.kind()==ErrorKind::PermissionDenied));
+        }
+        assert_eq!(plain.append_jsonl(&path, &[row("b", 2)]).unwrap(), 1);
+        mode(0o600);
+        assert_eq!(
+            plain.read_jsonl(&path, false).unwrap(),
+            vec![row("a", 1), row("b", 2)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_missing_key_leaves_the_draft_link_and_root_mode_untouched() {
+        let root = scratch("draft-key");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        Store::new(&root, true, &keys)
+            .write_text(&root.join("sealed.md"), "saved")
+            .unwrap();
+        let note = root.join("draft.md");
+        let target = root.join("out/plain.md");
+        std::fs::write(&target, "before").unwrap();
+        std::os::unix::fs::symlink(&target, &note).unwrap();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o750)).unwrap();
+        let missing = |_: bool| Err(StoreError::NoKey);
+        crate::write_mark::reset();
+        assert!(matches!(
+            Store::new(&root, true, &missing).write_text(&note, "after"),
+            Err(StoreError::NoKey)
+        ));
+        assert!(!crate::write_mark::started());
+        assert_eq!(
+            std::fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        assert_eq!(std::fs::read_link(note).unwrap(), target);
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn replacing_a_note_link_seals_the_new_entry() {
+        let base = scratch("note-link");
+        let root = base.join("data");
+        std::fs::create_dir_all(root.join("notes")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        let outside = base.join("missing.md");
+        let alias = base.join("alias");
+        std::os::unix::fs::symlink(root.join("notes"), &alias).unwrap();
+        let note = alias.join("link.md");
+        for paired in [false, true] {
+            std::os::unix::fs::symlink(&outside, &note).unwrap();
+            if paired {
+                store
+                    .write_text_pair((&root.join("other.md"), "other"), (&note, "sample"))
+                    .unwrap();
+                let companion = root.join("other.md");
+                assert!(std::fs::read(&companion).unwrap().starts_with(crate::MAGIC));
+                assert_eq!(
+                    store.read_text_nofollow(&companion, false).unwrap(),
+                    "other"
+                );
+            } else {
+                store.write_text(&note, "sample").unwrap();
+            }
+            assert!(!outside.exists());
+            assert!(!note.is_symlink());
+            assert!(std::fs::read(&note).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_text_nofollow(&note, false).unwrap(), "sample");
+            std::fs::remove_file(&note).unwrap();
+        }
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

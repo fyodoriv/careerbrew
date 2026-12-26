@@ -1,4 +1,3 @@
-tests/oracles/rust09.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-09 differential gate
 crates/projects/Cargo.toml,keep-native,rust-00,Component-only project crate manifest
 crates/projects/src/lib.rs,port,rust-09,Component-only project context clock and value boundary
 crates/projects/src/projects.rs,port,rust-09,Project lifecycle readiness locks and native promise writers

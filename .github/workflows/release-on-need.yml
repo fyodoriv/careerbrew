@@ -99,6 +99,15 @@ jobs:
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.plan.outputs.needed == 'true' && hashFiles('uv.lock') != ''
+        with:
+          enable-cache: false
+
+      - name: Install locked runtime wheels for S10
+        if: steps.plan.outputs.needed == 'true' && hashFiles('uv.lock') != ''
+        run: uv sync --locked --no-install-project --no-dev --no-build
+
       - name: Public-readiness on the release commit
         if: steps.plan.outputs.needed == 'true'
         env:

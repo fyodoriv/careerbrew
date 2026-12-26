@@ -35,23 +35,12 @@ struct Home {
     package: &'static str,
 }
 
-/// `pyproject.toml` until #304 removes it; then the vault crate, which the
-/// native program takes its version from.
 fn home() -> Home {
-    if std::path::Path::new("pyproject.toml").is_file() {
-        Home {
-            manifest: "pyproject.toml",
-            lock: "uv.lock",
-            table: "project",
-            package: "careerbrew",
-        }
-    } else {
-        Home {
-            manifest: "crates/vault/Cargo.toml",
-            lock: "Cargo.lock",
-            table: "package",
-            package: "careerbrew-vault",
-        }
+    Home {
+        manifest: careerbrew_xtask::project::VERSION,
+        lock: "Cargo.lock",
+        table: "package",
+        package: "careerbrew-vault",
     }
 }
 
@@ -147,7 +136,42 @@ fn preview(arg: &str, next: [u64; 3]) -> Result<Value, (u8, String)> {
     if current(&home, &project, &lock).as_deref() != Some(arg) {
         return Err(invalid());
     }
-    Ok(json!({(home.manifest):project,(home.lock):lock,"CHANGELOG.md":changelog}))
+    let mut files = json!({(home.manifest):project,(home.lock):lock,"CHANGELOG.md":changelog});
+    let manifest = careerbrew_xtask::project::PYTHON;
+    if std::path::Path::new(manifest).is_file() {
+        let python = Home {
+            manifest,
+            lock: "uv.lock",
+            table: "project",
+            package: "careerbrew",
+        };
+        let text = fs::read_to_string(manifest).map_err(|_| invalid())?;
+        let updated = text.replacen(&old, &new, 1);
+        let parsed = toml::from_str::<toml::Value>(&updated).map_err(|_| invalid())?;
+        if updated == text
+            || parsed
+                .get("project")
+                .and_then(|p| p.get("version"))
+                .and_then(toml::Value::as_str)
+                != Some(arg)
+        {
+            return Err(invalid());
+        }
+        if std::path::Path::new(python.lock).is_file() {
+            let lock = fs::read_to_string(python.lock).map_err(|_| invalid())?;
+            if current(&python, &text, &lock).as_deref() != Some(&now) {
+                return Err(invalid());
+            }
+            let prefix = format!("\nname = \"{}\"", python.package);
+            let lock = lock.replacen(&format!("{prefix}{old}"), &format!("{prefix}{new}"), 1);
+            if current(&python, &updated, &lock).as_deref() != Some(arg) {
+                return Err(invalid());
+            }
+            files[python.lock] = json!(lock);
+        }
+        files[manifest] = json!(updated);
+    }
+    Ok(files)
 }
 
 fn main() -> ExitCode {

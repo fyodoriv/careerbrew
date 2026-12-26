@@ -17,7 +17,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure", ...devices["Desktop Chrome"] },
   webServer: {
-    command: `../.venv/bin/careerbrew serve --port ${port}`,
+    command: `CAREERBREW_NATIVE_PYTHON=off exec ../target/release/careerbrew-native serve --port ${port}`,
     wait: { stdout: new RegExp(`careerbrew web app: http://127\\.0\\.0\\.1:${port}/`) },
     env: { HOME: process.env.CAREERBREW_CLIENT_HOME, CAREERBREW_HOME: process.env.CAREERBREW_PROMISE_E2E_HOME, CAREERBREW_SERVE_TOKEN: "e2e-token-not-secret", CAREERBREW_TEST_OWNER: "" },
     reuseExistingServer: false,

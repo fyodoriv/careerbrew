@@ -73,7 +73,7 @@ folder. A step whose concept you mastered asks you to predict instead of explain
 
 Mastered means two correct answers that were not low-confidence, one at Bloom `apply` or
 higher. A Bayesian Knowledge Tracing model was tested against this rule before it shipped
-and lost (the check is pinned in `tests/unit/test_learn.py`).
+and lost (the no-false-mastery check is in `crates/cbcli/tests/learn_rows.rs`).
 
 The rest of the method, with sources, is in `skills/careerbrew-learn-project/references/pedagogy.md`.
 

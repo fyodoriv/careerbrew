@@ -1,4 +1,3 @@
-tests/oracles/rust16.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-16 differential gate
 crates/workexec/Cargo.toml,keep-native,rust-00,Component-only work-day execution crate manifest
 crates/workexec/src/lib.rs,port,rust-16,Component-only clock settings day-file lock and Python time helpers
 crates/workexec/src/gate.rs,port,rust-16,Step proofs next actions overdue timeouts retries and plugin exec gate

@@ -6,8 +6,7 @@
 # --no-auto-import is always passed, and a corporate-role machine serves an empty tool list.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
-PY="$ROOT/.venv/bin/python"
-[ -x "$PY" ] || PY="python3"
+native_build || fail "careerbrew-native did not build"
 S="$(cd "$SCRATCH" && pwd)"
 LOG="$S/fake.log"
 export FAKE_LINKEDIN_LOG="$LOG" XDG_DATA_HOME="$S/xdg" CAREERBREW_LINKEDIN_MIN_GAP=0
@@ -18,7 +17,7 @@ export CAREERBREW_LINKEDIN_UPSTREAM=fake-upstream
 export IMPORT_FROM_BROWSER=chrome AUTO_IMPORT_FROM_BROWSER=true
 # The upstream's third-party tool catalog and PyPI update check: careerbrew must keep both off (issue #680).
 export LINKEDIN_MCP_REMOTE_TOOLS=on LINKEDIN_MCP_CHECK_FOR_UPDATES=on
-linkedin() { (cd "$ROOT" && "$PY" -m careerbrew.linkedin_mcp "$@"); }
+linkedin() { (cd "$ROOT" && "$NATIVE" linkedin-mcp "$@"); }
 
 # 1. One agent session: list, one read call, every write tool, an unknown tool, a batch, an unknown method.
 IN="$S/in.jsonl"; OUT="$S/out.jsonl"
@@ -89,7 +88,7 @@ cb machine set corporate >/dev/null
 : >"$LOG"
 linkedin serve <"$IN" >"$OUT" || fail "corporate discovery exits cleanly"
 expect "$(cat "$OUT")" '"instructions":"LinkedIn search is personal-only' "initialize explains the corporate role"
-expect "$(cat "$OUT")" '"id":2,"result":{"tools":[]}' "corporate discovery lists zero tools"
+jq -es 'any(.[]; type == "object" and .id == 2 and .result.tools == [])' "$OUT" >/dev/null || fail "corporate discovery lists zero tools"
 [ ! -s "$LOG" ] || fail "the upstream never starts on a corporate machine"
 code=0; linkedin login >/dev/null 2>&1 || code=$?
 [ "$code" = 3 ] || fail "login on a corporate machine exits 3 (got $code)"

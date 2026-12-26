@@ -13,6 +13,8 @@ case ${1:-} in
         git show "$pin:tests/oracles/pyyaml_emitter.py" > "$scratch/emitter.py"
         uv sync --locked --no-dev --no-install-project --directory "$scratch" --quiet
         printf '%s\n' "$pin" > "$scratch/revision"
+        CB_YAML_EXPORT="$scratch/cases.json" cargo test "${suite[@]}" -- native_emitter_matches_pyyaml --exact
+        env -i PATH=/usr/bin:/bin "$scratch/.venv/bin/python" "$scratch/emitter.py" "$scratch/cases.json" > "$scratch/answers.bin"
         CB_YAML_RECORD="$scratch" cargo test "${suite[@]}" -- --nocapture
         out=crates/cbcli/tests/common/pyyaml
         mkdir -p "$out"

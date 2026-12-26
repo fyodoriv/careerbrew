@@ -105,37 +105,46 @@ pub fn load(root: &Path) -> Result<Value> {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    if loops.iter().any(|lp| {
-        !lp.is_object()
-            || !field(lp, "id").is_some_and(truthy)
-            || !field(lp, "kind")
-                .and_then(Value::as_str)
-                .is_some_and(|k| KINDS.contains(&k))
-    }) {
+    if loops.iter().any(|row| invalid_loop_key(row).is_some()) {
         return Err(watch_error(INVALID));
-    }
-    for lp in &loops {
-        if ["id", "step", "started", "day", "stopped"]
-            .iter()
-            .any(|k| !field(lp, k).is_some_and(Value::is_string))
-        {
-            return Err(watch_error(INVALID));
-        }
-        let started = parse_iso(&text(field(lp, "started")));
-        let day = parse_date(&text(field(lp, "day")));
-        let stopped = text(field(lp, "stopped"));
-        if started.is_none()
-            || day.is_none()
-            || (!stopped.is_empty() && parse_iso(&stopped).is_none())
-        {
-            return Err(watch_error(INVALID));
-        }
     }
     let object = state.as_object_mut().expect("object");
     object.entry("passes").or_insert_with(|| json!([]));
     object.entry("inputs").or_insert_with(|| json!({}));
     object.entry("loops").or_insert_with(|| json!([]));
     Ok(state)
+}
+
+/// The first invalid field, using only schema names in diagnostics.
+pub fn invalid_loop_key(row: &Value) -> Option<&'static str> {
+    if !row.is_object() {
+        return Some("loops");
+    }
+    if !row["id"].as_str().is_some_and(|id| !id.is_empty()) {
+        return Some("id");
+    }
+    if !row["kind"]
+        .as_str()
+        .is_some_and(|kind| KINDS.contains(&kind))
+    {
+        return Some("kind");
+    }
+    if !row["step"].is_string() {
+        return Some("step");
+    }
+    if row["started"].as_str().and_then(parse_iso).is_none() {
+        return Some("started");
+    }
+    if row["day"].as_str().and_then(parse_date).is_none() {
+        return Some("day");
+    }
+    if !row["stopped"]
+        .as_str()
+        .is_some_and(|s| s.is_empty() || parse_iso(s).is_some())
+    {
+        return Some("stopped");
+    }
+    None
 }
 
 fn truthy(value: &Value) -> bool {

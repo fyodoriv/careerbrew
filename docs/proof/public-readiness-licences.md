@@ -4,8 +4,8 @@ careerbrew is under the MIT licence. It installs its dependencies from their
 registries through the lock files. The repository holds no copy of their
 source.
 
-`scripts/public-readiness.sh` (surface S10) reads the licence of every locked
-package. Most are permissive (MIT, Apache-2.0, BSD, ISC). Five are not, and
+`scripts/public-readiness.sh` (surface S10) checks locked Rust crates and web runtime dependencies.
+While `uv.lock` exists, it also checks the installed licences of its runtime dependencies. Most are permissive (MIT, Apache-2.0, BSD, ISC). For reviewed exceptions,
 `config/public-readiness-allow.txt` allows each one by name and licence:
 
 | Package | Ecosystem | Licence | Why it is acceptable |

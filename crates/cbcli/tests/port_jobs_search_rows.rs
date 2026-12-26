@@ -1,4 +1,4 @@
-//! More cases of `tests/unit/test_job_search.py` (#2088), on the native
+//! More cases of job search (#2088), on the native
 //! binary. No Python runs. Synthetic data only.
 mod port_home;
 use port_home::Home;
@@ -199,7 +199,13 @@ fn a_bad_baseline_funnel_or_a_future_start_keeps_the_saved_search() {
         "4,2,1,0",
     ];
     home.ok(&at("2026-12-02"), &start);
+    home.ok(
+        &at("2026-12-02"),
+        &["jobs", "search-start", "--baseline-funnel", "4,2,1,0"],
+    );
     let saved = home.read("jobs/search.json");
+    let state: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(state["started"], START);
     for bad in ["2,3,1,0", "3,2,1,-1", "3,2", "4,x,1,0", ""] {
         let args = [
             "jobs",
@@ -277,9 +283,10 @@ fn a_preview_plan_writes_no_search_and_a_start_saves_the_plan() {
     assert!(outcomes
         .iter()
         .all(|week| !week["outcome"].as_str().unwrap().is_empty()));
-    assert_eq!(jobs(&home, START, &["week"])["set"], true);
+    let state: Value = serde_json::from_str(&home.read("jobs/search.json")).unwrap();
+    assert_eq!(state["started"], START);
     let kept: Value = serde_json::from_str(&home.read("jobs/search-plan.json")).unwrap();
-    assert_eq!(kept["weeks"], plan["weeks"]);
+    assert_eq!(kept, plan);
 }
 
 #[test]
@@ -296,13 +303,19 @@ fn weekly_hours_wait_for_seven_search_days() {
 fn the_first_design_step_opens_the_worked_lesson_without_an_attempt() {
     let home = Home::new(&[]);
     let plan = jobs(&home, START, &["plan", "--start", START]);
-    let step = plan["weeks"][0]["steps"]
+    let matches: Vec<_> = plan["weeks"][0]["steps"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|step| step["do"].as_str().unwrap().contains("worked example"))
-        .expect("a worked example step")
-        .clone();
+        .filter(|step| step["do"].as_str().unwrap().contains("system design"))
+        .collect();
+    let [step] = matches.as_slice() else {
+        panic!("expected one system-design step: {matches:?}");
+    };
+    assert!(
+        step["do"].as_str().unwrap().contains("worked example"),
+        "{step}"
+    );
     let command = step["command"].as_str().unwrap();
     let args: Vec<&str> = command.split(' ').skip(1).collect();
     let said = home.ok(&at(START), &args);
@@ -494,7 +507,7 @@ fn preferences_with_no_strategy_say_how_to_make_a_plan() {
             json!({"week": 2, "date": "2026-12-07", "hours": 5, "stage": "Study"}),
         ];
         switch_plan(&home, &rows);
-        let plan = jobs(&home, START, &["plan", "--start", START]);
+        let plan = jobs(&home, START, &["plan"]);
         assert_eq!(plan["weeks"].as_array().unwrap().len(), 2);
         assert_eq!(plan["total_hours"].as_f64(), Some(10.0));
         assert_eq!(home.read("jobs/preferences-2027.yaml"), prefs);

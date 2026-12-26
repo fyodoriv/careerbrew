@@ -147,7 +147,9 @@ fn an_alternate_index_keeps_odd_paths_symlinks_and_private_paths() {
     let mut cmd = scan(&home, &repo, true);
     cmd.env("GIT_INDEX_FILE", &index);
     let text = result(cmd, 1);
-    assert!(text.contains("linked-draft:1:") && text.contains("path-under-private"));
+    assert!(
+        text.contains("linked-draft:1:") && text.contains("private/record.txt: path-under-private")
+    );
     for name in &names {
         assert!(text.contains(name.to_string_lossy().as_ref()), "{text:?}");
     }
@@ -217,6 +219,38 @@ fn a_non_utf8_path_with_a_line_break_is_read_as_one_entry() {
     assert!(text.contains("1 finding(s)"), "{text}");
     // The one finding is the term in the whole path, not a failed scan.
     assert!(text.contains("odd-\u{fffd}\nname.txt"), "{text}");
+    // These distinct index names render alike. Neither finding may hide the other.
+    let second = git_cmd(&repo)
+        .args(["update-index", "--add", "--cacheinfo", "100644", oid.trim()])
+        .arg(OsStr::from_bytes(b"odd-\xfe\nname.txt"))
+        .output()
+        .unwrap();
+    assert!(second.status.success());
+    let report = careerbrew_setup::leak_check::scan_repo(&repo, true, &[TERM.to_owned()]);
+    let mut paths: Vec<_> = report
+        .findings
+        .iter()
+        .map(|(path, _)| path.as_bytes())
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            b"odd-\xfe\nname.txt".as_slice(),
+            b"odd-\xff\nname.txt".as_slice()
+        ]
+    );
+    let mut report = report;
+    report
+        .findings
+        .push((report.findings[0].0.clone(), "another-term".into()));
+    let rows = careerbrew_setup::machine::readiness_rows(&serde_json::json!({
+        "scan_ok": false,
+        "scan_files": report.readiness_files(),
+    }));
+    let name = "odd-\u{fffd}\nname.txt";
+    let expected = format!("move company content out of: {name}, {name}; it belongs in the plugin");
+    assert!(rows.iter().any(|row| row["fix"] == expected), "{rows:?}");
     assert!(!text.contains("scan-incomplete"), "{text}");
 }
 
@@ -323,6 +357,7 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
     let trailing = [clean.as_slice(), b"trailing"].concat();
     let utf16 = utf16le(&format!("{TERM}\n{NON_TERM}\n"));
     for data in [
+        b"not an image",
         TERM.as_bytes(),
         &utf16,
         &clean[..9],
@@ -628,6 +663,40 @@ fn proof_pack_keeps_accomplishment_text_in_the_page_and_out_of_summary_labels() 
 }
 
 #[test]
+fn a_blocked_proof_pack_leaves_no_report() {
+    common::strict("2026-10-25T12:00:00Z");
+    let home = common::prepare_setup(&common::Setup {
+        id: "map-b2-pack-refused",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "sensitive: ['2026-09-01']\n"),
+            ("work/evidence.jsonl", concat!(
+                "{\"id\":\"note:synthetic\",\"kind\":\"note\",\"title\":\"Reduced parser latency\",",
+                "\"at\":\"2026-09-01\",\"tags\":[\"impact\"],\"origin\":\"user\"}\n"
+            )),
+        ],
+    });
+    let reports = home.data.join("out/reports");
+    for since in ["yesterday", "2026-13-01", "2026-9-1"] {
+        let out = cli(&home, &["work", "linkedin", "--pack", "--since", since], 2);
+        assert!(out.contains("--since takes a date as YYYY-MM-DD"), "{out}");
+        assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
+    }
+    let mut command = Command::new(common::BIN);
+    common::base(&mut command, &home);
+    let result = command
+        .args(["work", "linkedin", "--pack"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8([result.stdout, result.stderr].concat()).unwrap();
+    assert_eq!(result.status.code(), Some(2), "{out}");
+    assert!(out.contains("proof pack blocked"), "{out}");
+    assert!(!out.contains("2026-09-01"), "{out}");
+    assert!(!reports.exists() || fs::read_dir(&reports).unwrap().next().is_none());
+}
+
+#[test]
 fn plugin_install_rejects_bad_manifests_and_duplicate_ladders_and_detects_tampering() {
     let home = common::prepare_setup(&common::Setup {
         id: "map-b2-plugin-integrity",
@@ -737,13 +806,26 @@ fn a_legacy_backup_restores_before_verify_rejects_flipped_or_appended_bytes() {
     assert!(payload.starts_with(b"gAAAAA"), "expected a Fernet archive");
     assert!(!String::from_utf8_lossy(&payload).contains("Synthetic Archive Name"));
     let verify = ["backup", "verify", archive];
-    assert!(cli(&home, &verify, 0).contains("hash matches"));
+    let count = |out: &str| {
+        let (before, _) = out.rsplit_once(" file(s)").unwrap();
+        let files = before
+            .split_whitespace()
+            .next_back()
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        assert!(files > 0, "{out}");
+        files
+    };
+    let verified = cli(&home, &verify, 0);
+    assert!(verified.contains("hash matches"));
     let dest = home.home.join("restored");
-    cli(
+    let restored = cli(
         &home,
         &["backup", "restore", archive, dest.to_str().unwrap()],
         0,
     );
+    assert_eq!(count(&verified), count(&restored));
     assert_eq!(
         fs::read_to_string(dest.join("profile.yaml")).unwrap(),
         "name: Synthetic Archive Name\n"

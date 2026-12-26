@@ -144,6 +144,7 @@ pub fn approve(root: &Path, project_name: &str, name: &str, by: &str) -> Result<
     let repos = repos(root, project_name)?;
     let repo = &repos[&text(field(&tour, "repo"))];
     let sha = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(repo)
         .args(["rev-parse", "HEAD"])
@@ -182,15 +183,7 @@ pub fn review_state(
         .into_iter()
         .collect::<Vec<_>>();
     let sha = text(field(&tour["approved"], "sha"));
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .arg("diff")
-        .arg("--name-only")
-        .arg(sha)
-        .arg("--")
-        .args(&files)
-        .output()?;
+    let out = changed_files(repo, &sha, &files)?;
     let changed = if out.status.success() {
         String::from_utf8_lossy(&out.stdout)
             .split_whitespace()
@@ -268,4 +261,47 @@ pub fn export(root: &Path, project_name: &str, name: &str) -> Result<(PathBuf, V
         out,
         json!({"state": state, "faded": faded, "steps": tour["steps"].as_array().map_or(0, Vec::len), "changed": changed}),
     ))
+}
+
+pub(crate) fn changed_files(
+    repo: &Path,
+    sha: &str,
+    files: &[String],
+) -> std::io::Result<std::process::Output> {
+    // Diff may refresh even with optional locks disabled. A private index
+    // lets it distinguish a timestamp change from a real edit without
+    // replacing the index under a concurrent terms scan.
+    let git = || {
+        let mut command = Command::new("git");
+        command.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(repo);
+        command
+    };
+    let index = git().args(["rev-parse", "--git-path", "index"]).output()?;
+    if !index.status.success() {
+        return Ok(index);
+    }
+    let path = String::from_utf8(index.stdout)
+        .map_err(|_| std::io::Error::other("invalid Git index path"))?;
+    let dir = tempfile::tempdir()?;
+    let copy = dir.path().join("index");
+    match std::fs::File::open(repo.join(path.trim_end_matches(['\n', '\r']))) {
+        Ok(mut source) => {
+            // Git rechecks contents for files as new as the index. Take the
+            // time and bytes from the same open file even if Git replaces it.
+            let modified = source.metadata()?.modified()?;
+            let mut target = std::fs::File::create(&copy)?;
+            std::io::copy(&mut source, &mut target)?;
+            target.set_modified(modified)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    git()
+        .env("GIT_INDEX_FILE", copy)
+        .arg("diff")
+        .arg("--name-only")
+        .arg(sha)
+        .arg("--")
+        .args(files)
+        .output()
 }

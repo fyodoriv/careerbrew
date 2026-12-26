@@ -36,6 +36,24 @@ const TAB: char = '\u{e000}';
 /// value may hold this many nodes and bytes of text together.
 const MAX_SIZE: usize = 8_000_000;
 
+/// The value [`read`] gives, when JSON holds all of it: no date, no number
+/// that is not finite or over 64 bits, and no key that is not text.
+pub fn read_json_like(text: &str) -> Option<Canon> {
+    fn holds(value: &Canon) -> bool {
+        match value {
+            Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
+            Canon::Int(number) => i64::try_from(number.clone()).is_ok(),
+            Canon::Float(number) => number.is_finite(),
+            Canon::List(items) => items.iter().all(holds),
+            Canon::Map(pairs) => pairs
+                .iter()
+                .all(|(key, value)| matches!(key, Canon::Str(_)) && holds(value)),
+            Canon::Date(_) | Canon::DateTime(_) => false,
+        }
+    }
+    read(text).ok().filter(holds)
+}
+
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -157,6 +175,38 @@ fn commented_header(event: &EventData, from: &str) -> bool {
 }
 
 const FLOW_MARKER: NoValue = NoValue::Refused("a `?` or `:` marker inside brackets");
+
+/// Rewrite only double-quoted scalars when a surrogate prevents parsing.
+/// Scan with valid escapes of the same width to keep byte offsets intact.
+pub fn retry_quoted(text: &str, rewrite: impl Fn(&str) -> String) -> Option<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let masked = text.replace("\\ud", "\\ue").replace("\\uD", "\\uE");
+    quietly(|| {
+        let mut input = masked.as_bytes();
+        let mut scanner = Scanner::new();
+        scanner.set_input_string(&mut input);
+        let mut out = String::new();
+        let mut last = 0;
+        for token in scanner {
+            let token = token.ok()?;
+            if matches!(
+                token.data,
+                TokenData::Scalar {
+                    style: ScalarStyle::DoubleQuoted,
+                    ..
+                }
+            ) {
+                let start = token.start_mark.index as usize;
+                let end = token.end_mark.index as usize;
+                out.push_str(text.get(last..start)?);
+                out.push_str(&rewrite(text.get(start..end)?));
+                last = end;
+            }
+        }
+        out.push_str(text.get(last..)?);
+        Some(out)
+    })?
+}
 
 /// Inside brackets PyYAML takes a `?` with no space or no key after it another
 /// way than the parser. The events drop it, so read it from the tokens.

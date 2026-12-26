@@ -66,6 +66,382 @@
       "args": [
         "jobs",
         "levels",
+        "--json"
+      ],
+      "label": "a lone surrogate in a level",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 77 a8e127bfd5b2a8e5"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"L\\ud800\",\n        \"median\": 1\n      }\n    ],\n    \"location\": \"x\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "7a5058a859792dc63d4b98ce9a9a0f66c5fdf46fe05ba1bea52b0b0672c06e0b"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#11": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a lone surrogate in a level",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 362 d0c9ed510c3e31da"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "124d8264680c35620b99647b004654e167487ed837e65f529dd160bd96bb81b2"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#12": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 87 62460359e308a24d"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\na (x, y)\n  L1: inf USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "7b184efba8e7028196a54989548ce2b70160c16e59f6c43f010dd3461c929d26"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#13": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 87 62460359e308a24d"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"L1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"x\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "5a976af5f9cd86613891170312942d1eda5c7807956b2ba10a6f9eab587dff04"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#14": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 453 6128c1ab0a2fceec"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "768c31bd8a16ca9a885008e479f92f8993bf07a6e170969940ceaf9add214260"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#15": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 87 62460359e308a24d"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\na (x, y)\n  L1: inf USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "7b184efba8e7028196a54989548ce2b70160c16e59f6c43f010dd3461c929d26"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#16": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 87 62460359e308a24d"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"L1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"x\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "5a976af5f9cd86613891170312942d1eda5c7807956b2ba10a6f9eab587dff04"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#17": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 382 a17007c7afaa1904"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "768c31bd8a16ca9a885008e479f92f8993bf07a6e170969940ceaf9add214260"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#18": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.levels\";error\": \"unicodeencodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 64 55c09c95adb4f988"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nerror: 'utf-8' codec can't encode character '\\udc00' in position 1: surrogates not allowed\n"
+      },
+      "served": true,
+      "start": "2dba75c52df37df50a14a9c8f9b493a933b8e6c36b4316211c9252ce6ecb9dbf"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#19": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 64 55c09c95adb4f988"
+        ],
+        "stdout": "{\n  \"a\\udc00\": {\n    \"family\": \"\\\\ud800\",\n    \"levels\": [],\n    \"location\": \"\\u00e9\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "ea8567b80363362d70c63d87807a2d2aeb6844d5816b9562c9c67694f4cc45e4"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#2": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a lone surrogate that is not shown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 310 f6776394cd0d66a8"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "fabdfb31f6311b4a002647bb2896d6fc7d56150f5bd3fa299aa44c6aecd7497e"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#20": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 381 44d9412222821181"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "785328408baea4f84621759a02915350d6e42b2f211012a4e5295fe108d76256"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#21": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.levels\";error\": \"unicodeencodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 64 55c09c95adb4f988"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nerror: 'utf-8' codec can't encode character '\\udc00' in position 1: surrogates not allowed\n"
+      },
+      "served": true,
+      "start": "2dba75c52df37df50a14a9c8f9b493a933b8e6c36b4316211c9252ce6ecb9dbf"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#22": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 64 55c09c95adb4f988"
+        ],
+        "stdout": "{\n  \"a\\udc00\": {\n    \"family\": \"\\\\ud800\",\n    \"levels\": [],\n    \"location\": \"\\u00e9\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "ea8567b80363362d70c63d87807a2d2aeb6844d5816b9562c9c67694f4cc45e4"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#23": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "an escaped backslash beside a lone surrogate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 310 9c9b3d47e9e042b3"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "785328408baea4f84621759a02915350d6e42b2f211012a4e5295fe108d76256"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#24": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a surrogate pair beside a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 88 97720f893caefb42"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\na (😀, y)\n  1: inf USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "471e9fa5286f317d85f129789768b6421a4993fb312cf3094629fad6f51e4273"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#25": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a surrogate pair beside a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 88 97720f893caefb42"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"\\ud83d\\ude00\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "bef116349c5c2f44390b02de4ea2eee728e382c4aefac673767d93fb1b48c3e5"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#26": {
+      "args": [
+        "jobs",
+        "levels",
         "Example Co",
         "Old Co",
         "--no-cache",
@@ -87,7 +463,93 @@
       "served": true,
       "start": "63e6f3966ccc86bd4cbd7a53a6225fc5e295828ff0459577340c86f33f8a014a"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#11": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#27": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a surrogate pair beside a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 88 97720f893caefb42"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\na (😀, y)\n  1: inf USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "471e9fa5286f317d85f129789768b6421a4993fb312cf3094629fad6f51e4273"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#28": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a surrogate pair beside a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 88 97720f893caefb42"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"\\ud83d\\ude00\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "bef116349c5c2f44390b02de4ea2eee728e382c4aefac673767d93fb1b48c3e5"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#29": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a surrogate pair beside a number too large",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 374 9a036ed23a8b422d"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "63e6f3966ccc86bd4cbd7a53a6225fc5e295828ff0459577340c86f33f8a014a"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#3": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a lone surrogate that is not shown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 14 870bca4fbe3610bd"
+        ],
+        "stdout": "0 companies with levels.fyi pay bands\n"
+      },
+      "served": true,
+      "start": "de03032a6e75d7c64588de1df30d285dcdad1a0060a0c9dad4a995702a2ed20a"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#30": {
       "args": [
         "jobs",
         "levels"
@@ -107,7 +569,7 @@
       "served": true,
       "start": "86b679c0cdc225cc2619ed72ea2a6220ac3c4937f31be3b3b0e8d4f23c51ea47"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#12": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#31": {
       "args": [
         "jobs",
         "levels",
@@ -128,7 +590,98 @@
       "served": true,
       "start": "18b87555db196e56d8abe36225a729ef5c8f46f43b0c0cf7c02ff99b80526d62"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#13": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#32": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a bad row after the line that cannot be printed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 399 ea4561079b185b96"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "d6b8609f342c756ab820e31007acec99824cdf227d0783259028ca52b9cb148f"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#33": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a bad row after the line that cannot be printed",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.levels\";error\": \"unicodeencodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 69 807b87c0558e74f1"
+        ],
+        "stdout": "2 companies with levels.fyi pay bands\nerror: 'utf-8' codec can't encode character '\\udbc0' in position 3: surrogates not allowed\n"
+      },
+      "served": true,
+      "start": "86b679c0cdc225cc2619ed72ea2a6220ac3c4937f31be3b3b0e8d4f23c51ea47"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#34": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a bad row after the line that cannot be printed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 69 807b87c0558e74f1"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [],\n    \"location\": \"\\udbc0\"\n  },\n  \"b\": {\n    \"levels\": 5\n  }\n}\n"
+      },
+      "served": true,
+      "start": "18b87555db196e56d8abe36225a729ef5c8f46f43b0c0cf7c02ff99b80526d62"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#35": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a bad row after the line that cannot be printed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 328 c74e15879e46e01e"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "d6b8609f342c756ab820e31007acec99824cdf227d0783259028ca52b9cb148f"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#36": {
       "args": [
         "jobs",
         "levels"
@@ -148,7 +701,7 @@
       "served": true,
       "start": "d709be298f46f2a522e3789bce5731d81bada6660bc806f1f7038e9b820c1f54"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#14": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#37": {
       "args": [
         "jobs",
         "levels",
@@ -169,7 +722,7 @@
       "served": true,
       "start": "920d71f86499994bd03d96c0925f997711b5640a6101ffbbcccbabe326be4754"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#15": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#38": {
       "args": [
         "jobs",
         "levels",
@@ -194,7 +747,119 @@
       "served": true,
       "start": "a56b0e1e7a3338819f08db5c2529c0c496bb0f1aca6e9de74a0d95b04873fd9f"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#2": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#39": {
+      "args": [
+        "jobs",
+        "levels"
+      ],
+      "label": "a real character of the stand-in range",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 50 7dca6095e7efe492"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\na (􏀀, y)\n"
+      },
+      "served": true,
+      "start": "d709be298f46f2a522e3789bce5731d81bada6660bc806f1f7038e9b820c1f54"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#4": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a lone surrogate that is not shown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 14 870bca4fbe3610bd"
+        ],
+        "stdout": "{}\n"
+      },
+      "served": true,
+      "start": "734f3445c0e900c0fc7f5fb9ab7e2ed01e4a7b7d4a1b0c640da7cf96ac182b99"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#40": {
+      "args": [
+        "jobs",
+        "levels",
+        "--json"
+      ],
+      "label": "a real character of the stand-in range",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 50 7dca6095e7efe492"
+        ],
+        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [],\n    \"location\": \"\\udbfc\\udc00\"\n  }\n}\n"
+      },
+      "served": true,
+      "start": "920d71f86499994bd03d96c0925f997711b5640a6101ffbbcccbabe326be4754"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#41": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a real character of the stand-in range",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 304 6ebbe558e8bc47b2"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "a56b0e1e7a3338819f08db5c2529c0c496bb0f1aca6e9de74a0d95b04873fd9f"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#5": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a lone surrogate that is not shown",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/pay-bands.json 239 b00ea707cc79bf50"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  😀 􏀀: 1 USD a year (median total pay)\n"
+      },
+      "served": true,
+      "start": "fabdfb31f6311b4a002647bb2896d6fc7d56150f5bd3fa299aa44c6aecd7497e"
+    },
+    "a_saved_file_only_python_holds_is_shown_and_kept#6": {
       "args": [
         "jobs",
         "levels"
@@ -214,7 +879,7 @@
       "served": true,
       "start": "4b6356ca5478fb693e2f0ae537d18c8ece3b3cda6dd3e01dd1d3043e696970f6"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#3": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#7": {
       "args": [
         "jobs",
         "levels",
@@ -235,33 +900,17 @@
       "served": true,
       "start": "7a5058a859792dc63d4b98ce9a9a0f66c5fdf46fe05ba1bea52b0b0672c06e0b"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#4": {
-      "args": [
-        "jobs",
-        "levels"
-      ],
-      "label": "a number too large",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 87 62460359e308a24d"
-        ],
-        "stdout": "1 company with levels.fyi pay bands\na (x, y)\n  L1: inf USD a year (median total pay)\n"
-      },
-      "served": true,
-      "start": "7b184efba8e7028196a54989548ce2b70160c16e59f6c43f010dd3461c929d26"
-    },
-    "a_saved_file_only_python_holds_is_shown_and_kept#5": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#8": {
       "args": [
         "jobs",
         "levels",
-        "--json"
+        "Example Co",
+        "Old Co",
+        "--no-cache",
+        "--token",
+        "env:LEVELS_TOKEN"
       ],
-      "label": "a number too large",
+      "label": "a lone surrogate in a level",
       "python": {
         "code": 0,
         "events": [
@@ -269,19 +918,19 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 87 62460359e308a24d"
+          "jobs/pay-bands.json 433 e21189205cf2cec2"
         ],
-        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"L1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"x\"\n  }\n}\n"
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\n  L4 Senior: 212,000 USD a year (median total pay)\n  None: -1,500 USD a year (median total pay)\n"
       },
       "served": true,
-      "start": "5a976af5f9cd86613891170312942d1eda5c7807956b2ba10a6f9eab587dff04"
+      "start": "124d8264680c35620b99647b004654e167487ed837e65f529dd160bd96bb81b2"
     },
-    "a_saved_file_only_python_holds_is_shown_and_kept#6": {
+    "a_saved_file_only_python_holds_is_shown_and_kept#9": {
       "args": [
         "jobs",
         "levels"
       ],
-      "label": "an escaped backslash beside a lone surrogate",
+      "label": "a lone surrogate in a level",
       "python": {
         "code": 2,
         "events": [
@@ -289,74 +938,12 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 64 55c09c95adb4f988"
+          "jobs/pay-bands.json 77 a8e127bfd5b2a8e5"
         ],
-        "stdout": "1 company with levels.fyi pay bands\nerror: 'utf-8' codec can't encode character '\\udc00' in position 1: surrogates not allowed\n"
+        "stdout": "1 company with levels.fyi pay bands\na (x, y)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
       },
       "served": true,
-      "start": "2dba75c52df37df50a14a9c8f9b493a933b8e6c36b4316211c9252ce6ecb9dbf"
-    },
-    "a_saved_file_only_python_holds_is_shown_and_kept#7": {
-      "args": [
-        "jobs",
-        "levels",
-        "--json"
-      ],
-      "label": "an escaped backslash beside a lone surrogate",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 64 55c09c95adb4f988"
-        ],
-        "stdout": "{\n  \"a\\udc00\": {\n    \"family\": \"\\\\ud800\",\n    \"levels\": [],\n    \"location\": \"\\u00e9\"\n  }\n}\n"
-      },
-      "served": true,
-      "start": "ea8567b80363362d70c63d87807a2d2aeb6844d5816b9562c9c67694f4cc45e4"
-    },
-    "a_saved_file_only_python_holds_is_shown_and_kept#8": {
-      "args": [
-        "jobs",
-        "levels"
-      ],
-      "label": "a surrogate pair beside a number too large",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 88 97720f893caefb42"
-        ],
-        "stdout": "1 company with levels.fyi pay bands\na (😀, y)\n  1: inf USD a year (median total pay)\n"
-      },
-      "served": true,
-      "start": "471e9fa5286f317d85f129789768b6421a4993fb312cf3094629fad6f51e4273"
-    },
-    "a_saved_file_only_python_holds_is_shown_and_kept#9": {
-      "args": [
-        "jobs",
-        "levels",
-        "--json"
-      ],
-      "label": "a surrogate pair beside a number too large",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"jobs.levels\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "jobs/pay-bands.json 88 97720f893caefb42"
-        ],
-        "stdout": "{\n  \"a\": {\n    \"family\": \"y\",\n    \"levels\": [\n      {\n        \"level\": \"1\",\n        \"median\": Infinity\n      }\n    ],\n    \"location\": \"\\ud83d\\ude00\"\n  }\n}\n"
-      },
-      "served": true,
-      "start": "bef116349c5c2f44390b02de4ea2eee728e382c4aefac673767d93fb1b48c3e5"
+      "start": "4b6356ca5478fb693e2f0ae537d18c8ece3b3cda6dd3e01dd1d3043e696970f6"
     },
     "a_saved_file_that_holds_nothing_counts_as_empty#0": {
       "args": [
@@ -407,6 +994,30 @@
       },
       "served": true,
       "start": "bd624f7223a4031280b26c7388f74bb5e1afcb5ec0866f7aab0c4cf3a445e4e0"
+    },
+    "a_saved_reply_with_a_lone_surrogate_is_merged_as_python_does#0": {
+      "args": [
+        "jobs",
+        "levels",
+        "Example Co",
+        "--token",
+        "env:LEVELS_TOKEN"
+      ],
+      "label": "a saved reply",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"jobs.levels\";error\": \"unicodeencodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "cache/dc543342f97ae82dd6958ba0.json 346 b7b96bda91b1d13d",
+          "jobs/pay-bands.json 864 fdda9d3b45673459"
+        ],
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
+      },
+      "served": true,
+      "start": "b6373546e907d8bcaa4215cdcba650fc78d1d8d65485d9d823085543bbdd585b"
     },
     "an_empty_result_is_an_error#0": {
       "args": [
@@ -480,6 +1091,24 @@
       },
       "served": true,
       "start": "752830d36148de5ba9e19ac554a75a12ba575949026a5af5c28e9829bfa3f46c"
+    },
+    "in the reply": {
+      "answer": {
+        "bands": "{\n  \"example-co\": {\n    \"family\": \"software-engineer\",\n    \"levels\": [\n      {\n        \"level\": \"L\\ud800\",\n        \"median\": 7,\n        \"name\": \"\\ue000\"\n      }\n    ],\n    \"location\": \"united-states\"\n  }\n}",
+        "cache": "\"value\": {\n    \"companies\": [\n      {\n        \"companySlug\": \"example-co\",\n        \"levels\": [\n          {\n            \"level\": \"L\\ud800\",\n            \"medianTotalCompensation\": 7,\n            \"secondaryLevelName\": \"\\ue000\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+        "code": 2,
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
+      },
+      "start": "6cc43be88589702001f8bb16419f8ef18fa1b6e50a545d6a626518bd0a5c6174"
+    },
+    "in the text": {
+      "answer": {
+        "bands": "{\n  \"example-co\": {\n    \"family\": \"software-engineer\",\n    \"levels\": [\n      {\n        \"level\": \"L\\ud800\",\n        \"median\": 7,\n        \"name\": \"\\ue000\"\n      }\n    ],\n    \"location\": \"united-states\"\n  }\n}",
+        "cache": "\"value\": {\n    \"companies\": [\n      {\n        \"companySlug\": \"example-co\",\n        \"levels\": [\n          {\n            \"level\": \"L\\ud800\",\n            \"medianTotalCompensation\": 7,\n            \"secondaryLevelName\": \"\\ue000\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+        "code": 2,
+        "stdout": "1 company with levels.fyi pay bands\nexample-co (united-states, software-engineer)\nerror: 'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed\n"
+      },
+      "start": "513c737cd79bb3610e5e1a66a67a4467e537291ccbbd3a9174cde30cf713af9b"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"

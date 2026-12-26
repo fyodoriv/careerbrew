@@ -6,7 +6,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare_live, prepare_setup};
 
 use common::*;
 
@@ -41,6 +41,36 @@ fn checkup_offline_writes_the_same_page_as_python() {
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
     assert_same(&h, &["checkup", "--offline"], true, "checkup");
+}
+
+#[test]
+fn checkup_reuses_a_saved_zero_coverage_in_the_next_report() {
+    strict(NOW);
+    let h = home(
+        "checkup-zero-coverage",
+        &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let mut previous_id = serde_json::Value::Null;
+    for expected in [
+        "promo coverage 0% (first run)",
+        "promo coverage 0% (+0 points since last checkup)",
+    ] {
+        let got = observe_current(&h, &["checkup", "--offline"], &Side::Native);
+        assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("out/reports/latest.json")).unwrap())
+                .unwrap();
+        assert_eq!(report["counts"]["checks"], 11, "{report}");
+        let done = report["done"].as_array().unwrap();
+        let blockers = report["blockers"].as_array().unwrap();
+        assert_eq!(done.len() + blockers.len(), 11, "{report}");
+        assert!(done.iter().any(|row| row["label"] == expected), "{report}");
+        assert_ne!(report["id"], previous_id, "{report}");
+        previous_id = report["id"].clone();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(h.data.join("checkup.json")).unwrap()).unwrap();
+        assert_eq!(saved["coverage"].as_f64(), Some(0.0), "{saved}");
+    }
 }
 
 /// A later run with pages off: the step lines and the coverage change
@@ -519,8 +549,8 @@ fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
     let h = home("rust28a-checkup-odd-text", files);
     assert_same(&h, &["checkup", "--offline"], true, "offline");
     assert_same(&h, &["checkup"], true, "online, reading off");
-    // With reading on, a tracker, chat or doc ref with other characters
-    // still hands over, so these refs differ.
+    // With reading on, the refs are plain ones: other refs have their own
+    // tests below.
     let read_files: &'static [(&'static str, &'static str)] = &[
         (".plaintext", ""),
         ("settings.yaml", "timezone: Etc/UTC\n"),
@@ -579,19 +609,508 @@ fn checkup_redacts_and_folds_a_printed_ref_as_python_does() {
     }
 }
 
-/// With `PYTHONIOENCODING` set this code prints ASCII only, so a name
-/// outside ASCII stays with Python and nothing is written.
+/// With `PYTHONIOENCODING` naming UTF-8, odd text prints as without it.
 #[test]
-fn checkup_hands_over_odd_names_under_a_set_io_encoding() {
+fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     strict(NOW);
-    let mut h = home(
-        "rust28a-checkup-io-encoding",
+    for (id, settings, value) in [
+        ("rust28a-checkup-io-utf8", "timezone: Etc/UTC\n", "utf-8"),
+        (
+            "rust28a-checkup-io-utf8-lines",
+            "timezone: Etc/UTC\nrun_pages: false\n",
+            "UTF8:replace",
+        ),
+    ] {
+        let files = vec![(".plaintext", ""), ("settings.yaml", settings), ODD_TEXT];
+        let mut h = home(id, Box::leak(files.into_boxed_slice()));
+        with_env(&mut h, "PYTHONIOENCODING", value);
+        assert_same(&h, &["checkup", "--offline"], true, "offline");
+        assert_same(&h, &["checkup"], true, "online, reading off");
+    }
+}
+
+/// Native stdout stays UTF-8 even when Python would escape or reject a name.
+#[test]
+fn checkup_ignores_python_stdout_settings() {
+    strict(NOW);
+    let h = home("checkup-utf8-name", &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/projects.yaml", "projects:\n  café:\n    sources:\n      - {kind: url, ref: 'https://example.com/page'}\n"),
+    ]);
+    for codec in ["ascii:namereplace", "ascii", "latin-1", ""] {
+        restore(&h);
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        let out = cmd
+            .env("PYTHONIOENCODING", codec)
+            .env("PYTHONUTF8", "0")
+            .env("LC_ALL", "C")
+            .args(["checkup", "--offline"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{codec}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("stalest: café url"), "{codec}: {stdout}");
+        assert!(h.data.join("checkup.json").is_file());
+    }
+}
+
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// A loopback server that stands for the proxy of every request. It keeps
+/// each request line. A tunnel for an `https` request is refused.
+fn proxy() -> (String, Asked) {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    let asked = Asked::default();
+    let seen = std::sync::Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for link in server.incoming() {
+            let Ok(mut link) = link else { continue };
+            let seen = std::sync::Arc::clone(&seen);
+            std::thread::spawn(move || {
+                let mut lines = BufReader::new(link.try_clone().unwrap()).lines();
+                let Some(Ok(first)) = lines.next() else {
+                    return;
+                };
+                for line in lines {
+                    if !line.is_ok_and(|line| !line.is_empty()) {
+                        break;
+                    }
+                }
+                let (status, body) = if first.starts_with("CONNECT ") {
+                    ("403 Forbidden", "")
+                } else if first.contains("/rest/api/3/search/") {
+                    ("200 OK", r#"{"issues": []}"#)
+                } else if first.contains("/rest/api/3/issue/") {
+                    (
+                        "200 OK",
+                        r#"{"fields": {"summary": "Synthetic", "status": {"name": "Open"}, "updated": "2026-11-25T10:00:00.000+0000"}}"#,
+                    )
+                } else if first.contains("/pulls?") {
+                    (
+                        "200 OK",
+                        r#"[{"number": 7, "state": "open", "title": "Synthetic", "updated_at": "2026-11-25T10:00:00Z"}]"#,
+                    )
+                } else if first.contains(".example/") {
+                    (
+                        "200 OK",
+                        "<title>Plan</title>\n<p>Decision: synthetic</p>\n",
+                    )
+                } else {
+                    ("200 OK", "{}")
+                };
+                seen.lock().unwrap().push(first);
+                let _ = write!(
+                    link,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            });
+        }
+    });
+    (address, asked)
+}
+
+fn through_proxy(h: &mut Home) -> Asked {
+    let (address, asked) = proxy();
+    for name in ["http_proxy", "https_proxy"] {
+        with_env(h, name, &address);
+        // The port differs on each run.
+        h.unrecorded.push(name);
+    }
+    with_env(h, "SYNTH_TOKEN", "synthetic");
+    asked
+}
+
+/// The request lines of one native run that hold one of `marks`, in the order
+/// they arrive. The run starts from `projects`, so it reads every source again.
+fn one_run(h: &Home, asked: &Asked, projects: &str, marks: &[&str]) -> Vec<String> {
+    std::fs::write(h.data.join("work/projects.yaml"), projects).unwrap();
+    std::fs::write(h.data.join("work/notes.md"), "").unwrap();
+    asked.lock().unwrap().clear();
+    observe(h, &["checkup"], &Side::Native);
+    let lines = asked.lock().unwrap();
+    lines
+        .iter()
+        .filter(|line| marks.iter().any(|mark| line.contains(mark)))
+        .cloned()
+        .collect()
+}
+
+fn saved(h: &Home, rel: &str) -> String {
+    std::fs::read_to_string(h.data.join(rel)).unwrap()
+}
+
+/// A real install: `checkup` hands over a lock that has no file hash.
+const READS: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+/// An installed plugin with marks in its allowed hosts. It is written as an
+/// install leaves it: the recording tree has no new fixture folder.
+const ODD_HOSTS_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo-odd-hosts":{"name":"demo-odd-hosts","version":"1.0.0","origin":"plugin:demo-odd-hosts","tree_sha256":"e8c18470c63f295d68e1fdc28142e7ffef03ac394a3776d12aa3d23b0f27b91a"}}}"#,
+);
+const ODD_HOSTS: (&str, &str) = (
+    "plugins/demo-odd-hosts/careerbrew-plugin.yaml",
+    "name: demo-odd-hosts\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic allowed hosts with marks outside host names.\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: ['a~b.example', 'café.example', jira.example.com]\n",
+);
+
+/// Refs a source reader did not take: a space, a control character, text
+/// outside ASCII and other marks, in a tracker, repo and doc ref.
+#[test]
+fn checkup_refreshes_odd_refs_as_python_sends_them() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-odd-refs",
+        READS,
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            ODD_TEXT,
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: github, api: 'http://github.example.com/api', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gdocs, token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  atlas:
+    memory: work/notes.md
+    sources:
+      - {kind: tracker, ref: "SYN 1", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN\t3", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN-é", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN.2?x=%41:&", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme/bil ling", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "a/../b", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "my doc", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "докум", checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+            ),
         ],
     );
-    with_env(&mut h, "PYTHONIOENCODING", "utf-8");
-    assert_refused(&h, &["checkup", "--offline"], "io encoding");
+    let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "odd refs");
+    let records = saved(&h, "work/projects.yaml");
+    for said in [
+        "tracker could not be read (InvalidURL)",
+        "tracker could not be read (UnicodeEncodeError)",
+        "repo could not be read (InvalidURL)",
+        "doc could not be read (InvalidURL)",
+        "doc could not be read (UnicodeEncodeError)",
+        "refreshed: ",
+    ] {
+        assert!(records.contains(said), "{said}: {records}");
+    }
+    let issue = "GET http://jira.example.com/rest/api/3/issue/SYN.2?x=%41:&?fields=summary,status,updated,duedate HTTP/1.1";
+    let children = "GET http://jira.example.com/rest/api/3/search/jql?jql=parent%20%3D%20SYN.2%3Fx%3D%2541%3A%26%20AND%20updated%20%3E%3D%20%272026-11-17%27%20ORDER%20BY%20updated%20DESC&fields=summary,status,updated&maxResults=50 HTTP/1.1";
+    let pulls = "/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1";
+    let marks = ["/rest/api/3/issue/", "parent%20", "/api/repos/"];
+    assert_eq!(
+        one_run(&h, &asked, &projects, &marks),
+        [
+            issue.to_owned(),
+            children.to_owned(),
+            format!("GET http://github.example.com/api/repos/acme{pulls}"),
+            format!("GET http://github.example.com/api/repos/a/../b{pulls}"),
+        ]
+    );
+}
+
+/// An empty ref and a ref with `#` are asked for as `urllib` sends them: a
+/// plain proxy gets the whole address. A ref is asked for once in a project, so
+/// the empty repo ref sends no request after the empty tracker ref.
+#[test]
+fn checkup_refreshes_empty_refs_and_marks_as_python_does() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-empty-refs",
+        READS,
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: github, api: 'http://github.example.com/api', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gdocs, token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: slack, token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  atlas:
+    memory: work/notes.md
+    sources:
+      - {kind: tracker, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN#1", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN#1#2", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: "SYN #x", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme/billing#12", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: "acme/a#b#c", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "a#b", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: chat, ref: "", checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+            ),
+        ],
+    );
+    let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "empty refs and marks");
+    let records = saved(&h, "work/projects.yaml");
+    for said in [
+        "tracker could not be read (InvalidURL)",
+        "doc could not be read (URLError)",
+        "refreshed: ",
+    ] {
+        assert!(records.contains(said), "{said}: {records}");
+    }
+    let issue = |reference: &str| {
+        format!("GET http://jira.example.com/rest/api/3/issue/{reference}?fields=summary,status,updated,duedate HTTP/1.1")
+    };
+    let pulls = |reference: &str| {
+        format!("GET http://github.example.com/api/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50 HTTP/1.1")
+    };
+    assert_eq!(
+        one_run(
+            &h,
+            &asked,
+            &projects,
+            &["/rest/api/3/issue/", "/api/repos/"]
+        ),
+        [
+            issue(""),
+            issue("SYN#1"),
+            issue("SYN#1#2"),
+            pulls("acme/billing#12"),
+            pulls("acme/a#b#c"),
+        ]
+    );
+}
+
+/// A chat ref goes into an encoded query, and a doc ref with marks into the
+/// path: recorded service answers stand for both.
+#[test]
+fn checkup_refreshes_odd_chat_and_doc_refs_as_python_does() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-odd-chat",
+        READS,
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: slack, token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gdocs, token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  atlas:
+    memory: work/notes.md
+    sources:
+      - {kind: chat, ref: "syn room é", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: chat, ref: "a&b=c#d%", checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: "a.b:c", checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+            ),
+            (
+                "http/slack.com/api_search.messages.json",
+                r#"{"ok": true, "messages": {"matches": [{"ts": "1800000000", "permalink": "https://example.slack.com/p1"}]}}"#,
+            ),
+            (
+                "http/www.googleapis.com/drive_v3_files_a.b_c.json",
+                r#"{"name": "Plan", "modifiedTime": "2026-11-25T10:00:00Z"}"#,
+            ),
+            (
+                "http/www.googleapis.com/drive_v3_files_a.b_c_comments.json",
+                r#"{"comments": [{"content": "Synthetic comment", "modifiedTime": "2026-11-25T10:00:00Z"}]}"#,
+            ),
+        ],
+    );
+    let fixtures = h.data.join("http");
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTH_TOKEN", "synthetic");
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "odd chat and doc refs");
+    let records = saved(&h, "work/projects.yaml");
+    assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
+    let notes = saved(&h, "work/notes.md");
+    for said in ["chat syn room é", "chat a&b=c#d%", "doc a.b:c"] {
+        assert!(notes.contains(said), "{said}: {notes}");
+    }
+    // Once more with answers that only the exact encoded query finds.
+    let answers = fixtures.join("slack.com");
+    let answer = std::fs::read(answers.join("api_search.messages.json")).unwrap();
+    std::fs::remove_file(answers.join("api_search.messages.json")).unwrap();
+    for query in [
+        "in%3Asyn%20room%20%C3%A9%20after%3A",
+        "in%3Aa%26b%3Dc%23d%25%20after%3A",
+    ] {
+        let name = format!("api_search.messages@query={query}.json");
+        std::fs::write(answers.join(name), &answer).unwrap();
+    }
+    std::fs::write(h.data.join("work/projects.yaml"), projects).unwrap();
+    observe(&h, &["checkup"], &Side::Native);
+    let records = saved(&h, "work/projects.yaml");
+    assert_eq!(records.matches("refreshed: ").count(), 3, "{records}");
+}
+
+/// The host rules read the link's own host, also when it and an
+/// `allowed_hosts` entry both hold a mark outside host names.
+#[test]
+fn checkup_reads_odd_link_hosts_by_the_allowed_hosts_as_python_does() {
+    strict(NOW);
+    let mut h = home(
+        "rust28a-checkup-odd-link-hosts",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ODD_HOSTS_LOCK,
+            ODD_HOSTS,
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  atlas:
+    memory: work/notes.md
+    sources:
+      - {kind: url, ref: 'http://a~b.example/plan', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: url, ref: 'http://sub.a~b.example/two', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: url, ref: 'http://c~d.example/x', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: url, ref: 'http://e!f.example/x', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: url, ref: 'http://Other-É.example/x', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: tracker, ref: 'http://c~d.example/t', checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+            ),
+        ],
+    );
+    let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "odd link hosts");
+    let records = saved(&h, "work/projects.yaml");
+    for host in ["c~d.example", "other-é.example"] {
+        let said = format!("careerbrew may not read {host} links");
+        assert!(records.contains(&said), "{said}: {records}");
+    }
+    assert!(!records.contains("may not read e!f"), "{records}");
+    let marks = ["b.example/", "d.example/x", "f.example/"];
+    assert_eq!(
+        one_run(&h, &asked, &projects, &marks),
+        [
+            "GET http://a~b.example/plan HTTP/1.1",
+            "GET http://sub.a~b.example/two HTTP/1.1",
+        ]
+    );
+}
+
+/// A plugin that allows hosts with other characters.
+const HOSTS: (&str, &str) = (
+    "plugins/synth/careerbrew-plugin.yaml",
+    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_hosts: ['b\u{fc}cher.example', 'a~b.example', 'a%2fb.example', 'c%2Fd.example']\n",
+);
+/// Three links those entries allow, and two that they do not.
+const HOST_LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'https://docs.B\u{dc}cher.example/plan'}\n      - {kind: url, ref: 'https://a~b.example/plan'}\n      - {kind: url, ref: 'https://other~b.example/plan'}\n      - {kind: url, ref: 'https://a%2Fb.example/plan'}\n      - {kind: url, ref: 'https://c%2Fd.example/plan'}\n",
+);
+
+#[test]
+fn checkup_matches_an_odd_allowed_host_as_python_does() {
+    strict(NOW);
+    let h = home(
+        "rust28a-checkup-odd-hosts",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            LOCK,
+            HOSTS,
+            HOST_LINKS,
+        ],
+    );
+    assert_same(&h, &["checkup", "--offline"], true, "odd allowed hosts");
+}
+
+/// The refresh asks the tracker, then the collect meets a `gh` answer that is
+/// no JSON. A hand-over would ask the tracker again, so the run ends natively.
+#[test]
+fn checkup_asks_the_tracker_once_when_a_collect_source_fails() {
+    strict(NOW);
+    let mut h = home_cli(
+        "rust28a-checkup-sent-then-bad-gh",
+        READS,
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sources.yaml",
+                "sources:\n\
+                 - {kind: jira, base_url: 'http://jira.example.com', email: '', token: 'env:SYNTH_TOKEN'}\n\
+                 - {kind: gh, author: '@me', limit: 5}\n",
+            ),
+            ("work/notes.md", ""),
+            (
+                "work/projects.yaml",
+                "projects:\n  atlas:\n    memory: work/notes.md\n    sources:\n      - {kind: tracker, ref: SYN-1, checked_at: '2026-11-18T12:00:00+00:00'}\n",
+            ),
+        ],
+    );
+    fake_tools(&mut h, &[("gh", "echo 'not json'")]);
+    let asked = through_proxy(&mut h);
+    let projects = saved(&h, "work/projects.yaml");
+    compare_live(&h, &["checkup"], true, "a bad gh answer after a request");
+    let issue = "/rest/api/3/issue/SYN-1?";
+    assert_eq!(one_run(&h, &asked, &projects, &[issue]).len(), 1);
+}
+
+/// A plain proxy gets no host outside ASCII: the policy allows it in small
+/// letters, then the address does not encode.
+#[test]
+fn checkup_reads_an_allowed_host_in_other_letters_as_python_does() {
+    strict(NOW);
+    let mut h = home(
+        "rust28a-checkup-capital-host",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ODD_HOSTS_LOCK,
+            ODD_HOSTS,
+            (
+                "work/projects.yaml",
+                "projects:\n  atlas:\n    sources:\n      - {kind: url, ref: 'http://CAF\u{c9}.example/plan', checked_at: '2026-11-18T12:00:00+00:00'}\n",
+            ),
+        ],
+    );
+    let asked = through_proxy(&mut h);
+    compare_live(&h, &["checkup"], true, "a host in capitals");
+    let records = saved(&h, "work/projects.yaml");
+    assert!(records.contains("(UnicodeEncodeError)"), "{records}");
+    assert!(sent_nothing(&asked));
+}
+
+fn sent_nothing(asked: &Asked) -> bool {
+    asked.lock().unwrap().is_empty()
 }

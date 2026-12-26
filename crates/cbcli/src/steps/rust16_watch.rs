@@ -306,6 +306,24 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
     let schedule = schedule(root, pin);
+    native_tick(
+        root,
+        schedule,
+        |starts| {
+            Wrap::prepare(ctx, schedule.at)
+                .ok_or_else(unavailable)?
+                .start(root, schedule, starts)
+        },
+        |first| clock_end(ctx, pages(&settings), schedule, first),
+    )
+}
+
+fn native_tick(
+    root: &Path,
+    schedule: end::Schedule,
+    wrap: impl Fn(chrono::DateTime<chrono::FixedOffset>) -> Result<Option<Value>>,
+    finish: impl FnOnce(Option<&dyn Fn() -> bool>) -> Option<Outcome>,
+) -> Result<Value> {
     let at = schedule.at;
     match end::tick(root, schedule, true) {
         Err(error) if error.class == "NotPorted" => {}
@@ -314,8 +332,7 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
 
     let (starts, ends) = end::times(root, schedule)?;
     if !schedule.reached(ends) {
-        let wrap = Wrap::prepare(ctx, at).ok_or_else(unavailable)?;
-        return match wrap.start(root, schedule, starts)? {
+        return match wrap(starts)? {
             Some(result) => Ok(result),
             None => end::tick(root, schedule, true),
         };
@@ -325,15 +342,17 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     let needs_wrap = !careerbrew_projects::truthy(day.get("wrapup"));
     let started = std::cell::RefCell::new(None);
     let first = || {
-        let result = Wrap::prepare(ctx, at)
-            .and_then(|wrap| wrap.start(root, schedule, starts).ok().flatten());
+        let result = wrap(starts).ok().flatten();
         let ok = result.is_some();
         *started.borrow_mut() = result;
         ok
     };
     let first: Option<&dyn Fn() -> bool> = needs_wrap.then_some(&first);
-    let result = clock_end(ctx, pages(&settings), schedule, first).ok_or_else(unavailable)?;
+    let result = finish(first).ok_or_else(unavailable)?;
     if result.code != 0 {
+        if started.borrow().is_none() && end::phase(root, schedule)? == "work" {
+            return end::tick(root, schedule, true);
+        }
         return Err(unavailable());
     }
     let mut ended = started.into_inner().unwrap_or_else(|| {
@@ -346,6 +365,90 @@ fn tick(ctx: &Ctx, pin: Option<&str>) -> Result<Value> {
     ended["phase"] = json!("ended");
     ended["ended"] = json!(true);
     Ok(ended)
+}
+
+#[test]
+fn a_move_during_the_clock_decision_wins_at_either_claim() {
+    use std::process::Command;
+
+    let Some(root) = std::env::var_os("SYNTHETIC_CLOCK_HOME") else {
+        let home = tempfile::tempdir().unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .env("SYNTHETIC_CLOCK_HOME", home.path())
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        return;
+    };
+    let root = Path::new(&root);
+    std::fs::write(root.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        root.join("settings.yaml"),
+        "work_end: '17:30'\nwork_wrap_minutes: 30\n",
+    )
+    .unwrap();
+    let clock = |time| {
+        let stamp = format!("2026-11-02T{time}+00:00");
+        std::env::set_var("CAREERBREW_NOW", &stamp);
+        careerbrew_vault::clock::aware_at(&stamp).unwrap()
+    };
+    let moved = || {
+        end::control(root, "18:15", false).unwrap();
+    };
+    let at = clock("17:00:00");
+    let wrap = native_tick(
+        root,
+        at.into(),
+        |starts| {
+            moved();
+            assert!(!end::save_wrap(root, at, starts, None).unwrap());
+            Ok(None)
+        },
+        |_| panic!("the work day has not reached its end"),
+    )
+    .unwrap();
+    assert_eq!(wrap["phase"], "work");
+    assert_eq!(wrap["started"], false);
+    assert!(careerbrew_workexec::day_data(root, at.date_naive())
+        .unwrap()
+        .get("wrapup")
+        .is_none());
+
+    end::control(root, "17:00", false).unwrap();
+    assert!(end::save_wrap(root, at, at, None).unwrap());
+    let at = clock("17:30:00");
+    let ending = native_tick(
+        root,
+        at.into(),
+        |_| panic!("the wrap was already saved"),
+        |first| {
+            assert!(first.is_none());
+            moved();
+            assert!(!end::claim_clock_end(root, at).unwrap());
+            Some(fail("the old clock claim lost", "US-59"))
+        },
+    )
+    .unwrap();
+    assert_eq!(ending["phase"], "work");
+    assert_eq!(ending["ended"], false);
+    assert!(careerbrew_workexec::day_data(root, at.date_naive())
+        .unwrap()
+        .get("end")
+        .is_none());
 }
 
 pub(super) fn run(

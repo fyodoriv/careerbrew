@@ -1,5 +1,27 @@
 {
   "cases": {
+    "a broken logs link": {
+      "answer": {
+        "made": false,
+        "seen": {
+          "code": 1,
+          "events": [],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "logs 0 cbf29ce484222325",
+            "metrics.jsonl 124 95142a8f08afc99f",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": ""
+        }
+      },
+      "start": "5f23a96e795c6a61e1c51de7cedb7fc56fbd4ec29de8c99c3cb1faa7cfc05313"
+    },
     "changes_fetched_pages_match_python#0": {
       "args": [
         "changes",
@@ -817,6 +839,305 @@
       },
       "served": true,
       "start": "50943a07eeeb4ec6d2badca7f82a0bcb6b62180129c949075bab5bb4e8812249"
+    },
+    "changes_replan_with_empty_ladder_forms_matches_python#0": {
+      "args": [
+        "changes"
+      ],
+      "label": "empty ladder forms",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 536 1ce22f0acc3064de",
+          "changes/snapshot.json 328 c443fbb7d8798e30",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "ladders/synthetic.yaml 629 d1ed7adb94f2ff0c",
+          "metrics.jsonl 372 eb08953c2bf7f1db",
+          "out/promo-synthetic-ladder-two.md 628 b23bc9c0707db5d4",
+          "settings.yaml 43 484d5cb9d54d1cdf"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "996f6bcdf2d936c41afa969e4ae6138a7d33fcfdb5000f3ff5b06578d6fa02de"
+    },
+    "changes_replan_with_empty_ladder_forms_matches_python#1": {
+      "args": [
+        "changes"
+      ],
+      "label": "empty ladder forms",
+      "python": {
+        "code": 0,
+        "events": [
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "coverage\": 0.139;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+          "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "changes/.events.jsonl.lock 0 cbf29ce484222325",
+          "changes/events.jsonl 536 1d1c97ac7d4b1635",
+          "changes/snapshot.json 328 c443fbb7d8798e30",
+          "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+          "ladders/synthetic.yaml 629 d1ed7adb94f2ff0c",
+          "metrics.jsonl 378 4a1ef6d5bc13f41c",
+          "out/promo-synthetic-ladder-two.md 652 81ec22e96c6cd3a5",
+          "settings.yaml 43 484d5cb9d54d1cdf",
+          "work/evidence.jsonl 101 abde2141c9a90813",
+          "work/tasks.yaml 129 1176687220fb2515"
+        ],
+        "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now reach; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now reach; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now reach; today's plan rebuilt\n"
+      },
+      "served": true,
+      "start": "c5a6450d6cd70b03769e01c9baaab2e57763c843ddaa68367b84a0691ab44996"
+    },
+    "data/day/plan-2026-11-20.json": {
+      "answer": {
+        "link": {
+          "link": false,
+          "text": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T10:00+00:00\",\n      \"reason\": \"impact 4\",\n      \"start\": \"2026-11-20T09:00+00:00\",\n      \"task\": \"t1\",\n      \"title\": \"Ship the synthetic feature\"\n    }\n  ],\n  \"unplaced\": []\n}"
+        },
+        "seen": {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 536 1ce22f0acc3064de",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 372 eb08953c2bf7f1db",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+        },
+        "target": {
+          "link": false,
+          "text": null
+        }
+      },
+      "start": "fc94d2f078fefdd47ff6539f590e7965b7114d9e312a347e7edb8abccbe9d620"
+    },
+    "data/goals.yaml": {
+      "answer": {
+        "link": {
+          "link": true,
+          "text": null
+        },
+        "seen": {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 536 1ce22f0acc3064de",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+            "goals.yaml 0 cbf29ce484222325",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 372 eb08953c2bf7f1db",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+        },
+        "target": {
+          "link": false,
+          "text": null
+        }
+      },
+      "start": "707345edd5db72a210f0c69bbdae26e1d5be4b511654bc873038406614af683b"
+    },
+    "data/metrics.jsonl": {
+      "answer": {
+        "link": {
+          "link": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n"
+        },
+        "seen": {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 536 1ce22f0acc3064de",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 372 eb08953c2bf7f1db",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+        },
+        "target": {
+          "link": false,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n"
+        }
+      },
+      "start": "df2837115a83a74dc26a883aa3db0cf5036313fb8e94119ed2ff65ab8b9a912a"
+    },
+    "data/out/promo-synthetic-ladder-two.md": {
+      "answer": {
+        "link": {
+          "link": true,
+          "text": "# Promotion case: two\n\n_Ladder `synthetic-ladder` (user) · generated 2026-11-20T09:00:00+00:00 · summary by fallback_\n\n## Summary\n\nCase for two: overall ladder coverage 0%. Strongest areas: craft ✓.\n\n## Evidence by competency\n\n### Craft ✓ — 0% of the bar (0.0/3)\n\n- No evidence yet.\n\n## What is missing (highest priority first)\n\n1. **Craft ✓** — 0% covered, priority 0.25. \n"
+        },
+        "seen": {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 536 1ce22f0acc3064de",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 372 eb08953c2bf7f1db",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+        },
+        "target": {
+          "link": false,
+          "text": "# Promotion case: two\n\n_Ladder `synthetic-ladder` (user) · generated 2026-11-20T09:00:00+00:00 · summary by fallback_\n\n## Summary\n\nCase for two: overall ladder coverage 0%. Strongest areas: craft ✓.\n\n## Evidence by competency\n\n### Craft ✓ — 0% of the bar (0.0/3)\n\n- No evidence yet.\n\n## What is missing (highest priority first)\n\n1. **Craft ✓** — 0% covered, priority 0.25. \n"
+        }
+      },
+      "start": "f810b96c4718997c03a9e016b9fe7bf517d5526eec2d19a09fb95d860719b45f"
+    },
+    "data/work/evidence.jsonl": {
+      "answer": {
+        "link": {
+          "link": true,
+          "text": null
+        },
+        "seen": {
+          "code": 0,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+            "event\": \"changes.pivot\";items\": 3;v\": \"0.1.0\";",
+            "command\": \"changes\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/.events.jsonl.lock 0 cbf29ce484222325",
+            "changes/events.jsonl 536 1ce22f0acc3064de",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "day/plan-2026-11-20.json 418 8670f33f345e82c6",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 372 eb08953c2bf7f1db",
+            "out/promo-synthetic-ladder-two.md 386 54912beab817ff6a",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/evidence.jsonl 0 cbf29ce484222325",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "changed: ladder generic-swe -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nadded: ladder synthetic-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\nremoved: ladder former-ladder -> promotion case re-assessed; top gap now craft; today's plan rebuilt\n"
+        },
+        "target": {
+          "link": false,
+          "text": null
+        }
+      },
+      "start": "25f949afb31040e2c585984d360a72c9bd75c320c24c787195d995dbb5a8da94"
+    },
+    "one target for two outputs": {
+      "answer": {
+        "seen": {
+          "code": 2,
+          "events": [
+            "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"changes\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".metrics.jsonl.lock 0 cbf29ce484222325",
+            ".plaintext 0 cbf29ce484222325",
+            "changes/snapshot.json 328 eba6b4d8b7f0063a",
+            "ladders/synthetic.yaml 211 1bd95bf2d5bd0611",
+            "metrics.jsonl 510 05830b70d05998b0",
+            "out/promo-synthetic-ladder-two.md 510 05830b70d05998b0",
+            "settings.yaml 43 484d5cb9d54d1cdf",
+            "work/tasks.yaml 129 1176687220fb2515"
+          ],
+          "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
+        },
+        "target": {
+          "link": false,
+          "text": "# Promotion case: two\n\n_Ladder `synthetic-ladder` (user) · generated 2026-11-20T09:00:00+00:00 · summary by fallback_\n\n## Summary\n\nCase for two: overall ladder coverage 0%. Strongest areas: craft ✓.\n\n## Evidence by competency\n\n### Craft ✓ — 0% of the bar (0.0/3)\n\n- No evidence yet.\n\n## What is missing (highest priority first)\n\n1. **Craft ✓** — 0% covered, priority 0.25. \n{\"at\": \"2026-11-20T09:00:00+00:00\", \"ladder\": \"synthetic-ladder\", \"level\": \"two\", \"metric\": \"promo_coverage\", \"value\": 0.0}\n"
+        }
+      },
+      "start": "9c47aa588fd0559e75b9bb4e03cdb66d3bc8a3643d12a4d81437802743a5deaf"
     },
     "plugin/replan-plugin-added": {
       "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",

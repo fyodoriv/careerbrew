@@ -331,12 +331,10 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 /// settings read as the defaults. Returns the examples the home lacks, and
 /// whether the owner changed `profile.yaml` or `sensitive-terms.txt`, which
 /// add redaction terms. None refuses.
-/// `gh`: a `gh` evidence source is served too (a watcher turn).
 fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-    gh: bool,
     settings: impl Fn(&str) -> Option<bool>,
 ) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
@@ -366,7 +364,7 @@ fn unedited(
         };
         // A turn and a start read local git repositories and local calendar
         // files as Python does.
-        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?, gh))
+        let local = (rel == "work/sources.yaml" && supported_sources(held.as_deref()?))
             || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
@@ -375,16 +373,15 @@ fn unedited(
     Some((missing, own_terms))
 }
 
-/// Every source is a git repository on this machine, or with `gh` a search
-/// of the GitHub command.
-fn local_git(text: &str, gh: bool) -> bool {
+/// The collector validates the settings before running any tools.
+fn supported_sources(text: &str) -> bool {
     let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
         return false;
     };
     top.iter().all(|(name, list)| {
         matches!(name, Canon::Str(name) if name == "sources")
             && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
-                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git" || (gh && kind == "gh"))
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if matches!(kind.as_str(), "git" | "gh" | "command"))
             }))
     })
 }
@@ -475,8 +472,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let (missing, own_terms) = unedited(&store, &root, &examples, false, |text| {
-        start_settings(&store, text)
+    // A start takes the settings a watcher turn takes.
+    let (missing, own_terms) = unedited(&store, &root, &examples, |_| {
+        watch_loop::turn_settings(&store)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
@@ -505,32 +503,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Some(running) = watch_ready(&store, &root) else {
             // With run pages off too: Python fails here after some steps.
             args.accept(&["no_refresh"]); // Nothing starts.
-            return stopped_watcher(&store, &root);
+            return stopped_watcher(ctx, &store, &root, "start");
         };
         Some(running)
-    } else {
-        None
-    };
-    let mut no_web_pages = false;
-    let new_token = if want_web {
-        match web_ready(&vault, ctx, port) {
-            Some(first) => Some(first),
-            // The rest of the start still runs.
-            None if super::web_not_built() => {
-                no_web_pages = true;
-                None
-            }
-            None => {
-                // With run pages off only an unreadable `day/web.json` is
-                // refused: Python fails on it. It makes a new token in place
-                // of an unreadable one, and prints that.
-                if !pages && super::broken_web_file(&vault, &root) != Some(super::SAVED_SERVER) {
-                    return None;
-                }
-                args.accept(&["no_refresh"]); // Nothing starts.
-                return super::cannot_start(ctx);
-            }
-        }
     } else {
         None
     };
@@ -569,11 +544,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The read leaves the clock as the watcher's turn finds it.
         let stops = args.flag("no_refresh");
         crate::steps::rust16::keeping_clock(|| {
-            text_lists(ctx, &vault, &root, (show, &terms), stops)
+            text_lists(ctx, &vault, &root, (show, &terms), stops, false)
         })?;
         Some((show, terms))
     };
-    let ready = Ready {
+    let mut ready = Ready {
         text,
         no_refresh: args.flag("no_refresh"),
         handoff,
@@ -581,8 +556,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         init,
         missing,
         watch_plan,
-        web: new_token.is_some(),
-        no_web_pages,
+        web: want_web,
+        no_web_pages: false,
         port,
         link_terms,
         asks,
@@ -610,7 +585,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some((saved, cycle, goal))
     });
     let Some((saved, cycle, goal)) = plain else {
-        return used::start(ctx, &vault, &ready, &examples, no_refresh);
+        return used::start(args, ctx, &vault, &mut ready, &examples, no_refresh);
     };
     let proposals = usize::from(goal.is_some());
 
@@ -700,6 +675,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    if let Err(ended) = web_step(args, ctx, &vault, &mut ready) {
+        return ended;
+    }
+    let mut stdout = stdout;
+    if !ready.web {
+        run.done.retain(|item| item.id != "web");
+        // The line counts the steps.
+        let Some(line) = stdout_line(&run, &stamp.page_path) else {
+            return crash(ctx, "report");
+        };
+        stdout = line;
+    }
+
     // The writes, in Python's order: `cmd_init`, `watch.start()`,
     // `server.start_background()`, `daylog.save()`, the page. `cmd_init`
     // runs only when `profile.yaml` is missing. From here on a failure never
@@ -751,6 +739,35 @@ struct Ready {
     reports: PathBuf,
     kept: Vec<crate::steps::unowned::Summary>,
     root_text: String,
+}
+
+/// `server.start_background()`'s checks, with `ready.web` set to whether
+/// the owner wants the web app. Call it after every check that can hand the
+/// start to Python: it pings a tracked server. Err ends the start.
+fn web_step(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    ready: &mut Ready,
+) -> Result<(), Option<Outcome>> {
+    if !ready.web || web_ready(vault, ctx, ready.port).is_some() {
+        return Ok(());
+    }
+    ready.web = false;
+    // The rest of the start still runs.
+    if super::web_not_built() {
+        ready.no_web_pages = true;
+        return Ok(());
+    }
+    // With run pages off only an unreadable `day/web.json` is refused: Python
+    // fails on it. It makes a new token in place of an unreadable one, and
+    // prints that.
+    let pages = ready.text.is_none();
+    if !pages && super::broken_web_file(vault, &ready.root) != Some(super::SAVED_SERVER) {
+        return Err(None);
+    }
+    args.accept(&["no_refresh"]); // Nothing starts.
+    Err(super::cannot_start(ctx))
 }
 
 /// The run page's name, write number and times (`report.write`).
@@ -962,10 +979,16 @@ fn text_lists(
     root: &Path,
     (show, terms): (bool, &[String]),
     stops: bool,
+    write: bool,
 ) -> Option<(String, String, Option<ListStop>)> {
     use careerbrew_day::inbox::{self, cstr};
     use serde_json::Value;
-    let Some(Ok(view)) = careerbrew_web::work_views::get(vault, "/api/checklist") else {
+    let view = if write {
+        careerbrew_web::work_views::get(vault, "/api/checklist")
+    } else {
+        careerbrew_web::work_views::checklist_unwritten(vault).map(Ok)
+    };
+    let Some(Ok(view)) = view else {
         // The checklist reads the watcher state.
         let store = vault.store();
         if !(stops && state_stops_python(&store, root)) {
@@ -1095,8 +1118,8 @@ fn text_steps(
         ));
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let (first, lists, stop) =
-        text_lists(ctx, &vault, &ready.root, (*show, terms), ready.no_refresh)?;
+    let stops = ready.no_refresh;
+    let (first, lists, stop) = text_lists(ctx, &vault, &ready.root, (*show, terms), stops, true)?;
     // The lists are redacted by their own `say` calls.
     let mut out = crate::say_lines(&out, terms);
     out.push_str(&first);
@@ -1245,80 +1268,8 @@ const STATE_FILES: &[&str] = &[
     "telemetry-ask.lock",
 ];
 
-/// The settings keys a served `settings.yaml` may set beyond its example.
-const START_KEYS: &[&str] = &[
-    "run_pages",
-    "serve_port",
-    "start_watch",
-    "start_web",
-    "web_server",
-    "work_start",
-    "work_end",
-    "watch_interval_s",
-    "watch_weekends",
-    "telemetry_consent",
-    "telemetry",
-    "pm_send_via",
-    "pm_email",
-    "work_steps",
-    "feed_tool_sources",
-    "project_priority",
-    "notify_min_priority",
-    "stt_command",
-    "stt_model",
-];
-
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
-
-/// `settings.yaml` holds the example's settings, each with the example's
-/// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
-/// Some(false) and None refuse.
-fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
-    let Canon::Map(want) = careerbrew_vault::json_yaml::yaml_read(example).ok()? else {
-        return Some(false);
-    };
-    let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
-        return Some(false);
-    };
-    for (name, value) in &want {
-        if !held.iter().any(|(k, v)| k == name && v == value) {
-            return Some(false);
-        }
-    }
-    for (name, value) in &held {
-        if want.iter().any(|(k, _)| k == name) {
-            continue;
-        }
-        let Canon::Str(name) = name else {
-            return Some(false);
-        };
-        let ok = match (name.as_str(), value) {
-            ("serve_port" | "watch_interval_s", Canon::Int(_))
-            | ("run_pages" | "start_watch" | "start_web" | "watch_weekends", Canon::Bool(_))
-            | ("work_start" | "work_end", Canon::Str(_)) => true,
-            ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
-            // The saved answer of the one-time question.
-            ("telemetry_consent", Canon::Str(value)) => matches!(value.as_str(), "yes" | "no"),
-            ("telemetry", Canon::Bool(_)) => true,
-            // Saved by daily use; a start reads none of them.
-            ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
-            ("pm_email", Canon::Str(_)) => true,
-            ("work_steps" | "feed_tool_sources" | "project_priority", value) => {
-                watch_loop::text_list(value)
-            }
-            // Python reads it when it sends a pop-up, which the watcher does.
-            ("notify_min_priority", Canon::Int(n)) => n.to_string().parse::<u32>().is_ok(),
-            // Only voice practice reads these, so a start takes any value.
-            ("stt_command" | "stt_model", _) => true,
-            _ => false,
-        };
-        if !ok || !START_KEYS.contains(&name.as_str()) {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
 
 /// `config.get(name)` for `start_watch` and `start_web` (default True).
 fn setting_bool(saved: &Canon, name: &str) -> Option<bool> {
@@ -1372,19 +1323,12 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
-        Some(Canon::Str(text)) => token::py_int(text)?,
+        Some(Canon::Str(text)) => version_text(text)?,
+        // `int()` cuts a float and reads a bool as 0 or 1.
+        Some(Canon::Bool(on)) => i64::from(*on),
+        Some(Canon::Float(n)) if n.is_finite() => *n as i64,
         Some(_) => return None,
     };
-    match get_pair(&pairs, "pid") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Int(n)) => {
-            let pid = n.to_string().parse::<i64>().ok()?;
-            if !(1..=i64::from(i32::MAX)).contains(&pid) {
-                return None;
-            }
-        }
-        Some(_) => return None,
-    }
     if version < 2 {
         let mut out = vec![
             (key("reloads"), Canon::Int(0.into())),
@@ -1399,6 +1343,23 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
         pairs = out;
     }
     Some(pairs)
+}
+
+/// `int(text)` of a saved version. Only its side of 2 matters, so a number
+/// that no `i64` holds keeps its sign; Python refuses more than 4300 digits.
+fn version_text(text: &str) -> Option<i64> {
+    token::py_int(text).or_else(|| {
+        let number = text.trim();
+        let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+        let long = (19..=4300).contains(&digits.len());
+        (long && digits.bytes().all(|b| b.is_ascii_digit())).then(|| {
+            if number.starts_with('-') {
+                i64::MIN
+            } else {
+                i64::MAX
+            }
+        })
+    })
 }
 
 /// `watch.running()` without creating the lock file: Some(true) when
@@ -1425,8 +1386,9 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// True where `read_state()` raises in Python: a file that does not read, a
 /// truthy value that is no map, or a `version` that `int()` rejects.
 fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(value) = store.read_json(&root.join("day/watch.json"), Canon::Null, false) else {
-        return true;
+    let path = root.join("day/watch.json");
+    let Ok(value) = store.read_json(&path, Canon::Null, false) else {
+        return !only_python_reads(store, &path);
     };
     match value {
         Canon::Map(pairs) => match get_pair(&pairs, "version") {
@@ -1436,6 +1398,20 @@ fn state_stops_python(store: &Store<'_>, root: &Path) -> bool {
         },
         other => careerbrew_day::inbox::truthy(&other),
     }
+}
+
+/// True for JSON that Python reads and the native reader does not: a lone
+/// surrogate escape, also beside `NaN` or `Infinity`.
+fn only_python_reads(store: &Store<'_>, path: &Path) -> bool {
+    let Ok(Some(text)) = store.read_text(path, None, false) else {
+        return false;
+    };
+    let plain = text
+        .replace("\\ud", "\\u0")
+        .replace("\\uD", "\\u0")
+        .replace("NaN", "0")
+        .replace("Infinity", "0");
+    serde_json::from_str::<serde_json::Value>(&plain).is_ok()
 }
 
 /// False only for ASCII text that Python's `int()` rejects.
@@ -1449,11 +1425,51 @@ fn int_may_read(text: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Python's error for a watcher state that does not open: the wrong or no
+/// key, or no permission. The file may be whole, so the advice is never to
+/// delete it: that loses the history and the marks that keep a notice from
+/// coming twice. `Some(None)` hands over.
+fn unopened_state(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    root: &Path,
+    command: &str,
+) -> Option<Option<Outcome>> {
+    use careerbrew_vault::atomic::StoreError;
+    let path = root.join("day/watch.json");
+    match store.read_json(&path, Canon::Null, false) {
+        Err(StoreError::Vault | StoreError::NoKey) => {}
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+            // Python prints the path as a `repr`.
+            let plain = |shown: &&str| {
+                !shown.contains(['\'', '\\']) && !shown.chars().any(char::is_control)
+            };
+            return Some(path.to_str().filter(plain).and_then(|shown| {
+                let message = format!("[Errno 13] Permission denied: '{shown}'");
+                ctx.python_error(command, "permissionerror", &message)
+            }));
+        }
+        _ => return None,
+    }
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return Some(None);
+    };
+    let key = vault.key_file.display();
+    let message = if vault.key_file.is_file() {
+        format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)")
+    } else {
+        format!("the key at {key} is missing but data files are encrypted (fix: restore the key from your password manager)")
+    };
+    Some(ctx.python_error(command, "vaulterror", &message))
+}
+
 /// The fix for a watcher file that stops `watch_ready`; None hands over.
-fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
+fn stopped_watcher(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
+    } else if let Some(answer) = unopened_state(ctx, store, root, command) {
+        return answer;
     } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
     } else if root.join("day/watch.lock").is_dir() {
@@ -1664,7 +1680,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
                 // A server an older version started is replaced, which needs
                 // one that can start.
-                if super::other_server(get_pair(&pairs, "kind"), sport, spid) {
+                let (kind, build) = (get_pair(&pairs, "kind"), get_pair(&pairs, "build"));
+                if super::other_server(kind, build, sport, spid) {
                     super::background_serve_command(ctx, port16)?;
                 }
                 return Some(false);

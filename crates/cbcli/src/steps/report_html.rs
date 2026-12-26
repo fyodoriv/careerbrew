@@ -267,21 +267,11 @@ impl Checkup {
     }
 
     fn open_work_skill(&mut self, part: &Part) {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let home = home.trim_end_matches('/');
         let listed: Vec<(String, String)> = part
             .text
             .lines()
             .filter_map(|line| SKILL_ITEM.captures(line))
-            .map(|found| {
-                let text = found[2].trim();
-                let text = if home.is_empty() {
-                    text.to_owned()
-                } else {
-                    text.replace(home, "~")
-                };
-                (found[1].to_owned(), text)
-            })
+            .map(|found| (found[1].to_owned(), found[2].trim().to_owned()))
             .collect();
         let found: Vec<&(String, String)> = listed
             .iter()
@@ -524,8 +514,21 @@ impl Checkup {
     }
 }
 
+// Scrub section inputs before deriving shareable labels, commands and Details from them.
+// A standalone log is personal and does not take this path.
+// Match quoted paths first so spaces cannot expose the rest of a filename.
+pattern!(
+    PRIVATE_PATH,
+    concat!(
+        r#"(?i)"(?:[^"\r\n]*[/\\])?private[/\\][^"\r\n]*""#,
+        r"|'(?:[^'\r\n]*[/\\])?private[/\\][^'\r\n]*'",
+        r"|`(?:[^`\r\n]*[/\\])?private[/\\][^`\r\n]*`",
+        r#"|\bprivate[/\\][^\s<>"'`]*"#,
+    )
+);
+
 /// The section logs `scripts/checkup.sh` keeps: `NN-<id>.title, .cmd, .log, .rc`.
-fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
+fn parts(logs: &Path, shareable: &impl Fn(&str) -> String) -> std::io::Result<Vec<Part>> {
     let mut titles: Vec<PathBuf> = std::fs::read_dir(logs)?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "title"))
@@ -543,9 +546,9 @@ fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
             let code = read(&base.with_extension("rc"));
             Part {
                 id,
-                title: read(path).trim().to_owned(),
-                command: read(&base.with_extension("cmd")).trim().to_owned(),
-                text: careerbrew_policy::outputs::redact(&read(&base.with_extension("log")), terms),
+                title: shareable(read(path).trim()),
+                command: shareable(read(&base.with_extension("cmd")).trim()),
+                text: shareable(&read(&base.with_extension("log"))),
                 code: code.trim().parse().unwrap_or(1),
             }
         })
@@ -553,7 +556,18 @@ fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
 }
 
 fn repo_checkup(logs: &Path, code: i64, title: &str, terms: &[String]) -> std::io::Result<Run> {
-    let parts = parts(logs, terms)?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    let shareable = |text: &str| {
+        let text = if home.is_empty() {
+            text.to_owned()
+        } else {
+            text.replace(home, "~")
+        };
+        let text = PRIVATE_PATH.replace_all(&text, careerbrew_policy::outputs::REDACTED);
+        careerbrew_policy::outputs::redact(&text, terms)
+    };
+    let parts = parts(logs, &shareable)?;
     let mut checkup = Checkup::default();
     for part in parts.iter().filter(|part| part.id == "open-work") {
         for line in part.text.lines() {
@@ -569,7 +583,7 @@ fn repo_checkup(logs: &Path, code: i64, title: &str, terms: &[String]) -> std::i
     }
     checkup.run = Run {
         run: "repo-checkup",
-        title: title.to_owned(),
+        title: shareable(title),
         failed: code != 0,
         verdict: if code == 0 {
             "healthy".to_owned()
@@ -974,7 +988,7 @@ fn page(title: &str, source: &Path, out: &Path, code: i64) -> Result<(), String>
 
 /// `enabled`, or `html <title> <log file|section dir> <out.html> [<exit code>]`.
 /// `home`: `main` set the data root. Without it, or without `HOME` (the page
-/// then could not shorten home paths), only Python can tell: exit 64.
+/// then could not shorten home paths), return 64 before writing anything.
 pub fn main(args: &[String], home: bool) -> i32 {
     let known = home && std::env::var_os("HOME").is_some_and(|dir| !dir.is_empty());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -998,7 +1012,7 @@ pub fn main(args: &[String], home: bool) -> i32 {
         return 1;
     };
     if !known {
-        // Before any write: the script runs the Python renderer.
+        // The caller may retry with a known home or another native build.
         return 64;
     }
     match page(title, Path::new(source), Path::new(out), code) {
