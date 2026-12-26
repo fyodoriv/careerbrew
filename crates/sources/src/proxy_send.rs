@@ -438,9 +438,7 @@ fn read(from: &mut impl BufRead, head_only: bool) -> Result<Answer> {
     let mut body = Vec::new();
     let most = http::MAX_RESPONSE_BYTES;
     if head_only || matches!(code, 204 | 304) {
-    } else if field("transfer-encoding")
-        .is_some_and(|v| v.trim_end().eq_ignore_ascii_case("chunked"))
-    {
+    } else if field("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
         loop {
             let size = line(from)?;
             let size = size.split(';').next().unwrap_or_default().trim();

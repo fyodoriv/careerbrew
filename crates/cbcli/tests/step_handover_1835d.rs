@@ -495,3 +495,51 @@ fn a_link_that_native_serves_goes_out_as_python_sends_it() {
     );
     assert!(send(&jql).starts_with(&format!("GET {jql} HTTP/1.1\r\n")));
 }
+
+/// A dotted link reaches the service as written. A connector host that only
+/// `urllib` decodes hands the same link over, before any request.
+#[test]
+fn a_dotted_link_goes_out_as_written_unless_the_api_host_is_odd() {
+    use std::io::Read;
+    strict(NOW);
+    let mut h = home("h1835d-since-none", READING, &[PLAIN, ZONE, LINKS]);
+    with_env(&mut h, "CB_SYNTHETIC_TOKEN", "synthetic");
+    let link = "https://example.com/a/../b";
+    std::fs::write(
+        h.data.join("work/projects.yaml"),
+        format!("projects:\n  alpha:\n    sources:\n      - {{kind: tracker, ref: '{link}', checked_at: '2026-11-18T12:00:00+00:00'}}\n"),
+    )
+    .unwrap();
+    let jira = |base: &str| {
+        std::fs::write(
+            h.data.join("work/connectors.yaml"),
+            format!("connectors:\n - {{kind: jira, base_url: '{base}', email: 'someone@example.com', token: 'env:CB_SYNTHETIC_TOKEN'}}\n"),
+        )
+        .unwrap();
+    };
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    jira(&format!(
+        "http://127.0.0.1:{}",
+        listener.local_addr().unwrap().port()
+    ));
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let (mut request, mut byte) = (Vec::new(), [0_u8]);
+        while !request.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            request.push(byte[0]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        String::from_utf8(request).unwrap()
+    });
+    let got = common::observe_configured(&h, &SINCE, &common::Side::Native, |_| {});
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let request = server.join().unwrap();
+    assert!(request.lines().next().unwrap().contains(link), "{request}");
+
+    jira("https://synthetic%2eexample.com");
+    common::assert_refused_unwritten(&h, &SINCE, "a host that urllib decodes");
+}
