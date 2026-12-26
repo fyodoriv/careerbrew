@@ -265,14 +265,28 @@ fn api_error(status: u16, message: impl Into<String>) -> ApiError {
     }
 }
 
-/// The token file cannot be read or saved: Python answers 500 (#840).
+const INFINITE_AGE: &str = "web_token_max_days is infinity, so set it to a number of days";
+
+/// The token cannot be read or saved, or its age is infinity: Python answers
+/// 500 on a view (#840).
 fn token_fault(name: &'static str) -> ApiError {
+    let message = match name {
+        "OverflowError" => format!("server error: {INFINITE_AGE}"),
+        _ => "server error: the sign-in token cannot be read or saved, so check the data folder"
+            .to_owned(),
+    };
     ApiError {
         fault: Some(name),
-        ..api_error(
-            500,
-            "server error: the sign-in token cannot be read or saved, so check the data folder",
-        )
+        ..api_error(500, message)
+    }
+}
+
+/// On a POST and on `/api/session`, Python counts an infinite age as bad
+/// input: 400, and no `web.api` row.
+fn as_bad_input(error: ApiError) -> ApiError {
+    match error.fault {
+        Some("OverflowError") => api_error(400, format!("bad request: {INFINITE_AGE}")),
+        _ => error,
     }
 }
 
@@ -624,6 +638,11 @@ impl State {
     fn guard(&self, req: &Request, path: &str) -> Result<(), Outcome> {
         let started = Instant::now();
         let answer = |error: ApiError| {
+            let error = if req.method == "POST" {
+                as_bad_input(error)
+            } else {
+                error
+            };
             if let Some(name) = error.fault {
                 let (kind, route) = match req.method.as_str() {
                     "GET" => ("view", route_name(path)),
@@ -843,7 +862,7 @@ impl State {
                 }
             }
         })();
-        match result {
+        match result.map_err(|error| error.map(as_bad_input)) {
             Ok((data, extra)) => {
                 emit(
                     self.root(),

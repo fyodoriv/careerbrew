@@ -107,8 +107,9 @@ fn at_least_one(number: &str) -> String {
 /// `text` as `int()` reads it: whitespace stripped, and each Unicode decimal
 /// digit written in ASCII.
 fn ascii_digits(text: &str) -> String {
-    use careerbrew_policy::text::{decimal_value, strip};
-    strip(text)
+    use careerbrew_policy::text::decimal_value;
+    // Not Python's `str.strip`: `int()` refuses \x1c to \x1f, and `trim` keeps them.
+    text.trim()
         .chars()
         .map(|c| {
             decimal_value(c)
@@ -122,7 +123,7 @@ fn ascii_digits(text: &str) -> String {
 /// sign. None where Python raises ValueError: bad syntax, or more than 4300
 /// digits.
 fn py_int_digits(text: &str) -> Option<String> {
-    let t = text.trim_matches(|c| matches!(c, '\t'..='\r' | '\x1c'..=' '));
+    let t = text.trim_matches(|c| matches!(c, '\t'..='\r' | ' '));
     let (sign, digits) = match t.as_bytes().first() {
         Some(b'-') => ("-", &t[1..]),
         Some(b'+') => ("", &t[1..]),

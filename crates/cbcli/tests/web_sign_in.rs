@@ -545,7 +545,7 @@ fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
 }
 
 #[test]
-fn an_infinite_token_age_answers_500_as_python_does() {
+fn an_infinite_token_age_answers_500_on_a_view_and_400_on_a_write() {
     let home = home("web_token_max_days: .inf\n");
     let server = serve(&home, NOW);
     let reply = overview(&server, TOKEN);
@@ -554,4 +554,60 @@ fn an_infinite_token_age_answers_500_as_python_does() {
         .iter()
         .any(|row| row["event"] == "web.api" && row["error"] == "overflowerror");
     assert!(failed, "{:?}", events(&home));
+    assert!(reply.body.contains("web_token_max_days"), "{}", reply.body);
+
+    for path in ["/api/config", "/api/session"] {
+        let reply = ask(&server, "POST", path, &[token(TOKEN)], "{}");
+        assert_eq!(reply.status, 400, "{path}: {}", reply.body);
+        assert!(reply.body.contains("web_token_max_days"), "{}", reply.body);
+    }
+}
+
+/// `int()` refuses \x1c to \x1f, which `str.strip` removes: the default age
+/// holds. A no-break space is whitespace to both, so the saved age holds.
+#[test]
+fn a_token_age_with_a_separator_control_is_the_default_age() {
+    for (saved, max_age, days) in [
+        ("\\x1c365", 2_505_600, 30),
+        ("\\x1f365", 2_505_600, 30),
+        ("\\xa0365", 31_449_600, 365),
+    ] {
+        let home = home(&format!("web_token_max_days: \"{saved}\"\n"));
+        let server = serve(&home, NOW);
+        let set = ask(&server, "POST", "/api/session", &[token(TOKEN)], "");
+        let line = set.header("Set-Cookie").unwrap_or_default();
+        assert!(
+            line.contains(&format!("Max-Age={max_age};")),
+            "{saved}: {line}"
+        );
+        let out = command(&home, NOW, &["web", "rotate-token", "--yes"])
+            .output()
+            .unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            said.contains(&format!("lasts {days} days")),
+            "{saved}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
+    let home = home("synthetic_unknown_setting: 1\n");
+    let server = serve(&home, NOW);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while ask(&server, "GET", "/api/ping", &[token(TOKEN)], "").json()["warm"] != "done" {
+        assert!(std::time::Instant::now() < deadline, "the warm never ended");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let warms: Vec<Value> = events(&home)
+        .into_iter()
+        .filter(|row| row["event"] == "web.warm")
+        .collect();
+    assert!(
+        warms.len() == 1 && warms[0]["status"] == "fail" && warms[0]["failed"].as_u64() > Some(0),
+        "{warms:?}"
+    );
+    let reply = ask(&server, "GET", "/api/today", &[token(TOKEN)], "");
+    assert_eq!(reply.status, 500, "{}", reply.body);
 }
