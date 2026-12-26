@@ -1961,20 +1961,20 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/2026-11-20.jsonl 198 7e66c72aeac3c1d4",
-          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/2026-11-20.jsonl 235 02d55b1e23d6c370",
+          "day/inbox.json 930 9d33782058c7dbe5",
           "day/inbox.lock 0 cbf29ce484222325",
           "work/evidence.jsonl 369 c9f19607e6d9408d"
         ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-ec772d83      impact  (answer)\n"
       },
       "served": true,
-      "start": "a0ac75013d8a1cfb2030cd9463df35f9a0584f7e8ac87b0f325a00995bcb68fc"
+      "start": "79ecd8f2593d0d9776ebb9a54d1f8001adf2355509e9d4b61a859aa4e94a1696"
     },
     "day_inbox_reads_summaries_impacts_and_marks#3": {
       "args": [
@@ -1985,20 +1985,20 @@
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox\";items\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox\";items\": 9;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 2347 dd4a0233a5ecd7f1",
+          "day/inbox.json 4327 be4d1afad9c1de25",
           "day/inbox.lock 0 cbf29ce484222325",
           "day/notifications.json 82 17e04a8ef8d97247",
-          "work/feed/events.jsonl 2345 51c3fd3b7529cca5"
+          "work/feed/events.jsonl 2879 bc7a0a01cef312be"
         ],
-        "stdout": "proposal feed-rule-ac51dd0f   feed-rule  (accept or dismiss)\nproposal feed-rule-3c2bf7ee   feed-rule  (accept or dismiss)\nproposal feed-rule-f5f182ba   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+        "stdout": "proposal feed-task-9ccfe78a   feed-task  (accept or dismiss)\nproposal feed-task-45770e78   feed-task  (accept or dismiss)\nproposal feed-task-0c6bf9d6   feed-task  (accept or dismiss)\nproposal feed-task-89d6947a   feed-task  (accept or dismiss)\nproposal feed-task-a60d516c   feed-task  (accept or dismiss)\nproposal feed-rule-ac51dd0f   feed-rule  (accept or dismiss)\nproposal feed-rule-3c2bf7ee   feed-rule  (accept or dismiss)\nproposal feed-rule-f5f182ba   feed-rule  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "d684325d3370ac8b6302a5e87efdd341860126df4eb701a3e040436079707151"
+      "start": "fe6d89b6918dd4eacc2682c8b5cd13dfc1e7a223c978ba84c998f1a56c331e1c"
     },
     "day_inbox_reads_summaries_impacts_and_marks#4": {
       "args": [
