@@ -22,7 +22,9 @@ use careerbrew_reports::review::{
 };
 use careerbrew_reports::run::{evaluate, record};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
 use std::io::{self, Write};
@@ -364,9 +366,18 @@ fn out_dir() -> Option<String> {
     (full && !spelled.split('/').any(|part| part == "..")).then(|| spelled.to_owned())
 }
 
+/// Python refuses only a file it would encrypt (`vault.sealable`): `plugins/`,
+/// `out/` and the other plaintext folders of the data folder take the file.
+fn stays_plain(dir: &Path, name: &str, root: &Path) -> bool {
+    let (Some(full), Ok(real)) = (super::rust28c_policy::resolved(dir), root.canonicalize()) else {
+        return false;
+    };
+    let no_key = |_| Err(StoreError::NoKey);
+    !Store::new(&real, true, &no_key).sealable(&full.join(name))
+}
+
 fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
-    !dir.starts_with(root)
-        && super::rust28c_policy::outside_root(dir, root) == Some(true)
+    stays_plain(dir, name, root)
         && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
         && !dir.join(name).is_symlink()
 }
@@ -605,6 +616,9 @@ mod tests {
         let refused = export_parent(&external, "weekly.json", &root).unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
         assert!(write_private_export(&external, "weekly.json", &root, "{}").is_err());
-        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "synthetic original");
+        assert_eq!(
+            std::fs::read_to_string(&kept).unwrap(),
+            "synthetic original"
+        );
     }
 }

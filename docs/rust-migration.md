@@ -14363,6 +14363,18 @@ An answer this port cannot list, such as a ticket with no key, ends with `could 
 - Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### Metrics folder in a plaintext folder, and four more map rows (#2088)
+
+`metrics weekly` now writes into `plugins/`, `out/` and the other plaintext folders of the data folder, as Python does.
+It still refuses a folder whose files would be encrypted.
+The unit test map rows of `test_metrics_share.py`, `test_issue_423_metrics_output.py`, `test_privacy_index.py` and `test_plugins_privacy.py` are now `covered`.
+
+- Hypothesis: each open case of the four rows has a native proof.
+- Measurement: `gh workflow run ci.yml -f part=native-cli -f suites="step_rust28e3 step_map_b2_remaining map_2088_plugins_privacy"`.
+- Success: all tests pass and 4 rows are `covered`.
+- Pivot: a case needs a port larger than one rule; then its row stays `partly`.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.

@@ -95,7 +95,8 @@ impl<'a> Store<'a> {
         self.encryption && !self.root.join(".plaintext").exists()
     }
 
-    pub(crate) fn sealable(&self, path: &Path) -> bool {
+    /// `vault.sealable`: a file under the root that is not plaintext by design.
+    pub fn sealable(&self, path: &Path) -> bool {
         let resolved_root = self
             .root
             .canonicalize()
