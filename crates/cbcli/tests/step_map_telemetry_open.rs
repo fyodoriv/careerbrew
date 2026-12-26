@@ -445,7 +445,7 @@ fn step(home: &Home, now: &str, args: &[&str]) {
 fn work_day() -> Home {
     home(
         "role: personal\n",
-        "timezone: Etc/UTC\nrun_pages: 'false'\nwork_steps: [/alpha, /beta, /gamma]\n",
+        "timezone: Etc/UTC\nwork_steps: [/alpha, /beta, /gamma]\n",
     )
 }
 
