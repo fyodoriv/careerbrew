@@ -83,6 +83,8 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
     pm_learn::save_sent(root, DAY, MANUAL, None, &ProsePromises).unwrap();
     assert!(!root.join(&path).exists());
     assert_eq!(read(), MANUAL);
+    let sent_path = root.join(pm_learn::sent_relative(DAY));
+    let saved = fs::read(&sent_path).unwrap();
 
     home.write(
         "work/feed/events.jsonl",
@@ -117,7 +119,10 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
         assert_eq!(rows[0]["story"], "us-59", "{invalid}");
         pm_learn::learn_sent(root, DAY, &ProsePromises).unwrap();
         assert_eq!(fs::read(root.join(&path)).unwrap(), bytes);
-        assert_eq!(home.read(&pm_learn::sent_relative(DAY)).trim(), MANUAL);
+        assert!(
+            fs::read(&sent_path).unwrap() == saved,
+            "{invalid}: rewrote the sealed sent file"
+        );
     }
 }
 
