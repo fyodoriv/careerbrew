@@ -120,8 +120,14 @@ fn a_link_that_gives_no_calendar_is_like_python() {
         let calendars = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".to_owned();
         let mut h = home(format!("calendar-link-{name}"), calendars, &[]);
         with_env(&mut h, "SYNTHETIC_ICS", &format!("{base}/{name}.ics"));
-        compare_live(&h, &["day", "plan"], false, &format!("link {name}"));
+        // A Windows zone name and a vCard are still Python's.
+        let served = !matches!(name, "zone" | "card");
+        compare_live(&h, &["day", "plan"], served, &format!("link {name}"));
     }
+    // A link typed into the file as plain text is never fetched.
+    let calendars = format!("calendars:\n- {{kind: ics, url: '{base}/words.ics'}}\n");
+    let h = home("calendar-link-literal".to_owned(), calendars, &[]);
+    compare_live(&h, &["day", "plan"], true, "link literal");
 }
 
 /// A case name, the path in `calendars.yaml`, and what to make there: a
@@ -171,7 +177,7 @@ fn a_local_file_that_gives_no_calendar_is_like_python() {
             let file = path.trim_start_matches("~/");
             put(&h, file, content.as_deref());
         }
-        compare_live(&h, &["day", "plan"], false, &format!("file {name}"));
+        compare_live(&h, &["day", "plan"], true, &format!("file {name}"));
     }
 }
 
@@ -194,8 +200,6 @@ fn a_start_with_an_unreadable_calendar_is_like_python() {
             oracle::result(&refresh::run(&h, START, &Side::Python, false))
         });
         let native = refresh::run(&h, START, &Side::Native, false);
-        if native.code != Some(64) {
-            assert_eq!(oracle::result(&native), want, "start {name} natively");
-        }
+        assert_eq!(oracle::result(&native), want, "start {name} natively");
     }
 }

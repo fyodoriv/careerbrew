@@ -21,8 +21,6 @@ type Fields = Vec<(Canon, Canon)>;
 /// The calendar settings file, under the data root.
 pub const FILE: &str = "day/calendars.yaml";
 
-const MISSING: &str = "ics: FileNotFoundError";
-
 /// `msauth.RECONNECT`, the note for a sign-in Microsoft ended.
 pub const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
 
@@ -41,7 +39,7 @@ pub struct Meeting {
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
-    /// The missing local sources, shared by all days.
+    /// The local sources Python cannot read, shared by all days.
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
     day_errors: BTreeMap<i64, Vec<String>>,
@@ -93,13 +91,47 @@ pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
     Some(!configured(store, root)?.is_empty())
 }
 
-fn ics_path(path: &str, home: &Path) -> Option<PathBuf> {
-    let path = match path.strip_prefix("~/") {
-        Some(rest) => home.join(rest),
-        None => PathBuf::from(path),
+/// The text of a calendar, or the name of the error Python's reader raises.
+type Read = std::result::Result<String, &'static str>;
+
+/// `Path(file).read_text`. None for a failure whose name is not recorded.
+fn file_text(file: &Path) -> Option<Read> {
+    let class = match std::fs::read(file) {
+        Ok(bytes) => return Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError")),
+        Err(error) => match error.kind() {
+            std::io::ErrorKind::NotFound => "FileNotFoundError",
+            std::io::ErrorKind::IsADirectory => "IsADirectoryError",
+            std::io::ErrorKind::PermissionDenied => "PermissionError",
+            _ => return None,
+        },
     };
-    // A relative path depends on the folder the command runs in.
-    path.is_absolute().then_some(path)
+    Some(Err(class))
+}
+
+/// The `path` of a calendar, with `~` and `~user` expanded. A relative path
+/// is read from the folder the command runs in, as Python reads it.
+fn path_text(path: &str, home: &Path) -> Option<Read> {
+    match careerbrew_vault::keyfile::expand_user(path, home) {
+        Ok(file) => file_text(&file),
+        // `Path.expanduser` of an account this machine does not have.
+        Err(_) => Some(Err("RuntimeError")),
+    }
+}
+
+/// What Python's parser makes of a text: the calendar, or `ValueError` for a
+/// text with a byte-order mark or with no whole component. None for a shape
+/// only Python reads.
+fn calendar_text(text: String) -> Option<Read> {
+    let begins = |word: &str| {
+        text.split(['\r', '\n']).any(|line| {
+            line.get(..word.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(word))
+        })
+    };
+    if text.starts_with('\u{feff}') || !begins("BEGIN:") || !begins("END:") {
+        return Some(Err("ValueError"));
+    }
+    plain_ics(&text).then_some(Ok(text))
 }
 
 /// The local file of a calendar, which Python reads before a `url`.
@@ -141,13 +173,7 @@ fn subscribed(
         }
     };
     if let Some(path) = url.strip_prefix("file://") {
-        return Some(
-            std::fs::read_to_string(path).map_err(|error| match error.kind() {
-                std::io::ErrorKind::NotFound => "FileNotFoundError",
-                std::io::ErrorKind::InvalidData => "UnicodeDecodeError",
-                _ => "OSError",
-            }),
-        );
+        return file_text(Path::new(path));
     }
     let url = url.replacen("webcal://", "https://", 1);
     let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
@@ -262,7 +288,7 @@ fn plain_ics(text: &str) -> bool {
 
 /// `calendar.events_for(day)` with every fact of each event, for calendars
 /// that are local `.ics` files: the events by start, and the note of each
-/// missing file. None for any other calendar or a shape Python alone reads.
+/// file that gives none. None for any other calendar or a shape Python alone reads.
 pub fn local_events(
     store: &Store,
     root: &Path,
@@ -303,14 +329,13 @@ pub fn local_events(
                 .collect(),
             Some(_) => return None,
         };
-        match std::fs::read_to_string(ics_path(path(&row)?, home)?) {
-            Ok(text) if plain_ics(&text) => {
-                events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                notes.push(MISSING.to_string());
-            }
-            _ => return None,
+        let read = match path_text(path(&row)?, home)? {
+            Ok(text) => calendar_text(text)?,
+            Err(class) => Err(class),
+        };
+        match read {
+            Ok(text) => events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?),
+            Err(class) => notes.push(format!("ics: {class}")),
         }
     }
     events.sort_by_key(|event| event.start);
@@ -386,20 +411,29 @@ pub fn load(
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                match subscribed(link(&row)?, &network, allowed)? {
-                    Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
-                    Ok(_) => return None,
-                    Err(class) => sources.push(Source::Note(format!("ics: {class}"))),
+                let read = match subscribed(link(&row)?, &network, allowed)? {
+                    Ok(text) => calendar_text(text)?,
+                    Err(class) => Err(class),
+                };
+                sources.push(match read {
+                    Ok(text) => Source::Ics(text),
+                    Err(class) => Source::Note(format!("ics: {class}")),
+                });
+            }
+            "ics" => {
+                let read = match path_text(path(&row)?, home)? {
+                    Ok(text) => calendar_text(text)?,
+                    Err(class) => Err(class),
+                };
+                match read {
+                    Ok(text) => sources.push(Source::Ics(text)),
+                    Err(class) => {
+                        let note = format!("ics: {class}");
+                        out.errors.push(note.clone());
+                        sources.push(Source::Note(note));
+                    }
                 }
             }
-            "ics" => match std::fs::read_to_string(ics_path(path(&row)?, home)?) {
-                Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    out.errors.push(MISSING.to_string());
-                    sources.push(Source::Note(MISSING.to_string()));
-                }
-                _ => return None,
-            },
             "graph" if remote => {
                 if allowed_hosts.is_none() {
                     let allowed = careerbrew_sources::allowed_hosts().ok()?;
