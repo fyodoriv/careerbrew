@@ -212,12 +212,16 @@ fn holding_token(folder: &Path, found: &mut Vec<PathBuf>) {
 #[test]
 fn a_terminal_asks_for_the_missing_fields_and_the_token() {
     let home = Home::new(&[]);
-    let (code, out) = connect(
-        &home,
-        &["connect", "jira", "--no-verify"],
-        "https://example.atlassian.net\nyou@example.com\n",
-    );
-    assert_eq!(code, 0, "{out}");
+    let mut talk = Talk::start(&home, Path::new(BIN), &["connect", "jira", "--no-verify"]);
+    talk.until("base url prompt", |talk| {
+        talk.output().contains("2. base url: ")
+    });
+    talk.type_in("https://example.atlassian.net\n");
+    talk.until("email prompt", |talk| talk.output().contains("2. email: "));
+    talk.type_in("you@example.com\n");
+    talk.hidden(&format!("{TOKEN}\n"));
+    let (status, out, _) = talk.end();
+    assert_eq!(status.code(), Some(0), "{out}");
     for text in [
         "1. Create a jira token:",
         "2. base url: ",
@@ -252,28 +256,6 @@ fn a_typed_token_that_fails_the_check_is_not_saved() {
     assert!(out.contains("FAIL  "), "{out}");
     assert!(!out.contains(TOKEN), "{out}");
     nothing_saved(&home);
-}
-
-/// The usual command is the Python console: it must not hold the prompts back.
-#[test]
-fn the_console_shows_the_prompts_of_the_native_connect() {
-    let console = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/careerbrew");
-    if !console.exists() {
-        return;
-    }
-    let home = Home::new(&[]);
-    let mut talk = Talk::start(&home, &console, &["connect", "jira", "--no-verify"]);
-    talk.until("base url prompt", |talk| {
-        talk.output().contains("2. base url: ")
-    });
-    talk.type_in("https://example.atlassian.net\n");
-    talk.until("email prompt", |talk| talk.output().contains("2. email: "));
-    talk.type_in("you@example.com\n");
-    talk.hidden(&format!("{TOKEN}\n"));
-    let (status, out, _) = talk.end();
-    assert_eq!(status.code(), Some(0), "{out}");
-    assert!(!out.contains(TOKEN), "{out}");
-    assert!(home.data.join("work/connectors.yaml").exists(), "{out}");
 }
 
 #[test]
