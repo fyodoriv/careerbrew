@@ -12,9 +12,8 @@
 //! the handoffs of the days. A start names the newest handoff of an earlier
 //! day first. In
 //! that home the promises and the stale sources are empty, the
-//! inbox holds at most one open goal proposal and the example profile adds no redaction term. With `run_pages`
-//! on the step lines go to the page; with it off there is no page and they are printed (`step_lines`).
-//! So the run is: `cmd_init` when
+//! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
+//! the step lines go to the page. So the run is: `cmd_init` when
 //! `profile.yaml` is missing, `watch.start()`, `server.start_background()`,
 //! the refresh (`watch.run_cycle`, `rust29f_refresh`) unless `--no-refresh`,
 //! `daylog.save()` (`rust28c::prepare_save`), then the `runs.start` page and
@@ -66,6 +65,7 @@ pub(in crate::steps) use refresh::evidence_source;
 #[path = "watch_loop.rs"]
 mod watch_loop;
 pub use watch_loop::run_watcher;
+pub use watch_loop::suggestion_popup;
 pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
@@ -97,7 +97,7 @@ impl Item {
 
 /// The example files `cmd_init` copies, as (relative path, text).
 fn examples() -> Option<Vec<(String, String)>> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profile/examples");
+    let dir = careerbrew_vault::checkout::program().join("profile/examples");
     let mut rels = Vec::new();
     walk(&dir, &dir, &mut rels)?;
     rels.sort();
@@ -198,6 +198,8 @@ struct Run {
     next: Vec<Item>,
     /// What the JSON summary redacts. The page keeps the raw text.
     terms: Vec<String>,
+    /// Tomorrow's date and the saved log's blockers, for the text lines.
+    today: (String, usize),
 }
 
 impl Run {
@@ -467,6 +469,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
+    // With run pages off a start prints each step as a text line.
+    let pages = setting_bool(&saved_settings, "run_pages")?;
     let port = match super::field(&saved_settings, "serve_port") {
         None => super::DEFAULT_PORT,
         Some(Canon::Int(n)) => n
@@ -478,13 +482,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
-    let pages = setting_bool(&saved_settings, "run_pages")?;
-    // With pages off Python reads no earlier page.
-    let kept = if pages {
-        summaries(&reports)?
-    } else {
-        Vec::new()
-    };
+    let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
     // What `watch.start()` and `server.start_background()` will do, checked
     // before any write.
@@ -493,6 +491,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // turn, so Python, which falls back to UTC, starts its own.
         super::super::rust18::py_now(ctx)?;
         let Some(running) = watch_ready(&store, &root) else {
+            if !pages {
+                return None; // Python prints the steps before the failure.
+            }
             args.accept(&["no_refresh"]); // Nothing starts.
             return stopped_watcher(&store, &root);
         };
@@ -510,6 +511,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 None
             }
             None => {
+                if !pages {
+                    return None;
+                }
                 args.accept(&["no_refresh"]); // Nothing starts.
                 return super::cannot_start(ctx);
             }
@@ -536,30 +540,25 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
-    // With pages off the start prints its step lines. `cmd_init`'s text, the
-    // line for a web app that is not built, an inbox with its texts (a
-    // terminal, or a plugin that allows them) and any `work/projects.yaml` stay with
-    // Python.
-    if !pages
-        && (init
-            || no_web_pages
-            || ctx.terminal()
-            || ctx.business_visibility()?
-            || std::fs::symlink_metadata(root.join("work/projects.yaml")).is_ok()
-            || first_steps(&vault).is_none())
-    {
-        return None;
-    }
     // Planning reads promotion evidence, which can create the work folder.
     // Check the settings rewrite first. A home in daily use uses `used::start`.
     let extra = |rel: &str| served_extra(&root, &examples, rel);
     let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let handoff = earlier_handoff(ctx, &store)?;
-    // With pages off every printed line is redacted, so the terms are read
-    // before any write. With pages on, a text they change hands over below.
-    let say_terms = if pages { Vec::new() } else { ctx.say_terms()? };
+    let text = if pages {
+        None
+    } else {
+        let show = ctx.business_visibility()?;
+        // Python's `say` redacts every line. The terms are read before the
+        // first write.
+        let terms = ctx.say_terms()?;
+        // Every list the text prints must be readable before the first write.
+        // The read leaves the clock as the watcher's turn finds it.
+        crate::steps::rust16::keeping_clock(|| text_lists(ctx, &vault, &root, show, &terms))?;
+        Some((show, terms))
+    };
     let ready = Ready {
-        pages,
+        text,
         handoff,
         root: root.clone(),
         init,
@@ -660,9 +659,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         done,
         blockers,
         next,
-        // With pages on, a start whose redaction changes a text hands over
-        // below.
-        terms: say_terms,
+        // A start whose redaction changes a text was handed over above.
+        terms: Vec::new(),
+        today: (tomorrow.clone(), overdue.len()),
     };
     let stdout = stdout_line(&run, &stamp.page_path)?;
     // Python redacts each of these texts with the profile's terms. A start
@@ -710,20 +709,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if wrote.is_none() {
         return crash(ctx, "day-log");
     }
-    let log = LogCounts {
-        vault: &vault,
-        done: 0,
-        planned,
-        tomorrow: &tomorrow,
-        blockers: overdue.len(),
-    };
-    publish(ctx, &ready, &run, &stamp, link, stdout, &log)
+    publish(ctx, &ready, &run, &stamp, link, stdout)
 }
 
 /// What a start found before it writes: both paths share it.
 struct Ready {
-    /// The `run_pages` setting.
-    pages: bool,
+    /// Run pages are off: whether the text lines show the business texts,
+    /// and the terms each line is redacted with.
+    text: Option<(bool, Vec<String>)>,
     handoff: Option<(String, usize)>,
     root: PathBuf,
     init: bool,
@@ -834,118 +827,36 @@ fn stdout_line(run: &Run, page_path: &str) -> Option<String> {
     ))
 }
 
-/// What `checklist.build()` puts in `cmd_start`: the done and total first
-/// steps, when the list shows. None for a home it cannot read as Python does.
-fn first_steps(vault: &careerbrew_vault::transfer::Context) -> Option<Option<(String, String)>> {
-    use careerbrew_web::json::J;
-    let J::Obj(view) = careerbrew_web::work_views::get(vault, "/api/checklist")?.ok()? else {
-        return None;
-    };
-    let field = |name: &str| view.iter().find(|(k, _)| k == name).map(|(_, v)| v);
-    match (field("show")?, field("done")?, field("total")?) {
-        (J::Bool(false), ..) => Some(None),
-        (J::Bool(true), J::Int(done), J::Int(total)) => {
-            Some(Some((done.to_string(), total.to_string())))
-        }
-        _ => None,
+/// The lines Python prints before it starts the web app, in its order: the
+/// earlier handoff, what `cmd_init` says and the watcher.
+fn early_lines(ready: &Ready, run: &Run) -> String {
+    let mut out = String::new();
+    if let Some((day, items)) = &ready.handoff {
+        out.push_str(&format!("handoff from {day}: {items} item(s); verify each one live before acting (careerbrew day handoff show)\n"));
     }
-}
-
-/// What the step lines need: the vault and the counts of the saved log.
-struct LogCounts<'a> {
-    vault: &'a careerbrew_vault::transfer::Context,
-    done: usize,
-    planned: usize,
-    tomorrow: &'a str,
-    blockers: usize,
-}
-
-/// The lines Python prints before it starts the web app: the earlier handoff
-/// and the watcher.
-fn early_lines(ready: &Ready, run: &Run) -> Option<Vec<String>> {
-    let mut lines = Vec::new();
-    if let Some((day, count)) = &ready.handoff {
-        lines.push(format!(
-            "handoff from {day}: {count} item(s); verify each one live before acting (careerbrew day handoff show)"
+    if ready.init {
+        let mut created: Vec<&str> = ready.missing.iter().map(|(rel, _)| rel.as_str()).collect();
+        created.sort_by_key(|rel| rel.split('/').collect::<Vec<_>>());
+        let list = if created.is_empty() {
+            "none (all present)".to_owned()
+        } else {
+            created.join(", ")
+        };
+        out.push_str(&format!(
+            "data root: {}\ncreated {} file(s): {list}\nnext: `careerbrew data edit profile.yaml`, then `careerbrew ops install` to scan and evaluate jobs with career-ops\n",
+            ready.root_text,
+            created.len()
         ));
     }
-    if let Some(watch) = run.done.iter().find(|item| item.id == "watch") {
-        lines.push(format!(
-            "day watcher: {} (it updates your log on every new change; `careerbrew day watch off` stops it)",
-            watch.evidence.strip_prefix("state ")?
-        ));
-    }
-    Some(lines)
-}
-
-/// `cmd_start`'s step lines, printed with `run_pages` off, in its order.
-fn step_lines(ready: &Ready, run: &Run, log: &LogCounts<'_>) -> Option<String> {
-    use careerbrew_day::inbox;
-    let vault = log.vault;
-    let store = vault.store();
-    let root = ready.root.as_path();
-    let evidence = |id: &str| {
-        run.done
-            .iter()
-            .find(|item| item.id == id)
-            .map(|item| item.evidence.as_str())
-    };
-    let mut lines = early_lines(ready, run)?;
-    if ready.web {
-        lines.push(format!(
-            "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)",
-            ready.port
-        ));
-    }
-    if let Some(added) = evidence("refresh") {
-        lines.push(format!("refreshed: {added} from your sources"));
-    }
-    let LogCounts {
-        vault: _,
-        done,
-        planned,
-        tomorrow,
-        blockers,
-    } = log;
-    lines.push(format!(
-        "today: {done} done, {planned} planned for {tomorrow}, {blockers} blocker(s)"
-    ));
-    let (_, now) = crate::steps::rust16::inbox_now(root)?;
-    let items = inbox::open_items(&store, root, now).ok()?;
-    let of = |kind: &str| {
-        items
-            .iter()
-            .filter(|item| inbox::cstr(item, "type") == Some(kind))
-            .count()
-    };
-    lines.push(format!(
-        "for you: {} proposal(s), {} question(s)",
-        of("proposal"),
-        of("question")
-    ));
-    if let Some((done, total)) = first_steps(vault)? {
-        lines.push(format!(
-            "getting started: {done} of {total} first steps done (careerbrew checklist)"
-        ));
-    }
-    let groups = inbox::groups(&items).ok()?;
-    let mut out = crate::say_lines(&(lines.join("\n") + "\n"), &run.terms);
-    out.push_str(&crate::steps::rust13::inbox_lines(
-        &items, &groups, None, 5, false, &run.terms,
-    )?);
-    let expired = inbox::load(&store, root)
-        .ok()?
-        .1
+    if let Some(state) = run
+        .done
         .iter()
-        .filter(|item| inbox::cstr(item, "status") == Some("expired"))
-        .count()
-        .min(inbox::EXPIRED_SHOWN);
-    out.push_str(&crate::steps::rust13::expired_line(expired, &run.terms));
-    out.push_str(&crate::say_lines(
-        "change a default: careerbrew config set <key> <value> (see: careerbrew config)\n",
-        &run.terms,
-    ));
-    Some(out)
+        .find(|item| item.id == "watch")
+        .and_then(|item| item.evidence.strip_prefix("state "))
+    {
+        out.push_str(&format!("day watcher: {state} (it updates your log on every new change; `careerbrew day watch off` stops it)\n"));
+    }
+    out
 }
 
 /// `cmd_init`, `watch.start()` and `server.start_background()`: the line
@@ -995,15 +906,9 @@ fn begin(
             Err(Some(why)) => {
                 let mut ended = cli_error(ctx, &why);
                 // With pages off Python has printed its first lines by now.
-                if !ready.pages {
-                    let Some(lines) = early_lines(ready, run) else {
-                        return Err(crash(ctx, "web"));
-                    };
-                    let printed: String = lines.iter().map(|line| format!("{line}\n")).collect();
-                    if let Some(out) = ended.as_mut() {
-                        out.stdout
-                            .insert_str(0, &crate::say_lines(&printed, &run.terms));
-                    }
+                if let (Some((_, terms)), Some(out)) = (&ready.text, ended.as_mut()) {
+                    let printed = crate::say_lines(&early_lines(ready, run), terms);
+                    out.stdout.insert_str(0, &printed);
                 }
                 return Err(ended);
             }
@@ -1013,8 +918,108 @@ fn begin(
     Ok(link)
 }
 
-/// The run page, the telemetry question and the answer. With `run_pages`
-/// off there is no page: the step lines are the answer.
+/// What the text of a start reads after its writes: the getting started
+/// line, then `_say_inbox(limit=5)` and `_say_stale_sources()`.
+fn text_lists(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    root: &Path,
+    show: bool,
+    terms: &[String],
+) -> Option<(String, String)> {
+    use careerbrew_day::inbox::{self, cstr};
+    use serde_json::Value;
+    let view = careerbrew_web::work_views::get(vault, "/api/checklist")?.ok()?;
+    let view: Value = serde_json::from_str(&careerbrew_web::json::dumps(&view)).ok()?;
+    let (done, total) = (view["done"].as_i64()?, view["total"].as_i64()?);
+    let first = if view["show"].as_bool()? {
+        careerbrew_policy::outputs::redact(
+            &format!("getting started: {done} of {total} first steps done (careerbrew checklist)"),
+            terms,
+        ) + "\n"
+    } else {
+        String::new()
+    };
+    let (_, now) = crate::steps::rust16::inbox_now(root)?;
+    let Canon::Map(parts) = inbox::view(&vault.store(), root, now).ok()? else {
+        return None;
+    };
+    let list = |name: &str| match parts.iter().find(|(k, _)| *k == key(name)) {
+        Some((_, Canon::List(rows))) => Some(rows.as_slice()),
+        _ => None,
+    };
+    let (open, groups, expired) = (list("inbox")?, list("groups")?, list("expired")?);
+    // As `inbox_lines` reads each row.
+    open.iter()
+        .try_for_each(|item| cstr(item, "id").map(drop))?;
+    let mut lines = super::super::rust13::inbox_lines(open, groups, None, show, terms, 5)?;
+    if !expired.is_empty() {
+        lines.push_str(&crate::steps::say_text(
+            &format!(
+                "done elsewhere: {} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)",
+                expired.len()
+            ),
+            terms,
+        ));
+    }
+    let projects = vault
+        .store()
+        .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)
+        .ok()?;
+    let stale = super::super::rust28c::daylog::stale_warnings(
+        Some(&projects).filter(|file| **file != Canon::Null),
+        careerbrew_teacher::now_local(root),
+        super::super::rust28c::daylog::open_hosts(ctx),
+        terms,
+    )?;
+    lines.push_str(&stale);
+    Some((first, lines))
+}
+
+/// `cmd_start` with run pages off: each step's line, up to the telemetry
+/// question.
+fn text_steps(
+    ctx: &Ctx,
+    ready: &Ready,
+    run: &Run,
+    link: &str,
+    (show, terms): &(bool, Vec<String>),
+) -> Option<String> {
+    let mut out = String::new();
+    let count = |name: &str| run.counts.iter().find(|(k, _)| *k == name).map(|(_, n)| *n);
+    out.push_str(&early_lines(ready, run));
+    out.push_str(link);
+    // A terminal has the link with its token above.
+    if ready.web && ready.link_terms.is_none() {
+        out.push_str(&format!(
+            "web app: http://127.0.0.1:{}/ (the link with its token prints in your terminal)\n",
+            ready.port
+        ));
+    }
+    if let Some(item) = run.done.iter().find(|item| item.id == "refresh") {
+        out.push_str(&format!("refreshed: {} from your sources\n", item.evidence));
+    }
+    let (tomorrow, blockers) = &run.today;
+    out.push_str(&format!(
+        "today: {} done, {} planned for {tomorrow}, {blockers} blocker(s)\nfor you: {} proposal(s), {} question(s)\n",
+        count("done_today")?,
+        count("planned")?,
+        count("proposals")?,
+        count("questions")?
+    ));
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let (first, lists) = text_lists(ctx, &vault, &ready.root, *show, terms)?;
+    // The lists are redacted by their own `say` calls.
+    let mut out = crate::say_lines(&out, terms);
+    out.push_str(&first);
+    out.push_str(&lists);
+    Some(out)
+}
+
+const CHANGE_A_DEFAULT: &str =
+    "change a default: careerbrew config set <key> <value> (see: careerbrew config)\n";
+
+/// The run page, the telemetry question and the answer.
 fn publish(
     ctx: &Ctx,
     ready: &Ready,
@@ -1022,18 +1027,18 @@ fn publish(
     stamp: &Stamp,
     link: String,
     stdout: String,
-    log: &LogCounts<'_>,
 ) -> Option<Outcome> {
     // Python's `say` redacts every line it prints.
     let mut link = crate::say_lines(&link, &run.terms);
-    let stdout = if ready.pages {
-        crate::say_lines(&stdout, &run.terms)
-    } else {
-        let Some(lines) = step_lines(ready, run, log) else {
+    let mut stdout = crate::say_lines(&stdout, &run.terms);
+    if let Some(text) = &ready.text {
+        // `report.write` writes no page, so only the lines are left.
+        let Some(lines) = text_steps(ctx, ready, run, &link, text) else {
             return crash(ctx, "report");
         };
-        lines
-    };
+        link = lines;
+        stdout = crate::say_lines(CHANGE_A_DEFAULT, &text.1);
+    }
     let html = page(run, &stamp.when);
     let data = summary(run, &stamp.page_path, stamp.seq);
     let pages = [
@@ -1042,7 +1047,8 @@ fn publish(
         ("latest.html".to_owned(), &html),
         ("latest.json".to_owned(), &data),
     ];
-    if ready.pages
+    let paged = ready.text.is_none();
+    if paged
         && (std::fs::create_dir_all(&ready.reports).is_err()
             || pages
                 .iter()
@@ -1055,6 +1061,7 @@ fn publish(
         .iter()
         .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
         .skip(KEEP_PER_RUN - 1)
+        .filter(|_| paged)
     {
         if let Some(old_id) = old.get("id").and_then(Json::as_str) {
             let _ = std::fs::remove_file(ready.reports.join(format!("{old_id}.json")));
@@ -1076,7 +1083,7 @@ fn publish(
         }
         super::super::rust24::StartQuestion::Stamp => super::super::rust24::stamp_on_start(ctx),
     }
-    if ready.pages {
+    if paged {
         emit_fields(
             &ready.root,
             "report.write",
@@ -1123,8 +1130,8 @@ const STATE_FILES: &[&str] = &[
 
 /// The settings keys a served `settings.yaml` may set beyond its example.
 const START_KEYS: &[&str] = &[
-    "serve_port",
     "run_pages",
+    "serve_port",
     "start_watch",
     "start_web",
     "web_server",

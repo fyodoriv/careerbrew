@@ -2466,7 +2466,7 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
-    use super::rust09::populated::{memory, ready, Ingest};
+    use super::rust09::populated::{memory, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
     if !plugin.is_empty()
@@ -2524,7 +2524,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         }
         feed::clean(&row, "event").ok()?;
     }
-    let allowed = ready(ctx)?;
+    let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
@@ -3170,6 +3170,17 @@ fn printed(row: &Canon, keys: &[&str]) -> Canon {
     Canon::Map(pairs.collect())
 }
 
+/// The feed rows for the rule finder, which names a place as Python prints it.
+fn rule_places(saved: &[Canon]) -> Vec<Value> {
+    saved
+        .iter()
+        .map(|row| {
+            let row = printed(row, &["channel", "from", "source"]);
+            careerbrew_setup::value::from_canon(&row)
+        })
+        .collect()
+}
+
 /// `issues[at].fields.summary` of an answer read with its key order.
 fn saved_summary(answer: &Canon, at: usize) -> Option<&Canon> {
     fn get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
@@ -3330,12 +3341,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let asks = careerbrew_feed::feed::open_asks_in(root, &feed, false).ok()?;
     let reviewed = inbox::candidates::reviewed_asks(&asks).ok()?;
     fresh.splice(reviewed_at..reviewed_at, reviewed);
-    // A rule names its place as Python prints it.
-    let places = saved
-        .iter()
-        .map(|row| from_canon(&printed(row, &["channel", "from", "source"])))
-        .collect::<Vec<_>>();
-    fresh.extend(inbox::candidates::feed_rules(&places, &notices).ok()?);
+    fresh.extend(inbox::candidates::feed_rules(&rule_places(&saved), &notices).ok()?);
     let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
     let installed = if plugin_rows.is_empty() {
         Vec::new()
@@ -3618,9 +3624,14 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = inbox_lines(&open, &groups, group, INBOX_LIMIT, show, terms)?;
-    if group.is_none() {
-        stdout.push_str(&expired_line(expired, terms));
+    let mut stdout = inbox_lines(&open, &groups, group, show, terms, INBOX_LIMIT)?;
+    if expired > 0 && group.is_none() {
+        stdout.push_str(&say_text(
+            &format!(
+                "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
+            ),
+            terms,
+        ));
     }
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
@@ -3703,7 +3714,7 @@ fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
 }
 
-/// `day inbox` shows this many groups, and this many other items.
+/// `_say_inbox` shows this many groups, and this many other items.
 const INBOX_LIMIT: usize = 100;
 
 /// `_say_inbox`: one line for each group, then each other item. A terminal
@@ -3712,9 +3723,9 @@ pub(super) fn inbox_lines(
     open: &[Canon],
     groups: &[Canon],
     group: Option<&str>,
-    limit: usize,
     show: bool,
     terms: &[String],
+    limit: usize,
 ) -> Option<String> {
     use super::rust14::{get, int};
     let member = |item: &Canon| {
@@ -3840,19 +3851,6 @@ pub(super) fn inbox_lines(
         ));
     }
     Some(out)
-}
-
-/// `_say_inbox`'s last line: the suggestions hidden as done elsewhere.
-pub(super) fn expired_line(expired: usize, terms: &[String]) -> String {
-    if expired == 0 {
-        return String::new();
-    }
-    say_text(
-        &format!(
-            "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
-        ),
-        terms,
-    )
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------

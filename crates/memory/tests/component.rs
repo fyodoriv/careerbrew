@@ -414,6 +414,9 @@ fn a_preview_of_one_memory_file_leaves_the_other_projects_alone() {
     let alpha = folder.join("alpha.md");
     let one = memory_sync::preview_of(&w.root, alpha.to_str().unwrap()).unwrap();
     assert_eq!((count(&one, "alpha"), count(&one, "beta")), (1, 0), "{one}");
+    // Python parses the file for its own projects only, so the other project
+    // gets no source at all, not even its memory file.
+    assert_eq!(one["beta"]["sources"], json!([]), "{one}");
     let all = memory_sync::preview_in(&w.root).unwrap();
     assert_eq!((count(&all, "alpha"), count(&all, "beta")), (1, 1), "{all}");
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cut a careerbrew release in two steps.
 #
-#   scripts/release.sh <x.y.z>   on a branch: set the version in pyproject.toml and uv.lock
-#                                (`uv version`), in crates/vault/Cargo.toml and Cargo.lock; add a CHANGELOG.md entry from the merged pull
+#   scripts/release.sh <x.y.z>   on a branch: set the version in pyproject.toml and uv.lock,
+#                                in crates/vault/Cargo.toml and Cargo.lock; add a CHANGELOG.md entry from the merged pull
 #                                request titles since the last tag, and commit. Then open a PR.
 #   scripts/release.sh tag       after that PR merged: tag main's tip `v<version>` and push the tag.
 #
@@ -50,7 +50,10 @@ if [ -f "$crate" ] && [ "$(current "$crate")" != "$now" ]; then
   echo "release: $crate has version $(current "$crate"), not $now; make them equal first" >&2
   exit 1
 fi
-uv version --quiet "$arg"
+# No uv and no Python (#2251): the two lines `uv version` changes.
+sed -i.bak "s/^version = \"$now\"$/version = \"$arg\"/" pyproject.toml
+if [ -f uv.lock ]; then sed -i.bak "/^name = \"careerbrew\"$/{n;s/^version = .*/version = \"$arg\"/;}" uv.lock; fi
+rm -f pyproject.toml.bak uv.lock.bak
 if [ -f "$crate" ]; then
   sed -i.bak "s/^version = \"$now\"$/version = \"$arg\"/" "$crate"
   sed -i.bak "/^name = \"careerbrew-vault\"$/{n;s/^version = .*/version = \"$arg\"/;}" Cargo.lock
