@@ -559,8 +559,8 @@ mod tests {
 
     #[test]
     fn an_ipv6_alias_is_certified_by_its_address() {
-        let alias = format!("{:032x}.ipv6.invalid", 0xfe80_u128 << 112 | 1);
-        assert_eq!(certified(&alias), "fe80::1");
+        let alias = format!("{:032x}.ipv6.invalid", 0x2001_0db8_u128 << 96 | 1);
+        assert_eq!(certified(&alias), "2001:db8::1");
         let zoned = format!("{:032x}z656e30.ipv6.invalid", 1);
         assert_eq!(certified(&zoned), "::1");
         for plain in ["proxy.example.net", "127.0.0.1", "short.ipv6.invalid"] {
