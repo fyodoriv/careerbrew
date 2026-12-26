@@ -3638,6 +3638,27 @@
       },
       "start": "66cf4259a3c78332e38842a13d4d5accd19ca652bcc9583c6ad3a80a5aac87dc"
     },
+    "good-reply-2": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 1;source_kind\": \"transcript\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.feed.transcript\";gaps\": 1;new\": 1;skipped\": 0;status\": \"gap\";story\": \"us-61\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 428 e8a62a033a4d2c91",
+          "work/feed/feed-cycle.json 228 dd6b06db98c82447",
+          "work/feed/originals.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "stored 1 new event(s), 0 updated, 0 already stored, 0 skipped (no id, time, or title)\nreplies: chat=1, tickets=0; 0 error(s); saved-output files: 1 read, 0 refused (outside the transcript's folder or missing)\ngap  tickets: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n"
+      },
+      "start": "cf7fccf48ab43491d68948da9a59abcd48e953eadd9afa71fae3349f62ed38ca"
+    },
     "group/a_group_keeps_the_members_saved_before_a_failed_write#0": {
       "answer": {
         "group": "grp-c6dbc3f608",
