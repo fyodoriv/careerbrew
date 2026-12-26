@@ -330,7 +330,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         .text("text")
         .is_some_and(|text| one_line(text).is_empty())
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
         (None, None) => None,
@@ -360,7 +360,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if text.is_empty()
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
-        return None;
+        return blame("handoff is empty or too long");
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
@@ -2095,7 +2095,18 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
     let sets = plugin_steps(&installed);
     let found = match careerbrew_workday::steps::declared(root, &configured, &sets, timeout) {
         Ok(found) => found,
-        Err(error) => return Some(Err(error)),
+        // Python validates an installed plugin's manifest before reading its
+        // steps, and words a manifest error differently from a settings error.
+        Err(error)
+            if opts.step_errors
+                && careerbrew_workday::steps::validate(&configured, "settings")
+                    .err()
+                    .as_ref()
+                    == Some(&error) =>
+        {
+            return Some(Err(error));
+        }
+        Err(_) => return None,
     };
     if opts.step_errors
         && !plan_settings_ok(
@@ -3887,7 +3898,16 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     if evidence.chars().any(char::is_control) {
         return None;
     }
-    url_has_host(rest.split(['/', '?', '#']).next().unwrap_or(""))
+    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let read = url_has_host(netloc);
+    // Blamed here: `ask_refs` recovers from a None of `url_has_host`. A zone
+    // id and the `[v...]` form are addresses that Python takes.
+    let host = netloc.rsplit('@').next().unwrap_or("");
+    let bracket_host = host.starts_with('[') && !host.starts_with("[v") && !host.contains('%');
+    if read.is_none() && netloc.is_ascii() && bracket_host {
+        return blame("malformed bracketed host");
+    }
+    read
 }
 
 fn record_id(q: &Value) -> &str {
