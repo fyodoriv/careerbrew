@@ -64,7 +64,8 @@ pub(super) fn start(
     examples: &[(String, String)],
     no_refresh: bool,
 ) -> Option<Outcome> {
-    let root = ready.root.as_path();
+    let home = ready.root.clone();
+    let root = home.as_path();
     let store = vault.store();
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
