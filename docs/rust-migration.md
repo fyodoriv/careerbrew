@@ -14393,7 +14393,8 @@ A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only vo
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
 `checkup` and a refresh that reads sources take them too.
-With source reading on, a tracker, chat or doc ref still holds only letters, digits, `-` and `_` (a chat ref also `#` and `.`): a `port` row in `config/handover-ledger.csv`, under #1835.
+With source reading on, a tracker, chat or repo ref, or a doc ref that is no local file, still holds only the characters its reader takes: a `port` row in `config/handover-ledger.csv`, under #1835.
+With `PYTHONIOENCODING` set, `checkup` hands over a home whose projects hold text outside ASCII.
 A stale note is redacted as one text, so a line break in a ref cannot split a private term.
 The turn previews the notes import before its first write.
 An import that adds a record the refresh cannot read keeps the whole turn on Python.

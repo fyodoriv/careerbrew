@@ -534,3 +534,64 @@ fn checkup_reads_odd_names_kinds_and_refs_as_python_does() {
     with_env(&mut read, "CAREERBREW_HTTP_FIXTURES", "/nonexistent/http");
     assert_same(&read, &["checkup"], true, "online, reading on");
 }
+
+/// The first stale ref is printed in the fix. A line break splits a private
+/// term in it, and odd spaces fold as Python folds them.
+const BROKEN_TERM: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  atlas:
+    sources:
+      - {kind: memory, ref: "acme\ncorp"}
+"#,
+);
+
+const ODD_SPACES: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  atlas:
+    sources:
+      - {kind: memory, ref: "one\_two\vthree\Lfour\x1cfive\Nsix"}
+"#,
+);
+
+#[test]
+fn checkup_redacts_and_folds_a_printed_ref_as_python_does() {
+    strict(NOW);
+    let terms = ("sensitive-terms.txt", "acmecorp\n");
+    for (id, settings, projects) in [
+        ("rust28a-checkup-term", "timezone: Etc/UTC\n", BROKEN_TERM),
+        (
+            "rust28a-checkup-term-lines",
+            "timezone: Etc/UTC\nrun_pages: false\n",
+            BROKEN_TERM,
+        ),
+        ("rust28a-checkup-spaces", "timezone: Etc/UTC\n", ODD_SPACES),
+    ] {
+        let files = vec![
+            (".plaintext", ""),
+            ("settings.yaml", settings),
+            terms,
+            projects,
+        ];
+        let h = home(id, Box::leak(files.into_boxed_slice()));
+        assert_same(&h, &["checkup", "--offline"], true, id);
+    }
+}
+
+/// With `PYTHONIOENCODING` set this code prints ASCII only, so a name
+/// outside ASCII stays with Python and nothing is written.
+#[test]
+fn checkup_hands_over_odd_names_under_a_set_io_encoding() {
+    strict(NOW);
+    let mut h = home(
+        "rust28a-checkup-io-encoding",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ODD_TEXT,
+        ],
+    );
+    with_env(&mut h, "PYTHONIOENCODING", "utf-8");
+    assert_refused(&h, &["checkup", "--offline"], "io encoding");
+}
