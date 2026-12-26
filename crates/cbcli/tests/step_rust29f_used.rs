@@ -681,8 +681,7 @@ fn a_later_source_hands_over_before_git_runs() {
     }
 }
 
-/// A bad cache entry of a later source hands over before the log of an
-/// earlier one.
+/// A bad cache entry hands over before git starts.
 #[test]
 fn a_bad_cache_entry_hands_over_before_any_git_log() {
     strict(NOW);
@@ -708,9 +707,7 @@ fn a_bad_cache_entry_hands_over_before_any_git_log() {
     std::fs::remove_file(h.home.join("git-calls")).unwrap();
     age_cursors(&h);
     assert_refused_unwritten(&h, ARGS, "rust29f-used-git-cache");
-    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
-    assert!(calls.contains("rev-parse"), "{calls}");
-    assert!(!calls.contains("--no-merges"), "{calls}");
+    assert!(!h.home.join("git-calls").exists());
 }
 
 /// A home with no work still collects its repository at a start.
