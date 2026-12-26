@@ -350,7 +350,7 @@ fn stalled_git_preserves_finished_branches_and_counts_the_rest() {
     git(root, &["branch", "-d", "topic"]);
     let shim = root.join("scripts/git");
     fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..refs/heads/second) echo $$ >.git/stalled-pid; exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
-    fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
     let start = std::time::Instant::now();
     let report = output(scan(root).arg("--all").env("OPEN_WORK_SECONDS", "2"));
     assert!(start.elapsed().as_secs() < 10);
