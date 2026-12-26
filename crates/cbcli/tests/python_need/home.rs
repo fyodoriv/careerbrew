@@ -10,7 +10,13 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt;
 
+/// The trap for every Python start. The one exception is a learner's own
+/// code in an exercise command: an isolated `-I -c` run or its `-I -m ruff`
+/// review is the learner's Python, not careerbrew's (#2633).
 const BLOCK: &str = r#"#!/bin/sh
+if [ -f "${0%/*}/learner" ]; then
+  case "$1 $2 $3" in "-I -c "* | "-I -m ruff") exec /usr/bin/python3 "$@" ;; esac
+fi
 printf 'blocked Python\n' > "${0%/*}/attempt"
 exit 97
 "#;
@@ -320,6 +326,12 @@ fn stop_web(h: &Home) {
 pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str {
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
+    let learner = bin.join("learner");
+    if name.starts_with("exercises.") {
+        fs::write(&learner, "").unwrap();
+    } else {
+        let _ = fs::remove_file(&learner);
+    }
     common::base(cmd, h);
     // The browser server pins its clock to the minute (#2144).
     let now = if kind == "seeded" {

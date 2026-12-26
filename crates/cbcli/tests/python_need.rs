@@ -842,6 +842,24 @@ fn successful_parent_cannot_hide_python() {
 }
 
 #[test]
+fn only_a_learners_exercise_run_may_use_python() {
+    let h = home::snapshot(false);
+    for (name, script, want) in [
+        ("exercises.check", "exec python3 -I -c 'pass'", "ok"),
+        (
+            "exercises.check",
+            "python3 -m careerbrew; exit 0",
+            "python-exec",
+        ),
+        ("actions", "python3 -I -c 'pass'; exit 0", "python-exec"),
+    ] {
+        let mut cmd = Command::new("/bin/sh");
+        let reason = home::run(&h, cmd.args(["-c", script]), name, "init");
+        assert_eq!(reason, want, "{name}: {script}");
+    }
+}
+
+#[test]
 fn only_a_new_home_takes_a_first_count() {
     let before = format!("{HEADER}init,init,native,handled\n");
     let after = format!("{before}init,used,python,exit-64\n");
