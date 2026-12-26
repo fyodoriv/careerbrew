@@ -3402,6 +3402,31 @@ fn focus_and_the_pm_commands_serve_hand_written_files() {
     }
 }
 
+/// Python reads today's plan only in free work time. After hours the log
+/// keeps its advice over a plan that it cannot use.
+#[test]
+fn the_day_log_keeps_its_advice_after_hours() {
+    strict("2026-11-20T22:00:00");
+    for command in ["log", "end"] {
+        let home = prepare_setup(&Setup {
+            id: "after-hours-plan",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(
+            &home,
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Sample\n  estimate_h: 2\n  due: 2026-11-24\n",
+        );
+        plant(
+            &home,
+            "day/plan-2026-11-20.json",
+            r#"{"schedule": "later"}"#,
+        );
+        assert_same(&home, &["day", command], true, "after hours");
+    }
+}
+
 /// The log and the end build a plan over one that no command can use, and a
 /// snoozed item is no question (#1995).
 #[test]
@@ -3416,6 +3441,9 @@ fn the_day_log_and_end_rebuild_an_unusable_plan() {
         (plan, r#"{"schedule": "later"}"#),
         (plan, r#"{"schedule": ["later"]}"#),
         (plan, r#"{"schedule": [{}]}"#),
+        // Python accepts these two.
+        (plan, r#"{"schedule": ""}"#),
+        (plan, r#"{"schedule": [{"task": 7}]}"#),
         (
             "day/inbox.json",
             r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
@@ -3515,13 +3543,26 @@ fn the_day_log_reads_the_level_that_the_team_names() {
 /// end refuses before any write and names the file. The log takes no lock.
 #[test]
 fn the_day_end_refuses_a_lock_it_cannot_open() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
     strict("2026-12-03T10:00:00");
-    for rel in [
-        "day/.work-2026-12-03.json.lock",
-        "day/.handoff-2026-12-03.json.lock",
-        "work/.sessions.json.lock",
-        "day/.loops.json.lock",
+    let work = "day/.work-2026-12-03.json.lock";
+    let loops = "day/.loops.json.lock";
+    let data = |home: &Home| {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows
+    };
+    for (rel, shape) in [
+        (work, "folder"),
+        ("day/.handoff-2026-12-03.json.lock", "folder"),
+        ("work/.sessions.json.lock", "folder"),
+        (loops, "folder"),
+        (work, "read-only"),
+        (loops, "write-only"),
+        (work, "link to nowhere"),
     ] {
+        let case = format!("{rel}: {shape}");
         let home = prepare_setup(&Setup {
             id: "closed-lock",
             cli: &[&["init"]],
@@ -3530,12 +3571,28 @@ fn the_day_end_refuses_a_lock_it_cannot_open() {
         used::fill(&home);
         let lock = home.data.join(rel);
         let _ = std::fs::remove_file(&lock);
-        std::fs::create_dir_all(&lock).unwrap();
+        match shape {
+            "folder" => std::fs::create_dir_all(&lock).unwrap(),
+            "link to nowhere" => symlink(".lock-target", &lock).unwrap(),
+            _ => {
+                std::fs::write(&lock, "").unwrap();
+                let mode = if shape == "read-only" { 0o444 } else { 0o200 };
+                std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
         keep(&home);
-        let got = observe(&home, &["day", "end"], &Side::Native);
-        assert!(got.code != Some(0) && got.code != Some(64), "{rel}");
-        assert!(got.stdout.contains(&format!("cannot open {rel}")), "{rel}");
-        assert!(assert_same(&home, &["day", "log"], true, rel), "{rel}");
+        restore(&home);
+        let before = data(&home);
+        let got = observe_current(&home, &["day", "end"], &Side::Native);
+        assert_eq!(data(&home), before, "{case}");
+        // An open creates the target of a link, so Python ends such a day.
+        if shape == "link to nowhere" {
+            assert_eq!(got.code, Some(64), "{case}");
+            continue;
+        }
+        assert_eq!(got.code, Some(2), "{case}");
+        assert!(got.stdout.contains(&format!("cannot open {rel}")), "{case}");
+        assert!(assert_same(&home, &["day", "log"], true, &case), "{case}");
     }
 }
 
