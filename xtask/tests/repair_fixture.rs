@@ -115,7 +115,7 @@ filesystem.writeSync = (fd, ...args) => {
 };
 childProcess.spawn = (...args) => {
   const child = realSpawn(...args);
-  if (variant === 'sink-error' && args[0] === join(repo, '.venv/bin/python')) {
+  if (variant === 'sink-error' && args[0] === join(repo, 'tests/e2e/repair-server.sh')) {
     child.once('exit', (code, signal) => { launcherExit = { pid: child.pid, code, signal }; });
   }
   return child;
@@ -175,7 +175,10 @@ const PREFIX: &str = "repair-fixture-cleanup: ";
 fn probe(mode: &str, variant: &str) -> (Value, String) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    for path in ["tests/e2e/web-seed-and-serve.sh", ".venv/bin/python"] {
+    for path in [
+        "tests/e2e/web-seed-and-serve.sh",
+        "tests/e2e/repair-server.sh",
+    ] {
         let file = dir.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, LAUNCHER).unwrap();

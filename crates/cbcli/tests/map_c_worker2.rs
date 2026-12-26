@@ -286,6 +286,61 @@ fn assert_reads(mut watch: fs::File, expected: usize) {
 }
 
 #[test]
+
+fn the_exact_saved_fragment_can_be_unmarked_without_changing_the_url() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let item = "https://github.com/example/billing/pull/41";
+    let saved_ref = format!("{item}#discussion_r1");
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    home.ok(NOW, &["work", "project", "source", "billing", "url", item]);
+    home.ok(NOW, &["work", "project", "reference", "billing", item]);
+    let path = "work/projects.yaml";
+    let prior = home.read(path).replace(item, &saved_ref);
+    home.write(path, &prior);
+    let before: Value = careerbrew_setup::value::yaml_read(&prior).unwrap();
+    let before = &before["projects"]["billing"]["sources"][0];
+    assert_eq!(before["ref"], saved_ref);
+    assert_eq!(before["reference"], true);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "reference",
+            "billing",
+            &saved_ref,
+            "--off",
+        ],
+    );
+    let saved: Value = careerbrew_setup::value::yaml_read(&home.read(path)).unwrap();
+    let sources = saved["projects"]["billing"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{saved}");
+    assert_eq!(sources[0]["ref"], saved_ref);
+    assert_eq!(sources[0]["reference"], false);
+}
+
+#[test]
+fn absorption_with_reading_off_saves_exactly_one_item_source() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let item = "https://github.com/example/billing/pull/41";
+    home.ok(NOW, &["work", "project", "add", "billing"]);
+    for _ in 0..2 {
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[("CAREERBREW_NATIVE_STDOUT_TTY", "0")],
+            &["work", "project", "absorb", "billing", item],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+    }
+    let saved: Value =
+        careerbrew_setup::value::yaml_read(&home.read("work/projects.yaml")).unwrap();
+    let sources = saved["projects"]["billing"]["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 1, "{saved}");
+    assert_eq!(sources[0]["kind"], "url");
+    assert_eq!(sources[0]["ref"], item);
+}
+
+#[test]
 fn absorption_reads_only_the_requested_pull_request_or_issue() {
     for (link, path, id, merged, description) in [
         (

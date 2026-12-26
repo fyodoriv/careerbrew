@@ -3,10 +3,11 @@
 # US-61: one local work feed for Slack asks, PagerDuty pages, and Outlook mail and meetings:
 # originals encrypted and apart from the analysis, triage by rule, personal events never in the PM update.
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/mail-body.sh"
 export CAREERBREW_NOW="2026-10-21T16:00" CAREERBREW_NOTIFY=off CAREERBREW_HTTP_FIXTURES="$FIX/http/feed" CB_E2E_TOKEN=test-token-not-real
 cb init >/dev/null
 pm() { # the PM draft, read through the real CLI (the email route prints it as a mail link)
-  cb day send --via email | head -1 | "$ROOT/.venv/bin/python" -c 'import sys, urllib.parse as u; print(u.unquote(sys.stdin.read().split("&body=", 1)[1]).strip())'
+  cb day send --via email | head -1 | mail_body
 }
 # 1. Error cases: an empty feed says how to start; a bad line or an unknown plugin writes nothing and names the fix.
 expect "$(cb work feed show)" "no events yet" "an empty feed says how to start"

@@ -327,9 +327,20 @@ impl Transport {
         if !matches!(self, Self::Network { .. }) {
             return false;
         }
-        let sent = url.trim().split('#').next().unwrap_or_default();
-        (http::rewritten(sent) && decodes_host(sent))
+        let sent = before_fragment(url.trim());
+        (changed_by_ureq(sent) && decodes_host(sent))
             || matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
+    }
+
+    /// True when `get_as_urllib` ends this address with no request: a plain
+    /// proxy gets the whole address, which must be ASCII.
+    pub fn refuses_unsent(&self, url: &str) -> bool {
+        let sent = urllib_url(url);
+        matches!(self, Self::Network { .. })
+            && sent.failure.is_none()
+            && url.trim().starts_with("http://")
+            && !sent.clean.is_ascii()
+            && proxied(&sent.clean)
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -340,7 +351,7 @@ impl Transport {
         allowed: Option<&[String]>,
     ) -> Result<Value> {
         if let Self::Recorded(root) = self {
-            return http::get_json(root, url, allowed);
+            return http::get_json(root, before_fragment(url), allowed);
         }
         let mut all = vec![("Accept", "application/json".to_owned())];
         all.extend(headers.iter().cloned());
@@ -648,13 +659,24 @@ pub struct UrllibUrl {
     pub failure: Option<&'static str>,
 }
 
+/// The address without its fragment, which `urllib` cuts at the last `#`.
+pub(crate) fn before_fragment(url: &str) -> &str {
+    url.rsplit_once('#').map_or(url, |(before, _)| before)
+}
+
+/// True when `ureq` would send another path than `urllib` does: it also
+/// cuts at a `#` that `urllib` keeps.
+fn changed_by_ureq(sent: &str) -> bool {
+    http::rewritten(sent) || sent.contains('#')
+}
+
 /// `urllib.request.Request` and `http.client` over one address: the fragment
 /// is dropped, a space or control character is `InvalidURL`, a path or query
 /// outside ASCII is `UnicodeEncodeError`, and a user name stays part of the
 /// host name, which then resolves to nothing (`URLError`).
 pub fn urllib_url(url: &str) -> UrllibUrl {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(before, _)| before);
+    let url = before_fragment(url);
     let Some((scheme, rest)) = url.split_once("://") else {
         return UrllibUrl {
             clean: url.to_owned(),
@@ -1095,12 +1117,14 @@ const PROXY_UNREAD: &str =
 /// matched against, as in `urllib`.
 fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.trim();
-    let url = url.split_once('#').map_or(url, |(sent, _)| sent);
+    // A plain proxy gets the fragment too.
+    let fragment = url.contains('#');
+    let url = before_fragment(url);
     let (scheme, rest) = url.split_once("://")?;
     let netloc = rest.split(['/', '?', '#']).next()?;
     let authority = netloc.to_ascii_lowercase();
     let named = authority.contains('@');
-    let changed = http::rewritten(url) && !decodes_host(url);
+    let changed = changed_by_ureq(url) && !decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
         if !named && !changed {
@@ -1115,7 +1139,7 @@ fn raw_route(url: &str) -> Option<proxy_send::Route> {
         }
     } else {
         match plain_route(&authority) {
-            Ok(Some((address, login))) if named || changed => (address, login, false),
+            Ok(Some((address, login))) if named || changed || fragment => (address, login, false),
             Ok(None) if changed => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
                 if behind_a_proxy(&value) {
@@ -1196,7 +1220,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
-        ProxyProblem::Unknown => SourceError::connector(PROXY_UNREAD),
+        ProxyProblem::Unknown | ProxyProblem::SystemRead => SourceError::connector(PROXY_UNREAD),
         ProxyProblem::Unreachable => SourceError::new(
             "URLError",
             "<urlopen error the proxy setting names no server>",
@@ -1345,6 +1369,8 @@ pub enum ProxyProblem {
     Unreachable,
     /// A form this client does not read as `urllib` does.
     Unknown,
+    /// Both attempts to read the machine settings failed.
+    SystemRead,
 }
 
 /// The proxies the variables name, by scheme, each with its variable.
@@ -1385,9 +1411,9 @@ fn tunnel_rule(
 ) -> std::result::Result<Option<String>, ProxyProblem> {
     let set = environment_proxies(env);
     if set.is_empty() {
-        // `urllib` asks macOS itself, not `scutil`: with no answer from the
-        // tool there is no proxy to take.
-        return system_tunnel(&system().unwrap_or_default(), authority);
+        // A failed read leaves the route unknown. Only a successful read
+        // can establish that a direct request is allowed.
+        return system_tunnel(&system().map_err(|()| ProxyProblem::SystemRead)?, authority);
     }
     let no_proxy = |name: &str| {
         (name == "no_proxy")
@@ -1589,8 +1615,14 @@ fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, h
             && system())
 }
 
+fn read_proxy_with_retry(
+    mut read: impl FnMut() -> std::result::Result<String, ()>,
+) -> std::result::Result<String, ()> {
+    read().or_else(|()| read())
+}
+
 /// What `scutil --proxy` prints: empty off macOS, an error when it gives no
-/// answer. Read once in a process.
+/// answer. Cache the outcome for the process.
 fn system_settings() -> std::result::Result<String, ()> {
     static SETTINGS: OnceLock<std::result::Result<String, ()>> = OnceLock::new();
     SETTINGS
@@ -1598,12 +1630,14 @@ fn system_settings() -> std::result::Result<String, ()> {
             if !cfg!(target_os = "macos") {
                 return Ok(String::new());
             }
-            let mut command = Command::new("/usr/sbin/scutil");
-            command.arg("--proxy");
-            match run(command, None, SCUTIL_LIMIT) {
-                Ok((true, text)) => Ok(text),
-                _ => Err(()),
-            }
+            read_proxy_with_retry(|| {
+                let mut command = Command::new("/usr/sbin/scutil");
+                command.arg("--proxy");
+                match run(command, None, SCUTIL_LIMIT) {
+                    Ok((true, text)) => Ok(text),
+                    _ => Err(()),
+                }
+            })
         })
         .clone()
 }
@@ -2893,7 +2927,22 @@ esac
             assert_eq!(rule(Ok(&format!("{on}{lines}"))), to(address), "{lines}");
         }
         assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
-        assert_eq!(rule(Err(())), Ok(None));
+        assert_eq!(rule(Ok("")), Ok(None));
+        assert_eq!(rule(Err(())), Err(ProxyProblem::SystemRead));
+    }
+
+    #[test]
+    fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
+            let mut answers = [Err(()), second.clone()].into_iter();
+            assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);
+            assert!(answers.next().is_none());
+        }
+        let mut once = [Ok(String::new())].into_iter();
+        assert_eq!(
+            read_proxy_with_retry(|| once.next().unwrap()),
+            Ok(String::new())
+        );
     }
 
     #[test]
@@ -3381,6 +3430,7 @@ esac
         for (address, clean, failure) in [
             ("http://h.example/a?q=1#f", "http://h.example/a?q=1", None),
             ("http://h.example?q#f", "http://h.example/?q", None),
+            ("http://h.example/a#b#f", "http://h.example/a#b", None),
             (
                 "http://h.example/a b",
                 "http://h.example/",

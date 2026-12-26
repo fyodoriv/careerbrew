@@ -1233,8 +1233,6 @@ impl Api {
     }
 
     fn get(&self, kind: &str, url: &str) -> Result<serde_json::Value, String> {
-        // `urllib` drops the fragment before it sends.
-        let url = url.split_once('#').map_or(url, |(sent, _)| sent);
         self.transport
             .within(std::time::Duration::from_secs(30))
             .get_json_as_urllib(
@@ -1348,7 +1346,10 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
 }
 
 /// [`repo_target`] for a reference the caller has checked.
-fn repo_source_target(vault: &Context, reference: &str) -> Option<Result<RepoTarget, String>> {
+pub(super) fn repo_source_target(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<RepoTarget, String>> {
     if let Some(reason) = denied_connector("github")? {
         return Some(Err(reason));
     }
@@ -1584,7 +1585,7 @@ pub(super) fn network_target(
 }
 
 /// [`network_target`] for a reference the caller has checked.
-fn source_target(
+pub(super) fn source_target(
     vault: &Context,
     kind: &str,
     reference: &str,

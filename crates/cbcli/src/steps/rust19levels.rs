@@ -13,7 +13,7 @@ use careerbrew_career::py;
 use careerbrew_setup::value::to_canon;
 use careerbrew_sources::{
     http,
-    transport::{secret, ProxyProblem, Transport},
+    transport::{secret, Transport},
     SourceError,
 };
 use careerbrew_vault::{
@@ -262,15 +262,8 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     // cached answer never looks at the proxy, which is the one `urllib` takes
     // (#2274).
     if requested {
-        match Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
-            None => {}
-            Some(problem) => {
-                let setting = match problem {
-                    ProxyProblem::Stops(setting) => setting,
-                    _ => "your proxy settings".to_owned(),
-                };
-                return refused_run(&super::unusable_proxy(&setting, "jobs levels"), terms);
-            }
+        if let Some(problem) = Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
+            return super::page_proxy_refusal(problem, "jobs levels", terms).map(Err);
         }
     }
     // From here on every outcome is answered natively.
