@@ -655,11 +655,12 @@ fn child_save_under_a_size_limit() {
     };
     let d: Value = serde_json::from_str(HISTORIES).unwrap();
     let mut body = text(&d["O02"]["sent"]).to_owned();
-    if std::env::var_os("CB389_REVISION").is_some() {
+    if let Ok(size) = std::env::var("CB389_REVISION_LIMIT") {
         // The replacement text fits. The larger revision cannot be written.
+        let size = size.parse().unwrap();
         let limit = libc::rlimit {
-            rlim_cur: 96,
-            rlim_max: 96,
+            rlim_cur: size,
+            rlim_max: size,
         };
         // SAFETY: this child runs only this case. The limit lives through the call.
         unsafe {
@@ -747,11 +748,16 @@ fn a_failed_write_of_the_revision_retires_the_old_proposal() {
     let old = fx.id(&original);
     let day = text(&fx.d["next_day"]).to_owned();
     let revision = fx.root.join(pm_learn::outcome_relative(&day));
-    assert!(revision.metadata().unwrap().len() > 96);
+    // Both revisions contain a fixed-width digest and a fixed-width token.
+    let limit = revision.metadata().unwrap().len() - 1;
+    let receipt = fx.root.join(pm_learn::receipt_relative(&day));
+    let before = std::fs::read(&receipt).unwrap();
+    assert!(before.len() as u64 <= limit);
+    assert!((text(&fx.d["O02"]["sent"]).len() as u64) < limit);
     let done = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child_save_under_a_size_limit"])
         .env("CB389_ROOT", &fx.root)
-        .env("CB389_REVISION", "1")
+        .env("CB389_REVISION_LIMIT", limit.to_string())
         .output()
         .unwrap();
     assert_eq!(done.status.code(), Some(101), "{done:?}");
@@ -761,6 +767,7 @@ fn a_failed_write_of_the_revision_retires_the_old_proposal() {
     );
     let sent = std::fs::read_to_string(fx.root.join(pm_learn::sent_relative(&day))).unwrap();
     assert_eq!(sent.trim(), text(&fx.d["O02"]["sent"]));
+    assert_eq!(std::fs::read(receipt).unwrap(), before);
     assert!(!revision.exists());
     retired(&fx, &original, &old);
 }
