@@ -4,8 +4,8 @@
 # `careerbrew open` stops a careerbrew server on its port that nothing tracks and opens a working link (issue #118).
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_server.py 2>&1)" || { echo "$out"; fail "API tests"; }
-expect "$out" " passed" "API guard tests"  # pytest exit code above already fails on any failure
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_rust28a --test step_week_view --test web_rows_server --test web_sign_in 2>&1)" || { echo "$out"; fail "API tests"; }
+expect "$out" "test result: ok" "API guard tests"  # the exit code above already fails on any failure
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
   out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-cli --test step_map_c6_serve &&

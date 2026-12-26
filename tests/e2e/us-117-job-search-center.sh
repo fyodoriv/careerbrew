@@ -7,7 +7,7 @@ browser_story  # own port and output folder: browser stories run in parallel
 cb init >/dev/null
 # 1. The builder and the endpoint on synthetic data: the timeline, openings, news, follow-ups, the empty folder,
 #    a read that writes nothing, and the corporate refusal.
-out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_job_search_center.py 2>&1)" || { echo "$out"; fail "command center tests"; }
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_more 2>&1)" || { echo "$out"; fail "command center tests"; }
 expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal"
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_jobs 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }

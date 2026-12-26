@@ -39,6 +39,10 @@ on:
         description: the e2e share (E2E_SHARD) or CLI test share (NATIVE_SHARD) i/n, empty for a whole part
         type: string
         default: ""
+      no_python:
+        description: after an e2e part, run its stories again with no python3 and no uv (a report)
+        type: boolean
+        default: false
       gitleaks_asset:
         type: string
         required: true
@@ -330,6 +334,7 @@ jobs:
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
 
       - name: Gate part (scripts/check.sh)
+        id: gate
         if: inputs.rust_group != 'cli-replay'
         env:
           CHECK_STEPS: ${{ inputs.steps }}
@@ -341,6 +346,15 @@ jobs:
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
+
+      # A report, never a gate: it prints how many story files pass (#2246).
+      - name: Stories without Python (report)
+        if: ${{ !cancelled() && inputs.no_python && inputs.steps == 'e2e' && steps.gate.outcome != 'skipped' }}
+        env:
+          E2E_NO_PYTHON: "1"
+          E2E_SHARD: ${{ inputs.shard }}
+          E2E_STORIES: ${{ inputs.stories }}
+        run: scripts/e2e.sh
 
       # After the quick checks, in the same job and build folder: no second run for a draft.
       - name: Tests of the suites named in the pull request

@@ -479,6 +479,58 @@ fn failures_keep_their_logs_status_and_attribution() {
     }
 }
 
+// The hosted report of #2246: it counts the stories that need no Python, and it never gates.
+#[test]
+fn the_run_without_python_counts_and_restores_the_venv() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["scripts", "tests/e2e", ".venv/bin"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/e2e.sh"),
+        root.join("scripts/e2e.sh"),
+    )
+    .unwrap();
+    fs::write(root.join(".venv/bin/python"), "synthetic").unwrap();
+    fs::write(
+        root.join("tests/e2e/us-01-native.sh"),
+        "! command -v python3 && ! command -v uv && test ! -e .venv\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/e2e/us-02-python.sh"),
+        "echo synthetic-need; python3 -c pass\n",
+    )
+    .unwrap();
+    let start = |ci: &str| {
+        Command::new("bash")
+            .arg("scripts/e2e.sh")
+            .current_dir(root)
+            .env("CI", ci)
+            .env("E2E_NO_PYTHON", "1")
+            .env("E2E_SHARD", "")
+            .env("E2E_STORIES", "")
+            .env("HEAVY_RUN_HELD", "1")
+            .env_remove("GITHUB_STEP_SUMMARY")
+            .output()
+            .unwrap()
+    };
+    let out = start("true");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(
+        text.contains("e2e: 1 of 2 story file(s) pass without Python"),
+        "{text}"
+    );
+    assert!(text.contains("synthetic-need"), "{text}");
+    assert!(root.join(".venv/bin/python").is_file());
+    assert!(!root.join(".metrics/e2e-results.json").exists());
+    // Off CI it must not move the owner's .venv.
+    assert_eq!(start("").status.code(), Some(2));
+    assert!(root.join(".venv/bin/python").is_file());
+}
+
 #[test]
 fn unavailable_shell_worker_status_never_prints_receipt_contents() {
     use std::os::unix::fs::PermissionsExt;
