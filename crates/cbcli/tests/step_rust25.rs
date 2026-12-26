@@ -1894,7 +1894,7 @@ fn changes_ladder_replan_prints_a_list_or_a_decimal_field_like_python() {
         PLAIN,
         (
             "ladders/listed.yaml",
-            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}}\n",
+            "id: listed\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {tags: [quality]}\n    expect: {one: 1}\n    how_to_close:\n      - Lead one synthetic project\n      - Write: it's \"done\"\n      - [2.5, 3, true, null]\n      - 1.0e+16\n      - {Reviews: \"the user's need\"}\n    descriptions: {one: 2.0}\n    examples: {one: {looks_like: [1.5, [a, b]], scope: team}}\n",
         ),
         ("settings.yaml", "ladder: listed\ntarget_level: one\n"),
     ]);
@@ -2150,15 +2150,13 @@ fn changes_ladder_replan_keeps_a_number_that_is_not_finite() {
     }
 }
 
-/// Python prints a mapping or a float with its own `str`
+/// Python prints a mapping of two or more keys or a date with its own `str`
 /// (src/careerbrew/work/promo.py:188, :198), so it keeps these.
 #[test]
 fn changes_ladder_replan_keeps_text_only_python_prints() {
     strict(NOW);
     for field in [
-        "examples: {one: {looks_like: [{Reviews: \"the user's need\"}]}}",
         "how_to_close: {b: 1, a: 2}",
-        "how_to_close: 1.0e+16",
         "how_to_close: 2026-01-01 10:00:00",
         "descriptions: {one: 2026-01-01 10:00:00}",
         "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
