@@ -87,3 +87,16 @@ fn an_id_that_ends_with_a_line_break_still_gives_a_signal() {
         ),
     );
 }
+
+#[test]
+fn github_delivery_matches_a_substring_or_a_map_key() {
+    for (id, tags) in [
+        ("github-text-tags", r#""other-delivery-event""#),
+        ("github-map-tags", r#"{"delivery": false}"#),
+    ] {
+        let evidence = format!(
+            r#"{{"id":"github:7","kind":"github","url":"https://example.invalid/sample/demo/pull/7","title":"Synthetic","at":"2026-11-19T09:00:00+00:00","tags":{tags}}}"#
+        );
+        same(id, Box::leak(evidence.into_boxed_str()));
+    }
+}
