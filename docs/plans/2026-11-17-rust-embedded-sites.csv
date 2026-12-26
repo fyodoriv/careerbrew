@@ -82,52 +82,9 @@ embedded,src/careerbrew/workday/steps.py,"if head and Path(head[0]).name in (""s
 embedded,src/careerbrew/workday/watch.py,"argv = shlex.split(command)  # no shell: a step that needs one says `sh -c '...'`",rust-16
 embedded,tests/e2e/lib.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
 embedded,tests/e2e/lib.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-04-strategy.sh,"dups=""$(cb jobs strategy --json | python3 -c 'import json,sys; t=json.load(sys.stdin)[""tiers""]; c=[r[""company""] for v in t.values() for r in v]; print(len(c)-len(set(c)))')""",rust-27
-embedded,tests/e2e/us-05-drill.sh,"crit=""$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""rubric""])')""",rust-27
-embedded,tests/e2e/us-05-drill.sh,"item=""$(cb drill next --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""id""])')""",rust-27
-embedded,tests/e2e/us-09-promo.sh,"python3 - ""$gaps"" <<'PY' || fail ""gaps sorted by priority""",rust-27
 embedded,tests/e2e/us-100-work-day-truth.sh,"- {step: /feed-proof, scope: feed, verify: ""sh -c 'echo synthetic-verify-output; exit 3'""}",rust-27
-embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON'",rust-27
-embedded,tests/e2e/us-101-live-listening.sh,"""$ROOT/.venv/bin/python"" - ""$SCRATCH/inbox/chat.json"" <<'PYTHON' #2",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"first=""$(python3 -c 'import json,sys; print(next(iter(json.load(sys.stdin))))' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"sed_warning=""$(python3 -c 'import json,sys; rows=json.load(sys.stdin)[""start_of_day""][""preflight""]; r=next(x for x in rows if x[""check""] == ""sed""); print(r[""ok""], r[""status""])' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"stages=""$(python3 -c 'import json,sys; p=json.load(sys.stdin); s={x[""step""]: x[""stage""] for x in p[""steps""]}; print(len(p[""start_of_day""][""questions""]), s[""/synthetic-review""] > s[""/synthetic-notes""])' <<<""$plan"")""",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"uv run python - ""$CAREERBREW_CLAUDE_CONFIG"" <<'MCP_PROOF'",rust-27
-embedded,tests/e2e/us-102-work-day-start.sh,"uv run python - ""$CAREERBREW_CLAUDE_CONFIG"" <<'MCP_SETTINGS'",rust-27
-embedded,tests/e2e/us-103-work-day-watch.sh,"""$ROOT/.venv/bin/python"" -c ""import fcntl,sys,time; f=open(sys.argv[1],'a+'); fcntl.flock(f,fcntl.LOCK_EX); open(sys.argv[2],'w').close(); time.sleep(20)"" \",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
-embedded,tests/e2e/us-104-question-records.sh,"agent_id=""$(cb day question recheck --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[""agent""][0])')""",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"cb work session list --json | uv run python -c '",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" ""$heading"" <<'PM_HEADING'",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$SCRATCH/sent-pm.txt"" <<'PM_PROMISES'",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - ""$out"" <<'PM_COVERAGE'",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - <<'PM_HEADING_CHECK'",rust-27
-embedded,tests/e2e/us-107-project-sessions.sh,"uv run python - <<'PRIOR_HANDOFF'",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/pm-promise-outcomes/skipped-workday.json"" <<'PY'",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"HOME=""$CAREERBREW_CLIENT_HOME"" ""$ROOT/.venv/bin/python"" - ""$FIX/pm-promise-outcomes/skipped-workday.json"" <<'PY'",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"cb work promise stats --days 7 --json | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-110-pm-promise-outcomes.sh,"proposal=""$(printf '%s' ""$out"" | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; p=json.load(sys.stdin); assert p[""max_week_hours""] <= 8, p[""max_week_hours""]; assert p[""change_pct""][""weeks""] < -60' <<<""$plan"" || fail ""a plan week is over 8 h, or the plan is not 3x faster""",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert not any(i[""id""].startswith(""week-"") for i in json.load(sys.stdin)[""done""])' <<<""$summary"" || fail ""an unlogged plan week appears in Done""",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert all(w[""steps""][0][""do""].startswith(""coding drill"") for w in json.load(sys.stdin)[""weeks""])' <<<""$plan"" || fail ""coding must get the first drill every week""",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({""version"":1,""companies"":[],""weeks"":[{""week"":i+1,""date"":(start+d.timedelta(weeks=i)).isoformat(),""hours"":4 if i<8 else 3,""main"":""strategy-text-canary""} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; w=json.load(sys.stdin)[""weeks""][0]; assert (w[""week""], w[""from""], w[""applied""], w[""screen""]) == (1, ""2026-11-30"", 1, 1), w' <<<""$(cb jobs week --json)"" || fail ""a backdated screen is not in week 1""",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x[""id""]: x for x in d[""lines""]}; assert (d[""baseline""][""target_weeks""], d[""baseline""][""pivot_weeks""]) == (24.0, 24.0); assert not lines[""past-pivot""][""tripped""] and d[""status""] != ""pivot"", d[""status""]' ""$SCRATCH/week22.json"" || fail ""week 22 of a 24-week plan must not report pivot""",rust-27
-embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x[""id""]: x for x in d[""lines""]}; assert lines[""past-pivot""][""tripped""] and d[""status""] == ""pivot"", d[""status""]' ""$SCRATCH/week25.json"" || fail ""past the 24-week plan with no offer must report pivot""",rust-27
-embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
-embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$SCRATCH/plugin-results"" <<'RESULT_TIMES'",rust-27
-embedded,tests/e2e/us-23-day-watch.sh,"uv run python - ""$out"" <<'RESULT_ORDER'",rust-27
-embedded,tests/e2e/us-31-changes.sh,"python3 - ""$SCRATCH/acme/ladders/acme-eng.yaml"" <<'PY'",rust-27
-embedded,tests/e2e/us-39-flashcards.sh,"id=""$(echo ""$out"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys;print(json.load(sys.stdin)[0][""id""])')""",rust-27
-embedded,tests/e2e/us-40-corporate-rehearsal.sh,"""$PY"" - ""$ladder"" <<'PY'",rust-27
-embedded,tests/e2e/us-40-corporate-rehearsal.sh,"set_data() { ""$PY"" - ""$@"" <<'PY'",rust-27
-embedded,tests/e2e/us-42-connect.sh,"saved=""$(""$ROOT/.venv/bin/python"" -c 'from careerbrew import paths, store; print(store.read_text(paths.data_root() / ""work"" / ""connectors.yaml""))')""  # encrypted at rest",rust-27
-embedded,tests/e2e/us-43-data-show.sh,"""$ROOT/.venv/bin/python"" -c 'import sys; from pathlib import Path; from careerbrew import store, vault; p = Path(sys.argv[1]); d = store.read_yaml(p); assert d[""name""] == ""SYNTHETIC-USER"" and d[""employer""] == ""SYNTHETIC-EMPLOYER"" and vault.is_sealed(p.read_bytes())' ""$CAREERBREW_HOME/profile.yaml""",rust-27
-embedded,tests/e2e/us-43-data-show.sh,"snapshot() { ""$ROOT/.venv/bin/python"" -c 'import hashlib, sys",rust-27
-embedded,tests/e2e/us-43-encryption-at-rest.sh,"""$ROOT/.venv/bin/python"" -c ""from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"" > ""$SCRATCH/wrong.key""",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"""$ROOT/.venv/bin/python"" - ""$FIX/public-cards/out.yaml"" ""$SCRATCH/private.yaml"" ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" <<'PY'",rust-27
 embedded,tests/e2e/us-44-public-study-deck.sh,"printf -- '- source_id: %s\n  skip: true\n  reason: personal\n' ""$(printf '%s' ""$json"" | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(next(i[""source_id""] for i in json.load(sys.stdin) if ""ship"" in i[""question""]))')"" >> ""$SCRATCH/out.yaml""",rust-27
 embedded,tests/e2e/us-45-teacher.sh,"""$ROOT/.venv/bin/python"" - <<'PY'",rust-27
@@ -180,7 +137,6 @@ npm-script,web/package.json,"visual:update",rust-27
 pyproject-script,pyproject.toml,"careerbrew",rust-26
 pyproject-script,pyproject.toml,"careerbrew-sponsors-count",rust-26
 embedded,tests/e2e/us-126-career-ops.sh,"cat >""$FAKE/node"" <<'SH'",rust-27
-embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led --json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""proofs""][0][""id""])')""",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/ci.yml,"run: scripts/step-oracle.sh hosted",rust-27
@@ -261,13 +217,4 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"""$ROOT/.venv/bin/python"" -I - ""$SCRATCH"" <<'PY' &",rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"data_cat telemetry-hec.json | ""$ROOT/.venv/bin/python"" -c '",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"page) HOME=""$CAREERBREW_CLIENT_HOME"" ""$ROOT/.venv/bin/python"" -c \",rust-27
-embedded,tests/e2e/us-282-telemetry-sink.sh,"CAREERBREW_EVENTS=on ""$ROOT/.venv/bin/python"" - <<'PY'",rust-27
-embedded,tests/e2e/us-136-growth-privacy.sh,"""$ROOT/.venv/bin/python"" - ""$ROOT/knowledge"" > ""$SCRATCH/lane-text"" <<'PY'",rust-27
-embedded,tests/e2e/us-136-growth-privacy.sh,"say ""$(CAREERBREW_WORK_ARGS=interview cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; got=json.load(sys.stdin); assert got[""mode""].pop(""refused""), ""not refused""; print(json.dumps(got))')""",rust-27
-embedded,tests/e2e/us-135-ai-lesson-lane.sh,"left() { growth | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""lane""][""minutes_left""])'; }",rust-27
-embedded,tests/e2e/us-138-work-check.sh,"api=""$(""$ROOT/.venv/bin/python"" -c 'import json; from urllib.parse import urlsplit; from careerbrew import server; print(json.dumps(server.view(urlsplit(""/api/checks""))))')""",rust-27
-embedded,tests/e2e/us-138-work-check.sh,"web() { ""$ROOT/.venv/bin/python"" -c 'import json,sys; from careerbrew import actions; r = actions.run(sys.argv[1], json.loads(sys.argv[2])); print(r[""exit""]); print(r[""output""])' ""$@""; }",rust-27
