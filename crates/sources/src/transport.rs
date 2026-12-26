@@ -1799,17 +1799,47 @@ pub fn outlook_bearer(
     if crate::text(crate::field(cfg, "auth")) != "device" {
         return secret(&reference);
     }
+    kept_for_process(transport, &reference, || {
+        refreshed(transport, cfg, &reference, allowed)
+    })
+}
+
+/// `msauth._ACCESS`: one refresh per process and sign-in. `refresh` gives the
+/// access token and its life in seconds.
+pub fn kept_for_process(
+    transport: &Transport,
+    reference: &str,
+    refresh: impl FnOnce() -> Result<(String, f64)>,
+) -> Result<String> {
     // Recorded answers are one test's own: no token outlives them.
     let cache = matches!(transport, Transport::Network { .. });
     if cache {
         if let Ok(tokens) = access_tokens().lock() {
-            if let Some((token, until)) = tokens.get(&reference) {
+            if let Some((token, until)) = tokens.get(reference) {
                 if Instant::now() < *until {
                     return Ok(token.clone());
                 }
             }
         }
     }
+    let (token, seconds) = refresh()?;
+    if cache {
+        let until = Instant::now()
+            + Duration::from_secs_f64((seconds - EARLY_SECONDS).clamp(0.0, 86_400.0));
+        if let Ok(mut tokens) = access_tokens().lock() {
+            tokens.insert(reference.to_owned(), (token.clone(), until));
+        }
+    }
+    Ok(token)
+}
+
+/// The refresh request itself, and what it stores.
+fn refreshed(
+    transport: &Transport,
+    cfg: &Value,
+    reference: &str,
+    allowed: Option<&[String]>,
+) -> Result<(String, f64)> {
     let client = crate::text(crate::field(cfg, "client_id"));
     if client.is_empty() {
         careerbrew_setup::oauth::write_reconnect(true)?;
@@ -1820,7 +1850,7 @@ pub fn outlook_bearer(
         tenant = careerbrew_setup::oauth::DEFAULT_TENANT.to_owned();
     }
     let url = outlook_form_url(&tenant, "token");
-    let refresh = secret(&reference)?;
+    let refresh = secret(reference)?;
     let answer = transport
         .post_form(
             &url,
@@ -1850,18 +1880,11 @@ pub fn outlook_bearer(
             let _ = store_keychain(service, &new);
         }
     }
-    if cache {
-        let seconds = crate::field(&answer, "expires_in")
-            .and_then(Value::as_f64)
-            .unwrap_or(3600.0);
-        let until = Instant::now()
-            + Duration::from_secs_f64((seconds - EARLY_SECONDS).clamp(0.0, 86_400.0));
-        if let Ok(mut tokens) = access_tokens().lock() {
-            tokens.insert(reference, (token.clone(), until));
-        }
-    }
     careerbrew_setup::oauth::write_reconnect(false)?;
-    Ok(token)
+    let seconds = crate::field(&answer, "expires_in")
+        .and_then(Value::as_f64)
+        .unwrap_or(3600.0);
+    Ok((token, seconds))
 }
 
 #[cfg(test)]

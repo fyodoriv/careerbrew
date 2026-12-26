@@ -766,6 +766,7 @@ __pycache__/
 !/crates/cbcli/tests/teach_fix.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
+!/crates/cbcli/tests/map_c_sign_in.rs
 !/crates/cbcli/tests/port_home/
 !/crates/cbcli/tests/port_home/mod.rs
 !/crates/cbcli/tests/map_331.rs
