@@ -1735,15 +1735,34 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
     let output = run(&["--extra", path], std::process::Stdio::null());
     assert_eq!(output.status.code(), Some(64), "{output:?}");
-    // Two names for one redirected file: Python takes the call before any read.
-    std::fs::write(&note, "[]\n").unwrap();
+    // Two names for one input that native cannot serve: a refused file is
+    // rewound for Python, a refused pipe is replayed under the same names, and
+    // a device is never read.
+    let both = ["--talk", "/dev/stdin", "--extra", "/dev/stdin"];
+    std::fs::write(&note, refused).unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
-    let output = run(
-        &["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
-        file.try_clone().unwrap().into(),
-    );
+    let output = run(&both, file.try_clone().unwrap().into());
     assert_eq!(output.status.code(), Some(64), "{output:?}");
     assert_eq!(file.stream_position().unwrap(), 0);
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    writer.write_all(refused).unwrap();
+    drop(writer);
+    let output = run(&both, reader.into());
+    let mut kept =
+        b"-m\ncareerbrew\nwork\nstandup\n--talk=/dev/stdin\n--extra=/dev/stdin\n".to_vec();
+    kept.extend_from_slice(refused);
+    assert_eq!(output.stdout, kept, "{output:?}");
+    let output = run(&both, std::process::Stdio::null());
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    // Linux opens a redirected file again for each name, so both get all of it.
+    if cfg!(target_os = "linux") {
+        std::fs::write(&note, "{}\n").unwrap();
+        let file = std::fs::File::open(&note).unwrap();
+        served(run(
+            &["--talk", "/dev/stdin", "--proof", "/dev/stdin"],
+            file.into(),
+        ));
+    }
 }
 
 /// An empty title, a taken or empty label and a group that matches nothing are

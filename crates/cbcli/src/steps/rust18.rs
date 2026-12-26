@@ -1137,12 +1137,17 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .filter(|key| args.text(key) == Some("-"))
         .count();
     let names = stream_names(args);
-    // A read spends its input, and a hand-over can replay only one as `-`, so
-    // Python takes a call with two before any read.
-    if streams < 2 && names.len() > 1 {
+    // A read spends its input. Two names are read here only when both are one
+    // file or pipe on standard input, which Python can then be given again.
+    let shared = streams < 2 && names.len() > 1;
+    if shared && !on_one_input(args, &names) {
         return None;
     }
-    let stream = stream_input(args, &names);
+    let keys = if shared {
+        names.clone()
+    } else {
+        stream_input(args, &names).into_iter().collect()
+    };
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1152,10 +1157,16 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             2,
         )
     } else {
-        let mut bytes = Vec::new();
-        let input = if let Some(key) = stream {
+        let rewind = if shared { stdin_mark() } else { None };
+        // Every source is opened before the first read spends one.
+        let mut sources = Vec::new();
+        for key in keys {
             // A path that cannot be opened is left to Python, with nothing read.
-            let mut source = open_stream(args, key)?;
+            sources.push((key, open_stream(args, &names, key)?));
+        }
+        let mut read = Vec::new();
+        for (key, mut source) in sources {
+            let mut bytes = Vec::new();
             if source.read_to_end(&mut bytes).is_err() {
                 return super::said(
                     super::rust16::fail(
@@ -1166,17 +1177,22 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     super::Said::One,
                 );
             }
-            Some((key, bytes.as_slice()))
+            read.push((key, bytes));
+        }
+        let input: Vec<(&str, &[u8])> = read
+            .iter()
+            .map(|(key, bytes)| (*key, bytes.as_slice()))
+            .collect();
+        let input = input.as_slice();
+        let refusal = if notes_without_rows(args, ctx, input) {
+            Some("no rows to report on yet (fix: pass them with --rows first)")
         } else {
-            None
+            empty_note_refusal(args, ctx, input)
         };
-        if notes_without_rows(args, ctx, input) {
+        if let Some(refusal) = refusal {
             super::rust04::error_row(ctx, "work.standup", "standuperror");
             return Some(Outcome {
-                stdout: super::say_text(
-                    "error: no rows to report on yet (fix: pass them with --rows first)",
-                    terms,
-                ),
+                stdout: super::say_text(&format!("error: {refusal}"), terms),
                 stderr: String::new(),
                 code: 2,
                 emit_event: false,
@@ -1184,8 +1200,17 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
-            None if input.is_some() && !careerbrew_vault::write_mark::started() => {
-                return standup_handover(args, ctx, terms, input?);
+            None if !input.is_empty() && !careerbrew_vault::write_mark::started() => {
+                if let Some((mut file, at)) = rewind {
+                    // The file is as it was, so Python reads it itself.
+                    std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(at)).ok()?;
+                    return None;
+                }
+                let (stream, bytes) = input[0];
+                // A shared pipe keeps its names: the first read gets every
+                // byte and the next none, as here.
+                let renamed = (input.len() == 1).then_some(stream);
+                return standup_handover(args, ctx, terms, renamed, bytes);
             }
             None => return None,
         }
@@ -1258,9 +1283,31 @@ fn stream_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
     (name == "-" || named_pipe(name) || file()).then_some(key)
 }
 
+/// Whether every name is standard input, and that is a file or a pipe.
+fn on_one_input(args: &Parsed, names: &[&'static str]) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    names.iter().all(|key| {
+        args.text(key)
+            .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
+    }) && std::fs::metadata("/dev/stdin")
+        .is_ok_and(|input| input.is_file() || input.file_type().is_fifo())
+}
+
+/// Where standard input stands now, when it is a file that can be rewound.
+fn stdin_mark() -> Option<(std::fs::File, u64)> {
+    use std::io::Seek;
+    use std::os::fd::AsFd;
+    let mut file = std::fs::File::from(std::io::stdin().as_fd().try_clone_to_owned().ok()?);
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let at = file.stream_position().ok()?;
+    Some((file, at))
+}
+
 /// Python reads the inputs in this order and stops at the first that fails,
 /// so it opens a named pipe only after each earlier file was read.
-fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
+fn open_stream(args: &Parsed, streams: &[&str], stream: &str) -> Option<Box<dyn std::io::Read>> {
     let name = args.text(stream)?;
     if name == "-" {
         return Some(Box::new(std::io::stdin()));
@@ -1269,7 +1316,7 @@ fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
         if key == stream {
             break;
         }
-        if let Some(earlier) = given(args, key) {
+        if let Some(earlier) = given(args, key).filter(|_| !streams.contains(&key)) {
             let path = input_path(earlier)?;
             if !Path::new(&path).is_file() || std::fs::read_to_string(path).is_err() {
                 return None;
@@ -1279,9 +1326,59 @@ fn open_stream(args: &Parsed, stream: &str) -> Option<Box<dyn std::io::Read>> {
     Some(Box::new(std::fs::File::open(input_path(name)?).ok()?))
 }
 
+/// The second name for standard input reads nothing from a pipe, and Python
+/// refuses an empty note. This is that refusal, when the notes before it pass.
+fn empty_note_refusal(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<&'static str> {
+    if stdin.len() < 2 || given(args, "rows").is_some() {
+        return None;
+    }
+    // Python reads every input before it parses one.
+    let mut texts = Vec::new();
+    for key in ["talk", "extra", "proof"] {
+        let Some(name) = given(args, key) else {
+            continue;
+        };
+        let stream = stdin.iter().find(|(stream, _)| *stream == key);
+        let text = match stream {
+            Some((_, bytes)) => std::str::from_utf8(bytes).ok()?.to_owned(),
+            None => std::fs::read_to_string(input_path(name)?).ok()?,
+        };
+        texts.push((key, stream.is_some() && text.is_empty(), text));
+    }
+    let cfg = assembly::cfg(&ctx.root)?;
+    let w = assembly::window(&ctx.root, &cfg)?;
+    let read = |name: &str| careerbrew_career::read_json(&ctx.root.join(name), Value::Null).ok();
+    let saved = read("work/standup.json")?;
+    let current = read("work/standup-notes.json")?;
+    let stamp = when::iso_seconds(&py_now(ctx)?);
+    let mut earlier = serde_json::json!({});
+    for (key, empty, text) in texts {
+        if empty {
+            standup::parse_notes(&w.range, &saved, &current, &earlier, &stamp)?;
+            return Some(match key {
+                "talk" => {
+                    r#"talk is a mapping of row title to talking point (fix: for example {"Order export": "Shipped the API. Next: the CSV format."})"#
+                }
+                "extra" => {
+                    r#"extra is a list of at most 200 actions (fix: for example [{"title": "Agreed the schema", "at": "2026-10-16T14:00", "kind": "meeting", "row": "Order export"}])"#
+                }
+                _ => {
+                    r#"proof is a mapping of row title to its check (fix: for example {"Order export": {"verdict": "pass", "proofs": [{"source": "github", "url": "https://github.example.com/acme/shop/pull/12", "checked_at": "2026-10-19T09:40", "quote": "Merged"}], "reason": "the PR merged on Friday"}})"#
+                }
+            });
+        }
+        let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        if !super::rust16::plain_canon(&data) {
+            return None;
+        }
+        earlier[key] = careerbrew_setup::value::from_canon(&data);
+    }
+    None
+}
+
 /// Python's `save_notes` refuses notes for rows that were never saved. It
 /// reads the files and the window first, so those must pass here too.
-fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) -> bool {
+fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> bool {
     let notes: Vec<(&str, &str)> = ["talk", "extra", "proof"]
         .into_iter()
         .filter_map(|key| Some((key, given(args, key)?)))
@@ -1294,7 +1391,7 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: Option<(&str, &[u8])>) ->
         && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
             .is_ok_and(|saved| saved.is_null())
         && notes.iter().all(|(key, name)| {
-            if let Some((_, bytes)) = stdin.filter(|(stream, _)| stream == key) {
+            if let Some((_, bytes)) = stdin.iter().find(|(stream, _)| stream == key) {
                 return std::str::from_utf8(bytes).is_ok();
             }
             crate::events::expand_user(name, std::env::var("HOME").ok()).is_some_and(|path| {
@@ -1309,7 +1406,8 @@ fn standup_handover(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    (stream, input): (&str, &[u8]),
+    stream: Option<&str>,
+    input: &[u8],
 ) -> Option<Outcome> {
     use std::io::ErrorKind;
     use std::process::{Command, Stdio};
@@ -1325,7 +1423,7 @@ fn standup_handover(
             ("proof", "--proof"),
         ] {
             if let Some(text) = given(args, key) {
-                let text = if key == stream { "-" } else { text };
+                let text = if stream == Some(key) { "-" } else { text };
                 command.arg(format!("{flag}={text}"));
             }
         }
@@ -1366,7 +1464,7 @@ fn standup_handover(
 }
 
 pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
-    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, None)?;
+    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, &[])?;
     (code == 0).then_some(rows)
 }
 
@@ -1374,7 +1472,7 @@ fn standup_report(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    stdin: Option<(&str, &[u8])>,
+    stdin: &[(&str, &[u8])],
 ) -> Option<(String, i32, usize)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
@@ -1384,7 +1482,7 @@ fn standup_report(
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            let piped = stdin.filter(|(stream, _)| *stream == key);
+            let piped = stdin.iter().find(|(stream, _)| *stream == key);
             let text = if name == "-" || piped.is_some() {
                 std::str::from_utf8(piped?.1)
                     .ok()?

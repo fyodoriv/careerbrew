@@ -179,3 +179,60 @@ fn a_note_on_stdin_and_a_dotted_folder_answer_as_python() {
         assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
     }
 }
+
+/// Two names for standard input on a pipe: the first gets every byte and the
+/// second none, which Python refuses (#2440).
+#[test]
+fn two_names_for_one_pipe_answer_as_python() {
+    use std::io::Write;
+    strict(NOW);
+    let mut home = oracle::prepare_setup(&Setup {
+        id: "eval-two-names",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic task"}]}"#,
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    let talk: &[u8] = b"{\"Synthetic task\": \"Say it\"}\n";
+    let cases: [(&str, [&str; 4], &[u8]); 3] = [
+        (
+            "talk-extra",
+            ["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+            talk,
+        ),
+        ("dash-extra", ["--talk", "-", "--extra", "/dev/stdin"], talk),
+        (
+            "extra-proof",
+            ["--extra", "/dev/stdin", "--proof", "/dev/stdin"],
+            b"[]\n",
+        ),
+    ];
+    for (case, flags, bytes) in cases {
+        let args = [&["work", "standup"][..], &flags].concat();
+        let observe = |side| {
+            restore(&home);
+            let (reader, mut writer) = std::io::pipe().unwrap();
+            writer.write_all(bytes).unwrap();
+            drop(writer);
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(reader)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let inputs = serde_json::json!([
+            oracle::start(&home, &args),
+            oracle::portable_args(&home, &args),
+        ]);
+        let expected = oracle::answer(&format!("two-names/{case}"), inputs, || {
+            oracle::result(&observe(Side::Python))
+        });
+        assert_eq!(expected["code"], 2, "{case}: {expected}");
+        assert_eq!(oracle::result(&observe(Side::Native)), expected, "{case}");
+    }
+}
