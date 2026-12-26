@@ -3728,6 +3728,12 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
             assert_eq!(got.code, Some(64), "{fields}: {command}");
         }
     }
+    // Python ends and logs a goal day with no title.
+    for command in ["log", "end"] {
+        let home = prepared("date: '2026-11-20'");
+        let got = observe(&home, &["day", command], &Side::Native);
+        assert_eq!(got.code, Some(64), "{command}");
+    }
 }
 
 /// Python stops on these files, so native refuses, names the file and saves
@@ -3764,10 +3770,12 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
         "kind: custom, title: Learn, minutes_per_day: .nan",
         "kind: custom, title: Learn, date: soon",
         "kind: custom, title: Learn, date: 2027",
-        "kind: custom, date: '2026-11-20'",
     ] {
         cases.push(("goals.yaml", goal(fields), all));
     }
+    // Only a new plan reads the title of a goal on its day.
+    let planned: &[&str] = &["next", "plan"];
+    cases.push(("goals.yaml", goal("kind: custom, date: '2026-11-20'"), planned));
     let data = |home: &Home| {
         let mut rows = Vec::new();
         walk(&home.data, &home.data, &mut rows);
@@ -3786,7 +3794,8 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
             restore(&home);
             let before = data(&home);
             let got = observe_current(&home, &["day", command], &Side::Native);
-            assert_eq!(got.code, Some(2), "{case}");
+            let code = if *command == "log" { 1 } else { 2 };
+            assert_eq!(got.code, Some(code), "{case}");
             assert!(
                 got.stdout.contains(&format!("cannot read {rel};")),
                 "{case}"
@@ -3798,9 +3807,9 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
     }
 }
 
-/// An inbox that the log cannot list hands over before a calendar is fetched.
+/// An inbox that the log cannot list is refused before a calendar is fetched.
 #[test]
-fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+fn the_day_log_refuses_an_unread_inbox_before_any_request() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
     strict(NOW);
@@ -3840,7 +3849,7 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         );
         plant(&home, "day/inbox.json", &item);
         let got = observe(&home, &["day", "log"], &Side::Native);
-        assert_eq!(got.code != Some(64), served, "{served}");
+        assert_eq!(got.code != Some(1), served, "{served}");
         assert_eq!(requests.try_recv().is_ok(), served, "{served}");
     }
 }

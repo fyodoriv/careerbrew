@@ -285,13 +285,17 @@ pub(in crate::steps) fn python_stops_on(
     }
     // Python's `day end` of an ended day reads less.
     let ended = command == DayCommand::End && day_ended(store, root, day);
-    // It sorts every open task by its score and its id.
+    // It sorts every open task by its score and its id. After work hours it
+    // builds no plan.
+    let unplanned = ended || command == DayCommand::NextAfterHours;
+    // Only a new study block reads the title of a goal on its day.
+    let titled = matches!(command, DayCommand::Next | DayCommand::Plan);
     let tasks = |file: &Canon| {
         when_present(file, "tasks", |tasks| {
             items_are(tasks, |task| {
                 matches!(task, Canon::Map(_))
                     && links_read(task)
-                    && (ended || !is_open(task) || get(task, "id").is_some())
+                    && (unplanned || !is_open(task) || get(task, "id").is_some())
             })
         })
     };
@@ -304,7 +308,7 @@ pub(in crate::steps) fn python_stops_on(
                 items_are(goals, |goal| matches!(goal, Canon::Map(_)))
             })
     };
-    if !mapping(store, root, "goals.yaml", goals) || !ended && goal_stops(store, root, day) {
+    if !mapping(store, root, "goals.yaml", goals) || !unplanned && goal_stops(store, root, day, titled) {
         return Some("goals.yaml".into());
     }
     // The files of one command only, each with the list it walks and the key
@@ -408,9 +412,9 @@ fn no_number(value: &Canon) -> bool {
 }
 
 /// The goal queue stops Python's study blocks: a date it cannot compare, or a
-/// picked goal with no kind, no number of minutes, no date, or no title on
-/// its day.
-fn goal_stops(store: &Store<'_>, root: &Path, day: &str) -> bool {
+/// picked goal with no kind, no number of minutes, no date, or, when `titled`,
+/// no title on its day.
+fn goal_stops(store: &Store<'_>, root: &Path, day: &str, titled: bool) -> bool {
     let Some(file) = saved(store, root, "goals.yaml").flatten() else {
         return false;
     };
@@ -467,7 +471,7 @@ fn goal_stops(store: &Store<'_>, root: &Path, day: &str) -> bool {
         Some(Canon::Str(date)) if !date.is_empty() => {
             // Every ISO form starts with the four digits of the year.
             !date.bytes().take(4).all(|b| b.is_ascii_digit())
-                || date == day && get(goal, "title").is_none()
+                || titled && date == day && get(goal, "title").is_none()
         }
         _ => false,
     };
@@ -563,7 +567,12 @@ pub(in crate::steps) fn python_may_skip(
     let rated_only = match rel {
         "work/evidence.jsonl" => true,
         "goals.yaml" => {
-            !goal_stops(store, root, day)
+            !goal_stops(
+                store,
+                root,
+                day,
+                matches!(command, DayCommand::Next | DayCommand::Plan),
+            )
                 && saved(store, root, rel)
                     .flatten()
                     .is_some_and(|goals| goals_queue_reads(&goals))
