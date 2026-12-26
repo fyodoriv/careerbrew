@@ -292,30 +292,11 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
                 StoreError::Codec("levels")
             })
         };
-        // The reply, and whether it is a saved one with held strings.
+        // The reply, and whether its strings are held.
         let reply = if no_cache {
-            ask().map(|value| (value, false))
+            ask()
         } else {
-            let key = cache_key(batch);
-            let path = helpers::cache_path(&ctx.root, &key).ok();
-            match path.and_then(|path| Some((held::file(&vault, &path)?, path))) {
-                // `store.read_json` cannot read this entry, so `cached` is here.
-                Some((entry, path)) => match field(&entry, "value") {
-                    Some(value) if saved_at(&entry).is_some_and(|at| now() - at < BANDS_TTL) => {
-                        Ok((value.clone(), true))
-                    }
-                    _ => ask().and_then(|value| {
-                        let entry = Canon::Map(vec![
-                            (Canon::Str("at".into()), Canon::Float(now())),
-                            (Canon::Str("value".into()), value.clone()),
-                        ]);
-                        vault.store().write_json(&path, &entry)?;
-                        Ok((value, false))
-                    }),
-                },
-                None => helpers::cached(&vault.store(), &key, Some(BANDS_TTL), now, &mut ask)
-                    .map(|(value, _)| (value, false)),
-            }
+            cached_reply(&vault, &ctx.root, &cache_key(batch), &mut ask)
         };
         let saved = match reply {
             Ok(reply) => save(&vault, ctx, &reply, location, family, &names),
@@ -326,6 +307,41 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         }
     }
     Some(Ok(()))
+}
+
+/// `store.cached`, for a reply that can hold lone surrogates on either side.
+fn cached_reply(
+    vault: &Context,
+    root: &std::path::Path,
+    key: &[Canon],
+    ask: &mut dyn FnMut() -> Result<(Canon, bool), StoreError>,
+) -> Result<(Canon, bool), StoreError> {
+    let path = helpers::cache_path(root, key)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if path.exists() {
+        let (entry, is_held) = match held::file(vault, &path) {
+            Some(entry) => (entry, true),
+            None => (vault.store().read_json(&path, Canon::Null, true)?, false),
+        };
+        let at = saved_at(&entry).ok_or(StoreError::Codec("cache-at"))?;
+        if now() - at < BANDS_TTL {
+            let value = field(&entry, "value").ok_or(StoreError::Codec("cache-value"))?;
+            return Ok((value.clone(), is_held));
+        }
+    }
+    let (value, is_held) = ask()?;
+    let entry = Canon::Map(vec![
+        (Canon::Str("at".into()), Canon::Float(now())),
+        (Canon::Str("value".into()), value.clone()),
+    ]);
+    let mut json = json_write(&entry).map_err(|_| StoreError::Codec("json"))?;
+    if is_held {
+        json = held::written(&json);
+    }
+    vault.store().write_text(&path, &json)?;
+    Ok((value, is_held))
 }
 
 /// Python's `bool(value)`.
@@ -404,7 +420,12 @@ fn key_text(slugs: &[&str], family: &str, location: &str) -> String {
 }
 
 /// One tool call. The token goes only in the `Authorization` header.
-fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Canon, String> {
+/// The reply, and true when its strings are held.
+fn call(
+    arguments: &Value,
+    token: &str,
+    allowed: Option<&[String]>,
+) -> Result<(Canon, bool), String> {
     http::check_host(ENDPOINT, allowed).map_err(|error| error.message)?;
     let transport = Transport::from_env();
     let text = if let Transport::Recorded(root) = &transport {
@@ -438,7 +459,7 @@ fn call(arguments: &Value, token: &str, allowed: Option<&[String]>) -> Result<Ca
             .map_err(refused)?;
         String::from_utf8_lossy(&bytes).into_owned()
     };
-    parse(&text).map(|value| to_canon(&value))
+    parse(&text).map(|(value, held)| (to_canon(&value), held))
 }
 
 fn refused(error: SourceError) -> String {
@@ -456,19 +477,19 @@ fn refused(error: SourceError) -> String {
 }
 
 /// The tool's JSON result from an event stream or a plain JSON-RPC reply.
-fn parse(text: &str) -> Result<Value, String> {
+fn parse(text: &str) -> Result<(Value, bool), String> {
     let cut = |_| "levels.fyi sent a reply that was cut short or is not JSON".to_owned();
-    let messages: Vec<Value> = if text.trim().starts_with('{') {
-        vec![serde_json::from_str(text.trim()).map_err(cut)?]
+    let messages: Vec<(Value, bool)> = if text.trim().starts_with('{') {
+        vec![held::json(text.trim()).map_err(cut)?]
     } else {
         text.lines()
             .filter_map(|line| line.strip_prefix("data:"))
-            .map(|data| serde_json::from_str(data.trim()).map_err(cut))
+            .map(|data| held::json(data.trim()).map_err(cut))
             .collect::<Result<_, _>>()?
     };
-    let reply = messages
+    let (reply, is_held) = messages
         .iter()
-        .find(|m| m.get("result").is_some() || m.get("error").is_some())
+        .find(|(m, _)| m.get("result").is_some() || m.get("error").is_some())
         .ok_or("levels.fyi sent no JSON-RPC reply")?;
     let clip = |text: &str| text.chars().take(200).collect::<String>();
     if let Some(error) = reply.get("error") {
@@ -477,7 +498,12 @@ fn parse(text: &str) -> Result<Value, String> {
             .unwrap_or(error)
             .as_str()
             .unwrap_or("unknown error");
-        return Err(format!("levels.fyi refused the call: {}", clip(why)));
+        let why = if *is_held {
+            held::raw(why)
+        } else {
+            why.to_owned()
+        };
+        return Err(format!("levels.fyi refused the call: {}", clip(&why)));
     }
     let empty = serde_json::Map::new();
     let result = match &reply["result"] {
@@ -495,6 +521,13 @@ fn parse(text: &str) -> Result<Value, String> {
         .find(|part| part["type"] == "text")
         .and_then(|part| part["text"].as_str())
         .unwrap_or("");
+    // The text of a held reply is read again, as JSON of its own.
+    let body = if *is_held {
+        held::raw(body)
+    } else {
+        body.to_owned()
+    };
+    let body = body.as_str();
     if result
         .get("isError")
         .is_some_and(|flag| truthy(&to_canon(flag)))
@@ -502,9 +535,8 @@ fn parse(text: &str) -> Result<Value, String> {
         return Err(format!("levels.fyi tool error: {}", clip(body)));
     }
     match result.get("structuredContent") {
-        Some(structured) if body.is_empty() => Ok(structured.clone()),
-        _ => serde_json::from_str(body)
-            .map_err(|_| "levels.fyi sent a reply that is not JSON".into()),
+        Some(structured) if body.is_empty() => Ok((structured.clone(), *is_held)),
+        _ => held::json(body).map_err(|_| "levels.fyi sent a reply that is not JSON".into()),
     }
 }
 

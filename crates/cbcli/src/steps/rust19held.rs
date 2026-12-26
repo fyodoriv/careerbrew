@@ -160,6 +160,30 @@ fn held_text(text: &str) -> Option<(String, bool)> {
     Some((held, lone))
 }
 
+/// JSON as Python reads it, and true when its strings are held: a lone
+/// surrogate is no error there.
+pub(super) fn json(text: &str) -> serde_json::Result<(serde_json::Value, bool)> {
+    let error = match serde_json::from_str(text) {
+        Ok(value) => return Ok((value, false)),
+        Err(error) => error,
+    };
+    match held_text(text) {
+        Some((held, true)) => serde_json::from_str(&held).map(|value| (value, true)),
+        _ => Err(error),
+    }
+}
+
+/// The text of a held string, with each lone surrogate as its `\uXXXX`
+/// escape, so that JSON inside it can be read.
+pub(super) fn raw(held: &str) -> String {
+    units(held)
+        .map(|unit| match unit {
+            Unit::Char(c) => c.to_string(),
+            Unit::Lone(code) => format!("\\u{code:04x}"),
+        })
+        .collect()
+}
+
 /// A saved file with a lone surrogate, held. None for every other file and for
 /// one that `json_read` still refuses.
 pub(super) fn file(vault: &Context, path: &std::path::Path) -> Option<Canon> {
