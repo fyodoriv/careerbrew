@@ -2489,7 +2489,7 @@ fn focus_tasks(
         month,
         "No task is due within 31 days or bigger than a day.",
     );
-    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(planner)?;
+    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(&ctx.root, planner)?;
     let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone());
     line("This quarter", quarter, &quarter_empty);
     line("This year", parts.year_first.clone(), &year_empty);

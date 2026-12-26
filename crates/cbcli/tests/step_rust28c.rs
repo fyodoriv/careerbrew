@@ -139,7 +139,6 @@ fn damaged_records_of_the_focus_family_are_refused() {
             "work/evidence.jsonl",
             "{\"title\": \"design\", \"tags\": [\"design\"], \"at\": \"2026-11-29\"}\n",
         ),
-        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-null",
             "work/evidence.jsonl",
@@ -238,6 +237,8 @@ fn shapes_python_reads_are_served() {
             "day/calendars.yaml",
             "calendars: [{kind: ics, name: a, path: /nonexistent/none.ics, me: false}]\n",
         ),
+        // A note that matches no competency has no time to subtract.
+        ("note-time", "work/evidence.jsonl", "{\"at\": 5}\n"),
         (
             "note-word",
             "work/evidence.jsonl",
