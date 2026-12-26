@@ -4,7 +4,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use common::{strict, Setup};
+use common::{native_checkout, strict, Setup};
 use oracle::{assert_same, prepare_setup};
 
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -24,11 +24,13 @@ fn serve(
     text: &'static str,
     commands: &[&str],
 ) {
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
         cli: &[],
         files: Box::leak(Box::new([PLAIN, settings, TASKS, (rel, text)])),
     });
+    // The recorder runs the pinned console; keep this build's own files.
+    native_checkout(&mut home);
     for command in commands {
         assert_same(&home, &["day", command], true, id);
     }
