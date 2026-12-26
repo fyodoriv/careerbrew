@@ -191,6 +191,21 @@ fn a_direct_action_reaches_the_results_and_the_today_view() {
     );
 }
 
+/// A feed cycle writes `work/live/state.json`. The day log rebuild still lists
+/// the finished action under done.
+#[test]
+fn a_direct_action_reaches_the_done_list_of_the_day_log() {
+    let fx = setup(PAGES);
+    fx.ingest(&[page("pagerduty:resolved-1", "Resolved synthetic outage")]);
+    fx.cycle();
+    assert!(fx.root().join("work/live/state.json").is_file());
+    let (code, out, err) = fx.run(&["__web-daylog"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let body: Value = serde_json::from_str(&out).unwrap();
+    let done = body["log"]["done"].to_string();
+    assert!(done.contains("Resolved synthetic outage"), "{out}");
+}
+
 #[test]
 fn an_unknown_batch_certifies_no_setup() {
     let fx = setup(&[]);
