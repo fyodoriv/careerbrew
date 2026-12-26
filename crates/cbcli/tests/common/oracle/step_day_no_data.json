@@ -1,0 +1,64 @@
+{
+  "cases": {
+    "day-next": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "day/plan-2026-11-20.json": [
+            "file",
+            true,
+            "7ac2ecc5bf1d142a93718d7f15cd61a7afae02a1975079786d05195a9a66bf03"
+          ]
+        },
+        "mode": 448,
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "start": "3daf6afd526095cbb6a9a81f71101f93d842a749fae5182ab3b15ceb32a95e7b"
+    },
+    "day-plan": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": {
+          "day/plan-2026-11-20.json": [
+            "file",
+            true,
+            "7ac2ecc5bf1d142a93718d7f15cd61a7afae02a1975079786d05195a9a66bf03"
+          ],
+          "out/reports/day-plan-20261120-090000.html": [
+            "file",
+            false,
+            "201feb66b69d1b530818b6b2033c600d5343ed0b8c2ad48cbdf418942108a53a"
+          ],
+          "out/reports/day-plan-20261120-090000.json": [
+            "file",
+            false,
+            "6373ab22ce6e1b52950cfd4d7bcb1bd3d8b8478b999c27baf9915f38f4d41e91"
+          ],
+          "out/reports/latest.html": [
+            "file",
+            false,
+            "201feb66b69d1b530818b6b2033c600d5343ed0b8c2ad48cbdf418942108a53a"
+          ],
+          "out/reports/latest.json": [
+            "file",
+            false,
+            "6373ab22ce6e1b52950cfd4d7bcb1bd3d8b8478b999c27baf9915f38f4d41e91"
+          ]
+        },
+        "mode": 448,
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "start": "34f1ada2320be7ea43a7ce29d1187ab0419f39f25cfb2d2b62f375729993f1e0"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
