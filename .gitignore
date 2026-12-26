@@ -327,6 +327,7 @@ __pycache__/
 !/crates/cbcli/tests/remaining_work_handover.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/checkup_refresh.rs
+!/crates/cbcli/tests/map_c_mcp_cases.rs
 !/crates/cbcli/tests/connect_prompts.rs
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/map_policy_settings.rs
@@ -784,6 +785,7 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/seal_sync_notes.rs
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs

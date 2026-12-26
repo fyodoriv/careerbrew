@@ -262,6 +262,52 @@ fn a_change_made_while_a_source_is_read_is_kept() {
 }
 
 #[test]
+fn a_source_another_step_checks_during_the_run_is_not_read_again() {
+    use std::io::Write;
+    let (home, answers) = stale_repo("[]");
+    home.ok(
+        NOW,
+        &["work", "project", "source", "billing", "repo", "acme/other"],
+    );
+    // The first answer is a pipe, so the other step runs during the first read.
+    let folder = std::path::Path::new(&answers).join("api.github.com");
+    let pipe = folder.join("repos_acme_billing_pulls.json");
+    std::fs::remove_file(&pipe).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    std::fs::write(folder.join("repos_acme_other_pulls.json"), "[]").unwrap();
+    let env = [
+        ("CAREERBREW_HTTP_FIXTURES", answers.as_str()),
+        ("SYNTH_TOKEN", "synthetic"),
+    ];
+    let (code, out, err) = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut answer = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
+            home.ok(
+                NOW,
+                &[
+                    "work",
+                    "project",
+                    "check",
+                    "billing",
+                    "acme/other",
+                    "--status",
+                    "checked by another step",
+                ],
+            );
+            answer.write_all(b"[]").unwrap();
+        });
+        home.run_with(NOW, &env, &["checkup"])
+    });
+    assert!(out.contains("refreshed 1"), "exit {code}: {out}{err}");
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[1]["status"], "checked by another step", "{rows:?}");
+}
+
+#[test]
 fn a_secret_backend_the_policy_forbids_sends_no_request() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -402,6 +448,16 @@ fn with_source(kind: &str, reference: &str) -> Home {
         NOW,
         &["work", "project", "source", "billing", kind, reference],
     );
+    home
+}
+
+/// A project whose saved ref is `saved`, as Python adds it: the native
+/// `work project source` hands a ref outside ASCII to Python.
+fn with_saved(kind: &str, added: &str, saved: &str) -> Home {
+    let home = with_source(kind, added);
+    let ledger = home.read(LEDGER);
+    assert!(ledger.contains(added), "{ledger}");
+    home.write(LEDGER, &ledger.replace(added, saved));
     home
 }
 
@@ -749,10 +805,9 @@ fn jira(home: &Home, address: &str) {
     );
 }
 
-/// The evidence collect cannot use a proxy, so the run hands over before the
-/// refresh sends a request that Python would send again.
+/// The evidence collect reads through the proxy, as Python's `urllib` does.
 #[test]
-fn a_collect_that_cannot_use_the_proxy_sends_no_request_first() {
+fn a_collect_reads_through_the_proxy() {
     let (address, asked) = proxy(|_| "{}");
     let home = with_source("tracker", "ABC-1");
     jira(&home, "http://jira.example.invalid");
@@ -761,8 +816,181 @@ fn a_collect_that_cannot_use_the_proxy_sends_no_request_first() {
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(asked.lock().unwrap().is_empty(), "{out}{err}");
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let asked = asked.lock().unwrap();
+    assert!(
+        asked
+            .iter()
+            .any(|first| first.starts_with("GET http://jira.example.invalid/rest/api/3/search")),
+        "{asked:?}"
+    );
+}
+
+/// The status or stale reason the one source keeps after a checkup.
+fn said(home: &Home, env: &[(&str, &str)]) -> String {
+    let (code, out, err) = home.run_with(NOW, env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    let row = &sources(home, "billing")[0];
+    row["stale_reason"]
+        .as_str()
+        .or_else(|| row["status"].as_str())
+        .unwrap()
+        .to_owned()
+}
+
+/// Each address is requested, or refused, as `urllib` does it.
+#[test]
+fn an_address_is_read_as_urllib_reads_it() {
+    let failed = |class: &str| format!("url could not be read ({class})");
+    for (reference, scheme, want, line) in [
+        (
+            "http://pages.example.net/plan#part",
+            "http",
+            "refreshed: 3 note(s)".to_owned(),
+            Some("GET http://pages.example.net/plan HTTP/1.1"),
+        ),
+        (
+            "http://pages.example.net/plan/\u{e9}",
+            "http",
+            failed("UnicodeEncodeError"),
+            None,
+        ),
+        (
+            "http://pages.example.net/plan",
+            "socks5",
+            failed("URLError"),
+            None,
+        ),
+        (
+            "http://pages.example.net/plan#caf\u{e9}",
+            "http",
+            "refreshed: 3 note(s)".to_owned(),
+            Some("GET http://pages.example.net/plan HTTP/1.1"),
+        ),
+    ] {
+        let (address, asked) = proxy(|_| PAGE);
+        let home = with_saved("url", "http://pages.example.net/added", reference);
+        let address = address.replace("http://", &format!("{scheme}://"));
+        assert_eq!(
+            said(&home, &[("http_proxy", &address)]),
+            want,
+            "{reference} {scheme}"
+        );
+        let asked = asked.lock().unwrap();
+        assert_eq!(
+            asked.first().map(String::as_str),
+            line,
+            "{reference} {scheme}"
+        );
+    }
+}
+
+/// What only Python can send is handed over before any request.
+#[test]
+fn a_proxy_shape_only_python_sends_hands_over_before_any_request() {
+    for (reference, setting) in [
+        ("http://someone@pages.example.net/plan", "http://{}"),
+        ("http://pages.example.net/plan", "https://{}"),
+        ("http://pages.example.net/plan", "http://[no:pe]:8080"),
+    ] {
+        let (address, asked) = proxy(|_| PAGE);
+        let home = with_saved("url", "http://pages.example.net/added", reference);
+        let setting = setting.replace("{}", address.trim_start_matches("http://"));
+        let (code, out, err) = home.run_with(NOW, &[("http_proxy", &setting)], &["checkup"]);
+        assert_eq!(code, 64, "{reference} {setting}: {out}{err}");
+        assert!(asked.lock().unwrap().is_empty(), "{reference} {setting}");
+    }
+}
+
+/// A proxy that is down is a row of the run, as in Python, not a hand-over
+/// after requests.
+#[test]
+fn a_dead_proxy_is_recorded_and_the_checkup_goes_on() {
+    let dead = {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", server.local_addr().unwrap())
+    };
+    let home = with_source("tracker", "ABC-1");
+    jira(&home, "http://jira.example.invalid");
+    let env = [("http_proxy", dead.as_str()), ("SYNTH_TOKEN", "synthetic")];
+    let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
+    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(
+        sources(&home, "billing")[0]["stale_reason"],
+        "tracker could not be read (URLError)"
+    );
+}
+
+/// `urllib` sends CONNECT to a proxy of any scheme for an https address.
+#[test]
+fn a_socks_address_gets_connect_for_an_https_page() {
+    let (address, asked) = proxy(|_| "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+    let home = with_source("url", "https://pages.example.net/plan");
+    let address = address.replace("http://", "socks5://");
+    assert_eq!(
+        said(&home, &[("https_proxy", &address)]),
+        "url could not be read (URLError)"
+    );
+    assert_eq!(
+        asked.lock().unwrap()[0],
+        "CONNECT pages.example.net:443 HTTP/1.1"
+    );
+}
+
+#[test]
+fn a_local_file_source_is_read_in_any_shape_python_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let mut big = "x\n".repeat(600_000);
+    big.push_str("decided: caf\u{e9}\n");
+    std::fs::write(base.join("caf\u{e9}.md"), big).unwrap();
+    std::fs::write(
+        base.join("bad.md"),
+        b"decided: \xff\r\ntodo: one\x0crisk: two\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(base.join("bad.md"), base.join("link.md")).unwrap();
+    std::fs::write(base.join("plain.md"), "").unwrap();
+    let added = base.join("plain.md");
+    for (name, want) in [
+        ("caf\u{e9}.md", "refreshed: 1 note(s)"),
+        ("link.md", "refreshed: 3 note(s)"),
+    ] {
+        let saved = base.join(name);
+        let home = with_saved("doc", added.to_str().unwrap(), saved.to_str().unwrap());
+        assert_eq!(said(&home, &[]), want, "{name}");
+    }
+}
+
+/// Windows line endings in a memory file inside the data folder, and source
+/// refs in an old form, sync without Python.
+#[test]
+fn a_sync_reads_windows_line_endings_and_repairs_old_refs() {
+    let home = Home::new(&[SETTINGS]);
+    plugin(&home, "policy:\n  agent_may_read_business: true\n");
+    let memory = home.data.join("notes.md");
+    let text = "tracker: ABC-12\r\nlinks: https://github.com/acme/billing\u{c}status: on track\r\n";
+    std::fs::write(&memory, text).unwrap();
+    memory_project(&home, "billing", memory.to_str().unwrap());
+    let ledger = home.read(LEDGER).replace(
+        "    tasks: []",
+        "    - {kind: chat, ref: '#C0123', checked_at: null, status: ''}\n    - {kind: url, ref: ' https://example.net/x ', checked_at: null, status: ''}\n    tasks: []",
+    );
+    home.write(LEDGER, &ledger);
+    home.ok(NOW, &["work", "project", "sync"]);
+    let rows = sources(&home, "billing");
+    let refs: Vec<&str> = rows
+        .iter()
+        .map(|row| row["ref"].as_str().unwrap())
+        .collect();
+    for want in ["C0123", "https://example.net/x", "ABC-12", "acme/billing"] {
+        assert!(refs.contains(&want), "{want}: {refs:?}");
+    }
+    assert!(
+        rows.iter().any(|row| row["status"] == "on track"),
+        "{rows:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&memory).unwrap(), text);
 }
 
 #[test]
