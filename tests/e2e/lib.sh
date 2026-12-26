@@ -63,6 +63,14 @@ story_python() {
   fi
   printf '%s\n' "$stand_in"
 }
+# A hand-over (exit 64) is a finding: on CI it must be in tests/e2e/handovers.tsv.
+listed_handover() { # listed_handover <command words>
+  local story
+  story="$(basename "$0" .sh)"
+  [ "${CI:-}" = true ] || return 0
+  grep -qF -- "$story"$'\t'"$1"$'\t' "$ROOT/tests/e2e/handovers.tsv" ||
+    fail "the native program handed over '$1' (exit 64) and tests/e2e/handovers.tsv does not list it for $story"
+}
 # True for a command that reads standard input, so a hand-over must give Python the same text.
 reads_stdin() {
   case "${1:-} ${2:-}" in "drill session"|"cards review"|"day sessions-page"|"pair join"|"work live") return 0 ;; esac
@@ -87,11 +95,11 @@ cb() {
       else
         HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
       fi
-      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      if [ "$status" = 64 ]; then listed_handover "${1:-start} ${2:-}"; python_cb "$@"; return; fi
       return "$status" ;;
     serve\ *|"ops run"|"ops install")
       HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" "$@" || status=$?
-      if [ "$status" = 64 ]; then python_cb "$@"; return; fi
+      if [ "$status" = 64 ]; then listed_handover "${1:-start} ${2:-}"; python_cb "$@"; return; fi
       return "$status" ;;
   esac
   local errors piped=""
@@ -106,6 +114,7 @@ cb() {
   if [ "$status" = 64 ]; then
     local E2E_WHY
     E2E_WHY="$(why_of "$errors")"
+    listed_handover "${1:-start} ${2:-}"
     rm -f "$errors"
     status=0
     if [ -n "$piped" ]; then python_cb "$@" < "$piped" || status=$?; else python_cb "$@" || status=$?; fi

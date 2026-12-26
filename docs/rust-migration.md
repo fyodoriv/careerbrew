@@ -14615,6 +14615,7 @@ The data helpers, the free port and the web app pid use `xtask/src/bin/story-dat
 The command center, web API, fast view and web sign-in stories run the native tests named in `docs/plans/unit-test-map.csv` in place of pytest.
 The cases that those rows still list as unproven are covered by the Python unit job until it goes.
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
+On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
 
 ## A watcher turn learns the sent updates (#1835)
 
