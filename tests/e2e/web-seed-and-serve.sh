@@ -19,7 +19,7 @@ if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -
   echo "web seed requires a test home" >&2
   exit 2
 fi
-server="${CAREERBREW_E2E_WEB_SERVER:-python}"
+server="${CAREERBREW_E2E_WEB_SERVER:-native}"
 web="${CAREERBREW_WEB_BIN:-}"
 # The native front runs careerbrew-native beside it. Build both here, before HOME changes.
 # A story builds both programs beside its seed; it can have a made-up HOME, where cargo must not run.

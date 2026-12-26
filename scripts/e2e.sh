@@ -146,6 +146,12 @@ if [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/inpu
 fi
 
 # How often the stories still start Python through `cb` (#2246), the most frequent stories first.
+if [ -s /tmp/careerbrew-web-handoffs ]; then
+  echo "e2e: WEB HANDOFFS by route and reason"
+  cut -f1,2 /tmp/careerbrew-web-handoffs | sort | uniq -c | sort -rn
+  echo "e2e: WEB HANDOFFS by request path"
+  cut -f3 /tmp/careerbrew-web-handoffs | sort | uniq -c | sort -rn | head -80
+fi
 if [ -s "$E2E_PYTHON_STARTS" ]; then
   echo "e2e: $(wc -l < "$E2E_PYTHON_STARTS" | tr -d ' ') Python start(s) from cb"
   cut -f1 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
