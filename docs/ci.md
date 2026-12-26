@@ -764,7 +764,7 @@ in `Cargo.toml`, or `pyproject.toml` until #304. With neither name, a folder tha
 holds the hook's own file stays blocked, and the hook says so.
 The name, license and authors live in that `Cargo.toml` table. The version is the
 version of `crates/vault`, which the native program reports.
-Release checks use only these Cargo manifests (`xtask/tests/project_identity.rs`).
+Cargo supplies the release version. While `pyproject.toml` exists, its version must agree with Cargo (`xtask/tests/project_identity.rs`).
 The checks that need Python retire only when `pyproject.toml` and every `.py` file
 under `src/careerbrew` and `tests/unit` are gone (`xtask/src/project.rs`).
 A half-done delete fails `format`, `lint`, `types` and `unit`.
@@ -859,6 +859,7 @@ the release with `GITHUB_TOKEN`. No repository secret is used.
 Run `cargo run -p careerbrew-xtask --bin manual-release -- <x.y.z>`
 on a clean release branch. It prints the proposed contents of
 `crates/vault/Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` as a JSON object.
+While `pyproject.toml` exists, the preview and release script also update its version and the careerbrew entry in `uv.lock` when present.
 The preview checks that the existing version fields agree and refuses
 new entries naming a private data path. It writes
 no files and creates no commits or tags. Use the existing release
@@ -1853,6 +1854,7 @@ any check fails. The input checks apply to every revision.
 `scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
 It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
 S10 checks every external crate in `Cargo.lock` against local Cargo sources and runtime packages in `web/package-lock.json` against their locked licences.
+While `uv.lock` exists, S10 also follows its runtime dependencies and requested extras. Run `uv sync --locked` to supply the installed licence metadata.
 Run `cargo fetch --locked` if a crate is missing. The check rejects missing licences and stale exceptions.
 S16 and S20 use `scripts/native.sh` for owner checks.
 The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
