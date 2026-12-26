@@ -4334,7 +4334,7 @@ cases.
 
 Any turn:
 
-- a project file (`work/projects.yaml`), or a configured connector;
+- a configured connector;
 - a broken PM record beside a sent update: a saved text, shown draft, edit history or reset date;
 - a plugin that does more than add redaction terms;
 - a setting or example file the cycle does not serve;
@@ -4518,6 +4518,12 @@ A value that is not `true` or `false` still uses Python.
 - Success: 0 differences from Python with the setting absent, `true` and `false`.
 - Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+A review of yours or a green CI run in the feed can have a time with no zone, bad text, a number or no time.
+As in Python, a time with no zone is local time, and the others count as after the ask.
+This covers asks from plugin suggestions, agent tasks and pull request references.
+An ask with no readable `created_at` stays open as "maybe done".
+Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
 
 #### Populated inbox and task writes (#929, 2026-12-15)
 
@@ -13937,7 +13943,7 @@ The page keeps each text as it is stored. Only the JSON summary, which an agent 
 A start with a refresh also serves a long task title and a profile term, when `work/tasks.yaml` is as careerbrew writes it. A hand-edited file still uses Python there.
 It serves saved evidence, feed events and feed rules, with the checks of a watcher turn.
 A start that turns a paused watcher on ends the pause and refreshes.
-A home with projects or promises still uses Python.
+A home with promises still uses Python.
 A connector file is served only when it lists no connector, and saved notifications only when each item has a text `id` and `key`.
 This also holds for a later start of the day. Before, that start said "refreshed" and skipped the configured source.
 Two damaged states stop the start with their fix and write nothing: a `day/watch.json` that Python cannot read, and a `day/watch.lock` folder.
@@ -14038,12 +14044,50 @@ A yes is saved before any count is sent, and the test points the send at a close
 - Pivot: 1 difference that 2 fix rounds do not remove; then that answer stays on Python.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## A project file beside a watcher turn or a start (#1835)
+
+A home with `work/projects.yaml` handed the watcher's turn and the start to Python.
+Both are native now. With no plugin, Python reads no project source, so the turn needs no network:
+
+- the `memory` source reads each changed notes file, as `work project sync` does;
+- the daily rebuild marks each stale source as unread, unless it was checked today;
+- the inbox proposes the sources a refresh or a notes file found, asks which project a ticket belongs to, and asks where notes go;
+- the start page lists up to 3 stale sources and counts all of them.
+
+A project that is a promise still uses Python at the start.
+A later start is native when the day's log is saved and there is no new result.
+`day watch once` beside a project file can still use Python.
+A project name or source ref outside printable ASCII, and `stale_after_days` saved as text, keep the turn on Python.
+The turn previews the notes import before its first write.
+An import that adds a ref outside printable ASCII or one the refresh cannot read, or with a plugin a link, keeps the whole turn on Python.
+A damaged `work/memory-sync.json` fails only the `memory` source: the turn records the error on its cursor and goes on, as Python does.
+
+- Hypothesis: a watcher turn and a start beside a project file need no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes step_rust29f_used"`.
+- Success: 0 differences from Python in the synthetic homes of the two suites (answer, events and files).
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its handover.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `CAREERBREW_EXTRA_KNOWLEDGE=0` in the planner (#2167)
 
 Python reads this variable only for the company and source files.
 So `start`, `day next`, `day plan` and `day log` serve a home that sets it to `0`, as the browser tests do.
 Any other value still goes to Python.
 The `seeded` census rows of `start` and the watcher stay: saved files of that home still need Python.
+
+### `day inbox` in the browser-test home (#2165)
+
+`day inbox` now runs without Python in the seeded home.
+Two checks kept it on Python.
+It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
+Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
+
+- Hypothesis: these two checks are why the seeded `day inbox` needs Python.
+- Measurement: `grep -c '^day.inbox,seeded,native,' config/python-need.csv`.
+- Success: 1, with 0 differences from Python's recorded answers in `step_rust13`.
+- Pivot: 1 or more differences; then that input stays on Python.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 ## Four more hand-overs (#2171)
 
