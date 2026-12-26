@@ -553,6 +553,8 @@ fn found(step: &str, repo: &Path) -> Option<std::path::PathBuf> {
 }
 
 const DEFAULTS: &str = "commands: [./commands]\nskillDirectories: [./skills]\n";
+/// A declared folder that is missing makes every own source unavailable.
+const PUBLISHED: &str = "skills/careerbrew-supported/SKILL.md";
 
 #[test]
 fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
@@ -645,7 +647,7 @@ fn a_nested_resource_stays_inside_the_declared_scope() {
 fn an_unsafe_step_name_reads_no_file() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();
-    let files = ["commands/regular.md", "unselected.md"];
+    let files = [PUBLISHED, "commands/regular.md", "unselected.md"];
     let repo = own_repo(scratch.path(), DEFAULTS, &files);
     let absolute = scratch.path().join("elsewhere.md");
     put(&absolute);
@@ -666,6 +668,7 @@ fn a_linked_folder_cannot_leave_the_declared_source() {
     let _guard = ENV_LOCK.lock().unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let files = [
+        PUBLISHED,
         "commands/regular.md",
         "unselected/review.md",
         "unselected/explicit.md",
