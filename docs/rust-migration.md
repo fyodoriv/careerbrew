@@ -15167,3 +15167,10 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### Assigned tickets and connector policy (#2685)
+
+Unlike Python, native `day inbox` skips the assigned-ticket search when the
+plugin policy lists allowed connectors and leaves out `jira`. It reads no
+ticket token, sends no request and does not hand the search to Python.
+The watcher and `start` share this check. An absent list leaves Jira available.
