@@ -577,9 +577,18 @@ impl Drop for ReadOnly {
 
 #[test]
 fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
-    let home = home("");
+    let mut home = home("");
+    let canary = "synthetic-private-folder-840";
+    let data = home.data.with_file_name(canary);
+    std::fs::rename(&home.data, &data).unwrap();
+    home.data = data;
     let (browser, opened) = fake_browser(&home);
-    let server = serve_with(&home, NOW, &[("BROWSER", &browser)]);
+    let errors = home.home.join("server-errors.log");
+    let mut serving = command(&home, NOW, &["serve", "--port", "0"]);
+    serving
+        .env("BROWSER", &browser)
+        .stderr(std::fs::File::create(&errors).unwrap());
+    let server = start(serving);
     // No token file and a lock that opens: only the save can fail.
     std::fs::write(home.data.join("day/web.lock"), "").unwrap();
     std::fs::remove_file(token_file(&home)).unwrap();
@@ -595,13 +604,29 @@ fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
     let same = [site("same-origin")];
     let reply = ask(&server, "POST", "/api/session/open", &same, "");
     assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(!reply.body.contains(canary));
+    assert!(reply
+        .headers
+        .iter()
+        .all(|(name, value)| !name.contains(canary) && !value.contains(canary)));
+    assert_eq!(
+        reply.json()["error"],
+        "server error: the sign-in token cannot be read or saved, so check the data folder"
+    );
     assert_eq!(lines(&opened), Vec::<String>::new());
     assert_eq!(made(), before, "an unsaved token was logged as made");
     assert!(!token_file(&home).exists());
-    let failed = events(&home).iter().any(|row| {
-        row["event"] == "web.api" && row["route"] == "session" && row["error"] == "permissionerror"
-    });
-    assert!(failed, "{:?}", events(&home));
+    let printed = std::fs::read_to_string(errors).unwrap();
+    assert!(printed.contains("session open failed: PermissionError"));
+    assert!(!printed.contains(canary));
+    let session: Vec<_> = events(&home)
+        .into_iter()
+        .filter(|row| row["event"] == "web.api" && row["route"] == "session")
+        .collect();
+    assert_eq!(session.len(), 1);
+    assert_eq!(session[0]["status"], "error");
+    assert_eq!(session[0]["error"], "permissionerror");
+    assert!(!session[0].to_string().contains(canary));
 }
 
 #[test]
