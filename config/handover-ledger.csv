@@ -767,7 +767,7 @@ work.task,A task link with non-ASCII text or a control character (tab or newline
 day.send,"A task holds an `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls.",crates/cbcli/src/steps/rust28c.rs::holds_impact,normal,port,#1835
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
-work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,port,#1835
+work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a day with a sent PM update or its receipt,crates/cbcli/src/steps/rust29f_refresh.rs::sent_days,normal,done,#1835
@@ -807,8 +807,8 @@ start,A bare start in a home that holds a handoff from an earlier day.,crates/cb
 start,"A start in a home whose settings hold `run_pages`; with `false` Python prints each step as a text line.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
 day.inbox,Use the saved whole-number limit when ranking new questions.,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,done,#2088
 day.inbox,"Read a saved questions_per_day value that is text, a decimal number such as 3.0, a boolean or null.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
-work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,port,#1835
-work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,port,#1835
+work.agent.event,An agent event names a session that does not exist,crates/cbcli/src/steps/rust10.rs::agent_event,normal,done,#1835
+work.claim.take,A claim names a resource with characters the store does not accept,crates/cbcli/src/steps/rust10.rs::claim_take,normal,done,#1835
 day.watch;POST /api/watch/on;start,A project name or source ref holds text outside printable ASCII.,crates/cbcli/src/steps/rust29f_refresh.rs::projects_ready,normal,port,#1835
 day.watch;POST /api/watch/on;start,"A project holds stale_after_days as text, such as '7', which Python accepts.",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,state,port,#1835
 day.watch;POST /api/watch/on;start,"A notes file not yet read adds a source or proposal outside printable ASCII, a link whose host holds `%`, or with a plugin any link.",crates/cbcli/src/steps/rust29f_refresh.rs::notes_served,normal,port,#1835
@@ -819,3 +819,4 @@ changes,"A ladder or level name is too long for a file name, so rename it in the
 changes,"A ladder writes a field in a form that cannot be used, so correct the field that the message names.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
+work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330

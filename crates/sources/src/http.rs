@@ -132,7 +132,7 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
     let parsed = parse_url(url)?;
     let raw = parsed
         .path
-        .split('?')
+        .split(['?', '#'])
         .next()
         .unwrap_or("/")
         .trim_matches('/');

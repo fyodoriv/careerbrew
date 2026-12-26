@@ -1268,6 +1268,11 @@ pub(super) fn repo_target(vault: &Context, reference: &str) -> Option<Result<Rep
     if !valid_part(owner) || !valid_part(repo) {
         return None;
     }
+    repo_source_target(vault, reference)
+}
+
+/// [`repo_target`] for a reference the caller has checked.
+fn repo_source_target(vault: &Context, reference: &str) -> Option<Result<RepoTarget, String>> {
     if let Some(reason) = denied_connector("github")? {
         return Some(Err(reason));
     }
@@ -1495,14 +1500,6 @@ pub(super) fn network_target(
     kind: &str,
     reference: &str,
 ) -> Option<Result<NetworkTarget, String>> {
-    use careerbrew_sources::connectors::jira_auth;
-    use serde_json::Value;
-    let connector = match kind {
-        "tracker" => "jira",
-        "chat" => "slack",
-        "doc" => "gdocs",
-        _ => return None,
-    };
     if reference.is_empty()
         || !reference.bytes().all(|b| {
             b.is_ascii_alphanumeric()
@@ -1512,6 +1509,23 @@ pub(super) fn network_target(
     {
         return None;
     }
+    source_target(vault, kind, reference)
+}
+
+/// [`network_target`] for a reference the caller has checked.
+fn source_target(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+) -> Option<Result<NetworkTarget, String>> {
+    use careerbrew_sources::connectors::jira_auth;
+    use serde_json::Value;
+    let connector = match kind {
+        "tracker" => "jira",
+        "chat" => "slack",
+        "doc" => "gdocs",
+        _ => return None,
+    };
     if let Some(reason) = denied_connector(connector)? {
         return Some(Err(reason));
     }
@@ -1743,7 +1757,15 @@ fn source_time(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
 }
 
 fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
-    let pulls = match repo_pulls(vault, reference)? {
+    count_updated(repo_pulls(vault, reference)?, stamp)
+}
+
+/// The pull requests updated after `stamp`, or the reason of a failed read.
+fn count_updated(
+    pulls: Result<Vec<serde_json::Value>, String>,
+    stamp: &str,
+) -> Option<Result<usize, String>> {
+    let pulls = match pulls {
         Ok(pulls) => pulls,
         Err(error) => return Some(Err(error)),
     };
@@ -1756,6 +1778,50 @@ fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<us
         count += usize::from(updated > stamp);
     }
     Some(Ok(count))
+}
+
+/// `research.read` for a tracker, chat, doc or repo source saved as a link:
+/// Python puts the whole link where the key or name goes and reports what
+/// the service answers. None: a link whose path `ureq` rewrites.
+fn saved_url_since(
+    vault: &Context,
+    kind: &str,
+    reference: &str,
+    stamp: &str,
+) -> Option<Result<usize, String>> {
+    // A chat link goes into an encoded query. Elsewhere it is part of the
+    // path, where `ureq` resolves dot segments and ends it at the first `#`,
+    // and Python at the last.
+    let lower = reference.to_ascii_lowercase();
+    let rewritten = kind != "chat"
+        && (lower.contains("/.")
+            || lower.contains("%2e")
+            || lower.contains('\\')
+            || lower.matches('#').count() > 1);
+    if rewritten {
+        return None;
+    }
+    // `http.client` refuses a space in a path before it sends.
+    let unsent = (kind != "chat" && reference.contains(' '))
+        .then(|| format!("{kind} could not be read (InvalidURL)"));
+    if kind == "repo" {
+        let target = match repo_source_target(vault, reference)? {
+            Ok(target) => target,
+            Err(reason) => return Some(Err(reason)),
+        };
+        return match unsent {
+            Some(reason) => Some(Err(reason)),
+            None => count_updated(target.send(), stamp),
+        };
+    }
+    let target = match source_target(vault, kind, reference)? {
+        Ok(target) => target,
+        Err(reason) => return Some(Err(reason)),
+    };
+    if let Some(reason) = unsent {
+        return Some(Err(reason));
+    }
+    Some(target.read(Some(stamp))?.map(|reading| reading.changed))
 }
 
 fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
@@ -1833,7 +1899,9 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
                 ("unknown", format!("why: the agent reads {kind} sources itself (plugin agent_reads), so careerbrew never fetches them"))
             } else {
                 let when = || Some(format!("since {} UTC", stamp.get(..16)?.replace('T', " ")));
-                let read = if kind == "repo" {
+                let read = if reference.contains("://") {
+                    saved_url_since(&vault, kind, reference, stamp)?
+                } else if kind == "repo" {
                     repo_since(&vault, reference, stamp)?
                 } else {
                     project_network_read(&vault, kind, reference, Some(stamp))?

@@ -14096,7 +14096,7 @@ Four normal commands no longer hand over to Python.
 A link with non-ASCII text, a control character (tab, newline) or a bracketed host still goes to Python.
 `checkup` on a corporate machine prints the pull-only, cloud-sync and readiness rows.
 `work project check --since` reads a URL source with no plugin installed.
-A checked tracker, chat, doc or repo source saved as a URL still goes to Python.
+A checked tracker, chat, doc or repo source saved as a URL is served too (see [four hand-overs of a normal day](#four-hand-overs-of-a-normal-day-1835-2330)).
 `day send` with a task that holds an impact builds the saved day's update, which prints the impact.
 An `expected_impact` or `measured_impact` that is not a map of text, lists of text and nulls still goes to Python, before anything is written.
 So does `day send` with an impact in a home that sets `CAREERBREW_EXTRA_KNOWLEDGE` to a value other than `0`.
@@ -14204,3 +14204,20 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
+## Four hand-overs of a normal day (#1835, #2330)
+
+These four no longer hand over to Python:
+
+- `work claim take` and `release` with a resource the store refuses print Python's error; a name outside ASCII is claimed.
+- `work agent event --session` with a session that does not exist prints Python's error.
+- `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
+- `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
+
+A link whose path holds `/.`, `%2e`, a backslash or two `#` still goes to Python, because `ureq` would send another path.
+
+- **Hypothesis**: these 4 inputs need no Python and get the same answers, files and events. Before this change each exits 64.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_handover_1835d"`.
+- **Success**: 0 differences from Python in the recorded cases and 0 exit-64 answers.
+- **Pivot**: 1 difference after 2 fix rounds; then that row stays `port`.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

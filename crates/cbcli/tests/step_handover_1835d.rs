@@ -1,0 +1,250 @@
+//! Four hand-overs of #1835 that a normal day meets, served natively: `work
+//! claim take` with a resource the store refuses, `work agent event` for a
+//! session that does not exist, `work session ask` on a project with a quiet
+//! date, and `work project check --since` on a source saved as a link. Each
+//! case compares the native answer with Python's recorded one.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
+
+use common::{repo, strict, synthetic_index, with_env, Home, Setup};
+
+const NOW: &str = "2026-11-30T09:00:00";
+const PLAIN: (&str, &str) = (".plaintext", "");
+const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+
+const OPEN: &[&[&str]] = &[
+    &["work", "project", "add", "synth"],
+    &["work", "session", "open", "synth", "--id", "sess-1"],
+];
+
+fn home(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    let mut h = prepare_setup(&Setup { id, cli, files });
+    synthetic_index(&mut h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    h
+}
+
+fn same(h: &Home, args: &[&str], label: &str) {
+    assert_same(h, args, true, label);
+}
+
+#[test]
+fn a_claim_on_a_resource_the_store_refuses_matches_python() {
+    strict(NOW);
+    let h = home("h1835d-claim", OPEN, &[PLAIN, ZONE]);
+    let long = format!("file:{}", "a".repeat(200));
+    for resource in [
+        "file:a b",
+        "notes.md",
+        "mail:synthetic",
+        "file:",
+        "it's a \"file\"",
+        "  café notes  ",
+        "file:a\u{a0}b",
+        "file:a\nb",
+        long.as_str(),
+        "pr:a/b#01",
+        "pr:a/b#1 ",
+        "pr:../b#1",
+    ] {
+        same(
+            &h,
+            &["work", "claim", "take", resource, "--session", "sess-1"],
+            resource,
+        );
+    }
+    same(
+        &h,
+        &[
+            "work",
+            "claim",
+            "take",
+            "bad",
+            "--session",
+            "no one",
+            "--minutes",
+            "900",
+        ],
+        "the resource is read before the session and the minutes",
+    );
+    same(
+        &h,
+        &[
+            "work",
+            "claim",
+            "release",
+            "file:a b",
+            "--session",
+            "sess-1",
+        ],
+        "release of a bad resource",
+    );
+    // A name outside ASCII is one the store does accept.
+    let name = "file:r\u{e9}sum\u{e9}.md";
+    let take = ["work", "claim", "take", name, "--session", "sess-1"];
+    same(&h, &take, "a name outside ASCII");
+    same(&h, &take, "renewed");
+    same(
+        &h,
+        &["work", "claim", "release", name, "--session", "sess-1"],
+        "released",
+    );
+}
+
+#[test]
+fn an_agent_event_for_a_session_that_does_not_exist_matches_python() {
+    strict(NOW);
+    let h = home("h1835d-agent", OPEN, &[PLAIN, ZONE]);
+    let long = "n".repeat(70);
+    for session in [
+        "nobody",
+        "o'brien",
+        "ren\u{e9}e",
+        "a \\ \"b\"",
+        long.as_str(),
+    ] {
+        same(
+            &h,
+            &[
+                "work",
+                "agent",
+                "event",
+                "bot",
+                "did a step",
+                "--session",
+                session,
+            ],
+            session,
+        );
+    }
+    same(
+        &h,
+        &[
+            "work",
+            "agent",
+            "event",
+            "bad name!",
+            "caf\u{e9}",
+            "--session",
+            "nobody",
+        ],
+        "the session is read before the other words",
+    );
+    let empty = home("h1835d-agent-empty", &[], &[PLAIN, ZONE]);
+    same(
+        &empty,
+        &["work", "agent", "event", "bot", "x", "--session", "sess-1"],
+        "no saved session",
+    );
+}
+
+const fn projects(quiet: &'static str) -> (&'static str, &'static str) {
+    ("work/projects.yaml", quiet)
+}
+
+const SESSION: (&str, &str) = (
+    "work/sessions.json",
+    r#"{"claims": [], "sessions": [{"day": "2026-11-30", "ended": "", "id": "sess-1", "project": "synth", "started": "2026-11-30T08:00:00+00:00"}]}"#,
+);
+
+/// A running session asks while its project is quiet, on the return date,
+/// and after it.
+#[test]
+fn a_session_ask_with_a_saved_quiet_date_matches_python() {
+    strict(NOW);
+    const QUIET: &str = "projects:\n  synth: {quiet_until: '2026-12-01'}\n";
+    const COMPACT: &str = "projects:\n  synth: {quiet_until: '20261201'}\n";
+    const RETURN: &str = "projects:\n  synth: {quiet_until: '2026-11-30'}\n";
+    const PAST: &str = "projects:\n  synth: {quiet_until: '2026-11-02'}\n";
+    let ask: &[&str] = &[
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Which synthetic option?",
+        "--recheck",
+        "https://example.com/decision",
+    ];
+    for (id, quiet) in [("h1835d-ask-quiet", QUIET), ("h1835d-ask-compact", COMPACT)] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ZONE, projects(quiet), SESSION]));
+        let h = home(id, &[], files);
+        same(&h, ask, "a quiet project");
+        same(
+            &h,
+            &["work", "session", "ask", "synth", "   "],
+            "quiet is checked before the question",
+        );
+    }
+    for (id, quiet) in [("h1835d-ask-return", RETURN), ("h1835d-ask-past", PAST)] {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ZONE, projects(quiet), SESSION]));
+        let h = home(id, &[], files);
+        same(&h, ask, "asked from the return date on");
+    }
+}
+
+const LINKS: (&str, &str) = (
+    "work/projects.yaml",
+    r#"projects:
+  alpha:
+    sources:
+      - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/SYN-1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: chat, ref: 'https://synthetic.slack.com/messages/C0SYNTH', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://docs.google.com/document/u/0/synthetic#heading=h.1', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/synthetic', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: doc, ref: 'https://example.com/shared/plan?tab=1', checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+);
+const CONNECTORS: (&str, &str) = (
+    "work/connectors.yaml",
+    "connectors:\n\
+     - {kind: jira, base_url: 'https://synthetic.atlassian.net', email: 'someone@example.com', token: 'env:CB_SYNTHETIC_TOKEN'}\n\
+     - {kind: slack, token: 'env:CB_SYNTHETIC_TOKEN'}\n\
+     - {kind: gdocs, token: 'env:CB_SYNTHETIC_TOKEN'}\n\
+     - {kind: github, token: 'env:CB_SYNTHETIC_TOKEN'}\n",
+);
+const SINCE: [&str; 5] = ["work", "project", "check", "alpha", "--since"];
+
+#[test]
+fn project_check_since_a_source_saved_as_a_link_matches_python() {
+    strict(NOW);
+    let none = home("h1835d-since-none", &[], &[PLAIN, ZONE, LINKS]);
+    same(&none, &SINCE, "no connector");
+
+    let mut answered = home("h1835d-since-read", &[], &[PLAIN, ZONE, LINKS, CONNECTORS]);
+    with_env(&mut answered, "CB_SYNTHETIC_TOKEN", "synthetic");
+    with_env(
+        &mut answered,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo()
+            .join("tests/fixtures/handover-1835d")
+            .to_str()
+            .unwrap(),
+    );
+    same(&answered, &SINCE, "each service answers");
+
+    // `http.client` refuses the space before it sends, so this stays offline.
+    const SPACED: (&str, &str) = (
+        "work/projects.yaml",
+        r#"projects:
+  alpha:
+    sources:
+      - {kind: tracker, ref: 'https://synthetic.atlassian.net/issues/SYN 1', checked_at: '2026-11-18T12:00:00+00:00'}
+      - {kind: repo, ref: 'https://git.example.org/demo/syn thetic', checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+    );
+    let mut spaced = home(
+        "h1835d-since-space",
+        &[],
+        &[PLAIN, ZONE, SPACED, CONNECTORS],
+    );
+    with_env(&mut spaced, "CB_SYNTHETIC_TOKEN", "synthetic");
+    same(&spaced, &SINCE, "a link with a space");
+}
