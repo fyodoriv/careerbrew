@@ -104,7 +104,7 @@ fn a_receipt_binds_only_its_edit_and_a_manual_record_replaces_it() {
         .any(|row| {
             row["event"] == "day.source.error"
                 && row["source_kind"] == "pm-receipt"
-                && row["error"] == "InvalidReceipt"
+                && row["error"] == "invalidreceipt"
                 && row["story"] == "us-59"
         }));
 }
@@ -181,8 +181,17 @@ fn edits_of_one_sent_day_do_not_count_as_two_days() {
         pm_learn::remember(&home.data, day, DRAFT, DRAFT).unwrap();
     }
     pm_learn::save_sent(&home.data, DAY, DRAFT, None, &ProsePromises).unwrap();
-    assert!(!pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap());
-    assert!(!home.data.join(pm_learn::HISTORY).exists());
+    let history = home.data.join(pm_learn::HISTORY);
+    pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap();
+    let before = fs::metadata(&history)
+        .ok()
+        .map(|file| file.modified().unwrap());
+    pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap();
+    let after = fs::metadata(&history)
+        .ok()
+        .map(|file| file.modified().unwrap());
+    assert_eq!(after, before);
+    assert!(!history.exists());
     for body in [SENT, EDIT] {
         pm_learn::save_sent(&home.data, DAY, body, None, &ProsePromises).unwrap();
         assert!(pm_learn::learn_sent(&home.data, DAY, &ProsePromises).unwrap());

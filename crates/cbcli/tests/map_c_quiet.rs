@@ -28,8 +28,11 @@ fn reopening_a_quiet_project_reuses_the_handoff_on_its_return() {
             )
         };
         assert_eq!(quiet("2026-10-23").0, 0);
+        let before = home.read("work/projects.yaml");
         let (code, out, err) = quiet("2026-02-30");
-        assert!(code != 0 && code != 64, "{out}{err}");
+        assert_eq!(code, 2, "{out}{err}");
+        assert!(out.contains("quiet until must be a date"), "{out}{err}");
+        assert_eq!(home.read("work/projects.yaml"), before);
         let listed = |now| home.ok(now, &["work", "project", "list"]);
         assert!(listed(TODAY).contains("quiet until 2026-10-23"));
         assert!(!listed(RETURN).contains("quiet until"));
@@ -133,14 +136,14 @@ fn a_held_project_ask_returns_once_without_hiding_its_shared_thread() {
     );
     let events = ["invoice export", "unrelated"].iter().enumerate().map(|(i, title)| {
         json!({"id":format!("slack:C1:{}.0", i+1), "at":format!("2026-10-21T09:3{i}:00Z"),
-            "title":title,"source":"slack","kind":"dm","actor":"other","to_me":true,"thread":"shared"}).to_string()
+            "title":title,"source":"slack","kind":"dm","actor":"other","to_me":true,"triage":"act","thread":"shared"}).to_string()
     }).collect::<Vec<_>>().join("\n");
     home.write("work/feed/events.jsonl", &format!("{events}\n"));
     let alert = |now| {
         let (code, out, err) = home.run_with(now, &env, &["notify", "check", "--wait"]);
         assert_eq!(code, 0, "{out}{err}");
         fs::read_to_string(home.base.join("alerts"))
-            .unwrap()
+            .unwrap_or_else(|error| panic!("{error}: {out}{err}"))
             .lines()
             .count()
     };
@@ -195,7 +198,7 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
         let ask = |channel: &str, title: &str| {
             json!({
                 "id":format!("slack:{channel}:1.0"), "at":"2026-10-21T09:30:00Z",
-                "title":title, "source":"slack","kind":"dm","actor":"other","to_me":true,
+                "title":title, "source":"slack","kind":"dm","actor":"other","to_me":true,"triage":"act",
                 "thread":channel,
             })
         };
@@ -204,8 +207,8 @@ fn a_popup_reservation_rechecks_the_project_at_delivery() {
             rows += &format!("{}\n", ask("C2", "unrelated ask"));
         }
         home.write("work/feed/events.jsonl", &rows);
-        let (_, popup) = notify::process(&home.data, None).unwrap();
-        let popup = popup.expect("open invitation");
+        let (stats, popup) = notify::process(&home.data, None).unwrap();
+        let popup = popup.unwrap_or_else(|| panic!("{mode}: {stats}"));
         let id = popup["id"].as_str().unwrap();
         let quiet = || {
             home.ok(
