@@ -357,6 +357,7 @@ __pycache__/
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_hand_over_writes.rs
+!/crates/cbcli/tests/focus_saved_shapes.rs
 !/crates/cbcli/tests/step_web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
 !/crates/cbcli/tests/step_web_view_inputs.rs
@@ -786,6 +787,7 @@ __pycache__/
 !/crates/exercises/src/harness.txt
 !/crates/cbcli/registry/agent-web-mirrors.txt
 !/crates/cbcli/tests/checkout_without_src.rs
+!/crates/cbcli/tests/seal_linked_notes.rs
 !/crates/cbcli/tests/seal_sync_notes.rs
 # The ready program (#2251)
 !/crates/cbcli/tests/ready_program.rs
