@@ -396,7 +396,19 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
     ) -> Result<Vec<u8>> {
-        self.post(url, headers, text, allowed, own_proxy)
+        self.post(url, headers, text, allowed, own_proxy, false)
+    }
+
+    /// `post_text` for the telemetry collector the owner names. Python sends
+    /// to it over plain HTTP too, once the host policy allows the host.
+    pub fn post_collector(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        text: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<Vec<u8>> {
+        self.post(url, headers, text, allowed, own_proxy, true)
     }
 
     /// A live POST whose reply is an event stream that may close without its
@@ -462,7 +474,14 @@ impl Transport {
         body: &Value,
         allowed: Option<&[String]>,
     ) -> Result<Value> {
-        let data = self.post(url, headers, &body.to_string(), allowed, urllib_proxy)?;
+        let data = self.post(
+            url,
+            headers,
+            &body.to_string(),
+            allowed,
+            urllib_proxy,
+            false,
+        )?;
         Ok(serde_json::from_slice(&data)?)
     }
 
@@ -473,6 +492,7 @@ impl Transport {
         text: &str,
         allowed: Option<&[String]>,
         rule: ProxyRule,
+        plain_http: bool,
     ) -> Result<Vec<u8>> {
         match self {
             Self::Recorded(root) => http::posted(root, url, allowed),
@@ -490,7 +510,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    false,
+                    plain_http,
                     rule,
                     false,
                 )?;
@@ -1605,10 +1625,11 @@ fn request(
         if public.is_none()
             && !plain_http
             && parsed.scheme != "https"
-            && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+            && !matches!(http::policy_host(host), "127.0.0.1" | "localhost" | "::1")
         {
             return Err(SourceError::connector(format!(
-                "plain HTTP is refused, so {host} was not read (fix: use an https address)"
+                "plain HTTP is refused, so {} was not read (fix: use an https address)",
+                http::policy_host(host)
             )));
         }
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);

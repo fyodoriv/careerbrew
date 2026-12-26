@@ -562,6 +562,27 @@ fn a_synced_memory_source_is_read_into_the_project_and_stamped() {
     }
 }
 
+/// `tests/unit/test_memory_sync.py`: the memory file is its own notes file, so
+/// a refresh of the stale source must not copy a dated line into it again.
+#[test]
+fn a_stale_memory_source_is_not_copied_into_itself() {
+    const LATER: &str = "2026-10-30T09:00:00";
+    let text = "status: green\nShip the sample by 2026-11-01.\n";
+    let dir = tempfile::tempdir().unwrap();
+    let memory = outside(&dir, "billing.md", text);
+    let home = synced_home();
+    memory_project(&home, "billing", &memory);
+    checkup(&home, &["checkup"]);
+    let (code, out, err) = home.run(LATER, &["checkup"]);
+    assert!(code == 0 || code == 1, "{out}{err}");
+    assert!(out.contains("refreshed 1, proposed 0"), "{out}");
+    assert_eq!(std::fs::read_to_string(&memory).unwrap(), text);
+    let rows = sources(&home, "billing");
+    assert_eq!(rows[0]["status"], "green", "{rows:?}");
+    let stamp = rows[0]["checked_at"].as_str().unwrap_or_default();
+    assert!(stamp.starts_with("2026-10-30"), "{rows:?}");
+}
+
 /// One sync reads both files, so the second source is skipped.
 #[test]
 fn two_synced_memory_sources_are_one_refresh() {

@@ -3810,7 +3810,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// reads the profile and the terms file only to redact (`say`).
 /// A file or folder that a promotion replan writes. Python reads and writes
 /// through a link there (#2274).
-fn linked_output(rel: &str) -> bool {
+pub(super) fn linked_output(rel: &str) -> bool {
     matches!(
         rel,
         "out"
@@ -3820,6 +3820,10 @@ fn linked_output(rel: &str) -> bool {
             | ".metrics.jsonl.lock"
             | "goals.yaml"
             | "work/evidence.jsonl"
+            | "work/.evidence.jsonl.lock"
+            | "changes/snapshot.json"
+            | "changes/events.jsonl"
+            | "changes/.events.jsonl.lock"
     ) || rel.starts_with("out/promo-")
         || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
 }
@@ -3856,6 +3860,9 @@ fn planner_home(
             || rel == "sensitive-terms.txt"
             // No plan reads the saved standup.
             || rel == "work/standup.json"
+            // `machine set` writes it at install. The planner takes only the role from
+            // it, so a damaged file still refuses, as Python fails on it (#2251).
+            || (rel == "machine.yaml" && readable_mapping(root, &rel))
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -3868,6 +3875,12 @@ fn planner_home(
         }
     }
     Some(())
+}
+
+/// An empty file, or one mapping.
+fn readable_mapping(root: &Path, rel: &str) -> bool {
+    careerbrew_projects::read_yaml(root, rel, Value::Null)
+        .is_ok_and(|data| data.is_null() || data.is_object())
 }
 
 /// What both commands read before the day: the store, the local now and
@@ -4409,7 +4422,11 @@ pub(super) fn replace_plan(
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
-    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    // Python rebuilds a plan that it cannot read.
+    let saved = match store.read_json(path, Canon::Null, false) {
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
+        read => read.ok()?,
+    };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {
         Ok(())

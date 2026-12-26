@@ -78,12 +78,12 @@ fn the_eval_commands_answer_as_python() {
     }
 }
 
-/// Python reads a note itself, so the program must leave stdin unread when it
-/// hands over. Only macOS shares a redirected file's offset with
-/// `/dev/stdin`, so on Linux the file half cannot fail.
+/// Python reads a pipe itself, so the program must leave it unread when it
+/// hands over. A redirected file is served, and must be read once: macOS
+/// shares its offset with `/dev/stdin`, so only there can a second read fail.
 #[test]
-fn a_note_on_stdin_with_saved_rows_stays_unread() {
-    use std::io::{Read, Seek, Write};
+fn a_note_on_stdin_with_saved_rows_is_read_at_most_once() {
+    use std::io::{Read, Write};
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir_all(data.join("work")).unwrap();
@@ -92,7 +92,7 @@ fn a_note_on_stdin_with_saved_rows_stays_unread() {
     let (mut reader, mut writer) = std::io::pipe().unwrap();
     writer.write_all(b"[]\n").unwrap();
     drop(writer);
-    let hand_over = |stdin: std::process::Stdio| {
+    let run = |stdin: std::process::Stdio| {
         let output = std::process::Command::new(BIN)
             .args(["work", "standup", "--extra", "/dev/stdin"])
             .env_clear()
@@ -106,16 +106,16 @@ fn a_note_on_stdin_with_saved_rows_stays_unread() {
             .stdin(stdin)
             .output()
             .unwrap();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(64), "{stderr}");
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.code(), stderr)
     };
-    hand_over(reader.try_clone().unwrap().into());
+    let (code, stderr) = run(reader.try_clone().unwrap().into());
+    assert_eq!(code, Some(64), "{stderr}");
     let mut left = String::new();
     reader.read_to_string(&mut left).unwrap();
     assert_eq!(left, "[]\n");
     let note = dir.path().join("note.json");
     std::fs::write(&note, "[]\n").unwrap();
-    let mut file = std::fs::File::open(note).unwrap();
-    hand_over(file.try_clone().unwrap().into());
-    assert_eq!(file.stream_position().unwrap(), 0);
+    let (code, stderr) = run(std::fs::File::open(note).unwrap().into());
+    assert_eq!(code, Some(0), "{stderr}");
 }

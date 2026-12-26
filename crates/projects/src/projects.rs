@@ -73,6 +73,14 @@ pub fn load(root: &Path) -> Result<Value> {
 /// `load` for a writer. As Python's `or {}`, a false value such as `[]`, `0`
 /// or `''` holds no project.
 pub(crate) fn load_for_write(root: &Path) -> Result<Value> {
+    // A file that is a list or a bare value holds no mapping: Python stops there too.
+    let data = read_yaml(root, "work/projects.yaml", Value::Null)?;
+    if crate::truthy(Some(&data)) && !data.is_object() {
+        return Err(ProjectError::new(
+            "AttributeError",
+            "work/projects.yaml does not hold a list of projects",
+        ));
+    }
     let every = load(root)?;
     Ok(if crate::truthy(Some(&every)) {
         every
