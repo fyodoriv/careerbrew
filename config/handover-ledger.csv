@@ -170,14 +170,20 @@ day.watch;POST /api/watch/on,A work turn that writes the weekly numbers file whe
 day.watch;POST /api/watch/on,"A watcher turn on an edited settings file: empty, one line, or with keys no turn reads",crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,done,#2138
 day.watch;POST /api/watch/on,A watcher turn with a setting that no native turn reads yet,crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with pop-ups about single events turned on (notify_events),crates/cbcli/src/steps/watch_loop.rs::daily_setting,normal,port,#1835
-day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with a configured connector,crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
+day.watch;POST /api/watch/on,A watcher turn with your own github connector whose settings are text,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with signal resets,crates/day/src/inbox.rs::signal_resets,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work feed could make an inbox proposal, even one Python would not make (a rule you have, a personal or answered ask), or whose inbox holds one",crates/cbcli/src/steps/rust13_watch.rs::feed_rules,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn with a project file,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn that has new evidence of today or a marked feed event to keep,crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1835
 day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
+day.watch;POST /api/watch/on,"A watcher turn whose work evidence holds a row with no title or time, as a plugin command can write it, other than a note with no title or weekly numbers over rows that all lack a time",crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 day.watch;POST /api/watch/on,A watcher turn on a broken kept work record,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
 day.watch;POST /api/watch/on,"A watcher turn on a broken saved file: a result row or feed original with no id, a result title or task id that is not text, task links that are not a list of links, a mail check time or day plan of another shape, or a long_term in goals.yaml that is not a list of maps (an empty line too)",crates/cbcli/src/steps/watch_loop.rs::read_as_python,state,port,#2083
+day.watch;POST /api/watch/on,A watcher turn in a home with no work whose feed or evidence file is empty,crates/cbcli/src/steps/watch_loop.rs::native_turn,state,port,#1835
+day.watch;POST /api/watch/on,A day watch once in a home with no work that keeps a feed or evidence row,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,state,port,#1835
+day.watch;POST /api/watch/on,A watcher turn that rebuilds the log or inbox beside a kept note with no title,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
+day.watch;POST /api/watch/on,A watcher turn with weekly numbers due and no kept evidence row with a time,crates/cbcli/src/steps/watch_loop.rs::records_read,state,port,#1835
 day.watch;POST /api/watch/on,A watcher turn in a home with no work that has a marked feed event of today,crates/cbcli/src/steps/watch_loop.rs::prepare_cycle,normal,done,#1835
 day.watch,`day watch once` after a work note in a home that `init` just made,crates/cbcli/src/steps/watch_loop.rs::native_turn,normal,port,#1835
 day.watch;POST /api/watch/on,A watcher turn with a proposed task an agent added,crates/cbcli/src/steps/rust13_watch.rs::plan,normal,done,#2057
@@ -271,6 +277,7 @@ notify.list;notify.status;notify.check,Notification settings or queue output out
 open;notify.open;serve,"Expired server state, occupied port or missing interpreter when starting the web app",crates/cbcli/src/steps/rust28a.rs::start_url;crates/cbcli/src/steps/rust28a.rs::checkout_python,state,done,#1939
 open;notify.open;serve,"Python server selection, saved report pages or browser launches outside the native view starter",crates/cbcli/src/steps/rust28a.rs::run;crates/cbcli/src/steps/rust28a.rs::start_url,normal,done,#1939
 open;start;changes,Changed cached source set or plan requiring refresh before the next view,crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
+start,"A start whose refresh replans a promotion in a home with a linked changes or prep folder",crates/cbcli/src/steps/rust28c.rs::prepare_save,state,port,#1835
 ops.run;ops.mode;ops.install;ops.status,Career-ops command execution and configuration outside the native adapter,crates/cbcli/src/steps/rust19ops.rs::run,normal,done,#1938
 ops.mode;ops.install,"The .career-ops-data marker in the career-ops checkout is a link or a folder, so remove it and run careerbrew ops install.",crates/cbcli/src/steps/rust19ops.rs::dispatch,state,refuse,
 ops.run;ops.mode;ops.install;ops.status,"CAREERBREW_CAREER_OPS_DIR is not a plain absolute path, so set it to the full folder path without a trailing slash.",crates/cbcli/src/steps/rust19ops.rs::checkout,state,refuse,
@@ -323,7 +330,8 @@ secret.set,Interactive secret prompt,crates/cbcli/src/steps/rust04.rs::secret_se
 settings.team,Supported team settings outside native layer reader,crates/cbcli/src/steps/rust07.rs::select_team,normal,done,#1903
 settings.team,"The settings or plugin lock cannot be read, so restore the affected file and its key before selecting a team.",crates/cbcli/src/steps/rust07.rs::select_team,state,refuse,
 config.show;settings.team,An installed plugin team file that the Rust YAML reader cannot read (merge keys or a syntax error).,crates/cbcli/src/steps/rust05.rs::broken_plugin,state,done,#2337
-config.show;settings.team,An installed plugin team file that the Rust YAML reader refuses: PyYAML may read it (a tag or a nested null key or two merge keys or a closing bracket left of the indent of its key) or refuse it too (a collection key inside a value).,crates/cbcli/src/steps/rust05.rs::broken_plugin,state,port,#2381
+config.show;settings.team,An installed plugin team file that the Rust YAML reader refuses: PyYAML may read it (a tag or a nested null key or two merge keys or a closing bracket left of the indent of its key) or refuse it too (a collection key inside a value).,crates/cbcli/src/steps/rust05.rs::broken_plugin,state,done,#2381
+config.show;settings.team,"The plugin's team settings file uses a YAML form that careerbrew does not read, so write plain YAML text there or remove the plugin with careerbrew plugin remove.",crates/cbcli/src/steps/rust05.rs::broken_plugin,rare,refuse,
 config.show;config.set;config.unset;telemetry.off;data.show;data.set;settings.team;sync.import;sync.export,"Read or change supported home-relative files and structured settings, including profile forms and custom team or ladder resources outside the native readers.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::editable_settings;crates/cbcli/src/steps/unowned.rs::data_show;crates/cbcli/src/steps/unowned.rs::data_set;crates/cbcli/src/steps/rust07.rs::select_team;crates/cbcli/src/steps/rust06.rs::import;crates/cbcli/src/steps/rust06.rs::export,normal,done,#1921
 data.set,"The profile uses anchors or a multiline value for an identity field, so change it with careerbrew data edit profile.yaml.",crates/cbcli/src/steps/unowned.rs::profile_update,rare,refuse,
 sync.import,"A ladder points outside its data or plugin folder, so place its file inside that folder before importing.",crates/cbcli/src/steps/machine_facts.rs::ladders,state,refuse,
@@ -613,7 +621,8 @@ POST /api/goals,"This is a work machine, so job-hunt goals are not saved here; s
 POST /api/goals,"A goal, calendar, project or settings file cannot be read, so fix that file and save the goal again.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/goals,"An extra knowledge folder, another data folder or a linked work or day folder is set, so remove it and start the web app again.",crates/web/src/goals_act.rs::post,state,refuse,
 cards.next;cards.grade;cards.add;cards.stats;cards.unsuspend;cards.explain-queue;library.list;library.show;drill.list;drill.next;cards.review,"A card, deck, library or drill file has a value of the wrong type, so fix that file and run the command again.",crates/cbcli/src/steps/rust20.rs::run,rare,refuse,
-cards.publish,"The cards file, a saved card file or the application log cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,refuse,
+cards.publish,"The cards file, a saved card file or the application log cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,done,#2088
+cards.publish,"The cards file or a saved card file cannot be read as expected, so fix that file and publish again.",crates/cbcli/src/steps/rust24.rs::run,rare,refuse,
 cards.publish,"This is a work machine, or the public deck is inside the data folder, so publish cards on your personal machine with the deck in the checkout.",crates/cbcli/src/steps/rust24.rs::run,state,refuse,
 drill.answer;drill.speak;drill.session,"A drill record, rubric or setting has a shape the app never writes, so fix that file and run the drill again.",crates/cbcli/src/steps/rust21.rs::run,rare,refuse,
 drill.answer;drill.speak;drill.session,"Drill grading reads only this checkout and data folder and a full audio path, so run careerbrew from its own folder and give the full path.",crates/cbcli/src/steps/rust21.rs::run,state,refuse,
@@ -677,7 +686,7 @@ indie.dashboard,"The proxy settings cannot be used, so set HTTPS_PROXY to an htt
 work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
-work.standup,"No standup rows are saved yet, so pass your rows with --rows before the other inputs.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
+work.standup,"No standup rows are saved yet, so pass your rows with --rows before the other inputs.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,done,#2440
 day.next;day.plan,Plan the day in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan;crates/cbcli/src/steps/rust16.rs::planner_home,normal,done,#1995
 day.history,Read the work history in a home in daily use (census home used).,crates/cbcli/src/steps/rust16.rs::history;crates/cbcli/src/steps/rust16.rs::history_home_ok,normal,done,#1995
 work.focus;day.pm-grade;day.send,Show the focus page or grade and send the update in a home in daily use (census home used).,crates/cbcli/src/steps/rust28c.rs::run,normal,done,#1995
@@ -705,7 +714,8 @@ day.inbox,"List legacy proposals with saved task IDs outside t followed by ASCII
 day.inbox,"List legacy proposals whose saved task IDs are distinct one-line text outside t followed by ASCII digits, while hiding those IDs and proposal text from agents without a business-read grant.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,done,#2088
 day.inbox,"List legacy proposals whose saved task ID is a number, decimal, boolean or null, repeats another ID or, with a business-read grant, holds a line break.",crates/cbcli/src/steps/rust13.rs::day_inbox,state,port,#2088
 day.log,"The level in force is not a level of the ladder, which `careerbrew config set target_level` can write, so Python writes the log with no quarter line.",crates/cbcli/src/steps/rust28c.rs::log_level_ok,state,done,#1995
-day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::day_locks_open,state,port,#1995
+day.end;day.log,"A lock file of the day cannot be opened, so Python reports it before the first write.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,done,#2454
+day.end,"A lock file of the day is a folder or cannot be opened, so make the file that the message names readable and writable or delete it, and end the day again.",crates/cbcli/src/steps/rust28c.rs::blocked_day_lock,state,refuse,
 indie.run,Start the indie day in a home in daily use (census home used).,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1995
 signals,Show the signals in a home in daily use (census home used).,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1995
 start,Start the app in a home in daily use (census home used).,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust28a_start.rs::start_settings;crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#1995
@@ -719,9 +729,11 @@ checkup,A source reference that the refresh repairs or trims.,crates/cbcli/src/s
 draft.fit,Fit a draft to its thread in a home in daily use (census home used).,crates/cbcli/src/steps/rust10.rs::draft_fit,normal,done,#1995
 learn.list,List the learn projects in a home in daily use (census home used).,crates/cbcli/src/steps/rust12.rs::list,normal,done,#1995
 learn.list,A project deck in the home that is damaged or has a shape that the app does not write.,crates/cbcli/src/steps/rust12.rs::list,state,done,#1995
-learn.list,"error: learn/<project>/<file> <key or line and what is wrong> (fix: restore it from a good backup, or move learn/<project> aside).",crates/cbcli/src/steps/rust12.rs::list_stop,state,refuse,
-learn.list,"A number, null or empty mapping where a text or a list is usual (concept id or section, log concept, mode or result, retest kind, concepts, retests, retest_log, cards, card id), or a level this app does not know.",crates/cbcli/src/steps/rust12.rs::list_stop,state,port,#2380
-learn.list,"A second card deck, sources as a text or a mapping, or a project folder whose name is not its short form.",crates/cbcli/src/steps/rust12.rs::list_stop,state,port,#2380
+learn.list,"error: learn/<project>/<file> <key or line and what is wrong> (fix: restore it from a good backup, or move learn/<project> aside).",crates/cbcli/src/steps/rust12.rs::list_line,state,refuse,
+learn.list,"A number, null or empty mapping where a text or a list is usual (concept id or section, log concept, mode or result, retest kind, concepts, retests, retest_log, cards, card id).",crates/cbcli/src/steps/rust12.rs::list_line,state,done,#2380
+learn.list,"A second card deck, sources as a text or a mapping, or a project folder whose name is not its short form.",crates/cbcli/src/steps/rust12.rs::list_line,state,done,#2380
+learn.list,"A number, null or empty mapping where a text or a list is usual (concept id or section, log concept, mode or result, retest kind, concepts, retests, retest_log, cards, card id), or a level this app does not know.",crates/cbcli/src/steps/rust12.rs::list_line,state,done,#2380
+learn.list,"A log level that Python reads and is missing or not known, or a card id that is a list, a mapping or a date.",crates/cbcli/src/steps/rust12.rs::list_line,state,port,#2380
 learn.list,"A YAML file this app cannot parse (such as a merge key), or NaN, Infinity or a lone surrogate in a JSON file or on a line.",crates/cbcli/src/steps/rust12.rs::load,state,port,#2380
 learn.list,"A learn project file that is a folder, is not UTF-8 text or valid JSON, or holds the wrong top-level type.",crates/cbcli/src/steps/rust12.rs::refuse_damaged,state,done,#1995
 work.feed.transcript,Read a transcript into the feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust13.rs::feed_transcript,normal,done,#1995
@@ -729,8 +741,10 @@ work.feed.transcript,A saved feed input or a transcript that is damaged or has a
 work.feed.transcript,"error: <file> <key or line and what is wrong> (fix: correct it, or restore it from a good backup).",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,refuse,
 work.feed.transcript,"A transcript line or tool reply that Python may read and this app cannot: NaN, Infinity, 1e400, a lone surrogate, a list or mapping as the type of a content block, or a line time or reply number of 9.2e18 or more.",crates/cbcli/src/steps/rust13.rs::line_reads,state,port,#2380
 work.feed.transcript,"A roster with a bool or decimal teammate or team as a mapping, feed_tool_sources as a mapping, feed_keep_days that is not a whole number from 1 to 365, or a YAML file this app cannot parse.",crates/cbcli/src/steps/rust13.rs::transcript_stop,state,port,#2380
-work.feed.transcript,"A damaged work/memory-sync.json, or a damaged saved feed file in a run with --since.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,port,#2380
+work.feed.transcript,"A damaged work/memory-sync.json, or a damaged saved feed file in a run with --since.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,done,#2380
+work.feed.transcript,"A damaged work/memory-sync.json, or a damaged saved feed file or transcript line in a run with --since.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,port,#2380
 work.feed.transcript,"A settings.yaml, or a work/team.yaml beside feed items, that is a folder, is not UTF-8 text or does not hold a mapping.",crates/cbcli/src/steps/rust13.rs::feed_transcript,state,done,#1995
+work.feed.transcript,"A damaged work/team.yaml: a folder, not UTF-8 text, no mapping or a shape the app does not write.",crates/cbcli/src/steps/rust13.rs::team_reads,state,port,#2380
 work.live.status,Show the live feed in a home in daily use (census home used).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#1995
 work.live.status,Show the live feed in a home that holds a saved live cycle (work/feed/direct-cycle.json).,crates/cbcli/src/steps/rust14.rs::live_status,normal,done,#2070
 GET /api/jobs/search,Read a saved job-switch date that is a number or has a compact or week form.,crates/career/src/center_switch.rs::day_of,state,done,#1835
@@ -773,14 +787,16 @@ changes,"A source page to fetch needs a proxy that the Rust client cannot use, s
 changes,"A page change rebuilds the job strategy in a home with a plugin, whose company files the Rust strategy does not read",crates/cbcli/src/steps/rust25.rs::ready_to_fetch,state,done,#2274
 changes,"A promotion replan in a home the native planner cannot read, such as an unknown file or evidence times without a zone",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
 changes,"A promotion replan with a linked output file or a saved day file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1995
-changes,"A promotion replan with a linked changes or prep folder or prep/stale.json, a dangling or wrong-kind output link, or a saved goals, projects, evidence or day plan file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1995
+changes,"A promotion replan with a linked changes or prep folder or prep/stale.json, a dangling or wrong-kind output link, or a saved goals, projects, evidence or day plan file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1995
+changes,"A promotion replan with a broken or wrong-kind output link, or a saved goals, projects, evidence or day plan file in a shape the app does not write",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1995
 changes,"A promotion replan reads an evidence time without a time zone or a metrics row that is not a map, so repair that row with careerbrew data edit and run the command again.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A promotion replan with a model route, ladder name or plugin file outside the native checks",crates/cbcli/src/steps/rust25.rs::prepare_replan,normal,done,#1835
 changes,"A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes;work.promo,"A promotion replan or work promo with a ladder that writes window_months, expect or effort as text",crates/cbcli/src/steps/rust25.rs::document_ladder,state,done,#1835
 changes,"A promotion replan with a ladder name that holds a slash, or a ladder text field written as a list or a decimal number",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
-changes,"A promotion replan with a ladder name that holds a slash, or a ladder field in another form that the native checks refuse",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
+changes,"A promotion replan with a ladder name that holds a slash, or a ladder field in another form that the native checks refuse",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
+changes,"A promotion replan with a ladder or level name that holds a .. part, or a ladder field in another form: a decimal id, a text field that is an empty list or mapping or 0.0, a mapping of two or more keys with one that is no text, an unquoted date or a number that is not finite",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,port,#1835
 changes,"A promotion replan whose ladder or level name holds spaces or brackets",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,done,#1835
 changes,"A saved change snapshot, ladder, plugin or plan file is damaged, so repair it and run the command again.",crates/cbcli/src/steps/rust25.rs::changes,rare,refuse,
 settings.team;config.show,An installed plugin's team settings file turns invalid after install,crates/setup/src/team_settings.rs::layers;crates/cbcli/src/steps/rust07.rs::select_team,state,done,#2206
@@ -798,8 +814,10 @@ day.run,"A work step holds a bad field, or steps wait for each other or for one 
 day.check;day.update,"Read a valid cycle, watch, review_ask_cycle or operatorTurn field, or both spellings of an aliased field, in settings work steps.",crates/cbcli/src/steps/rust15.rs::work_step_ok,normal,done,#2346
 day.check;day.update,"A settings work step has an unknown key, a missing or non-text step name, or a field with the wrong type, so check work_steps in settings.yaml.",crates/cbcli/src/steps/rust15.rs::work_step_ok,rare,refuse,
 day.check;day.update,"An installed plugin has an invalid work step, so correct its manifest or reinstall the plugin with the repaired declaration.",crates/cbcli/src/steps/rust15.rs::plan_result,state,refuse,
-day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
+day.update,"The --handled value holds a space, has nothing after its colon or is longer than 200 characters, so pass at most 200 characters with no spaces after checkout: or pr:.",crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2440
 day.update,"The --handled value is not checkout:<path> or pr:<repo>#<number>, so pass one of these two forms.",crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2088
+day.update,"The --handled value ends with a line break, so pass it without the line break.",crates/cbcli/src/steps/rust15.rs::day_update,rare,refuse,
+day.update,"A --handled value is not checkout:<path> or pr:<repo>#<number> with no spaces.",crates/cbcli/src/steps/rust15.rs::day_update,normal,done,#2440
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a later start or `day watch once` next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
 start;day.watch,"A later start of a day with no tasks next to a kept work record, or a first `day watch once` of a day with no tasks next to a project file.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
 start,"A later start of a day next to a project file, with its log saved and no new result.",crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust29f_refresh.rs::plan,normal,done,#1835
@@ -815,7 +833,8 @@ day.send,"A task has an expected_impact or measured_impact that the day report c
 checkup,Run the checkup on a corporate machine,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,done,#2171
 work.project.check,Run check --since with a URL source and no plugin installed,crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#2171
 work.project.check,"Run check --since on a checked tracker, chat, doc or repo source saved as a URL",crates/cbcli/src/steps/rust24.rs::project_since,normal,done,#1835
-work.project.check,"Run check --since on a source saved as a link with a /. or %2e path, a backslash, two #, non-ASCII text, a character the sender encodes, a user name or an unusual host, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
+work.project.check,"Run check --since on a source saved as a link with a /. or %2e path, a backslash, two #, non-ASCII text, a character the sender encodes, a user name or an unusual host, or a repository link with a #",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,done,#1835
+work.project.check,"Run check --since on a source saved as a link with a . or .. path part, a backslash, two #, a character the sender encodes, a user name, a control character, a host outside ASCII or otherwise unusual or a repository link with a #, or with an alias --ref while a saved ref is outside printable ASCII",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,port,#1835
 work.project.check,"Run check --since, with no --ref or the exact saved ref, on a source saved as a link with letters outside ASCII after the host, or a path part that only starts with a dot",crates/cbcli/src/steps/rust24.rs::saved_url_since,normal,done,#1835
 day.send,"A task holds an expected or measured impact, with or without --yes",crates/cbcli/src/steps/rust28c.rs::run,normal,done,#2171
 day.watch;POST /api/watch/on,"A watcher turn with kept feed events, a connector or project file, or a saved notification file",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,done,#1835
@@ -865,7 +884,13 @@ start,"A start in a home whose settings hold `run_pages`; with `false` Python pr
 start,"A start with `run_pages` off whose watcher or web app cannot start, or whose getting started, inbox or stale source list cannot be read, so Python prints the steps.",crates/cbcli/src/steps/rust28a_start.rs::text_lists,state,port,#1835
 start,"A start in a home whose settings hold `stt_command`, which only voice practice reads.",crates/cbcli/src/steps/rust28a_start.rs::start_settings,normal,port,#1995
 start;day.watch,"A start, or a watcher turn in a home with work, where every source is a local git repository.",crates/cbcli/src/steps/rust29f_evidence.rs::plan,normal,done,#1995
-start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,done,#1995
+start;day.watch,A watcher turn or start with a connector of another kind than github.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,normal,port,#1835
+start;day.watch,"A watcher turn or start with a plugin connector, or with a github connector whose settings are not text.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1835
+start;day.watch,A watcher turn or start with a gh or command source.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,A watcher turn or start with a git source with a relative or ~user path or odd authors.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,A home with a configured source and no work.,crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
+start;day.watch,"A github connector reply that is cut off, over 16 MiB, past 30 s in total or of another shape records one failed source, where Python may differ.",crates/cbcli/src/steps/rust29b_connectors.rs::as_urllib,state,done,#2520
 day.watch,A turn on a linked calendar writes organizer and recurrence facts to day results.,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch,A turn with feed notifications enabled preserves old notices and only updates web versions for new data.,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,port,#1835
 GET /api/week;GET /api/today,The planner encounters an older task with an invalid saved due date.,crates/web/src/plan_views.rs::load,state,done,#1995
@@ -909,7 +934,7 @@ changes,"A ladder gives a number id and a text id to competencies of equal prior
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 day.watch,"`day watch off`, `pause`, `resume` and `reload` from the command line, and their refusal of a folder in the loop file's place",crates/cbcli/src/steps/rust23.rs::day_watch,normal,port,#2345
-ops.coverage,"`ops coverage --checkout <folder>`, with or without `--write-lock`, which reads the features of a career-ops checkout",crates/cbcli/src/steps/rust19ops.rs::coverage,normal,port,#2355
+ops.coverage,"`ops coverage --checkout <folder>`, with or without `--write-lock`, which reads the features of a career-ops checkout",crates/cbcli/src/steps/rust19ops.rs::coverage,normal,done,#2355
 ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
 work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330
 day.run;day.start,"An installed company plugin is refused, so the corporate plan has to name the corporate-setup track",crates/cbcli/src/steps/rust15.rs::plan_plugins,state,done,#2353
@@ -924,8 +949,10 @@ day.run;day.update,"Python read a day status file that is no mapping as empty, a
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,done,#2399
 checkup,"A checkup or a reading refresh with a project name or kind outside printable ASCII, or a ref with a control character",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
-start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
+start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
+start,A start with a refresh in a used home with your own github connector whose settings are text,crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381
+work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened. Python prints the added line first, and then stops unless the value is empty, such as [] or false or 0.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,port,#2496
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,refuse,
@@ -933,9 +960,16 @@ day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/
 day.inbox,"The feed rules file is YAML that only Python reads, such as a merge key or a repeated key.",crates/cbcli/src/steps/rust13.rs::inbox_feed_rules,state,port,#1835
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,done,#2375
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113
+config,Bare config without the word show,crates/cbcli/src/lib.rs::serve,normal,done,#2440
+work.standup,"--talk, --extra or --proof read from a file before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
+connect,A literal token value passed as --ref,crates/cbcli/src/steps/rust28c_policy.rs::connect,normal,done,#2440
+plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
+work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
+plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,port,#2440
 work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
 work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
 day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
 work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#2456
+start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488

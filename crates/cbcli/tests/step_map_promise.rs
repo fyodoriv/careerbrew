@@ -191,7 +191,7 @@ fn a_promise_lives_until_it_is_closed_and_bad_input_names_the_fix() {
 /// Python keeps the events of an import when the project file holds no
 /// mapping, logs a `work.promise` error and leaves the file as it is (#2261).
 #[test]
-fn an_unreadable_projects_file_keeps_the_events_and_logs_the_promise_error() {
+fn a_projects_file_that_holds_a_list_keeps_the_events_and_logs_the_promise_error() {
     let broken = "- a list\n";
     let home = port_home::Home::new(&[
         ("work/projects.yaml", broken),
