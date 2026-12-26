@@ -1477,7 +1477,10 @@ fn an_allowed_entry_with_other_characters_allows_its_host() {
 /// request or write.
 #[test]
 fn a_reading_refresh_of_a_host_outside_ascii_hands_over() {
-    let home = one_host("b\u{fc}cher.example", "https://docs.B\u{dc}cher.example/plan");
+    let home = one_host(
+        "b\u{fc}cher.example",
+        "https://docs.B\u{dc}cher.example/plan",
+    );
     let saved = home.read(LEDGER);
     let (code, out, err) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 64, "{out}{err}");
