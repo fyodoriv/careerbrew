@@ -640,7 +640,6 @@ struct Builder {
     docs: Vec<Canon>,
     error: Option<String>,
     strict_documents: bool,
-    merge_keys: bool,
     editing_settings: bool,
     settings_allow_float: bool,
     line: usize,
@@ -680,8 +679,7 @@ impl Builder {
             Some(Frame::Seq(_, items)) => items.push(value),
             Some(Frame::Map(_, pairs, key)) => match key.take() {
                 None => {
-                    // Null stands for an unquoted `<<` while merges are read.
-                    bad_key = collection || (self.merge_keys && value == Canon::Null);
+                    bad_key = collection;
                     *key = Some(value);
                 }
                 Some(k) => insert(pairs, k, value),
@@ -720,9 +718,9 @@ impl MarkedEventReceiver for Builder {
         match event {
             Event::DocumentStart if self.strict_documents => self.anchors.clear(),
             Event::Scalar(text, TScalarStyle::Plain, _, None)
-                if (self.strict_documents || self.merge_keys) && text == "<<" =>
+                if self.strict_documents && text == "<<" =>
             {
-                // No other key may be null here. Reserve Null for an
+                // Strict documents allow only text keys. Reserve Null for an
                 // unquoted merge, keeping a quoted "<<" a normal text key.
                 if let Some(Frame::Map(_, pairs, key @ None)) = self.stack.last_mut() {
                     if pairs.iter().any(|(k, _)| *k == Canon::Null) {
@@ -766,9 +764,7 @@ impl MarkedEventReceiver for Builder {
                 _ => self.fail("unbalanced sequence"),
             },
             Event::MappingEnd => match self.stack.pop() {
-                Some(Frame::Map(anchor, pairs, None))
-                    if self.strict_documents || self.merge_keys =>
-                {
+                Some(Frame::Map(anchor, pairs, None)) if self.strict_documents => {
                     match merge_fields(pairs) {
                         Some(fields) => self.node(anchor, Canon::Map(fields)),
                         None => self.fail("invalid merge source"),
@@ -841,19 +837,7 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
-    single_document(text, Builder::default())
-}
-
-/// `yaml_read` that also applies `<<` merge keys as PyYAML does, for a file a
-/// person writes (a plugin's team file). A null or a collection key is an error.
-pub fn yaml_read_merged(text: &str) -> Result<Canon, String> {
-    single_document(
-        text,
-        Builder {
-            merge_keys: true,
-            ..Builder::default()
-        },
-    )
+    single_document(text, false, false)
 }
 
 /// True when a hand-written `text` means `value` to PyYAML too: the strict
@@ -883,14 +867,7 @@ fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return Err("ambiguous separator or byte order mark in settings".into());
     }
-    single_document(
-        text,
-        Builder {
-            editing_settings: true,
-            settings_allow_float: allow_float,
-            ..Builder::default()
-        },
-    )
+    single_document(text, true, allow_float)
 }
 
 /// A tab, or a character outside what PyYAML's reader takes. The line breaks
@@ -899,13 +876,22 @@ fn unreadable(c: char) -> bool {
     !matches!(c, '\n' | '\r' | ' '..='~' | '\u{85}' | '\u{a0}'..='\u{fffd}' | '\u{10000}'..)
 }
 
-fn single_document(text: &str, mut builder: Builder) -> Result<Canon, String> {
+fn single_document(
+    text: &str,
+    editing_settings: bool,
+    settings_allow_float: bool,
+) -> Result<Canon, String> {
     // With two marks, what PyYAML does depends on its loader and on the shape
     // of the text: it can stop, read the mark into the first key, or read the
     // file well. So no answer is safe to give here.
     if unmarked(text).starts_with('\u{feff}') {
         return Err("two byte order marks at the start".into());
     }
+    let mut builder = Builder {
+        editing_settings,
+        settings_allow_float,
+        ..Builder::default()
+    };
     Parser::new_from_str(unmarked(text))
         .load(&mut builder, true)
         .map_err(|_| "invalid YAML".to_owned())?;

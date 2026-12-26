@@ -171,10 +171,9 @@ fn a_team_file_with_a_merge_key_reads_as_python_does() {
     }
 }
 
-/// #2381: PyYAML reads these team files and this reader does not, so they are
-/// handed over.
+/// #2381: forms that once needed PyYAML read the same way without it.
 #[test]
-fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
+fn a_team_file_in_an_unusual_form_reads_as_python_does() {
     strict("2026-11-20T09:00:00");
     for (id, teams) in [
         (
@@ -191,13 +190,20 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
         ("low-map-close", "team-a: {\n  work_wrap_minutes: 5\n}\n"),
     ] {
         let home = team_home(id, teams);
-        let show = &["config", "show"][..];
-        assert_eq!(observe(&home, show, &Side::Python).code, Some(0), "{id}");
-        for args in [show, &["settings", "team", "team-a"]] {
-            let got = piped(&home, args, false);
-            let stderr = String::from_utf8_lossy(&got.stderr);
-            assert_eq!(got.status.code(), Some(64), "{id} {args:?}: {stderr}");
-            assert!(got.stdout.is_empty(), "{id} {args:?}");
+        for args in [&["config", "show"][..], &["settings", "team", "team-a"]] {
+            assert_same(&home, args, true, id);
         }
     }
+}
+
+/// #2381: a set has no native value, so the refusal says what to change.
+#[test]
+fn a_team_file_with_a_set_is_refused_with_the_fix() {
+    strict("2026-11-20T09:00:00");
+    let home = team_home("set-team-file", "team-a: {extra: !!set {a: null}}\n");
+    let got = piped(&home, &["config", "show"], false);
+    let stderr = String::from_utf8_lossy(&got.stderr);
+    assert_eq!(got.status.code(), Some(64), "{stderr}");
+    assert!(got.stdout.is_empty());
+    assert!(stderr.contains("uses a YAML form"), "{stderr}");
 }
