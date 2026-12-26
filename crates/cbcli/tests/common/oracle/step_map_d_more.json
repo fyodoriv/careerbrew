@@ -139,9 +139,357 @@
       },
       "start": "617c5435e35af78837e5312dc09ac65efdb867fd6c807f3beb604f60d1cfd4eb"
     },
+    "news-edge-references": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "A¬it ©2026 € � x &bogus; & &#; &#xZ",
+            "items": [
+              "inside",
+              "<b>&amp;</b>",
+              "a</p><bcd"
+            ]
+          }
+        ],
+        "title": "<b>Kept</b> & text"
+      },
+      "start": "b9fb92e7ba0588ae6e54722b5db4c49030ee55aabc35a3979fe4e90421edb1d2"
+    },
+    "news-open-script": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "One",
+            "items": [
+              "kept"
+            ]
+          }
+        ],
+        "title": "Open"
+      },
+      "start": "e1d4ce5c27488a471a57165117de043e6b65140b1e27e5a3c302ebcd77fbfa84"
+    },
+    "news-six-cases": {
+      "answer": {
+        "date": "2026-11-30",
+        "days_old": 7,
+        "file": "out/reports/job-trends-2026-11-30.html",
+        "sections": [
+          {
+            "heading": "Changes",
+            "items": [
+              "Staff — remote",
+              "Pay — up",
+              "R&D grows"
+            ]
+          }
+        ],
+        "title": "Trends — week"
+      },
+      "start": "46f445921050fcbd28b24569b43e73258a02c1e26160d35a2475c76622e97f40"
+    },
+    "old-due": {
+      "answer": {
+        "next": {
+          "kind": "task",
+          "links": [],
+          "plain": "Work on it now (450 min free).",
+          "reason": "due 2026-12-08; impact 3",
+          "task": "t006",
+          "task_why": "",
+          "text": "Work on t006 now (450 min free).",
+          "title": "Due tomorrow"
+        },
+        "plan": {
+          "calendar_connected": false,
+          "calendar_errors": [],
+          "calibration": 1.0,
+          "day": "2026-12-07",
+          "focus_minutes": 360,
+          "free_minutes": 450,
+          "meetings": [],
+          "schedule": [
+            {
+              "carry_over": false,
+              "end": "2026-12-07T11:00+00:00",
+              "links": [],
+              "reason": "due 2026-12-08; impact 3",
+              "start": "2026-12-07T10:00+00:00",
+              "task": "t006",
+              "task_why": "",
+              "title": "Due tomorrow"
+            },
+            {
+              "carry_over": false,
+              "end": "2026-12-07T12:05+00:00",
+              "links": [],
+              "reason": "due notadate; impact 3",
+              "start": "2026-12-07T11:05+00:00",
+              "task": "t001",
+              "task_why": "",
+              "title": "Legacy words"
+            },
+            {
+              "carry_over": false,
+              "end": "2026-12-07T13:10+00:00",
+              "links": [],
+              "reason": "due next Wednesday; impact 3",
+              "start": "2026-12-07T12:10+00:00",
+              "task": "t002",
+              "task_why": "",
+              "title": "Legacy weekday"
+            },
+            {
+              "carry_over": false,
+              "end": "2026-12-07T14:15+00:00",
+              "links": [],
+              "reason": "due 2026-02-30; impact 3",
+              "start": "2026-12-07T13:15+00:00",
+              "task": "t003",
+              "task_why": "",
+              "title": "Legacy day"
+            },
+            {
+              "carry_over": false,
+              "end": "2026-12-07T15:20+00:00",
+              "links": [],
+              "reason": "due 2026-12-8; impact 3",
+              "start": "2026-12-07T14:20+00:00",
+              "task": "t004",
+              "task_why": "",
+              "title": "Legacy month"
+            },
+            {
+              "carry_over": false,
+              "end": "2026-12-07T16:25+00:00",
+              "links": [],
+              "reason": "due 0000-12-08; impact 3",
+              "start": "2026-12-07T15:25+00:00",
+              "task": "t005",
+              "task_why": "",
+              "title": "Legacy year"
+            }
+          ],
+          "unplaced": [],
+          "unplaced_titles": []
+        },
+        "week": {
+          "days": [
+            {
+              "calendar_connected": false,
+              "day": "2026-12-07",
+              "free_minutes": 450,
+              "meetings": [],
+              "schedule": [
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T11:00+00:00",
+                  "links": [],
+                  "reason": "due 2026-12-08; impact 3",
+                  "start": "2026-12-07T10:00+00:00",
+                  "task": "t006",
+                  "task_why": "",
+                  "title": "Due tomorrow"
+                },
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T12:05+00:00",
+                  "links": [],
+                  "reason": "due notadate; impact 3",
+                  "start": "2026-12-07T11:05+00:00",
+                  "task": "t001",
+                  "task_why": "",
+                  "title": "Legacy words"
+                },
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T13:10+00:00",
+                  "links": [],
+                  "reason": "due next Wednesday; impact 3",
+                  "start": "2026-12-07T12:10+00:00",
+                  "task": "t002",
+                  "task_why": "",
+                  "title": "Legacy weekday"
+                },
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T14:15+00:00",
+                  "links": [],
+                  "reason": "due 2026-02-30; impact 3",
+                  "start": "2026-12-07T13:15+00:00",
+                  "task": "t003",
+                  "task_why": "",
+                  "title": "Legacy day"
+                },
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T15:20+00:00",
+                  "links": [],
+                  "reason": "due 2026-12-8; impact 3",
+                  "start": "2026-12-07T14:20+00:00",
+                  "task": "t004",
+                  "task_why": "",
+                  "title": "Legacy month"
+                },
+                {
+                  "carry_over": false,
+                  "end": "2026-12-07T16:25+00:00",
+                  "links": [],
+                  "reason": "due 0000-12-08; impact 3",
+                  "start": "2026-12-07T15:25+00:00",
+                  "task": "t005",
+                  "task_why": "",
+                  "title": "Legacy year"
+                }
+              ],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Mon",
+              "workday": true
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-08",
+              "free_minutes": 510,
+              "meetings": [],
+              "schedule": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Tue",
+              "workday": true
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-09",
+              "free_minutes": 510,
+              "meetings": [],
+              "schedule": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Wed",
+              "workday": true
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-10",
+              "free_minutes": 510,
+              "meetings": [],
+              "schedule": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Thu",
+              "workday": true
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-11",
+              "free_minutes": 510,
+              "meetings": [],
+              "schedule": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Fri",
+              "workday": true
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-12",
+              "free_minutes": 0,
+              "meetings": [],
+              "schedule": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Sat",
+              "workday": false
+            },
+            {
+              "calendar_connected": false,
+              "day": "2026-12-13",
+              "day_focus_minutes": 408,
+              "free_minutes": 0,
+              "meetings": [],
+              "schedule": [],
+              "too_big": [],
+              "unplaced": [],
+              "unplaced_titles": [],
+              "weekday": "Sun",
+              "workday": false
+            }
+          ]
+        }
+      },
+      "start": "8c6b30f5664570870ade2026408f80bbf37eac01dfac8e3edb3debb4c3e84229"
+    },
     "owner-pm-preview": {
       "answer": "Other: Not sure: helps SYNTHETICWHY; expected: fewer failed exports; measured by failed exports per day.",
       "start": "5fcb0b04f7a4c037a1b002d40ae05b96447ae785bbc26004f2cc57a436f32a86"
+    },
+    "shared-ladder": {
+      "answer": {
+        "fresh": {
+          "at": "2026-12-07T10:00+00:00",
+          "company_ladder": false,
+          "horizon": {
+            "empty": "",
+            "id": "company",
+            "items": [
+              {
+                "ref": "design",
+                "title": "Be known for Technical design (0% of the senior bar)",
+                "why": "The generic ladder gives Technical design the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (1% now)."
+              },
+              {
+                "ref": "impact",
+                "title": "Be known for Measurable impact (0% of the senior bar)",
+                "why": "The generic ladder gives Measurable impact the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (1% now)."
+              },
+              {
+                "ref": "delivery",
+                "title": "Be known for Delivery and execution (4% of the senior bar)",
+                "why": "The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (1% now)."
+              }
+            ],
+            "label": "This company"
+          },
+          "id": "company",
+          "ladder": "generic-swe"
+        },
+        "shared": {
+          "at": "2026-12-07T10:00+00:00",
+          "company_ladder": false,
+          "horizon": {
+            "empty": "",
+            "id": "company",
+            "items": [
+              {
+                "ref": "delivery",
+                "title": "Be known for Delivery and execution (0% of the senior bar)",
+                "why": "The generic ladder gives Delivery and execution the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+              },
+              {
+                "ref": "design",
+                "title": "Be known for Technical design (0% of the senior bar)",
+                "why": "The generic ladder gives Technical design the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+              },
+              {
+                "ref": "impact",
+                "title": "Be known for Measurable impact (0% of the senior bar)",
+                "why": "The generic ladder gives Measurable impact the top weight (3, tied with 2 others; lowest coverage first); install your company plugin for its real rubric: the highest-weighted competencies count most toward overall coverage (0% now)."
+              }
+            ],
+            "label": "This company"
+          },
+          "id": "company",
+          "ladder": "generic-swe"
+        }
+      },
+      "start": "3c9fc4a2b71aa5f9eaa167075a24ca4f5c3b0c0525e8fd3d4bb6fd44490a2f54"
     },
     "standup_settings_validate_values_and_keep_the_saved_owner_names#0": {
       "args": [
