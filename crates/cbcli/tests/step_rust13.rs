@@ -3075,3 +3075,54 @@ fn feed_transcript_reads_good_files_as_python_does() {
         "work.feed.transcript good",
     );
 }
+
+/// A bad feed rule and an unknown plugin are refused by name.
+#[test]
+fn feed_refusals_name_the_rule_and_the_plugin() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "bad-rule-key",
+            &[(
+                "work/feed-rules.yaml",
+                "rules:\n  - {when: {chanel: x}, triage: noise}\n",
+            )],
+        ),
+        (
+            "bad-rule-triage",
+            &[(
+                "work/feed-rules.yaml",
+                "rules:\n  - {when: {source: slack}, triage: urgent}\n",
+            )],
+        ),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&h, &["work", "feed", "rules"], true, "bad feed rule");
+    }
+    let h = prepare_setup(&Setup {
+        id: "unknown-plugin",
+        cli: &[],
+        files: &[(
+            "in.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"t\"}\n",
+        )],
+    });
+    let file = h.data.join("in.jsonl");
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+        true,
+        "unknown feed plugin",
+    );
+}

@@ -84,6 +84,11 @@ impl Fx {
     fn mark_only(&self, wanted: &str) -> Value {
         feed::mark_cycle(self.root(), Some(&[wanted.to_owned()]), &Provider).unwrap()
     }
+    /// The command that completes a pass; it also saves the results.
+    fn cycle(&self) {
+        let (code, out, err) = self.run(&["work", "feed", "cycle"]);
+        assert_eq!(code, 0, "{out}{err}");
+    }
     /// The two declared sources answer quietly and the cycle completes.
     fn cover(&self) {
         self.quiet(&["tickets", "chat"]);
@@ -174,7 +179,7 @@ fn today_and_standup_show_the_missing_source_notice() {
 fn a_direct_action_reaches_the_results_and_the_today_view() {
     let fx = setup(PAGES);
     fx.ingest(&[page("pagerduty:resolved-1", "Resolved synthetic outage")]);
-    fx.mark();
+    fx.cycle();
     let ids: Vec<Value> = fx.today().iter().map(|r| r["id"].clone()).collect();
     assert_eq!(ids, [json!("pagerduty:resolved-1")]);
     let today = fx.get("/api/today");
@@ -354,10 +359,10 @@ fn a_private_or_foreign_direct_item_is_no_result() {
 fn a_corrected_event_keeps_its_local_day_and_source() {
     let fx = setup(PAGES);
     fx.ingest(&[page("stable-page", "Original")]);
-    fx.mark();
+    fx.cycle();
     at("2026-11-06T12:00:00+00:00");
     fx.ingest(&[page("stable-page", "Corrected")]);
-    fx.mark();
+    fx.cycle();
     let got: Vec<(Value, Value)> = fx
         .today()
         .iter()
@@ -374,7 +379,7 @@ fn direct_intake_gives_an_existing_result_its_source_and_a_pass_keeps_it() {
         "title": "Resolved", "source": "evidence", "origin": "user"});
     results::append(fx.root(), &[row], "2026-11-05".parse().unwrap()).unwrap();
     fx.ingest(&[page("page-1", "Resolved")]);
-    fx.mark();
+    fx.cycle();
     assert_eq!(fx.today().len(), 1);
     assert_eq!(fx.today()[0]["feed_source"], "pagerduty");
     let (_, out, err) = fx.run(&["day", "loop", "pass", "--json"]);
@@ -655,7 +660,7 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
         "work/connectors.yaml",
         r#"{"connectors":[{"kind":"pagerduty","token":"env:CB_TEST_ABSENT"}]}"#,
     );
-    let (_, out, err) = fx.run(&["work", "feed", "pull", "--json"]);
+    let (_, out, err) = fx.run(&["work", "feed", "pull"]);
     assert_eq!(fx.mark()["not_stored"], json!(["pagerduty"]), "{out}{err}");
 
     drop(fx);

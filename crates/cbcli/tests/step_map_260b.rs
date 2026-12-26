@@ -108,7 +108,7 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
         out.stdout.contains("1 fast-forwarded, 0 not touched"),
         "{out:?}"
     );
-    let plan = parsed(&native_terminal(&h, &["day", "run", "--json"]).stdout);
+    let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
     let start = &plan["start_of_day"];
     assert_eq!(start["ran_at"], "2026-10-28T09:00:00+00:00");
     assert_eq!(start["refresh"][0]["status"], "fast-forwarded");
@@ -167,7 +167,7 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     std::os::unix::fs::symlink(managed.join("skills/notes"), skills.join("notes")).unwrap();
     ok(&h, &["plugin", "add", folder.to_str().unwrap()]);
 
-    let plan = parsed(&native_terminal(&h, &["day", "run", "--json"]).stdout);
+    let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
     let step = |name: &str| {
         plan["steps"]
             .as_array()

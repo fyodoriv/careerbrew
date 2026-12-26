@@ -258,7 +258,13 @@ fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             None => &[][..],
             value => list(value)?,
         };
-        let rules = careerbrew_feed::feed::rules(root).ok()?;
+        let rules = match careerbrew_feed::feed::rules(root) {
+            Ok(rules) => rules,
+            Err(e) if e.class == "FeedError" => {
+                return cli_error(ctx, "work.feed", "feederror", &e.message);
+            }
+            Err(_) => return None,
+        };
         for (rule, validated) in own.iter().zip(rules) {
             let name = validated["name"].as_str()?;
             let when = match get(rule, "when") {
@@ -2327,7 +2333,8 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
                 .iter()
                 .any(|p| p.name == plugin))
     {
-        return None;
+        let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
+        return cli_error(ctx, "work.feed", "feederror", &message);
     }
     let raw = serde_json::from_str::<Value>(text)
         .ok()

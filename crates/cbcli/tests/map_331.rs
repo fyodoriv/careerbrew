@@ -643,6 +643,7 @@ fn distinct_url_targets_stay_distinct_promises() {
     assert_ne!(row["name"], old.as_str());
     assert_eq!(row["title"], "Review <https://tracker.example.test/a>");
 
+    drop(fx);
     let fx = bare(&[]);
     fx.tomorrow(&[
         "Review <https://TRACKER.example.test/A>",
@@ -706,6 +707,7 @@ fn a_malformed_link_is_saved_as_written_and_keeps_its_closure() {
     assert_eq!(item["title"], bad);
     assert!(fx.open().is_empty());
 
+    drop(fx);
     for titles in [
         [bad, "Review <https://tracker.example.test/A>"],
         ["Review <https://[Invalid>", bad],
@@ -748,6 +750,7 @@ fn prose_that_looks_like_a_url_key_never_takes_a_url_identity() {
     let draft = fx.draft(None);
     assert!(draft.contains(REPO) && draft.contains(PROSE), "{draft}");
 
+    drop(fx);
     let fx = bare(&[]);
     fx.tomorrow(&[REPO]);
     let old = text(&fx.only()["name"]);
@@ -800,6 +803,7 @@ fn an_older_url_record_keeps_its_id_beside_the_same_text_as_prose() {
     assert_eq!(fx.open_names(), std::slice::from_ref(&fallback));
     assert_eq!(fx.items()[0]["promise"], fallback.as_str());
 
+    drop(fx);
     let fx = bare(&[]);
     let old = fx.legacy(&PROSE.to_lowercase(), PROSE);
     fx.close(&old);
@@ -880,6 +884,7 @@ fn a_long_url_keeps_a_proven_closure_and_a_changed_tail_is_new() {
     assert_eq!(fx.records()[&name], history);
     long_views(&fx, &url, &name, "done");
 
+    drop(fx);
     let fx = bare(&[]);
     fx.tomorrow(&[&url]);
     let old = text(&fx.only()["name"]);
