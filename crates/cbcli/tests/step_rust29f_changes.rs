@@ -381,9 +381,13 @@ fn a_work_turn_on_a_corporate_machine_is_like_python() {
         let h = started(Setup {
             id,
             cli: &[ARGS],
-            files: &[PLAIN, ("machine.yaml", "role: corporate\n")],
+            files: &[PLAIN],
         });
-        for (rel, text) in [("work/tasks.yaml", TASKS), ("goals.yaml", goals)] {
+        for (rel, text) in [
+            ("machine.yaml", "role: corporate\n"),
+            ("work/tasks.yaml", TASKS),
+            ("goals.yaml", goals),
+        ] {
             let path = h.data.join(rel);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
