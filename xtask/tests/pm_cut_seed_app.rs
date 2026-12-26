@@ -1,4 +1,4 @@
-//! The US-59 seed with the real release program: it reads the encrypted seed and learns one cut.
+//! The US-59 seed with the real program: it reads the encrypted seed and learns one cut.
 #![cfg(unix)]
 use serde_json::{json, Value};
 use std::{

@@ -87,9 +87,15 @@ fn isolate(world: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The release program of this checkout (scripts/build-native.sh).
+/// The release program of this checkout (scripts/build-native.sh). Without it,
+/// the one built beside this seed: the hosted `xtask` job builds no release.
 fn app() -> Command {
-    Command::new("target/release/careerbrew-native")
+    let release = Path::new("target/release/careerbrew-native");
+    let beside = env::current_exe().map(|seed| seed.with_file_name("careerbrew-native"));
+    match beside {
+        Ok(beside) if !release.exists() => Command::new(beside),
+        _ => Command::new(release),
+    }
 }
 
 fn seed(world: &Path) -> Result<()> {
