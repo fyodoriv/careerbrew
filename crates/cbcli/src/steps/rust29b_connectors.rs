@@ -93,6 +93,9 @@ pub(super) struct Conn {
     /// Whether the macOS system settings name a proxy (read once).
     system_proxy: Option<bool>,
     pub(super) events: Vec<Ev>,
+    /// A watcher turn: it has written when the source runs, so a real
+    /// request is read as `urllib` reads it and nothing hands over.
+    pub(super) turn: bool,
 }
 
 impl Conn {
@@ -120,6 +123,7 @@ impl Conn {
             fixtures,
             system_proxy: None,
             events: Vec::new(),
+            turn: false,
         })
     }
 
@@ -249,6 +253,9 @@ impl Conn {
                 Some(slot) => slot.1 = value.clone(),
                 None => all.push((name, value.clone())),
             }
+        }
+        if self.turn {
+            return as_urllib(url, &all);
         }
         let limit = std::time::Duration::from_secs(TIMEOUT_SECONDS);
         let got = if proxied {
@@ -1038,6 +1045,52 @@ fn check_allowed_host(url: &str) -> R<()> {
         .map_err(|error| Fail::Reason(error.message))
 }
 
+/// One GET of a watcher turn: `urllib`'s redirects, under the host policy and
+/// with no token on another origin. A refusal, a transport error or a time
+/// limit is a failed source, as in Python.
+fn as_urllib(url: &str, headers: &[(&str, String)]) -> R<Value> {
+    let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+    let body = careerbrew_sources::transport::Transport::from_env()
+        .within(std::time::Duration::from_secs(TIMEOUT_SECONDS))
+        .get_as_urllib(url, headers, allowed.as_deref())
+        .map_err(|error| Fail::Reason(error.message))?;
+    // `json.loads` of bytes skips a byte-order mark.
+    let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&body);
+    serde_json::from_slice(body).map_err(|_| Fail::Refuse)
+}
+
+/// `127.0.0.1` or `localhost`, with a port or none.
+fn this_machine(netloc: &str) -> bool {
+    ["127.0.0.1", "localhost"].iter().any(|host| {
+        netloc.strip_prefix(host).is_some_and(|rest| {
+            rest.is_empty()
+                || rest
+                    .strip_prefix(':')
+                    .is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()))
+        })
+    })
+}
+
+/// True for a connector a watcher turn runs: the person's own `github` one,
+/// with settings read here as Python reads them, so no setting stops the turn
+/// after its first write.
+pub(super) fn turn_ready(cfg: &Canon, origin: &str) -> bool {
+    let text = |key: &str| matches!(get(cfg, key), Some(Canon::Str(_)));
+    let api = match get(cfg, "api") {
+        None => true,
+        Some(Canon::Str(api)) => split_url(api).is_some_and(|parts| {
+            parts.scheme == "https" || (parts.scheme == "http" && this_machine(&parts.netloc))
+        }),
+        Some(_) => false,
+    };
+    origin == "user"
+        && matches!(get(cfg, "kind"), Some(Canon::Str(kind)) if kind == "github")
+        && text("token")
+        && text("user")
+        && api
+        && days(cfg, "days", 365).is_ok()
+}
+
 /// `_fixture_path`'s file name: the path without its outer slashes, each run
 /// of other characters one `_`, or "root".
 fn fixture_key(path: &str) -> String {
@@ -1313,5 +1366,44 @@ mod tests {
         let on = "<dictionary> {\n  HTTPEnable : 0\n  HTTPSEnable : 1\n  HTTPSPort : 8080\n}\n";
         assert!(proxy_on(on));
         assert!(proxy_on("<dictionary> {\n  HTTPEnable : 1\n}\n"));
+    }
+}
+
+#[cfg(test)]
+mod turn_tests {
+    use super::*;
+
+    fn connector(extra: &[(&str, &str)]) -> Canon {
+        let base = [
+            ("kind", "github"),
+            ("user", "sample"),
+            ("token", "env:SAMPLE"),
+        ];
+        Canon::Map(
+            base.iter()
+                .chain(extra)
+                .map(|(key, value)| pair(key, Canon::Str((*value).to_owned())))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_turn_runs_only_your_own_connector_on_a_safe_address() {
+        assert!(turn_ready(&connector(&[]), "user"));
+        assert!(!turn_ready(&connector(&[]), "sample-plugin"));
+        for api in [
+            "http://127.0.0.1:1",
+            "http://localhost",
+            "https://example.invalid",
+        ] {
+            assert!(turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+        }
+        for api in [
+            "http://127.0.0.1.example.invalid",
+            "http://127.0.0.1:1@example.invalid",
+            "http://example.invalid",
+        ] {
+            assert!(!turn_ready(&connector(&[("api", api)]), "user"), "{api}");
+        }
     }
 }
