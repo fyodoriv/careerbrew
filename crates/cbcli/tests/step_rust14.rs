@@ -4,8 +4,36 @@
 //! `notify status`, `notify act`, `work session list` and the argument
 //! error of `work session end`, in synthetic homes (`common`).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live, control, prepare_setup};
+use serde_json::{json, Value};
+use terminal::{assert_same_tty, observe_tty};
+
+// Python answers are recorded (#2247). Only the pinned recorder starts Python
+// and the console script. A replay runs the native binary.
+
+/// Records what `run` gets from Python. A replay reads it back. `extra` names
+/// an input that `args` does not hold.
+fn python_side(home: &Home, args: &[&str], extra: Value, run: impl FnOnce() -> Value) -> Value {
+    let key = oracle::next_case();
+    oracle::answer(&key, json!([oracle::start(home, args), args, extra]), run)
+}
+
+/// The observation in the form that a recording holds.
+fn normal(seen: &Observed) -> Observed {
+    oracle::observed(oracle::result(seen))
+}
+
+/// Gives the random root folder of a home one name in outputs and records.
+fn name_root(home: &mut Home) {
+    let root = home._dir.path().display().to_string();
+    home.aliases.push((root, "<root>"));
+}
 
 const LIVE_STOP: &str = "work.live.stop";
 
@@ -259,7 +287,7 @@ fn the_comparison_detects_a_planted_difference() {
         ],
     });
     let open = observe(&rows, &["notify", "list"], &Side::Native);
-    let every = observe(&rows, &["notify", "list", "--all"], &Side::Python);
+    let every = control(&rows, &["notify", "list", "--all"]);
     assert_ne!(open, every);
     assert!(open.stdout.contains("n-0001 [new] p3"), "{}", open.stdout);
     assert!(!open.stdout.contains("n-0005"), "{}", open.stdout);
@@ -279,7 +307,7 @@ fn the_comparison_detects_a_planted_difference() {
         files: &[],
     });
     let stopped = observe(&running, &["work", "live", "stop"], &Side::Native);
-    let idle = observe(&never, &["work", "live", "stop"], &Side::Python);
+    let idle = control(&never, &["work", "live", "stop"]);
     assert_ne!(stopped, idle);
     assert!(stopped
         .stdout
@@ -1169,7 +1197,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[],
     });
     let native = observe(&off, &["notify", "status"], &Side::Native);
-    let python = observe(&on, &["notify", "status"], &Side::Python);
+    let python = control(&on, &["notify", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("notifications: off"));
     let rows = prepare_setup(&Setup {
@@ -1178,11 +1206,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("day/notifications.json", NOTIFICATIONS)],
     });
     let read = observe(&rows, &["notify", "act", "n-0004", "read"], &Side::Native);
-    let dismiss = observe(
-        &rows,
-        &["notify", "act", "n-0004", "dismiss"],
-        &Side::Python,
-    );
+    let dismiss = control(&rows, &["notify", "act", "n-0004", "dismiss"]);
     assert_ne!(read, dismiss);
     assert_eq!(read.stdout, "n-0004: read\n");
     let every = prepare_setup(&Setup {
@@ -1191,7 +1215,7 @@ fn the_comparison_detects_planted_differences_in_wave_two() {
         files: &[("work/sessions.json", SESSIONS)],
     });
     let open = observe(&every, &["work", "session", "list"], &Side::Native);
-    let all = observe(&every, &["work", "session", "list", "--all"], &Side::Python);
+    let all = control(&every, &["work", "session", "list", "--all"]);
     assert_ne!(open, all);
     assert!(all.stdout.contains("ended  sess-done"), "{}", all.stdout);
     assert!(!open.stdout.contains("sess-done"), "{}", open.stdout);
@@ -1216,11 +1240,13 @@ const SOURCES_YAML: &str = "sources:\n- name: chat\n  kind: chat\n  adapter: fil
 #[test]
 fn live_start_accepts_a_home_relative_source_file() {
     strict("2026-11-20T09:00:00+00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "home-relative-live-sources",
         cli: &[],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
+    home.oracle_inputs
+        .push(home._dir.path().join("snap/home/sources.yaml"));
     std::fs::write(
         home._dir.path().join("snap/home").join("sources.yaml"),
         SOURCES_YAML,
@@ -1440,6 +1466,8 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
         ),
     )
     .unwrap();
+    home.oracle_inputs.push(reply.clone());
+    name_root(&mut home);
     let clock = "2026-11-20T09:00:00.125000+00:00";
     with_env(&mut home, "CAREERBREW_NOW", clock);
     let args = ["work", "live", "cycle"];
@@ -1447,15 +1475,21 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
         let output = observe(&home, &args, &side);
         let saved = |path| {
             let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let text = portable(text, &home.aliases);
             serde_json::from_str::<serde_json::Value>(&text).unwrap()
         };
         (
-            output,
+            normal(&output),
             saved("work/live/cycles.jsonl"),
             saved("work/live/state.json"),
         )
     };
-    let (python, python_cycle, python_state) = run(Side::Python);
+    let want = python_side(&home, &args, json!("fractional cycle"), || {
+        let (output, cycle, state) = run(Side::Python);
+        json!([oracle::result(&output), cycle, state])
+    });
+    let python = oracle::observed(want[0].clone());
+    let (python_cycle, python_state) = (want[1].clone(), want[2].clone());
     let (native, native_cycle, native_state) = run(Side::Native);
     assert_eq!(python.code, Some(0), "{python:?}");
     assert_eq!(native.code, python.code);
@@ -1471,7 +1505,7 @@ fn configured_live_cycle_saves_python_fractional_timestamps() {
 #[test]
 fn live_cycle_reuses_the_python_inbox_fingerprint() {
     strict("2026-11-20T09:00:00+00:00");
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "live-cycle-python-fingerprint",
         cli: &[],
         files: &[
@@ -1489,8 +1523,19 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
         ),
     )
     .unwrap();
+    set_modified(&inbox, "2026-11-20T08:59:00+00:00");
+    home.oracle_inputs.push(inbox.clone());
+    name_root(&mut home);
     let args = ["work", "live", "cycle"];
-    let first = observe(&home, &args, &Side::Python);
+    let want = python_side(&home, &args, json!("first cycle"), || {
+        let first = observe(&home, &args, &Side::Python);
+        json!([oracle::result(&first), text_files(&home)])
+    });
+    let first = oracle::observed(want[0].clone());
+    if !oracle::recording() {
+        restore(&home);
+        write_text_files(&home, &want[1]);
+    }
     assert_eq!(first.code, Some(0), "{first:?}");
     assert!(first.stdout.contains("0 item(s), 0 new"));
     let second = observe_current(&home, &args, &Side::Native);
@@ -1640,6 +1685,9 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
             ),
         ],
     });
+    home.oracle_inputs.push(home._dir.path().join("reply.json"));
+    home.oracle_inputs
+        .push(home._dir.path().join("http-fixtures"));
     let reply = home._dir.path().join("reply.json");
     std::fs::write(
         &reply,
@@ -1865,6 +1913,41 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
     );
 }
 
+/// Each UTF-8 file of the data folder, with the random root folder named.
+fn text_files(home: &Home) -> std::collections::BTreeMap<String, String> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut folders = vec![home.data.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if let Ok(text) = std::fs::read_to_string(&path) {
+                let name = path.strip_prefix(&home.data).unwrap();
+                let name = name.display().to_string();
+                found.insert(name, portable(text, &home.aliases));
+            }
+        }
+    }
+    found
+}
+
+fn write_text_files(home: &Home, files: &Value) {
+    let root = home._dir.path().display().to_string();
+    for (name, text) in files.as_object().unwrap() {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap().replace("<root>", &root)).unwrap();
+    }
+}
+
+fn set_modified(path: &std::path::Path, at: &str) {
+    let at = chrono::DateTime::parse_from_rfc3339(at).unwrap();
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.timestamp() as u64);
+    let times = std::fs::FileTimes::new().set_modified(at);
+    std::fs::File::open(path).unwrap().set_times(times).unwrap();
+}
+
 fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observed {
     let path = home._dir.path().join("piped-input");
     std::fs::write(&path, body).unwrap();
@@ -1875,15 +1958,19 @@ fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observe
 }
 
 fn assert_piped_parity(home: &Home, args: &[&str], body: &str) {
-    let want = observe_piped(home, args, body, &Side::Python);
+    let saved = python_side(home, args, json!(["piped", body]), || {
+        let want = observe_piped(home, args, body, &Side::Python);
+        assert_eq!(
+            normal(&observe_piped(home, args, body, &Side::Console)),
+            normal(&want),
+            "{args:?}"
+        );
+        oracle::result(&want)
+    });
+    let want = oracle::observed(saved);
     assert_eq!(want.code, Some(0), "{args:?}: {want:?}");
     assert_eq!(
-        observe_piped(home, args, body, &Side::Native),
-        want,
-        "{args:?}"
-    );
-    assert_eq!(
-        observe_piped(home, args, body, &Side::Console),
+        normal(&observe_piped(home, args, body, &Side::Native)),
         want,
         "{args:?}"
     );
@@ -1911,6 +1998,7 @@ fn work_commands_consume_stdin_like_python() {
             ),
         ],
     });
+    home.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -1971,17 +2059,21 @@ fn stdin_reaches_python_after_native_validation_refuses() {
     assert_eq!(native.code, Some(64), "{native:?}");
     assert!(native.events.is_empty());
     assert!(!home.data.join("work/feed").exists());
-    let want = observe_piped(&home, &args, body, &Side::Python);
+    let saved = python_side(&home, &args, json!(["piped", body]), || {
+        let want = observe_piped(&home, &args, body, &Side::Python);
+        let mut console = observe_piped(&home, &args, body, &Side::Console);
+        let handover = console
+            .events
+            .iter()
+            .position(|row| row.contains("cli.native_unsupported"))
+            .unwrap();
+        console.events.remove(handover);
+        assert_eq!(normal(&console), normal(&want));
+        oracle::result(&want)
+    });
+    let want = oracle::observed(saved);
     assert_eq!(want.code, Some(0), "{want:?}");
     assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
-    let mut console = observe_piped(&home, &args, body, &Side::Console);
-    let handover = console
-        .events
-        .iter()
-        .position(|row| row.contains("cli.native_unsupported"))
-        .unwrap();
-    console.events.remove(handover);
-    assert_eq!(console, want);
 }
 
 #[test]
@@ -2000,6 +2092,7 @@ fn recorded_review_counts_people_and_never_prints_the_draft() {
             ("ready.txt", "@ana-dev @ben-dev"),
         ],
     });
+    home.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -2034,6 +2127,8 @@ fn review_uses_root_codeowners_when_the_first_file_is_empty() {
             "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
         )],
     });
+    home.oracle_inputs
+        .push(home._dir.path().join("http-fixtures"));
     let fixtures = home._dir.path().join("http-fixtures");
     copy_tree(&repo().join("tests/fixtures/http"), &fixtures);
     let github = fixtures.join("api.github.com");
@@ -2076,7 +2171,7 @@ fn the_comparison_detects_planted_differences_in_wave_four() {
         files: &[("work/live/state.json", STARTED_NO_SOURCES)],
     });
     let native = observe(&empty, &["work", "live", "status"], &Side::Native);
-    let python = observe(&started, &["work", "live", "status"], &Side::Python);
+    let python = control(&started, &["work", "live", "status"]);
     assert_ne!(native, python);
     assert!(native.stdout.starts_with("live feed: stopped; 0 cycle(s)"));
     let start = observe(&empty, &["work", "live", "start"], &Side::Native);
@@ -2476,6 +2571,8 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
             ),
         ],
     });
+    home.oracle_inputs
+        .push(home._dir.path().join("http-fixtures"));
     let fixtures = home._dir.path().join("http-fixtures");
     let jira = fixtures.join("jira.example.invalid");
     std::fs::create_dir_all(&jira).unwrap();
@@ -2628,6 +2725,7 @@ fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
             ("draft.txt", "syntheticdetail @ana-dev @ben-dev\n"),
         ],
     });
+    home.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
@@ -2837,13 +2935,16 @@ fn adding_a_teammate_reloads_the_roster_under_its_lock() {
         drop(lock);
         observation(&home, child.wait_with_output().unwrap())
     };
-    let mut python = python(&home, &args);
-    python.env("CAREERBREW_NATIVE", "off");
-    let expected = run(python);
+    let expected = python_side(&home, &args, json!("roster lock"), || {
+        let mut python = python(&home, &args);
+        python.env("CAREERBREW_NATIVE", "off");
+        oracle::result(&run(python))
+    });
+    let expected = oracle::observed(expected);
     let mut actual = Command::new(BIN);
     actual.args(args);
     base(&mut actual, &home);
-    let actual = run(actual);
+    let actual = normal(&run(actual));
     assert_eq!(expected.code, Some(0), "{expected:?}");
     assert_eq!(actual, expected);
     let saved = std::fs::read_to_string(home.data.join("work/team.yaml")).unwrap();
@@ -2969,6 +3070,7 @@ fn review_ask_under_a_business_grant_with_terms_matches_python() {
             ("profile.yaml", "sensitive: [hidden]\n"),
         ],
     });
+    home.oracle_inputs.push(repo().join("tests/fixtures/http"));
     with_env(
         &mut home,
         "CAREERBREW_HTTP_FIXTURES",
