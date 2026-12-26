@@ -76,5 +76,5 @@ fn search() {
         println!("{root}");
     }
     let count: u64 = kinds.values().sum();
-    assert_eq!(count, 0, "{count} wrong answers, {} roots", roots.len());
+    panic!("FINAL texts={total} value={valued} error={errors} refused={refused} wrong={count}");
 }
