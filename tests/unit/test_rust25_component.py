@@ -2131,4 +2131,6 @@ def test_the_launcher_keeps_a_piped_proof_list() -> None:
     save = ["work", "proofs", "save", "--verdict", "pass"]
     assert console._uses_native_stdin("work.proofs.save", [*save, "--file", "-"])
     assert console._uses_native_stdin("work.proofs.save", [*save, "--file=-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fil", "-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fi=-"])
     assert not console._uses_native_stdin("work.proofs.save", [*save, "--file", "proofs.json"])

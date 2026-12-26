@@ -268,8 +268,14 @@ fn proof_files_are_read_as_python_reads_them() {
         assert_same(&h, &args, false, name);
     };
     save("flow.yaml", FLOW.as_bytes());
-    save("timed.yaml", b"- claim: x\n  date: 2026-11-03 10:00:00\n");
-    save("project.yaml", b"- claim: x\n  project: 2026-11-01\n");
+    const WHOLE: &str = "- claim: x\n  status: merged\n  role: led\n";
+    let timed = format!("{WHOLE}  date: 2026-11-03 10:00:00\n");
+    save("timed.yaml", timed.as_bytes());
+    let measured = format!("{WHOLE}  date: 2026-11-03\n  metric: 2026-11-01\n  metric_scope: x\n");
+    save("metric.yaml", measured.as_bytes());
+    // An address native does not take, which Python does.
+    let local = FULL.replace("https://example.com/a", "http://localhost:8080/a");
+    save("local.json", format!("[{local}]").as_bytes());
     let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
     save("note.json", format!("[{noted}]").as_bytes());
     let unused = FULL.replace(
@@ -331,6 +337,10 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
     assert_eq!(piped(native(true), noted).status.code(), Some(64));
     assert_eq!(piped(native(false), noted).status.code(), Some(2));
+    // The same for a proof that only Python can build.
+    let local = r#"[{"claim":"x","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
+    assert_eq!(piped(native(true), local).status.code(), Some(64));
+    assert!(!h.data.join("work/proofs/records.jsonl").exists());
     let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
     let refused = piped(native(true), dated);
     assert_eq!(refused.status.code(), Some(2));

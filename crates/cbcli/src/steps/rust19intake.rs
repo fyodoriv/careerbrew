@@ -88,7 +88,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             return match why {
                 Some(why) => Some(unsupported(&format!("proof {}: {why}", index + 1))),
-                None => stdin.then(|| {
+                None => (stdin && !kept).then(|| {
                     unsupported(&format!(
                         "proof {}: check the proof fields and save it again",
                         index + 1
