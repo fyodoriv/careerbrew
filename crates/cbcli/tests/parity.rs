@@ -81,6 +81,13 @@ fn prepare_recorded(scenario: &'static Scenario) -> Home {
             .unwrap();
         assert!(done.status.success(), "plugin add: {done:?}");
         let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
+        // The lock names the source folder of this checkout, and the recorder
+        // runs in another one: the recorded size would differ.
+        let lock = home.data.join(steps::PLUGIN_LOCK);
+        let text = std::fs::read_to_string(&lock).unwrap();
+        let checkout = common::repo().to_str().unwrap().to_owned();
+        assert!(text.contains(&checkout), "{text}");
+        std::fs::write(&lock, text.replace(&checkout, "/synthetic-checkout")).unwrap();
     }
     if archive {
         let written = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
