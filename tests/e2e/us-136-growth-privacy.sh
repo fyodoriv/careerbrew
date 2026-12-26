@@ -61,6 +61,8 @@ for word in interview recruiter hiring résumé portfolio "job search" "job hunt
 done
 
 # no job-search word in anything the lane can show: its messages, lessons, exercises, cards, drills and moves
+for tool in yq jq; do command -v "$tool" >/dev/null || fail "$tool is needed to read the lane texts"; done
+# `lane_text ... || fail` switches `set -e` off inside, so each read stops the story itself.
 lane_text() {
   local knowledge="$ROOT/knowledge" course="$ROOT/knowledge/curricula/ai-engineering" file rubrics patterns
   # Every text value. Sources are addresses and ids are names, so neither is shown. A corporate
@@ -70,7 +72,7 @@ lane_text() {
     elif type == "array" then .[] | show
     elif type == "string" then gsub("## In the interview"; "## When you explain it to your team")
     else empty end;'
-  words_of() { yq -o=json '.' "$1" | jq -r "$show ${2:-.} | show"; }
+  words_of() { yq -o=json '.' "$1" | jq -r "$show ${2:-.} | show" || fail "cannot read the lane text of ${1#"$ROOT"/}"; }
   # The lane never serves the other drills at work.
   local drills='.items |= map(select(.id | startswith("ai-sd-") or startswith("ai-debug-")))'
   words_of "$knowledge/cards/ai-engineering.yaml"
@@ -78,14 +80,15 @@ lane_text() {
   words_of "$course/work.yaml"
   words_of "$course/areas.yaml" '[.areas[] | [.title, .check]]'
   words_of "$knowledge/topics.yaml" "($drills | .items)"
-  rubrics="$(yq -o=json '.' "$knowledge/topics.yaml" | jq -r "$drills | .items[].rubric // empty" | sort -u)"
+  rubrics="$(yq -o=json '.' "$knowledge/topics.yaml" | jq -r "$drills | .items[].rubric // empty" | sort -u)" || fail "cannot read the drill rubrics"
   for file in $rubrics; do
     [ ! -f "$knowledge/rubrics/$file.yaml" ] || words_of "$knowledge/rubrics/$file.yaml"
   done
-  patterns="$(sed -n '/pub const AI_PATTERNS/,/^];/p' "$ROOT/crates/exercises/src/decide.rs" | sed -n 's/^ *"\(.*\)",$/\1/p' | jq -R . | jq -cs .)"
+  patterns="$(sed -n '/pub const AI_PATTERNS/,/^];/p' "$ROOT/crates/exercises/src/decide.rs" | sed -n 's/^ *"\(.*\)",$/\1/p' | jq -R . | jq -cs .)" || fail "cannot read the AI exercise patterns"
   [ "$patterns" != "[]" ] || fail "no AI exercise patterns found"
   for file in "$knowledge"/exercises/*.yaml; do
-    yq -o=json '.' "$file" | jq -r --argjson patterns "$patterns" "$show select(.pattern as \$p | \$patterns | index(\$p)) | show"
+    yq -o=json '.' "$file" | jq -r --argjson patterns "$patterns" "$show select(.pattern as \$p | \$patterns | index(\$p)) | show" ||
+      fail "cannot read the lane text of ${file#"$ROOT"/}"
   done
 }
 lane_text >"$SCRATCH/lane-text" || fail "the lane texts cannot be read"

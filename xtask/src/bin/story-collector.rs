@@ -92,12 +92,21 @@ fn collect(stream: &TcpStream, root: &Path, token: &str, target: u16) -> std::io
     if got.authorization != format!("Splunk {token}") {
         return Ok(());
     }
-    let events: Vec<Value> = got
+    let events: Option<Vec<Value>> = got
         .body
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .map(|row| row["event"].clone())
+        .map(|line| {
+            serde_json::from_str::<Value>(line)
+                .ok()?
+                .get("event")
+                .cloned()
+        })
         .collect();
+    let Some(events) = events else {
+        return Err(std::io::Error::other(
+            "a batch line is not JSON with an event",
+        ));
+    };
     let row = json!({"path": got.path, "events": events, "body": got.body});
     append(&root.join("received"), &row.to_string())?;
     let reply = std::fs::read_to_string(root.join("reply")).unwrap_or_default();

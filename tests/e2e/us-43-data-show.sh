@@ -6,10 +6,11 @@ cb data encrypt >/dev/null
 printf 'connectors:\n  - {kind: jira, token: "keychain:careerbrew.jira", base_url: "https://projectzebra.example", port: 443}\n' | data_write work/connectors.yaml
 printf 'projects:\n  projectzebra: {created_at: "2026-10-01T09:00:00Z", stale_after_days: 7}\n' | data_write work/projects.yaml
 snapshot() { # each data file with its hash and change time
-  local file
+  local file hash changed
   (cd "$CAREERBREW_HOME" && find . -type f ! -path './logs/*' | sort | while IFS= read -r file; do
-    printf '%s %s %s\n' "${file#./}" "$({ sha256sum "$file" 2>/dev/null || shasum -a 256 "$file"; } | cut -d' ' -f1)" \
-      "$(stat -c %y "$file" 2>/dev/null || stat -f %Fm "$file")"
+    hash="$(sha256sum "$file" 2>/dev/null || shasum -a 256 "$file")" || fail "cannot hash ${file#./}"
+    changed="$(stat -c %y "$file" 2>/dev/null || stat -f %Fm "$file")" || fail "cannot read the change time of ${file#./}"
+    printf '%s %s %s\n' "${file#./}" "${hash%% *}" "$changed"
   done)
 }
 before="$(snapshot)"

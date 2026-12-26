@@ -199,6 +199,8 @@ expect "$(cat "$SCRATCH/out")" "HTTP status 302" "a collector redirect is refuse
 [ ! -e "$SCRATCH/redirect-hit" ] || fail "a redirect reached the second server"
 # Give the legacy transport a saved yes, an eligible backlog and a key.
 # The send still goes to the company sink only.
+printf 'telemetry_consent: "yes"\n' | data_write settings.yaml
+printf '{"install_id":"11111111111111111111111111111111","telemetry_consent_time":"2000-01-01T00:00:00Z","offset":0}\n' | data_write telemetry.json
 rm -f "$SCRATCH/reply"
 expect "$(run send)" "sent 1 event(s)" "a saved yes and backlog for the default service stay unused"
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"

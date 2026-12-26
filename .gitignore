@@ -136,6 +136,9 @@ __pycache__/
 !/crates/tutor/tests/study_order.rs
 !/crates/day/
 /crates/day/*
+!/crates/day/examples/
+/crates/day/examples/*
+!/crates/day/examples/story_pm.rs
 !/crates/day/src/
 /crates/day/src/*
 !/crates/day/src/impact.rs
