@@ -498,7 +498,14 @@ For each command of its list, it takes each file that the command reads in the u
 It then makes damaged copies of the file ([`common/damage.rs`](../crates/cbcli/tests/common/damage.rs)).
 
 Day planning accepts compact dates and ISO week dates saved as text by `work task`.
-A number in place of that text is a damaged edit. Week and Today reject collections and binary due dates before reading the view cache.
+On 26 December 2026 the owner clarified that a value the app can save must remain readable.
+`POST /api/tasks` checks the text form of a due date and saves its original type.
+For example, the number `20261208` and the text `2026-W50-2` both mean 8 December 2026.
+Both add three urgency points when due within two days.
+Null, false, zero, empty text, an empty list and an empty mapping all mean no deadline.
+Week and Today reject binary values, sets and nonempty collections before reading the view cache.
+For `minutes_per_day`, the diagnostic reader keeps underscores even in unquoted YAML numbers so the message can explain why to write `30` for `3_0`.
+Inbox proposal ids must be distinct from existing task ids regardless of file order.
 The day watcher checks the plan inputs before each turn. `day watch status` checks the same inputs and shows the repair until the file is fixed.
 
 The comparison still recognizes legacy hand-overs during migration. A completed damaged-input row must refuse by name with nothing written. Supported inputs keep Python's exit code, output and saved files.

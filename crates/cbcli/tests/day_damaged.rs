@@ -1,6 +1,10 @@
 //! Native stops on damaged saved day records (#1995).
 mod port_home;
+use careerbrew_web::{http::Request, server::Outcome};
 use port_home::Home;
+use serde_json::{json, Value};
+
+static WEB_HOME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -131,7 +135,11 @@ fn damaged_tasks_and_goals_stop_before_planning() {
             "line 3: topics must be a list of texts (fix: write topics as a list of quoted texts)",
         );
     }
-    for minutes in ["'1_000'", "1000001", "'2000000'", "1.0e+19"] {
+    for minutes in ["3_0", "'3_0'", "1_000", "'1_000'"] {
+        refuses(GOALS, &format!("queue:\n- kind: custom\n  minutes_per_day: {minutes}\n"), ALL,
+            "line 3: minutes_per_day contains an unsupported underscore (fix: write minutes_per_day: 30)");
+    }
+    for minutes in ["1000001", "'2000000'", "1.0e+19"] {
         refuses(GOALS, &format!("queue:\n- kind: custom\n  minutes_per_day: {minutes}\n"), ALL,
             "line 3: minutes_per_day must be a whole number from 10 to 600 (fix: write minutes_per_day: 30)");
     }
@@ -189,6 +197,15 @@ fn proposed_ids_are_text_and_unique() {
             "line 2: id must be text (fix: give the task a unique text id)",
         );
     }
+    refuses(
+        TASKS,
+        &format!(
+            "tasks:\n{}- {{id: t001, title: Existing, status: open}}\n",
+            row("t001")
+        ),
+        &["inbox"],
+        "line 2: id repeats another task id (fix: give the task a unique text id)",
+    );
     let home = refuses(
         TASKS,
         &format!("tasks:\n{0}{0}", row("t001")),
@@ -212,8 +229,8 @@ fn proposed_ids_are_text_and_unique() {
 }
 
 #[test]
-fn planner_rejects_nontext_dates_but_keeps_dates_the_task_writer_accepts() {
-    for due in ["20261208", "false", "1.5", "[2026-12-08]"] {
+fn planner_rejects_due_values_the_api_cannot_save() {
+    for due in ["20261340", "true", "1.5", "[2026-12-08]"] {
         refuses(
             TASKS,
             &format!("tasks:\n- id: t001\n  title: Private\n  due: {due}\n"),
@@ -221,21 +238,93 @@ fn planner_rejects_nontext_dates_but_keeps_dates_the_task_writer_accepts() {
             "line 4: due must be a date (fix: write the date as 2026-12-31)",
         );
     }
-    for due in ["'20261208'", "'2026-W50-2'", "2026-12-08"] {
-        let home = fixture(
-            TASKS,
-            &format!("tasks:\n- id: t001\n  title: Example\n  due: {due}\n"),
-        );
+}
+
+fn post_task(home: &Home, due: &Value) {
+    let body = serde_json::to_vec(&json!({"title":"Example","due": due})).unwrap();
+    let request = Request {
+        method: "POST".into(),
+        target: "/api/tasks".into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("Content-Length".into(), body.len().to_string()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(response) = home.front(NOW).handle(&request, &body) else {
+        panic!("forwarded due {due}");
+    };
+    assert_eq!(response.status, 200, "{due}");
+    let reply: Value = serde_json::from_slice(&response.body).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&home.read(TASKS)).unwrap();
+    assert_eq!(reply["task"].get("due"), Some(due));
+    assert_eq!(saved["tasks"][1].get("due"), Some(due));
+}
+
+#[test]
+fn api_dates_raise_urgency_and_empty_values_leave_the_order_alone() {
+    let _web = WEB_HOME.lock().unwrap();
+    for (due, tomorrow) in [
+        (json!(20261208), true),
+        (json!("20261208"), true),
+        (json!("2026-W50-2"), true),
+        (json!("2026-12-08"), true),
+        (json!(null), false),
+        (json!(""), false),
+        (json!(false), false),
+        (json!(0), false),
+        (json!(0.0), false),
+        (json!([]), false),
+        (json!({}), false),
+    ] {
+        // Only the three-point bonus can beat the first task's urgency of five.
+        let home = fixture(TASKS, "tasks:\n- id: t001\n  title: Control\n  impact: 3\n  urgency: 5\n  estimate_h: 1.0\n  status: open\n");
+        post_task(&home, &due);
+        let before = home.read(TASKS);
         home.ok(NOW, &["day", "plan"]);
+        let plan: Value = serde_json::from_str(&home.read("day/plan-2026-12-07.json")).unwrap();
+        let schedule = &plan["schedule"];
+        let index = usize::from(!tomorrow);
+        assert_eq!(schedule[index]["task"], "t002", "{due}: {plan}");
+        assert_eq!(schedule[1 - index]["task"], "t001");
+        let reason = if tomorrow {
+            format!(
+                "due {}; impact 3",
+                due.as_str().map_or_else(|| due.to_string(), str::to_owned)
+            )
+        } else {
+            "impact 3".to_owned()
+        };
+        assert_eq!(schedule[index]["reason"], reason);
+        if tomorrow {
+            let (status, focus) = home.get(NOW, "/api/focus/now").unwrap();
+            assert_eq!(status, 200);
+            let first = &focus["horizon"]["items"][0];
+            assert_eq!(first["ref"], "t002");
+            assert!(
+                first["why"]
+                    .as_str()
+                    .unwrap()
+                    .contains("urgency 3 + 3 because it is due in 1 day"),
+                "{focus}"
+            );
+        }
         home.ok(NOW, &["day", "next"]);
+        for path in ["/api/week", "/api/today"] {
+            assert_eq!(home.get(NOW, path).unwrap().0, 200, "{path}: {due}");
+        }
+        assert_eq!(home.read(TASKS), before);
     }
 }
 
 #[test]
 fn week_and_today_report_damaged_due_without_forwarding() {
+    let _web = WEB_HOME.lock().unwrap();
     for due in [
         "!!binary YWJj",
         "!!set {a: null}",
+        "!!set {}",
         "[2026-12-08]",
         "{a: 2026-12-08}",
         "{1: a, true: b}",
