@@ -1907,7 +1907,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return failed();
     }
     if let Some(deployment) = deployment {
-        if deployment.write_fragment(ctx, &lock).is_none() {
+        if deployment.write_fragment(ctx, &lock).is_err() {
             return failed();
         }
     }

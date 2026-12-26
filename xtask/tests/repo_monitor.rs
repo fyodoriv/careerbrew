@@ -212,22 +212,24 @@ fn missing_home_hands_the_page_to_the_fallback_before_writing() {
     let dir = tmp.path();
     report_fixture(dir);
     stub(dir, "scripts/hosted-gate.sh", "echo passed");
-    // Stand in for the fallback with the real renderer and a known synthetic HOME.
     stub(
         dir,
-        ".venv/bin/python",
+        "scripts/native.sh",
         r#"
-[ "$1 $2" = "-m careerbrew.report" ] || exit 91
+[ "$1" = __report-html ] || exit 91
 [ ! -e .metrics/checkup.html ] && [ ! -e "$CAREERBREW_HOME/out/reports" ] || exit 92
-echo "$3" >>fallback
-shift 2
-HOME="$PWD" exec ./renderer __report-html "$@""#,
+if [ -n "$HOME" ]; then echo "$2" >>fallback; else echo "$2" >>initial; fi
+exec ./renderer "$@""#,
     );
     let out = report_command(dir, env!("CARGO_BIN_EXE_repo-checkup"))
         .env_remove("HOME")
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}"); // The synthetic doctor fails.
+    assert_eq!(
+        fs::read_to_string(dir.join("initial")).unwrap(),
+        "enabled\nhtml\n"
+    );
     assert_eq!(
         fs::read_to_string(dir.join("fallback")).unwrap(),
         "enabled\nhtml\n"

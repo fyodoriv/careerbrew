@@ -424,4 +424,55 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         content,
         "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review"
     );
+    malformed_key_keeps_draft_untouched(home.path());
+}
+
+fn malformed_key_keeps_draft_untouched(home: &std::path::Path) {
+    use std::fs;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let root = home.join("draft-data");
+    fs::create_dir_all(root.join("out")).unwrap();
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::remove_var("CAREERBREW_ENCRYPT");
+    fs::write(home.join("key"), "invalid-key").unwrap();
+    fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    let state = State::new(
+        Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        PathBuf::new(),
+    );
+    let target = root.join("out/plain.md");
+    let draft = root.join("day/pm-2026-11-20.md");
+    fs::write(&target, "before").unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o750)).unwrap();
+    for linked in [false, true] {
+        if linked {
+            fs::create_dir(root.join("day")).unwrap();
+            symlink(&target, &draft).unwrap();
+        }
+        let (status, body) = request_with_body(
+            &state,
+            "POST",
+            "/api/pm/draft",
+            br#"{"day":"2026-11-20","text":"Updated draft"}"#,
+        );
+        assert_eq!(status, 500);
+        assert_eq!(
+            body["error"],
+            "Could not encrypt the PM draft. Check the vault key and try again."
+        );
+        assert!(!careerbrew_vault::write_mark::started());
+        assert_eq!(
+            fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        if linked {
+            assert_eq!(fs::read_link(&draft).unwrap(), target);
+        } else {
+            assert!(!root.join("day").exists());
+        }
+        assert_eq!(fs::read_to_string(&target).unwrap(), "before");
+    }
 }

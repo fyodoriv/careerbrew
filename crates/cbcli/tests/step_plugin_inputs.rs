@@ -227,6 +227,13 @@ fn refuses(h: &Home, args: &[&str]) {
     assert!(!h.home.join("Backups").exists());
 }
 
+fn assert_recorded_python(h: &Home, args: &[&str], native: &common::Observed) {
+    let want = oracle::answer(&oracle::next_case(), oracle::start(h, args), || {
+        oracle::result(&common::observe(h, args, &Side::Python))
+    });
+    assert_eq!(oracle::result(native), want, "{args:?}");
+}
+
 #[test]
 fn grant_and_unreadable_policy_defer_before_writing() {
     let h = policy("policy:\n  agent_may_read_business: true");
@@ -236,9 +243,7 @@ fn grant_and_unreadable_policy_defer_before_writing() {
     let args = ["work", "proofs", "list"];
     let proofs = common::observe(&h, &args, &Side::Native);
     assert_eq!(proofs.code, Some(0), "{proofs:?}");
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(proofs, common::observe(&h, &args, &Side::Python));
-    }
+    assert_recorded_python(&h, &args, &proofs);
     oracle::assert_same(
         &h,
         &["work", "feed", "open", "ev-1"],
@@ -254,9 +259,7 @@ fn grant_and_unreadable_policy_defer_before_writing() {
     ] {
         let served = common::observe(&h, args, &Side::Native);
         assert_ne!(served.code, Some(64), "{args:?}: {served:?}");
-        if common::repo().join(".venv/bin/python").is_file() {
-            assert_eq!(served, common::observe(&h, args, &Side::Python));
-        }
+        assert_recorded_python(&h, args, &served);
     }
     for invalid in ["policy: [", "policy:\n  agent_may_read_business: wrong"] {
         let h = policy(invalid);
@@ -446,9 +449,7 @@ fn day_inbox_lists_beside_a_plugin_jira_with_no_token() {
     let got = common::observe(&h, &args, &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
     assert!(got.stdout.contains("proposal goal-"), "{got:?}");
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, common::observe(&h, &args, &Side::Python));
-    }
+    assert_recorded_python(&h, &args, &got);
 }
 
 #[test]

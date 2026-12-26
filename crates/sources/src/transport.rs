@@ -1163,7 +1163,7 @@ fn urllib_stops(url: &str) -> Result<()> {
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
-        ProxyProblem::Unknown => SourceError::connector(PROXY_UNREAD),
+        ProxyProblem::Unknown | ProxyProblem::SystemRead => SourceError::connector(PROXY_UNREAD),
         ProxyProblem::Unreachable => SourceError::new(
             "URLError",
             "<urlopen error the proxy setting names no server>",
@@ -1308,6 +1308,8 @@ pub enum ProxyProblem {
     Unreachable,
     /// A form this client does not read as `urllib` does.
     Unknown,
+    /// Both attempts to read the machine settings failed.
+    SystemRead,
 }
 
 /// The proxies the variables name, by scheme, each with its variable.
@@ -1348,9 +1350,9 @@ fn tunnel_rule(
 ) -> std::result::Result<Option<String>, ProxyProblem> {
     let set = environment_proxies(env);
     if set.is_empty() {
-        // `urllib` asks macOS itself, not `scutil`: with no answer from the
-        // tool there is no proxy to take.
-        return system_tunnel(&system().unwrap_or_default(), authority);
+        // A failed read leaves the route unknown. Only a successful read
+        // can establish that a direct request is allowed.
+        return system_tunnel(&system().map_err(|()| ProxyProblem::SystemRead)?, authority);
     }
     let no_proxy = |name: &str| {
         (name == "no_proxy")
@@ -1558,8 +1560,14 @@ fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, h
             && system())
 }
 
+fn read_proxy_with_retry(
+    mut read: impl FnMut() -> std::result::Result<String, ()>,
+) -> std::result::Result<String, ()> {
+    read().or_else(|()| read())
+}
+
 /// What `scutil --proxy` prints: empty off macOS, an error when it gives no
-/// answer. Read once in a process.
+/// answer. Cache the outcome for the process.
 fn system_settings() -> std::result::Result<String, ()> {
     static SETTINGS: OnceLock<std::result::Result<String, ()>> = OnceLock::new();
     SETTINGS
@@ -1567,12 +1575,14 @@ fn system_settings() -> std::result::Result<String, ()> {
             if !cfg!(target_os = "macos") {
                 return Ok(String::new());
             }
-            let mut command = Command::new("/usr/sbin/scutil");
-            command.arg("--proxy");
-            match run(command, None, SCUTIL_LIMIT) {
-                Ok((true, text)) => Ok(text),
-                _ => Err(()),
-            }
+            read_proxy_with_retry(|| {
+                let mut command = Command::new("/usr/sbin/scutil");
+                command.arg("--proxy");
+                match run(command, None, SCUTIL_LIMIT) {
+                    Ok((true, text)) => Ok(text),
+                    _ => Err(()),
+                }
+            })
         })
         .clone()
 }
@@ -2862,7 +2872,22 @@ esac
             assert_eq!(rule(Ok(&format!("{on}{lines}"))), to(address), "{lines}");
         }
         assert_eq!(rule(Ok("HTTPSEnable : 1\nHTTPSPort : 8080\n")), Ok(None));
-        assert_eq!(rule(Err(())), Ok(None));
+        assert_eq!(rule(Ok("")), Ok(None));
+        assert_eq!(rule(Err(())), Err(ProxyProblem::SystemRead));
+    }
+
+    #[test]
+    fn system_proxy_read_retries_once_and_keeps_the_second_result() {
+        for second in [Ok("HTTPSEnable : 1".to_owned()), Err(())] {
+            let mut answers = [Err(()), second.clone()].into_iter();
+            assert_eq!(read_proxy_with_retry(|| answers.next().unwrap()), second);
+            assert!(answers.next().is_none());
+        }
+        let mut once = [Ok(String::new())].into_iter();
+        assert_eq!(
+            read_proxy_with_retry(|| once.next().unwrap()),
+            Ok(String::new())
+        );
     }
 
     #[test]

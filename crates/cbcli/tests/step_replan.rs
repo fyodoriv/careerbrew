@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_refused_unwritten, assert_stopped_unwritten, observe, strict, with_env, Home, Setup,
-    Side,
+    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe,
+    observe_current, restore, strict, with_env, Home, Setup, Side,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -462,4 +462,211 @@ fn changes_replan_names_a_day_file_python_stops_on() {
     let mut home = ladder_home(&[PLAIN, LADDER, ("work/tasks.yaml", "tasks: 5\n")]);
     offline(&mut home);
     assert_stopped_unwritten(&home, &["changes"], "a task list that is a number");
+}
+
+/// Ladder text fields that are empty or `0.0`. Python prints them with `str()`
+/// or passes over them.
+const EMPTY_FORMS: (&str, &str) = (
+    "ladders/synthetic.yaml",
+    "id: synthetic-ladder\nname: Synthetic ladder\nlevels: [one, two]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 0.5\n    signals: {tags: [quality]}\n    expect: {one: 1, two: 3}\n    how_to_close: []\n    descriptions: {two: []}\n    examples: {two: {looks_like: [[], {}, 0.0], doesnt_look_like: 0.0}}\n  - id: reach\n    name: Reach\n    weight: 0.4\n    signals: {tags: [reach]}\n    expect: {one: 1, two: 3}\n    how_to_close: {}\n    descriptions: {two: 0.0}\n    examples: {two: {}}\n  - id: care\n    name: Care\n    weight: 0.3\n    signals: {tags: [care]}\n    expect: {one: 1, two: 3}\n    how_to_close: 0.0\n    examples: {two: []}\n",
+);
+
+#[test]
+fn changes_replan_with_empty_ladder_forms_matches_python() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, EMPTY_FORMS, SETTINGS] as &[(&str, &str)],
+        &[PLAIN, EMPTY_FORMS, SETTINGS, TASKS, EVIDENCE],
+    ] {
+        let mut home = ladder_home(files);
+        offline(&mut home);
+        assert_same(&home, &["changes"], true, "empty ladder forms");
+    }
+}
+
+/// A file after a run: whether it is a link, and its text.
+fn end(home: &Home, rel: &str) -> serde_json::Value {
+    let path = home.data.parent().unwrap().join(rel);
+    let link = path.symlink_metadata().is_ok_and(|meta| meta.is_symlink());
+    serde_json::json!({"link": link, "text": std::fs::read_to_string(&path).ok()})
+}
+
+/// An output that is a link to a file not there yet. Python writes through it
+/// or replaces it.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_a_dangling_output_link_matches_python() {
+    strict(NOW);
+    let mut differ = Vec::new();
+    for (link, target) in [
+        ("data/out/promo-synthetic-ladder-two.md", "../../kept/doc"),
+        ("data/metrics.jsonl", "../kept/metrics"),
+        ("data/day/plan-2026-11-20.json", "../../kept/plan"),
+        ("data/work/evidence.jsonl", "../../kept/evidence"),
+        ("data/goals.yaml", "../kept/goals"),
+    ] {
+        let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+        offline(&mut home);
+        let snap = home._dir.path().join("snap");
+        std::fs::create_dir_all(snap.join("kept")).unwrap();
+        let path = snap.join(link);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(target, path).unwrap();
+        let args: &[&str] = &["changes"];
+        let kept = format!("kept/{}", target.rsplit('/').next().unwrap());
+        let run = |side: &Side| {
+            let seen = oracle::result(&observe(&home, args, side));
+            serde_json::json!({"seen": seen, "link": end(&home, link), "target": end(&home, &kept)})
+        };
+        let want = oracle::answer(link, oracle::start(&home, args), || run(&Side::Python));
+        let got = run(&Side::Native);
+        if got != want {
+            differ.push(format!("{link}: native {got} python {want}"));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// Python makes the `logs` folder before its first event and stops on a link
+/// to a folder that is not there, so the run is handed over before any write.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_a_broken_logs_link_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let snap = home._dir.path().join("snap");
+    std::fs::create_dir_all(snap.join("kept")).unwrap();
+    let logs = snap.join("data/logs");
+    if logs.exists() {
+        std::fs::remove_dir_all(&logs).unwrap();
+    }
+    std::os::unix::fs::symlink("../kept/logs", logs).unwrap();
+    // With `out` there, only the link decides.
+    std::fs::create_dir_all(snap.join("data/out")).unwrap();
+    let args: &[&str] = &["changes"];
+    let want = oracle::answer("a broken logs link", oracle::start(&home, args), || {
+        let seen = oracle::result(&observe(&home, args, &Side::Python));
+        serde_json::json!({"seen": seen, "made": made(&home, "kept/logs")})
+    });
+    assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
+    assert_refused_unwritten(&home, args, "a broken logs link");
+    assert!(!made(&home, "kept/logs"), "native made the link target");
+    let link = home.data.join("logs");
+    assert!(link.symlink_metadata().unwrap().is_symlink());
+
+    // The control: the same home with a regular `logs` folder is served.
+    let logs = snap.join("data/logs");
+    std::fs::remove_file(&logs).unwrap();
+    std::fs::create_dir_all(logs).unwrap();
+    let served = observe(&home, args, &Side::Native);
+    assert_eq!(
+        served.code,
+        Some(0),
+        "a regular logs folder: {}",
+        served.stdout
+    );
+}
+
+/// Whether the run left something at `rel`, a path beside the data folder.
+fn made(home: &Home, rel: &str) -> bool {
+    home.data.parent().unwrap().join(rel).exists()
+}
+
+/// A hard link has no other path, so the file itself has to tell. The link is
+/// made after `restore`, because the copy of a home does not keep it.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    restore(&home);
+    let tasks = home.data.join("work/tasks.yaml");
+    let before = std::fs::read(&tasks).unwrap();
+    std::fs::create_dir_all(home.data.join("out")).unwrap();
+    let document = home.data.join("out/promo-synthetic-ladder-two.md");
+    std::fs::hard_link(&tasks, document).unwrap();
+    let seen = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
+    let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
+    assert!(seen.stdout.contains(named), "{}", seen.stdout);
+    assert_eq!(
+        std::fs::read(&tasks).unwrap(),
+        before,
+        "the task list changed"
+    );
+}
+
+/// The plan of today is replaced by a new file, so a hard link of it to the
+/// plan of yesterday loses nothing.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_today_hard_linked_to_yesterday_keeps_yesterday() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    let yesterday = home.data.join("day/plan-2026-11-19.json");
+    let before = br#"{"date": "2026-11-19", "schedule": []}"#;
+    std::fs::write(&yesterday, before).unwrap();
+    std::fs::hard_link(&yesterday, home.data.join("day/plan-2026-11-20.json")).unwrap();
+    let seen = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    assert_eq!(std::fs::read(&yesterday).unwrap(), before);
+}
+
+/// The promotion document and the metrics file link to one missing file.
+/// Python writes the document, adds a metrics row and then stops.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let snap = home._dir.path().join("snap");
+    std::fs::create_dir_all(snap.join("kept")).unwrap();
+    std::fs::create_dir_all(snap.join("data/out")).unwrap();
+    for (link, target) in [
+        ("data/out/promo-synthetic-ladder-two.md", "../../kept/one"),
+        ("data/metrics.jsonl", "../kept/one"),
+    ] {
+        std::os::unix::fs::symlink(target, snap.join(link)).unwrap();
+    }
+    let args: &[&str] = &["changes"];
+    let want = oracle::answer(
+        "one target for two outputs",
+        oracle::start(&home, args),
+        || {
+            let seen = oracle::result(&observe(&home, args, &Side::Python));
+            serde_json::json!({"seen": seen, "target": end(&home, "kept/one")})
+        },
+    );
+    assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
+    assert_refused_unwritten(&home, args, "one target for two outputs");
+    assert!(!made(&home, "kept/one"), "native wrote the shared target");
+}
+
+/// Python writes the document through the link and into a file that its
+/// planner reads, so careerbrew refuses before any write.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_an_output_on_a_planner_file_is_refused() {
+    strict(NOW);
+    for input in ["work/tasks.yaml", "day/plan-2026-11-19.json"] {
+        let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS]);
+        offline(&mut home);
+        let snap = home._dir.path().join("snap");
+        for folder in ["data/out", "data/day", "data/work"] {
+            std::fs::create_dir_all(snap.join(folder)).unwrap();
+        }
+        let link = snap.join("data/out/promo-synthetic-ladder-two.md");
+        std::os::unix::fs::symlink(format!("../{input}"), link).unwrap();
+        assert_ended_unwritten(&home, &["changes"], 1, input);
+        let said = observe(&home, &["changes"], &Side::Native).stdout;
+        let named = format!("out/promo-synthetic-ladder-two.md and {input} lead to one file");
+        assert!(said.contains(&named), "{input}: {said}");
+        assert!(!made(&home, input), "native wrote {input}");
+    }
 }

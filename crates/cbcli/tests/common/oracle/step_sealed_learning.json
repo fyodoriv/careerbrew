@@ -435,7 +435,33 @@
       },
       "served": true,
       "start": "b41349e0b264356da99a79dd0c87eb82c74264e4b302d8a9b3da833079711a53"
+    },
+    "unreadable-approval-false": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.decide\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 105"
+        ],
+        "stdout": "error: cannot decrypt a data file: the key at <home>/backup.key is not the one it was written with (fix: restore the key from your password manager)\n"
+      },
+      "start": "20dd04345e742ffacdfaca362dd68b245075e34e14601bf5b75c68594c6d6573"
+    },
+    "unreadable-approval-true": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"approvals.decide\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 105"
+        ],
+        "stdout": "error: the key at <home>/backup.key is missing but data files are encrypted (fix: restore the key from your password manager)\n"
+      },
+      "start": "0e53ed3ae0f3b6a48fee7ac0862ecbbf5cdb0d4d00ab5d65fba6c06469dc1f05"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

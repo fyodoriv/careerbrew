@@ -1,7 +1,9 @@
-//! Work input cases that no recording can hold, so they still compare with
-//! live Python (#2247): one reads a file from the account's home under a
-//! random name, and one runs Python from a checkout that the test builds.
+//! Work input cases that no recording can hold, checked against fixed facts
+//! (`common/facts.rs`, #2247): one reads a file from the account's home under
+//! a random name, and one runs from a checkout that the test builds.
 mod common;
+#[path = "common/facts.rs"]
+mod facts;
 
 use common::{strict, Setup};
 use std::fs;
@@ -32,19 +34,19 @@ fn project_import_resolves_a_csv_in_a_named_unix_home() {
     sheet
         .write_all(b"name,title\nalpha,Synthetic goal\n")
         .unwrap();
-    let path = format!(
-        "{named}/{}",
-        sheet.path().file_name().unwrap().to_str().unwrap()
-    );
-    let home = common::prepare_setup(&Setup {
+    let file = sheet.path().file_name().unwrap().to_str().unwrap();
+    let path = format!("{named}/{file}");
+    let mut home = facts::prepare(&Setup {
         id: "project-import-named-home",
         cli: &[&["work", "project", "add", "alpha"]],
         files: &[ZONE, PLAIN],
     });
-    let (seen, _) = common::compare_live(
+    // The account and the file name differ per run.
+    home.aliases.push((file.to_owned(), "<sheet>.csv"));
+    home.aliases.push((named.clone(), "~<user>"));
+    let seen = facts::check(
         &home,
         &["work", "project", "import", &path],
-        true,
         "use the home of a named account",
     );
     assert_eq!(seen.code, Some(0));
@@ -72,11 +74,10 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
                 "  allowed_routes: [sample-model]\n  allowed_hosts: [model.example.com]\n",
                 "  agent_may_read_business: true\n",
             )).unwrap();
-            let done = common::python(home, &["plugin", "add", plugin.to_str().unwrap()])
-                .env("CAREERBREW_NATIVE", "off").output().unwrap();
-            assert!(done.status.success(), "{done:?}");
+            facts::run_setup(home, &["plugin", "add", plugin.to_str().unwrap()]);
         },
     );
+    facts::portable_home(&mut home);
     let checkout = home._dir.path().join("model-checkout");
     fs::create_dir_all(checkout.join("config")).unwrap();
     fs::create_dir_all(checkout.join("src")).unwrap();
@@ -112,10 +113,9 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
     );
     common::with_env(&mut home, "CAREERBREW_MODEL_SERVERS", "");
     common::with_env(&mut home, "CAREERBREW_LLM", "on");
-    let (seen, _) = common::compare_live(
+    let seen = facts::check(
         &home,
         &["work", "linkedin", "--show"],
-        true,
         "configured HTTPS model allowed by the plugin",
     );
     assert_eq!(seen.code, Some(0));
