@@ -233,6 +233,21 @@ fn interview_knowledge_separates_the_base_and_extra_folders() {
 }
 
 #[test]
+fn ambiguous_legal_names_do_not_choose_a_company() {
+    let company = |id: &str, name: &str| {
+        (
+            id.to_owned(),
+            vec![(Canon::Str("name".into()), Canon::Str(name.into()))],
+        )
+    };
+    let both = [company("one", "Test Inc"), company("two", "Test LLC")];
+    assert!(interview::find_company(&both, "Test Ltd").is_none());
+    for (id, expected) in &both {
+        assert_eq!(interview::find_company(&both, id), Some(Some(expected)));
+    }
+}
+
+#[test]
 fn base_interview_research_cites_each_company_round_and_tip() {
     let f = fixture();
     root_in(&f.home, "research");

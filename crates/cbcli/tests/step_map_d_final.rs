@@ -134,6 +134,8 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
             &["prep", "check", "Amazon", "--json"],
             &side,
         ));
+        let history = h.data.join("prep/amazon.json");
+        let first_run = fs::read(&history).unwrap();
         for n in 1..=6 {
             let got = common::observe_current(
                 &h,
@@ -153,6 +155,24 @@ fn six_complete_stories_close_the_gate_and_raise_the_saved_score() {
                 &side,
             );
             assert_eq!(got.code, Some(0), "{got:?}");
+            if n == 5 {
+                let five = json_out(common::observe_current(
+                    &h,
+                    &["prep", "check", "Amazon", "--json"],
+                    &side,
+                ));
+                let gate = five["gaps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|gap| gap["id"] == "behavioral:stories")
+                    .expect("five stories leave the gate open");
+                assert!(gate["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("now 5 stories, 4 competencies"));
+                fs::write(&history, &first_run).unwrap();
+            }
         }
         let second = json_out(common::observe_current(
             &h,
