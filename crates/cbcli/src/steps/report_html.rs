@@ -267,21 +267,11 @@ impl Checkup {
     }
 
     fn open_work_skill(&mut self, part: &Part) {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let home = home.trim_end_matches('/');
         let listed: Vec<(String, String)> = part
             .text
             .lines()
             .filter_map(|line| SKILL_ITEM.captures(line))
-            .map(|found| {
-                let text = found[2].trim();
-                let text = if home.is_empty() {
-                    text.to_owned()
-                } else {
-                    text.replace(home, "~")
-                };
-                (found[1].to_owned(), text)
-            })
+            .map(|found| (found[1].to_owned(), found[2].trim().to_owned()))
             .collect();
         let found: Vec<&(String, String)> = listed
             .iter()
@@ -524,8 +514,12 @@ impl Checkup {
     }
 }
 
+// Scrub section inputs before deriving shareable labels, commands and Details from them.
+// A standalone log is personal and does not take this path.
+pattern!(PRIVATE_PATH, r#"(?i)\bprivate[/\\][^\s<>"'`]*"#);
+
 /// The section logs `scripts/checkup.sh` keeps: `NN-<id>.title, .cmd, .log, .rc`.
-fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
+fn parts(logs: &Path, shareable: &impl Fn(&str) -> String) -> std::io::Result<Vec<Part>> {
     let mut titles: Vec<PathBuf> = std::fs::read_dir(logs)?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "title"))
@@ -543,9 +537,9 @@ fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
             let code = read(&base.with_extension("rc"));
             Part {
                 id,
-                title: read(path).trim().to_owned(),
-                command: read(&base.with_extension("cmd")).trim().to_owned(),
-                text: careerbrew_policy::outputs::redact(&read(&base.with_extension("log")), terms),
+                title: shareable(read(path).trim()),
+                command: shareable(read(&base.with_extension("cmd")).trim()),
+                text: shareable(&read(&base.with_extension("log"))),
                 code: code.trim().parse().unwrap_or(1),
             }
         })
@@ -553,7 +547,18 @@ fn parts(logs: &Path, terms: &[String]) -> std::io::Result<Vec<Part>> {
 }
 
 fn repo_checkup(logs: &Path, code: i64, title: &str, terms: &[String]) -> std::io::Result<Run> {
-    let parts = parts(logs, terms)?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    let shareable = |text: &str| {
+        let text = if home.is_empty() {
+            text.to_owned()
+        } else {
+            text.replace(home, "~")
+        };
+        let text = PRIVATE_PATH.replace_all(&text, careerbrew_policy::outputs::REDACTED);
+        careerbrew_policy::outputs::redact(&text, terms)
+    };
+    let parts = parts(logs, &shareable)?;
     let mut checkup = Checkup::default();
     for part in parts.iter().filter(|part| part.id == "open-work") {
         for line in part.text.lines() {
@@ -569,7 +574,7 @@ fn repo_checkup(logs: &Path, code: i64, title: &str, terms: &[String]) -> std::i
     }
     checkup.run = Run {
         run: "repo-checkup",
-        title: title.to_owned(),
+        title: shareable(title),
         failed: code != 0,
         verdict: if code == 0 {
             "healthy".to_owned()

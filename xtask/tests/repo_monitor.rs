@@ -46,15 +46,6 @@ fn checkup_sections_and_result() {
     stub(dir,"gh","if [ \"$FAIL\" = issues ]; then printf 'offline\\nnext\\n' >&2; exit 1; fi; echo '- #1 task'");
     stub(
         dir,
-        ".venv/bin/python",
-        r#"
-case "$3" in
- enabled) test "$PAGES" = on ;;
- *) echo "telemetry summary" ;;
-esac"#,
-    );
-    stub(
-        dir,
         "cargo",
         r#"
 [ "$7" = checkup-runs ] && [ "$8" = -- ] || exit 93
@@ -77,6 +68,7 @@ echo "$1 $3 $4""#,
         dir,
         "scripts/native.sh",
         r#"
+if [ "$1" = __telemetry-brief ]; then echo "telemetry: off (fixture)"; exit 0; fi
 [ "$1" = __report-html ] || exit 92
 shift
 case "$1" in
@@ -171,17 +163,8 @@ fn report_fixture(dir: &Path) {
         fs::copy(root().join(script), dir.join(script)).unwrap();
     }
     std::os::unix::fs::symlink(bin, dir.join("renderer")).unwrap();
-    stub(dir, "scripts/native.sh", r#"exec "$HOME/renderer" "$@""#);
-    // Only the telemetry brief still needs a stub. Catch any interpreter fallback.
-    stub(
-        dir,
-        "uv",
-        r#"
-case "$*" in
- "run --quiet python -c "*telemetry.brief*) echo "telemetry summary" ;;
- *) touch unexpected-call; exit 91 ;;
-esac"#,
-    );
+    stub(dir, "scripts/native.sh", r#"exec ./renderer "$@""#);
+    stub(dir, "uv", "touch unexpected-call; exit 91");
     stub(
         dir,
         "cargo",
@@ -221,6 +204,40 @@ fn report_command(dir: &Path, command: &str) -> Command {
         .env("DO_NOT_TRACK", "1")
         .env("XDG_STATE_HOME", dir.join("state"));
     cmd
+}
+
+#[test]
+fn missing_home_hands_the_page_to_the_fallback_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    report_fixture(dir);
+    stub(dir, "scripts/hosted-gate.sh", "echo passed");
+    // Stand in for the fallback with the real renderer and a known synthetic HOME.
+    stub(
+        dir,
+        ".venv/bin/python",
+        r#"
+[ "$1 $2" = "-m careerbrew.report" ] || exit 91
+[ ! -e .metrics/checkup.html ] && [ ! -e "$CAREERBREW_HOME/out/reports" ] || exit 92
+echo "$3" >>fallback
+shift 2
+HOME="$PWD" exec ./renderer __report-html "$@""#,
+    );
+    let out = report_command(dir, env!("CARGO_BIN_EXE_repo-checkup"))
+        .env_remove("HOME")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}"); // The synthetic doctor fails.
+    assert_eq!(
+        fs::read_to_string(dir.join("fallback")).unwrap(),
+        "enabled\nhtml\n"
+    );
+    let page = fs::read(dir.join(".metrics/checkup.html")).unwrap();
+    assert!(!page.is_empty());
+    assert_eq!(
+        page,
+        fs::read(dir.join("synthetic-home/out/reports/latest.html")).unwrap()
+    );
 }
 
 #[test]
@@ -312,6 +329,15 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
             let tmp = tempfile::tempdir().unwrap();
             let dir = tmp.path();
             report_fixture(dir);
+            let data = dir.join("synthetic-home");
+            fs::create_dir_all(&data).unwrap();
+            fs::write(data.join(".plaintext"), "").unwrap();
+            fs::write(data.join("sensitive-terms.txt"), "Quillfeather\n").unwrap();
+            stub(
+                dir,
+                "scripts/metrics.sh",
+                r#"echo "visible detail: Quillfeather private/hidden-note.txt $HOME/project""#,
+            );
             stub(dir, "scripts/hosted-gate.sh", hosted);
             let mut cmd = if native {
                 report_command(dir, env!("CARGO_BIN_EXE_repo-checkup"))
@@ -341,11 +367,35 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
             let out = child.wait_with_output().unwrap();
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             assert_eq!(dir.join("local-gate-ran").exists(), local);
-            assert!(dir.join(".metrics/checkup.html").is_file(), "{out:?}");
             assert!(!dir.join("unexpected-call").exists());
-            let latest = fs::read(dir.join("synthetic-home/out/reports/latest.json")).unwrap();
+            assert!(!data.join("telemetry.json").exists());
+            let reports = data.join("out/reports");
+            let latest = fs::read(reports.join("latest.json")).unwrap();
             let report: serde_json::Value = serde_json::from_slice(&latest).unwrap();
             assert_eq!(report["run"], "repo-checkup");
+            let id = report["id"].as_str().unwrap();
+            assert_eq!(
+                latest,
+                fs::read(reports.join(format!("{id}.json"))).unwrap()
+            );
+            let page = fs::read_to_string(reports.join(format!("{id}.html"))).unwrap();
+            assert_eq!(
+                page,
+                fs::read_to_string(dir.join(".metrics/checkup.html")).unwrap()
+            );
+            assert_eq!(
+                page,
+                fs::read_to_string(reports.join("latest.html")).unwrap()
+            );
+            assert!(page.contains("visible detail") && page.contains("pending: 0 event(s)"));
+            for canary in [
+                "Quillfeather",
+                "private/",
+                "hidden-note.txt",
+                dir.to_str().unwrap(),
+            ] {
+                assert!(!page.contains(canary), "shareable page leaked {canary}");
+            }
             let previous = report["done"]
                 .as_array()
                 .unwrap()

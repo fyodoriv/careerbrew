@@ -345,7 +345,7 @@ web/playwright.promise.config.ts,Start promise server,Browser CI,Native serve,
 xtask/src/bin/api-timing.rs,Run a watch cycle after a note,Performance CI,Native day watch once after #2509,
 xtask/src/bin/release-tree/licences.rs,Inspect installed metadata only,Python release,goes with Python,
 xtask/src/bin/release-tree/words.rs,Read plugin words,Release CI,Native CLI,
-xtask/src/bin/repo-checkup.rs,Read page setting and telemetry brief,Developers,Native report here. Still needs a brief that creates no ID,
+xtask/src/bin/repo-checkup.rs,Read page setting and telemetry brief,Developers,Native read-only brief and report. Python fallback only on exit 64,
 xtask/src/bin/web-seed.rs,Run seed fallback,Browser CI,Native CLI for each seed,#2664 #2690
 xtask/src/gen_policy_tables.rs,Extract Unicode rules,Policy maintainers,Freeze tables and regenerate from Unicode data,
 xtask/src/gen_registry.rs,Export argparse routes,CLI maintainers,Read committed registry and native parser,

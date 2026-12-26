@@ -293,7 +293,7 @@ their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
 
-- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. The native checkup-runs command records history. The native renderer reads the page setting and writes the page. Python still supplies the read-only telemetry summary because telemetry status can create an install ID. The checkup records its result in the same machine state file.
+- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. The native checkup-runs command records history. The native renderer reads the page setting and writes the page. The checkup calls `__telemetry-brief` to avoid creating an install ID. The checkup records its result in the same machine state file.
 - `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO` polls GitHub with `gh`. It reports changes after the first snapshot. Set `--interval` and `--timeout` in seconds. They default to 60 and 1800. A rate limit keeps the last complete snapshot and delays the next read by at least five minutes.
 
 - **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
@@ -400,6 +400,12 @@ The last column marks files also changed by one of the seven migration PRs revie
 The repository checkup and deployment tests use a fresh temporary home per case.
 Each test process caches the renderer path returned by Cargo.
 The deployment test reads the saved blocker command even when the Python package is absent.
+
+For a shareable repository checkup, the native renderer shortens the home folder to `~` and redacts private paths and configured names before building the page.
+The indexed HTML, latest page and checkup copy use the same bytes.
+A standalone log remains personal.
+Only exit 64, before the renderer writes anything, sends the page request to the older Python renderer.
+That fallback does not have the native path filter. Keep its output local.
 
 - **Hypothesis**: Using the native renderer for repository checkups removes live Python from the report fixture while preserving page content and exit codes.
 - **Measurement**: Run `cargo test --locked -p careerbrew-xtask --test repo_monitor` on hosted Linux and count `rg -n 'Command::new\("uv"\)|project-python|careerbrew\.report' xtask/tests/repo_monitor.rs xtask/src/bin/repo-checkup.rs`.
