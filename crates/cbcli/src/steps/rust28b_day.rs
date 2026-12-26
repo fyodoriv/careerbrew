@@ -2232,6 +2232,24 @@ mod workflow_tests {
     use serde_json::json;
     use std::fs;
 
+    /// A row with no status is an older form, such as the macOS MCP row.
+    #[test]
+    fn a_row_without_a_status_is_a_trap_and_a_good_row_is_silent() {
+        let row = |ok| {
+            super::J::M(vec![
+                ("check", super::s("mcp synthetic")),
+                ("value", super::s("failed")),
+                ("ok", super::J::B(ok)),
+                ("safe", super::s("repair")),
+            ])
+        };
+        assert_eq!(
+            super::attention(&row(false)),
+            Some(("trap", "mcp synthetic failed: repair".to_owned()))
+        );
+        assert_eq!(super::attention(&row(true)), None);
+    }
+
     #[test]
     fn workflow_rows_check_the_selected_command_and_installed_copies() {
         let tmp = tempfile::tempdir().unwrap();
