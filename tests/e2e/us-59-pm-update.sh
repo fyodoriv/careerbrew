@@ -164,31 +164,13 @@ pm_cut_world="$(cd "$SCRATCH" && pwd -P)/pm-cut-browser"
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW CAREERBREW_PM_CUT_WORLD="$pm_cut_world" CAREERBREW_E2E_OUT="$copy_out/pm-cut" npx --no-install playwright test \
   --config playwright.pm-cut.config.ts --reporter=line 2>&1)" || { echo "$out"; fail "PM cut editor e2e"; }
 expect "$out" "1 passed" "PM cut editor clears the flag before saving"
-# 9. Issue #407 geometry uses the crowded encrypted fixture and sole maintained
-# Playwright lifecycle. The outer story already occupies its heavy-run slot.
-cd "$ROOT"
-geometry_log="$SCRATCH/comfort-geometry.log"
-if ! bash tests/safety/run_issue_373_ui.sh geometry > "$geometry_log" 2>&1; then
-  cat "$geometry_log"
-  geometry_root="$(head -1 "$geometry_log" | cut -d' ' -f4-)"
-  for stream in stdout stderr; do
-    [ ! -f "$geometry_root/playwright.$stream" ] || cat "$geometry_root/playwright.$stream"
-  done
-  fail "crowded target and plan-tag geometry"
-fi
-geometry_root="$(head -1 "$geometry_log" | cut -d' ' -f4-)"
-expect "$(cat "$geometry_root/playwright.stdout")" "8 passed" "crowded geometry: targets and tags in four modes"
-# 10. Paint evidence uses real screenshots for gradients and group opacity.
-# Fixed pass/fail controls calibrate the adapter before every actual scan.
-paint_log="$SCRATCH/comfort-paint.log"
-if ! bash tests/safety/run_issue_373_ui.sh paint > "$paint_log" 2>&1; then
-  cat "$paint_log"
-  paint_root="$(head -1 "$paint_log" | cut -d' ' -f4-)"
-  for stream in stdout stderr; do
-    [ ! -f "$paint_root/playwright.$stream" ] || cat "$paint_root/playwright.$stream"
-  done
-  fail "crowded disabled-control and gradient paint evidence"
-fi
-paint_root="$(head -1 "$paint_log" | cut -d' ' -f4-)"
-expect "$(cat "$paint_root/playwright.stdout")" "4 passed" "crowded paint: four modes with fixed controls"
+# 9. Issue #407: target sizes, the plan tag and the text contrast on a crowded day, in four modes.
+# The seed is the same as above with many cut projects; no Python answers the server here.
+cd "$ROOT/web"
+browser_story
+pm_layout_world="$(cd "$SCRATCH" && pwd -P)/layout/pm-cut-browser"
+(umask 077; mkdir -p "$pm_layout_world"; printf 'US-59 isolated PM cut fixture\n' > "$pm_layout_world/.owner")
+out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW CAREERBREW_PM_CUT_WORLD="$pm_layout_world" CAREERBREW_E2E_OUT="$copy_out/pm-layout" npx --no-install playwright test \
+  --config playwright.pm-layout.config.ts --reporter=line 2>&1)" || { echo "$out"; fail "PM update layout e2e"; }
+expect "$out" "12 passed" "crowded layout: targets, plan tag and paint in four modes"
 echo "ok US-59 PM update and project priority"

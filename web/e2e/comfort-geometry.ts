@@ -4,22 +4,23 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { isHealthRead } from "./comfort-health-boundary";
+import { TOKEN } from "../playwright.config";
 
 function required(key: string): string {
   const value = process.env[key];
   if (!value) throw new Error("BLOCKED: owned373 invocation required");
   return value;
 }
-const RUN = required("ISSUE373_RUN");
-const TOKEN = "issue373-synthetic-not-a-secret";
+const WORLD = required("CAREERBREW_PM_CUT_WORLD");
+const PORT = Number(required("CAREERBREW_E2E_PORT"));
 export const MODES = [
   { id: "phone-light", viewport: { width: 390, height: 664 }, colorScheme: "light" as const, hasTouch: true },
   { id: "phone-dark", viewport: { width: 390, height: 664 }, colorScheme: "dark" as const, hasTouch: true },
   { id: "desktop-light", viewport: { width: 1440, height: 900 }, colorScheme: "light" as const, hasTouch: false },
   { id: "desktop-dark", viewport: { width: 1440, height: 900 }, colorScheme: "dark" as const, hasTouch: false },
 ];
-type Ready = { port: number; raw: string; kept: string; labels: string[]; identity: { pid: number; pgid: number; sid: number } };
-type Proof = { attempts: string[]; pending: Set<Request>; records: unknown[]; measured: boolean; ready: Ready | null; scenario: string | null };
+type Ready = { port: number; raw: string; kept: string; labels: string[] };
+type Proof = { attempts: string[]; pending: Set<Request>; records: unknown[]; measured: boolean; ready: Ready | null };
 
 function bytes(root: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -50,7 +51,7 @@ export const test = base.extend<{ proof: Proof }>({
     await runContext({ ...contextOptions, viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, reducedMotion: "reduce" });
   },
   proof: async ({ page, context }, runTest, info) => {
-    const proof: Proof = { attempts: [], pending: new Set(), records: [], measured: false, ready: null, scenario: null };
+    const proof: Proof = { attempts: [], pending: new Set(), records: [], measured: false, ready: null };
     const errors: string[] = [];
     const observe = (p: Page) => {
       p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -92,17 +93,17 @@ export const test = base.extend<{ proof: Proof }>({
       // The deny/record route stays installed through page shutdown. No blur,
       // Copy, Send or navigation is used to satisfy the display oracle.
       for (const p of context.pages()) await p.close({ runBeforeUnload: false });
-      record(info, "boundary-terminal.json", { records: proof.records, attempts: proof.attempts, errors, scenario: proof.scenario, realServer: proof.ready?.identity, browserVersion: context.browser()?.version(), ownership: "maintained Playwright page/context/browser and webServer lifecycle; no external PID signal" });
+      record(info, "boundary-terminal.json", { records: proof.records, attempts: proof.attempts, errors, browserVersion: context.browser()?.version(), ownership: "maintained Playwright page/context/browser and webServer lifecycle; no external PID signal" });
       expect(proof.attempts, "BLOCKED: forbidden request through teardown").toEqual([]);
       expect(errors, "BLOCKED: actual app console/page errors").toEqual([]);
     }
   },
 });
 
-export async function open(page: Page, proof: Proof, scenario: string): Promise<Ready> {
-  const ready = JSON.parse(readFileSync(join(RUN, scenario, "ready.json"), "utf8")) as Ready;
+export async function open(page: Page, proof: Proof): Promise<Ready> {
+  const seeded = JSON.parse(readFileSync(join(WORLD, "seed.json"), "utf8")) as Omit<Ready, "port">;
+  const ready = { ...seeded, port: PORT };
   proof.ready = ready;
-  proof.scenario = scenario;
   const origin = `http://127.0.0.1:${ready.port}`;
   const session = await page.context().request.post(`${origin}/api/session`, { headers: { "X-Careerbrew-Token": TOKEN } });
   expect(session.status(), "BLOCKED: real loopback owner session refused").toBe(200);
@@ -115,8 +116,8 @@ export async function open(page: Page, proof: Proof, scenario: string): Promise<
   return ready;
 }
 
-export function state(scenario: string): Record<string, unknown> {
-  return bytes(join(RUN, scenario, "world"));
+export function state(): Record<string, unknown> {
+  return bytes(join(WORLD, "data"));
 }
 
 

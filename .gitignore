@@ -471,7 +471,6 @@ __pycache__/
 !/xtask/src/bin/
 /xtask/src/bin/*
 !/xtask/src/bin/release-checks.rs
-!/xtask/src/bin/pm-proof.rs
 !/xtask/src/bin/live-health-fixture.rs
 !/xtask/src/bin/api-timing.rs
 !/xtask/src/native_program.rs
@@ -685,7 +684,6 @@ __pycache__/
 !/xtask/src/replay/rust21.rs
 !/xtask/tests/deployment_doctor.rs
 !/xtask/tests/portable_hooks.rs
-!/xtask/tests/pm_proof.rs
 !/xtask/tests/live_health_fixture.rs
 !/xtask/tests/pm_cut_seed_app.rs
 !/xtask/tests/unit_isolation.rs

@@ -58,8 +58,8 @@ async function calibrate(page: Parameters<typeof measurePaint>[0]) {
 
 for (const mode of MODES) {
   test(`paint resolves actual and fixed compositions (${mode.id})`, async ({ page, proof }, info) => {
-    await open(page, proof, "crowded");
-    const before = state("crowded");
+    await open(page, proof);
+    const before = state();
     proof.measured = true;
     for (const phase of ["complete", "unknown"]) {
       if (phase === "unknown") await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
@@ -78,8 +78,14 @@ for (const mode of MODES) {
       }
       expect(measured.filter((item) => item.verdict === "unknown"), "no unsupported composition becomes a pass").toEqual([]);
       expect(measured.filter((item) => item.verdict === "fail"), "every measured text composition meets 4.5:1").toEqual([]);
-      expect(state("crowded"), "read-only paint measurement changed synthetic state").toEqual(before);
+      expect(state(), "read-only paint measurement changed synthetic state").toEqual(before);
       await page.screenshot({ path: info.outputPath(`${mode.id}-${phase}-paint.png`), fullPage: true });
     }
+    // The scan above must be able to fail: put grey text on a grey button.
+    await page.locator("main button:visible:not(:disabled)").filter({ hasText: /\S/ }).first().evaluate((button) => {
+      (button as HTMLElement).style.setProperty("color", "#777", "important");
+      (button as HTMLElement).style.setProperty("background", "#888", "important");
+    });
+    expect((await measurePaint(page)).filter((item) => item.verdict === "fail"), "low contrast fails the paint check").not.toEqual([]);
   });
 }
