@@ -907,7 +907,7 @@ changes,"A ladder writes a field in a form that cannot be used, so correct the f
 changes,"A ladder gives a number id and a text id to competencies of equal priority, so write every id the same way.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"The out folder of the replan cannot be written, so remove the file or broken link of that name.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
 changes,"A saved day file cannot be read, so fix it with careerbrew data edit or restore it from a good backup.",crates/cbcli/src/steps/rust25.rs::prepare_replan,state,refuse,
-day.watch,"`day watch off`, `pause`, `resume` and `reload` from the command line, and their refusal of a folder in the loop file's place",crates/cbcli/src/steps/rust23.rs::day_watch,normal,port,#2345
+day.watch,"`day watch off`, `pause`, `resume` and `reload` from the command line, and their refusal of a folder in the loop file's place",crates/cbcli/src/steps/rust23.rs::day_watch,normal,done,#2345
 ops.coverage,"`ops coverage --checkout <folder>`, with or without `--write-lock`, which reads the features of a career-ops checkout",crates/cbcli/src/steps/rust19ops.rs::coverage,normal,port,#2355
 ladder.import,"The ladder to import is a folder: that is a folder; name the ladder YAML file.",crates/cbcli/src/steps/rust18.rs::ladder_import,rare,refuse,
 work.session.ask,A running session asks a question on a project with a saved quiet date,crates/cbcli/src/steps/rust15.rs::quiet,normal,done,#2330

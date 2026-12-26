@@ -35,7 +35,28 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// lock. A lock conflict means a running watcher, irrespective of its pid.
 fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
-    match args.text("action")? {
+    use careerbrew_web::watch_acts::Control;
+    let action = args.text("action")?;
+    // Before any write: a folder where the loop's pid file goes (#1498).
+    if matches!(action, "on" | "off" | "pause" | "resume" | "reload") {
+        let path = ctx.root.join(careerbrew_workexec::watch::LOOP_LOCK);
+        if path.is_dir() {
+            let message = format!(
+                "{} is a folder: remove it, then repeat the command",
+                path.display()
+            );
+            return ctx.python_error("day.watch", "runtimeerror", &message);
+        }
+    }
+    let control = |control| {
+        args.accept(&["interval"]); // Only `on` repeats.
+        day_control(ctx, control)
+    };
+    match action {
+        "off" => return control(Control::Off),
+        "pause" => return control(Control::Pause),
+        "resume" => return control(Control::Resume),
+        "reload" => return control(Control::Reload),
         "on" => return super::rust28a::watch_on(args, ctx),
         "once" => {
             args.accept(&["interval"]); // Only `on` repeats.
@@ -124,4 +145,33 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )));
     out.push_str(&say(&format!("today: {summary}")));
     Some(super::rust16::out(out, 0))
+}
+
+/// `day watch off|pause|resume|reload` (#2345).
+fn day_control(ctx: &Ctx, control: careerbrew_web::watch_acts::Control) -> Option<Outcome> {
+    use careerbrew_web::watch_acts::{self, Control};
+    // The lines print through `say`: read the terms before any change.
+    let terms = ctx.say_terms()?;
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let (line, code) = match watch_acts::control(&context, control)? {
+        Err(()) => (
+            "error: the watcher control started but did not finish; check careerbrew day watch status"
+                .to_owned(),
+            1,
+        ),
+        Ok(done) => {
+            let line = match control {
+                Control::Off => format!(
+                    "day watcher off (still running: {})",
+                    if done.running { "True" } else { "False" }
+                ),
+                Control::Pause => "day watcher paused; it finishes the source in flight, then waits. Resume: careerbrew day watch resume".to_owned(),
+                Control::Resume => "day watcher resumed from its last checkpoint".to_owned(),
+                Control::Reload if done.running => "watcher asked to load the current code at the next safe point (state, pause, and results are kept)".to_owned(),
+                Control::Reload => "watcher is not running; `careerbrew day watch on` starts it with the current code".to_owned(),
+            };
+            (line, 0)
+        }
+    };
+    Some(super::rust16::out(super::say_text(&line, &terms), code))
 }

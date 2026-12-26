@@ -1386,20 +1386,66 @@ fn a_check_that_prints_a_lot_does_not_hang() {
     until("the reload", || home.state()["reloads"] == 1);
 }
 
+/// `day watch pause`, `resume`, `reload` and `off` from the command line
+/// write the state and signal the running loop, without Python (#2345).
+#[test]
+fn the_command_line_controls_a_running_loop() {
+    let home = Home::new();
+    let log = home.dir.path().join("watcher.log");
+    let mut watcher = start_logged(&home, &log);
+    until("the first cycle", || home.cycles() >= 1);
+    let control = |action: &str, want: &str| {
+        let out = home.run(&["day", "watch", action]);
+        assert_eq!(out.status.code(), Some(0), "{action}: {out:?}");
+        let said = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(said, format!("{want}\n"), "{action}");
+    };
+    control(
+        "pause",
+        "day watcher paused; it finishes the source in flight, then waits. \
+         Resume: careerbrew day watch resume",
+    );
+    until("a paused pass", || said(&log, "watcher: paused") >= 1);
+    assert_eq!(home.state()["state"], "paused");
+    let at = home.state()["paused_at"].as_str().unwrap().to_owned();
+    chrono::NaiveDateTime::parse_from_str(&at, "%Y-%m-%dT%H:%M:%S").unwrap();
+    let paused = home.cycles();
+    control("resume", "day watcher resumed from its last checkpoint");
+    until("a cycle after resume", || home.cycles() > paused);
+    assert_eq!(home.state()["state"], "on");
+    control(
+        "reload",
+        "watcher asked to load the current code at the next safe point \
+         (state, pause, and results are kept)",
+    );
+    until("the reload", || home.state()["reloads"] == 1);
+    control("off", "day watcher off (still running: False)");
+    assert_eq!(home.state()["state"], "off");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+    // The reload's code check is the watcher's own; no command went to Python.
+    let starts = home.python_starts();
+    assert!(
+        !starts.iter().any(|line| line.starts_with("-m ")),
+        "{starts:?}"
+    );
+}
+
 #[test]
 fn day_watch_on_hands_over_before_it_writes() {
-    for blocked in ["day/watch.loop.lock", "logs/watcher.log"] {
-        let home = Home::new();
-        let state = "{\"state\": \"off\"}";
-        home.write("day/watch.json", state);
-        fs::create_dir_all(home.data().join(blocked)).unwrap();
-        let out = home.run(&["day", "watch", "on"]);
-        // 64 hands the command to Python, which the caller then starts.
-        assert_eq!(out.status.code(), Some(64), "{blocked}: {out:?}");
-        assert!(home.python_starts().is_empty(), "{blocked}");
-        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
-        assert_eq!(after, state, "{blocked}");
-    }
+    // A folder at the loop file is refused natively (`step_rust23`).
+    let home = Home::new();
+    let state = "{\"state\": \"off\"}";
+    home.write("day/watch.json", state);
+    fs::create_dir_all(home.data().join("logs/watcher.log")).unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    // 64 hands the command to Python, which the caller then starts.
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(home.python_starts().is_empty());
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
 }
 
 #[test]
