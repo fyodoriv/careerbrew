@@ -2905,6 +2905,67 @@ fn work_project_sync_matches_python() {
     same(&off, &["work", "project", "sync"], "work.project.sync off");
 }
 
+#[test]
+fn work_project_sync_repairs_old_refs_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-old-refs",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                concat!(
+                    "projects:\n",
+                    "  alpha:\n",
+                    "    sources:\n",
+                    "    - kind: chat\n",
+                    "      ref: '#C0123ABCD'\n",
+                    "      checked_at: '2026-01-01'\n",
+                    "      status: seen\n",
+                    "    - kind: chat\n",
+                    "      ref: C0123ABCD\n",
+                    "      reference: true\n",
+                    "    - kind: repo\n",
+                    "      ref: https://github.com/example/demo\n",
+                    "      checked_at: null\n",
+                    "      status: ''\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["work", "project", "sync"];
+    let written = |side: Side| {
+        let seen = observe(&home, &args, &side);
+        let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        (seen, file)
+    };
+    let (python, theirs) = written(Side::Python);
+    let (native, ours) = written(Side::Native);
+    assert_eq!(native.code, python.code, "{native:?} {python:?}");
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(ours, theirs);
+    assert!(!ours.contains("#C0123ABCD"), "{ours}");
+}
+
+#[test]
+fn work_project_add_refuses_a_memory_index_as_python_does() {
+    strict(NOW);
+    let home = projects_home("add-index");
+    for path in [
+        "/nonexistent-synthetic/MEMORY.md",
+        "~/MEMORY.md",
+        "MEMORY.md",
+    ] {
+        same(
+            &home,
+            &["work", "project", "add", "zeta", "--memory", path],
+            path,
+        );
+    }
+}
+
 const OPEN_EVENTS: &str = concat!(
     r#"{"at": "2026-11-20T08:00:00+00:00", "id": "ev-1", "rule": "mention", "source": "slack", "title": "Synthetic zeta ask – one", "triage": "ask"}"#,
     "\n",
