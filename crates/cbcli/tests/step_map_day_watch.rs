@@ -179,6 +179,8 @@ fn the_owner_reads_what_each_decision_changed() {
     let inbox = json!({ "items": items }).to_string();
     let home = home("signals-owner", &[("day/inbox.json", inbox)]);
     terminal::assert_same_tty(&home, &["signals"], "signals on a terminal");
+    let rows = step(&home, &["signals", "--json"]);
+    assert!(rows.contains("competency"), "{rows}");
 }
 
 /// test_issue_238.py: `signals` names the kinds of line the owner adds.
@@ -199,4 +201,106 @@ fn signals_name_the_lines_the_owner_adds() {
         said.contains("you add meeting lines the draft misses (2 days)"),
         "{said}"
     );
+}
+
+/// A decision about one suggestion of a plugin, on one day.
+fn suggestion_decision(plugin: &str, n: u8, status: &str, day: &str) -> Value {
+    json!({"id": format!("{plugin}-{n}"), "type": "proposal", "kind": "plugin",
+           "origin": format!("plugin:{plugin}"), "data": {"plugin": plugin},
+           "status": status, "decided_at": format!("{day}T10:00:{n:02}")})
+}
+
+/// `day suggestions` tells a plugin the weight of its next suggestions.
+#[test]
+fn a_plugin_reads_the_weight_of_its_next_suggestions() {
+    common::strict_here(NOW);
+    let row = json!({"accept": "Read it", "at": "2026-10-19T10:00:00+00:00", "link": "",
+        "origin": "plugin:demo", "plugin": "demo", "ref": "r9", "task": "",
+        "what": "Synthetic idea", "why": "w"});
+    let items: Vec<Value> = ["accepted", "dismissed", "dismissed", "dismissed"]
+        .iter()
+        .enumerate()
+        .map(|(n, status)| suggestion_decision("demo", n as u8, status, "2026-10-20"))
+        .collect();
+    let home = home(
+        "plugin-weight",
+        &[
+            ("day/suggestions.jsonl", format!("{row}\n")),
+            ("day/inbox.json", json!({ "items": items }).to_string()),
+        ],
+    );
+    let said = step(&home, &["day", "suggestions"]);
+    assert!(said.contains("rank with weight 0.667"), "{said}");
+}
+
+/// Accept, dismiss and answer each keep the time of the decision.
+#[test]
+fn each_decision_keeps_its_time() {
+    common::strict_here(NOW);
+    let inbox = json!({"items": [
+        {"id": "plugin-b49eb357", "kind": "plugin", "type": "proposal", "status": "open",
+         "origin": "plugin:demo", "text": "Synthetic idea", "why": "synthetic reason",
+         "data": {"accept": "Read it", "link": "", "plugin": "demo", "ref": "r1",
+                  "task": "", "what": "Synthetic idea"}},
+        {"id": "plugin-73eced0d", "kind": "plugin", "type": "proposal", "status": "open",
+         "origin": "plugin:demo", "data": {"plugin": "demo", "ref": "r2"}},
+        {"id": "note-eeee0000", "kind": "note", "type": "question", "status": "open",
+         "data": {}},
+    ]});
+    let home = home("decided-at", &[("day/inbox.json", inbox.to_string())]);
+    step(&home, &["day", "accept", "plugin-b49eb357"]);
+    step(&home, &["day", "dismiss", "plugin-73eced0d"]);
+    step(
+        &home,
+        &["day", "answer", "note-eeee0000", "a synthetic answer"],
+    );
+    let text = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    for id in ["plugin-b49eb357", "plugin-73eced0d", "note-eeee0000"] {
+        let item = saved["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
+        let at = item["decided_at"].as_str().unwrap_or_default();
+        assert!(at.starts_with("2026-10-21T10:00:00"), "{id}: {item}");
+    }
+}
+
+/// One "dismiss all" is one decision, old decisions fade, and an expired or
+/// open item is not a decision.
+#[test]
+fn signals_count_a_group_once_and_forget_old_decisions() {
+    common::strict_here(NOW);
+    let mut items: Vec<Value> = (0..10)
+        .map(|n| {
+            let mut item = suggestion_decision("grouped", n, "dismissed", "2026-10-20");
+            item["decided_group"] = json!("grp-1@2026-10-20T10:00:00");
+            item
+        })
+        .collect();
+    items.extend((0..5).map(|n| suggestion_decision("faded", n, "dismissed", "2026-06-01")));
+    items.push(suggestion_decision("unused", 0, "expired", "2026-10-20"));
+    items.push(suggestion_decision("unused", 1, "open", "2026-10-20"));
+    let inbox = json!({ "items": items }).to_string();
+    let home = home("signals-window", &[("day/inbox.json", inbox)]);
+    terminal::assert_same_tty(&home, &["signals"], "signals over a group and old days");
+}
+
+/// No decision gives no signal, and `reset` needs a kind and a source that
+/// have one.
+#[test]
+fn signals_without_decisions_change_nothing() {
+    common::strict_here(NOW);
+    let home = home("signals-none", &[]);
+    let said = step(&home, &["signals"]);
+    assert!(said.contains("no decisions yet"), "{said}");
+    for args in [
+        &["signals", "reset"][..],
+        &["signals", "reset", "nope", "x"],
+    ] {
+        let (got, _) = oracle::compare_live(&home, args, true, &args.join(" "));
+        assert_ne!(got.code, Some(0), "{args:?}: {got:?}");
+    }
 }
