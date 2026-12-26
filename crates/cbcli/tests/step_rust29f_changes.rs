@@ -582,11 +582,11 @@ fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
     }
 }
 
-const ASK: &str = r#"{"id": "acme:1", "source": "acme", "kind": "dm", "at": "2026-11-30T08:30:00-05:00", "title": "Sample ask", "to_me": true, "triage": "reply"}
+const ASK: &str = r#"{"actor": "other", "actor_id": "", "at": "2026-11-30T08:30:00Z", "channel": "", "evidence": false, "evidence_rule": "", "from": "", "id": "acme:1", "importance": "", "kind": "dm", "links": [], "origin": "user", "personal": false, "personal_by": "", "project": "", "rule": "asked-me", "signal": "", "source": "acme", "status": "", "tags": [], "team": [], "thread": "", "title": "Sample ask", "to_me": true, "triage": "act", "url": ""}
 "#;
 
 /// A notice an older careerbrew saved, without the later fields.
-const OLD_NOTICE: &str = r#"{"items": [{"id": "n-old", "key": "feed:old", "ref": "old", "refs": ["old"], "kind": "ask", "title": "Old sample", "priority": 1, "status": "dismissed", "at": "2026-11-29T08:00:00-05:00"}], "popups": []}"#;
+const OLD_NOTICE: &str = r#"{"items": [{"acted_at": "", "at": "2026-11-29T13:00:00Z", "count": 1, "created_at": "2026-11-29T10:00:00-05:00", "headline": "Old sample", "id": "n-old", "item": "", "key": "feed:old", "kind": "dm", "next": "reply in acme", "popup": "off", "priority": 4, "priority_why": "4 for a direct message", "refs": ["old"], "resolved": "", "snooze_until": "", "source": "acme", "status": "dismissed", "sub": "dm", "updated_at": "2026-11-29T10:00:00-05:00", "why": "it was sent to you directly"}], "popups": []}"#;
 
 /// With pop-ups on, a turn adds the notice of a new ask and keeps the older
 /// one; a turn with nothing new does not write the file again.
