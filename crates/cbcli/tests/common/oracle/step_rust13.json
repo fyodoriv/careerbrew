@@ -1361,6 +1361,30 @@
       "served": false,
       "start": "7f4a015d21b8c88e0a8f7862521b4c73347b56ba0c8e98e743be7de0362e7d8f"
     },
+    "day_inbox_ignores_connectors_that_give_no_links#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox slack connector",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 70 b9bf15585289ec56",
+          "work/connectors.yaml 55 a5f69986d8a8352d"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "13444b56a489c058f3750786e0b7f4b5ea5d3a02b86b6457e9165e8f9b3f5eb3"
+    },
     "day_inbox_in_a_used_home_matches_python#0": {
       "args": [
         "day",
@@ -7466,7 +7490,7 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false,
+      "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {
