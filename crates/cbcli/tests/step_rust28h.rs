@@ -43,6 +43,8 @@ fn home(
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    // The recorder runs the console from another checkout, which a start refuses.
+    native_checkout(&mut h);
     h
 }
 
