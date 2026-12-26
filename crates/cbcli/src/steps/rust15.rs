@@ -1730,6 +1730,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "agent_keep_days" | "agent_quiet_minutes" | "work_session_cap" if opts.used => {
             small_int(value)
         }
+        // `steps.validate` reads null and an empty text as no step.
+        "work_steps" if value.is_null() || value.as_str() == Some("") => true,
         "work_steps" => value
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
