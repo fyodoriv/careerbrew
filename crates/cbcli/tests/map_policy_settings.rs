@@ -323,6 +323,13 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
     assert!(readiness(&home, "job-hunt fields").starts_with("FAIL"));
     home.write("profile.yaml", &profile);
     assert!(readiness(&home, "job-hunt fields").starts_with("ok"));
+    // A commented field and an empty profile hold no job-hunt field.
+    for empty in ["name: Sam\n# target_salary: 1\n", "", "# only a note\n"] {
+        home.write("profile.yaml", empty);
+        let row = readiness(&home, "job-hunt fields");
+        assert!(row.starts_with("ok"), "{empty:?}: {row}");
+    }
+    home.write("profile.yaml", &profile);
     let (_, out) = said(&home, &[], &["machine", "ready"]);
     for row in out.lines().filter(|line| line.starts_with("FAIL")) {
         assert!(row.contains("  -> "), "a failed check names its fix: {row}");
@@ -403,6 +410,10 @@ fn a_team_ladder_wins_and_refresh_follows_the_base_then_names_a_moved_folder() {
         "- edited after install\n"
     );
     assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
+    let lock: Value = serde_json::from_str(&home.read("plugins.lock.json")).unwrap();
+    for name in ["acme", "acme-platform"] {
+        assert_eq!(lock["plugins"][name]["source"], json!("local-folder"));
+    }
 
     std::fs::remove_dir_all(&team).unwrap();
     let (code, out) = said(&home, &[], &["plugin", "refresh"]);
@@ -569,6 +580,8 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
         check(&got, &setup, true, argument);
         let refusal = got["refused"].as_str().unwrap();
         assert!(refusal.contains("personal-only"), "{argument}: {refusal}");
+        let word = argument.split(' ').next().unwrap().to_lowercase();
+        assert!(refusal.contains(&format!("`{word}")), "{refusal}");
         assert_eq!(got["argument"], json!(""), "{argument}");
         for (_, track) in got["arguments"].as_object().unwrap() {
             assert!(!["job-switch", "indie", "plan"].contains(&track.as_str().unwrap()));
@@ -645,12 +658,7 @@ fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
     let new = |dest: &str| {
         ["plugin", "new", "Synthetic", "--dir", dest, "--no-prompt"].map(str::to_owned)
     };
-    for folder in [
-        home.data.join("work"),
-        link,
-        home.data.join("plugins"),
-        home.data.join("out"),
-    ] {
+    for folder in [home.data.join("work"), link] {
         let dest = folder.join("plugin-source");
         let args = new(dest.to_str().unwrap());
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -660,12 +668,19 @@ fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {
             assert!(!dest.exists(), "{}", dest.display());
         }
     }
-    let dest = home.base.join("plugin-source");
-    let args = new(dest.to_str().unwrap());
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    home.ok(NOW, &args);
-    assert!(dest.join("careerbrew-plugin.yaml").is_file());
-    assert!(dest.join(".git/HEAD").is_file());
+    // Python also allows the folders it never encrypts.
+    for location in ["external", "plugins", "out"] {
+        let home = Home::new(&[QUIET]);
+        let dest = match location {
+            "external" => home.base.join("plugin-source"),
+            folder => home.data.join(folder).join("plugin-source"),
+        };
+        let args = new(dest.to_str().unwrap());
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        home.ok(NOW, &args);
+        assert!(dest.join("careerbrew-plugin.yaml").is_file(), "{location}");
+        assert!(dest.join(".git/HEAD").is_file(), "{location}");
+    }
 }
 
 // --- test_grader_findings.py ---
@@ -692,7 +707,7 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     assert!(code != 0 && out.contains("cloud-synced"), "{code} {out}");
     assert!(!cloud.exists());
 
-    // A destination that holds a link gets nothing.
+    // A destination that is not empty gets nothing.
     let trap = from.base.join("trap");
     std::fs::create_dir(&trap).unwrap();
     std::os::unix::fs::symlink(".", trap.join("work")).unwrap();
@@ -703,17 +718,43 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     );
     assert_eq!(std::fs::read_dir(&trap).unwrap().count(), 1);
 
-    // A linked destination gets nothing, even when its folder is empty.
+    // A linked destination means its real folder.
     let real = from.base.join("real");
     let via = from.base.join("via");
     std::fs::create_dir(&real).unwrap();
     std::os::unix::fs::symlink(&real, &via).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
+    assert_eq!(code, 0, "{out}");
+    assert!(real.join("work/note.md").is_file());
+    assert!(via.is_symlink());
+}
+
+#[test]
+fn a_personal_backup_may_go_to_a_cloud_folder_and_restores_plain_files_only() {
+    let home = Home::new(&[("..notes.md", "made-up\n")]);
+    std::os::unix::fs::symlink(home.data.join("..notes.md"), home.data.join("link.md")).unwrap();
+    std::fs::hard_link(home.data.join("..notes.md"), home.data.join("twin.md")).unwrap();
+    // A detected cloud folder below HOME: only a corporate machine refuses it.
+    let cloud = home.base.join("Dropbox/cb");
+    let envs = [("CAREERBREW_BACKUP_DIRS", cloud.to_str().unwrap())];
+    let (code, out) = said(&home, &envs, &["backup", "create"]);
+    assert_eq!(code, 0, "{out}");
+    let archive = std::fs::read_dir(&cloud)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "cbk"))
+        .expect("an archive in the cloud folder");
+    let dest = home.base.join("restored");
+    let args = ["backup", "restore", archive.to_str().unwrap()];
+    let args = [args[0], args[1], args[2], dest.to_str().unwrap()];
+    let (code, out) = said(&home, &envs, &args);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&dest.join("..notes.md")), "made-up\n");
+    assert_eq!(text(&dest.join("twin.md")), "made-up\n");
     assert!(
-        code != 0 && out.contains("could not restore"),
-        "{code} {out}"
+        !dest.join("link.md").exists(),
+        "a backup never carries a link"
     );
-    assert_eq!(std::fs::read_dir(&real).unwrap().count(), 0);
 }
 
 #[test]
@@ -728,8 +769,15 @@ fn json_outputs_hide_the_owners_terms() {
     let strategy = ["jobs", "strategy", "--json"];
     let open = home.ok(NOW, &strategy).to_lowercase();
     assert!(open.contains("synthetic labs"), "{open}");
+    home.write(
+        "tutor/gap-items.yaml",
+        "items:\n- {id: gap-synthetic, topic: system design, round: coding, rubric: coding, teach: made up, prompt: Design a queue for Synthetic Labs.}\n",
+    );
+    let drill = ["drill", "next", "--item", "gap-synthetic", "--json"];
+    let open = home.ok(NOW, &drill).to_lowercase();
+    assert!(open.contains("synthetic labs"), "{open}");
     home.write("sensitive-terms.txt", "Synthetic Labs\n");
-    for args in [&strategy[..], &["drill", "next", "--json"]] {
+    for args in [&strategy[..], &drill] {
         let out = home.ok(NOW, args).to_lowercase();
         assert!(!out.contains("synthetic labs"), "{args:?}: {out}");
     }
