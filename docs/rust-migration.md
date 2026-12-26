@@ -13463,6 +13463,7 @@ A proxy setting that names no server is a row of the run.
 A sign-in page where JSON was due is the source's row, with Python's words.
 An address that `ureq` would change (a brace, `^`, a backtick, a backslash, a quote mark, `<`, `>` or a dot segment) is sent as written, with or without a proxy, and so is each redirect that such a request follows.
 Such an address whose host has text outside ASCII or a `%xx` code still goes to Python.
+A redirect that leads to one is met after the first request, so it cannot hand over: `ureq` then sends it changed.
 These go to Python before the first request (#2327): a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
 Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
@@ -14770,10 +14771,11 @@ These four no longer hand over to Python:
 - `work agent event --session` with a session that does not exist prints Python's error.
 - `work session ask` reads the saved quiet date: it refuses before that day and asks from that day on.
 - `work project check --since` reads a tracker, chat, doc or repo source saved as a link, as Python does: the whole link goes where the key or name goes, and the line says what the service answered.
+  A link with a `.` or `..` part, a backslash or a character that `ureq` encodes is sent as written.
 
 These forms of a saved link still go to Python, before any request:
 
-- A tracker, doc or repo link whose sent part holds a `.` or `..` path part (also written `%2e`), a backslash, `"`, `<`, `>`, `^`, `{`, `}` or a backtick, or `'` in its query, because `ureq` would send another path or query.
+- A tracker, doc or repo link that holds one of those marks, when the GitHub or Jira API host is outside ASCII or holds `%xx`.
 - A tracker, doc or repo link with two `#`, and a repository link with one.
 - Any link with a control character, or a host outside ASCII.
 - Any link with a user name or an unusual host, such as `https://user@host/x` or a bracketed IPv6 address.
@@ -14970,6 +14972,7 @@ The ladder blocks of one minute and data version share one promotion assessment.
 
 The job news reader reads a page as Python's `html.parser` does: script and style text is omitted,
 and named and numeric character references are decoded.
+A comment that holds `--!>` or starts with `>` or `->` still goes to Python, which may end it earlier.
 
 - Hypothesis: these three web cases need no Python.
 - Measurement: the hosted `step_map_d_more` suite.
@@ -15041,3 +15044,19 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## A feed import next to an odd project file (#2496)
+
+On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
+Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
+Native now does the same, with one sentence in the place of the traceback.
+Both first forget the notes of events that became personal, and log `work.memory.forget`.
+With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
+A file that cannot be opened and is no folder, such as one with no read permission, still uses Python.
+
+- **Hypothesis**: native gives Python's screen and exit code in these cases.
+- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: the list case and the folder case run natively with Python's stdout, exit code, events and files.
+- **Pivot**: more than 40 net lines of product code; then keep the hand-over.
+- **Observed**: 44 net lines, which is over the pivot line of 40. The coordinator kept the port: each line has a recorded case, and the hand-over must go before Python goes.
+- **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.

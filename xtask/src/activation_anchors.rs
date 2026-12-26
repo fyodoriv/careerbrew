@@ -323,6 +323,11 @@ pub fn command(args: &[OsString]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // Every anchor points into `src/careerbrew/*.py`: the map of what each port replaced.
+    if careerbrew_xtask::project::python_retired(&root) {
+        println!("check-activation-anchors: retired: #304 removed the Python files it anchors");
+        return ExitCode::SUCCESS;
+    }
     let plans = Path::new("docs/plans");
     if root.join("docs").is_symlink() || root.join(plans).is_symlink() {
         eprintln!("check-activation-anchors: expected a local plans directory");

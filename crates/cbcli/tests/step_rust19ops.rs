@@ -179,6 +179,47 @@ fn route302_install_at_pin() {
     }
 }
 
+/// A web install shows what `git` and `npm` print, without the sensitive
+/// terms, as `test_web_install_shows_child_output_on_failure` does.
+#[test]
+fn a_web_install_redacts_what_git_and_npm_print() {
+    for (fetch, failed, said) in [
+        (
+            "echo 'upstream unavailable' >&2; exit 1",
+            "git fetch",
+            "upstream unavailable",
+        ),
+        ("exit 0", "npm install", "unsupported engine"),
+    ] {
+        let mut h = setup(&[("sensitive-terms.txt", "PROJECTZEBRA\n")]);
+        with_env(&mut h, "CAREERBREW_NATIVE_VIA", "ui");
+        let pin = include_str!("../../../config/career-ops.yaml")
+            .lines()
+            .find_map(|s| s.strip_prefix("commit: "))
+            .unwrap();
+        let git = format!(
+            r#"case "$3" in
+            init) echo "starting checkout PROJECTZEBRA" ;;
+            fetch) {fetch} ;;
+            rev-parse) echo {pin} ;;
+            esac"#
+        );
+        let npm = "echo 'installing PROJECTZEBRA'; echo 'unsupported engine' >&2; exit 1";
+        fake_tools(&mut h, &[("git", &git), ("npm", npm)]);
+        let result = observe(&h, &["ops", "install"], &Side::Native);
+        let out = &result.stdout;
+        assert_eq!(result.code, Some(2), "{out}");
+        assert!(
+            out.contains(&format!("{failed} failed with exit 1")),
+            "{out}"
+        );
+        assert_eq!(out.matches(said).count(), 1, "{out}");
+        assert!(out.contains("starting checkout [REDACTED]"), "{out}");
+        assert!(!out.contains("PROJECTZEBRA"), "{out}");
+        assert_eq!(out.contains("installing"), failed == "npm install", "{out}");
+    }
+}
+
 /// `ops status` reads the pinned tool version of this checkout.
 fn checkout_setup(setup: &Setup) -> Home {
     let mut home = prepare_setup(setup);
