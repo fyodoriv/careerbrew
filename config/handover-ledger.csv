@@ -977,7 +977,8 @@ checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry 
 start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,done,#1835
 start,A start with a refresh in a used home with your own github connector whose settings are text,crates/cbcli/src/steps/rust28a_used.rs::start,normal,done,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2381
-work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened. Python prints the added line first, and then stops unless the value is empty, such as [] or false or 0.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,port,#2496
+work.feed.add,"On a terminal, the work project file holds a list or a bare value, or cannot be opened. Python prints the added line first, and then stops unless the value is empty, such as [] or false or 0.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,done,#2496
+work.feed.add,"On a terminal, the work project file cannot be opened and is no folder, such as one with no read permission. Python prints the added line first, and then stops if the project memory sync is on.",crates/cbcli/src/steps/rust09.rs::ready_for_add,state,port,#2496
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,done,#2088
@@ -1010,3 +1011,4 @@ work.feed.add,"A JSON Lines input where a line holds a number as `at` that is no
 work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
 start;day.watch,"A start or a watcher turn on a corporate machine, whose study blocks differ from a personal one.",crates/cbcli/src/steps/rust28a_start.rs::served_extra;crates/cbcli/src/steps/watch_loop.rs::python_reads,normal,port,#1995
+work.feed.add,"On a terminal, work/projects.yaml holds a list or a bare value, or is a folder; native prints the added line and stops as Python does.",crates/cbcli/src/steps/rust09.rs::memory_stop,state,done,#2496
