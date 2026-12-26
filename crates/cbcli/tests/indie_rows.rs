@@ -177,12 +177,19 @@ impl Indie {
             .collect()
     }
 
-    fn state(&self, name: &str) -> String {
+    fn saved_bet(&self, name: &str) -> Value {
         let path = self.home.data.join("indie/bets.yaml");
         let text = std::fs::read_to_string(path).unwrap();
         let bets = careerbrew_setup::value::yaml_read(&text).unwrap();
         let bets = bets.get("bets").unwrap_or(&bets);
-        bets[name]["state"].as_str().unwrap_or("").to_owned()
+        bets.get(name).unwrap().clone()
+    }
+
+    fn state(&self, name: &str) -> String {
+        self.saved_bet(name)["state"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned()
     }
 }
 
@@ -464,6 +471,7 @@ fn a_measure_command_with_shell_syntax_is_refused_before_it_is_saved() {
         let args = ["indie", "bet", "alpha", "--yes", "--measure", command];
         let said = indie.refused(&args, "no shell");
         assert!(said.contains(reason), "{command}: {said}");
+        assert_eq!(indie.saved_bet("alpha")["measure"], FIVE, "{command}");
     }
     indie.ok(&["indie", "measure", "alpha"]);
     assert_eq!(indie.readings("alpha")[0]["value"], 5.0);
@@ -533,6 +541,8 @@ fn a_bet_is_activated_only_with_a_measure_command_that_runs() {
     ]);
     let activate = ["indie", "decide", "alpha", "activate", "--yes"];
     indie.refused(&activate, "lacks measure");
+    assert_eq!(indie.state("alpha"), "proposed");
+    assert!(indie.readings("alpha").is_empty());
     indie.ok(&["indie", "bet", "alpha", "--measure", "sh -c 'exit 4'"]);
     indie.refused(&activate, "baseline reading failed");
     assert_eq!(indie.state("alpha"), "proposed");
@@ -934,7 +944,13 @@ fn only_the_owner_changes_a_stored_command_or_line() {
         assert_eq!(std::fs::read_to_string(&bets).unwrap(), before);
         assert!(!indie.home.data.join("indie/facts.jsonl").exists());
         indie.ok(&["indie", "bet", "alpha", flag, value, "--yes"]);
-        assert_ne!(std::fs::read_to_string(&bets).unwrap(), before);
+        let saved = indie.saved_bet("alpha");
+        let field = &saved[flag.trim_start_matches("--")];
+        if flag == "--measure" {
+            assert_eq!(field, value);
+        } else {
+            assert_eq!(field.as_f64(), Some(value.parse().unwrap()));
+        }
     }
 }
 
@@ -1022,6 +1038,7 @@ fn a_bad_session_effort_or_model_is_refused_and_the_old_value_stays() {
         said.contains("use one of low, medium, high, xhigh, max"),
         "{said}"
     );
+    assert_eq!(std::fs::read(&settings).unwrap(), before);
     let (code, said) = indie.run(&["config", "set", "indie_session_model", "claude-opus-5-5"]);
     assert_ne!(code, 0, "{said}");
     assert!(said.contains("use one of"), "{said}");
