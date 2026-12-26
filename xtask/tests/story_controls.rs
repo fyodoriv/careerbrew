@@ -309,7 +309,10 @@ xtask_tool tool"#,
 fn story_cache_and_cli_home_are_in_scratch() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    stub(&dir.join(".venv/bin/careerbrew"), r#"echo "$HOME""#);
+    stub(
+        &dir.join("target/release/careerbrew-native"),
+        r#"echo "$HOME""#,
+    );
     stub(&dir.join("fake/cargo"), "exit 0");
     stub(&dir.join("built/debug/live-health-fixture"), "exit 0");
     stub(&dir.join("built/debug/story-data"), "echo 8123");
@@ -324,6 +327,7 @@ printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'
 env | sed -n 's/^CAREERBREW_WEB_SEED_BIN=//p'
 ROOT="$TMPDIR"
+NATIVE="$ROOT/target/release/careerbrew-native"
 export HOME=synthetic-browser-home
 client_home="$(cb where)"
 [ "$client_home" = "$SCRATCH/client-home" ] && [ "$HOME" = synthetic-browser-home ]"#,
@@ -506,12 +510,8 @@ fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
             file
         });
         stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
-        // The seed program and the server's Python each write where they run.
-        for file in [
-            ".venv/bin/python",
-            ".venv/bin/careerbrew",
-            "target/debug/web-seed",
-        ] {
+        // The seed program and the release server each write where they run.
+        for file in ["target/release/careerbrew-native", "target/debug/web-seed"] {
             stub(
                 &dir.join("story-source").join(file),
                 r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
@@ -583,21 +583,19 @@ fn failed_story_stages_keep_both_streams_and_exit_status() {
 
 #[test]
 fn seeded_launcher_honors_each_backend() {
-    for backend in ["python", "native", "standalone"] {
+    for backend in ["native", "standalone"] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let mut cmd = fixture(dir, "web-seed-and-serve.sh");
-        let tools = dir.join("story-source/.venv/bin");
-        stub(&tools.join("careerbrew"), "echo python");
         stub(
             &dir.join("story-source/target/release/careerbrew-native"),
             r#"[ "$*" = "serve --port 8799" ] && [ "$CAREERBREW_NATIVE_PYTHON" = off ] && echo standalone"#,
         );
-        // The native front: it must get the port and the Python handler.
+        // The native front: it must get the port without a forwarding handler.
         let front = dir.join("prebuilt/web-component");
         stub(
             &front,
-            r#"case "$*" in "serve --port 8799 --python "*" --dist "*) echo native ;; esac"#,
+            r#"case "$*" in "serve --port 8799 --dist "*) echo native ;; esac"#,
         );
         // The prebuilt seed: with it the launcher runs no cargo, and this PATH has none.
         let seed = dir.join("prebuilt/web-seed");
