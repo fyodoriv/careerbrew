@@ -389,6 +389,17 @@ fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
     }
     assert!(leech);
     assert_eq!(toy.status("2027-12-01T09:00:00+00:00")["answers"], 24);
+    let log = std::fs::read_to_string(toy.home.data.join("learn/toy/log.jsonl")).unwrap();
+    let saved: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(saved.iter().any(|row| row["leech"] == true), "{log}");
+    assert_eq!(
+        saved.iter().filter(|row| row["mode"] == "review").count(),
+        12,
+        "{log}"
+    );
 }
 
 #[test]

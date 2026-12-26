@@ -499,8 +499,10 @@ fn a_refused_correction_says_why_and_changes_nothing() {
         assert_eq!(code, 2, "{field}: {out}");
         assert!(out.contains(needle), "{out}");
     }
-    // The option parser owns the field names.
-    assert_eq!(fx.correct(&id, "owner", "x", "r").0, 2);
+    let (code, out, err) = fx.correct(&id, "owner", "x", "r");
+    assert_eq!(code, 2, "{out}{err}");
+    let expected = "argument --field: invalid choice: 'owner' (choose from claim, when, project, status, role, co-owners, metric, metric-scope)";
+    assert!(format!("{out}{err}").contains(expected), "{out}{err}");
     let (code, out, _) = fx.run(&["retire", "p0000000000", "--reason", "r"]);
     assert_eq!(code, 2);
     assert!(out.contains("no proof has this id"), "{out}");
