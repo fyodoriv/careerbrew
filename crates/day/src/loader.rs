@@ -509,10 +509,13 @@ fn plain_goals(root: &Path) -> Option<()> {
     };
     for goal in &queue {
         let goal = goal.as_object()?;
-        if !["id", "kind", "title"]
-            .iter()
-            .all(|k| goal.get(*k).is_some_and(text))
-        {
+        // `_current` may pick it, and an empty goal schedules nothing.
+        if goal.is_empty() {
+            continue;
+        }
+        // Python takes `kind` from the current goal, and a title and an id
+        // of any type. It stops on the values below that it cannot read.
+        if !goal.contains_key("kind") {
             return None;
         }
         let ok = goal.iter().all(|(key, value)| match key.as_str() {
@@ -520,9 +523,17 @@ fn plain_goals(root: &Path) -> Option<()> {
             "date" => value
                 .as_str()
                 .is_some_and(|d| d.len() == 10 && plan::due_days(d, 0).is_some()),
+            // Topics written as one text stay with Python, which reads its letters.
             "topics" => value.as_array().is_some_and(|a| a.iter().all(text)),
-            "company" => text(value),
-            "minutes_per_day" => value.as_i64().is_some_and(|m| (1..=1440).contains(&m)),
+            // `int(value or DEFAULT_MINUTES)`.
+            "minutes_per_day" => {
+                !crate::truthy(Some(value))
+                    || value.is_number()
+                    || value.is_boolean()
+                    || value
+                        .as_str()
+                        .is_some_and(|m| m.trim().parse::<i64>().is_ok())
+            }
             _ => true,
         });
         if !ok {

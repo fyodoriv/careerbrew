@@ -3433,6 +3433,72 @@ fn the_day_log_and_end_rebuild_an_unusable_plan() {
     }
 }
 
+/// The focus page lists no questions, so an inbox that the log cannot list
+/// does not stop it.
+#[test]
+fn work_focus_serves_an_unread_inbox() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "focus-unread-inbox",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+    });
+    plant(
+        &home,
+        "day/inbox.json",
+        r#"{"items": [{"id": "q1", "status": "open", "type": "question"}]}"#,
+    );
+    assert_same(&home, &["work", "focus"], true, "unread inbox");
+}
+
+/// A day command reads these hand-written shapes as Python does.
+#[test]
+fn the_day_commands_serve_hand_written_shapes() {
+    strict(NOW);
+    let inbox = "day/inbox.json";
+    let row = |rest: &str| format!(r#"{{"items": [{{"id": "q1", {rest}}}]}}"#);
+    let goal = |row: &str| format!("queue:\n- {row}\n");
+    let mut cases = vec![
+        (
+            inbox,
+            row(r#""status": 1, "type": "question", "text": "x""#),
+            "log",
+        ),
+        (
+            inbox,
+            row(r#""status": "open", "type": "question", "text": 7"#),
+            "log",
+        ),
+        (inbox, row(r#""status": "open", "type": "proposal""#), "log"),
+        (
+            inbox,
+            row(r#""status": "open", "type": "note", "text": "x""#),
+            "end",
+        ),
+        ("day/work-2026-11-20.json", "[]".to_owned(), "end"),
+    ];
+    for row in [
+        "{}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: '30'}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 30.5}",
+        "{id: g1, kind: custom, title: Learn, minutes_per_day: 0}",
+        "{id: 1, kind: custom, title: 7, company: 7}",
+        "{kind: custom}",
+    ] {
+        cases.push(("goals.yaml", goal(row), "next"));
+        cases.push(("goals.yaml", goal(row), "plan"));
+    }
+    for (rel, text, command) in cases {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-shapes",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, &text);
+        assert_same(&home, &["day", command], true, &text);
+    }
+}
+
 /// An inbox that the log cannot list hands over before a calendar is fetched.
 #[test]
 fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
