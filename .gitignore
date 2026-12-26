@@ -327,6 +327,7 @@ __pycache__/
 !/crates/cbcli/tests/goal_rules.rs
 !/crates/cbcli/tests/open_rows_2064.rs
 !/crates/cbcli/tests/rows_2075_teach_drills.rs
+!/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
 !/crates/cbcli/tests/rows_voice.rs
