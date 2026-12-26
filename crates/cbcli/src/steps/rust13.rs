@@ -2696,8 +2696,9 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 
 /// The settings keys this handler reads as Python does, and keys the inbox
 /// never reads. Any other key could change a `config.get` value.
-const INBOX_SETTINGS: [&str; 19] = [
+const INBOX_SETTINGS: [&str; 20] = [
     "inbox_expire_done",
+    "inbox_group_min",
     "backup_targets",
     "feed_tool_sources",
     "ladder",
