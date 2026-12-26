@@ -195,10 +195,13 @@ fn an_open_notification_stays_open_and_a_hold_is_explained() {
     case.check();
     assert_eq!(case.alerts(), 1);
 
-    let case = Case::invoice();
+    let mut case = Case::invoice();
     case.quiet("billing", "2026-10-23");
     case.add(&[invoice("t1")]);
     case.check();
+    assert_eq!(case.alerts(), 0);
+    assert_eq!(case.item("slack:C1:1.0")["status"], "new");
+    assert_eq!(case.popup("slack:C1:1.0"), "held:project");
     let view = notify::view(&case.home.data).unwrap();
     assert!(
         view["items"][0]["popup"]
@@ -207,6 +210,14 @@ fn an_open_notification_stays_open_and_a_hold_is_explained() {
             .contains("project"),
         "{view}"
     );
+    case.at(DUE);
+    case.check();
+    assert_eq!(case.alerts(), 1);
+    assert_eq!(case.item("slack:C1:1.0")["status"], "new");
+    assert_eq!(case.popup("slack:C1:1.0"), "sent");
+    case.check();
+    assert_eq!(case.alerts(), 1);
+    assert_eq!(case.item("slack:C1:1.0")["status"], "new");
 }
 
 fn a_held_ask_that_is_answered_or_read_never_pops_up() {
@@ -347,11 +358,15 @@ fn a_reservation_is_checked_again_when_it_is_shown() {
     case.add(&[dm("C1:2.0", "09:31:00", "second", "shared")]);
     case.reserve();
     case.add(&[mine("C1:1.1", "09:30:30", "shared")]);
+    let open = careerbrew_feed::feed::open_asks(&case.home.data, None, false).unwrap();
+    let ids: Vec<_> = open.iter().map(|ask| ask["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["slack:C1:2.0"]);
     case.present(&id);
     assert_eq!(case.alerts(), 0);
     assert_eq!(case.state()["items"][0]["status"], "new");
     case.check();
     assert_eq!(case.alerts(), 1);
+    assert_eq!(case.last(), ["slack:C1:2.0"]);
 
     // A launch that never confirms shows as such and is not tried again.
     let case = Case::invoice();

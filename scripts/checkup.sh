@@ -105,13 +105,14 @@ speed() { scripts/metrics.sh; }
 # the checkup page is not personal, so an agent may publish it.
 telemetry() {
   if [ -x "$py" ]; then "$py" -c 'from careerbrew import telemetry; print(telemetry.brief())'; return; fi
-  local text answer pending
-  text="$(bash scripts/native.sh telemetry status)" || return 1
-  # A plugin-managed collector prints neither a consent nor a pending line.
-  answer="$(sed -nE 's/^consent: ([a-z]+).*/\1/p' <<< "$text")"
-  pending="$(grep '^pending: ' <<< "$text")"
-  printf 'telemetry: %s%s%s\n' "$(sed -n 's/^telemetry: //p' <<< "$text")" \
-    "${answer:+; answer: $answer}" "${pending:+; $pending}"
+  # An older downloaded program does not know this word: print no text of its.
+  local line
+  if line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]]; then
+    printf '%s\n' "$line"
+    return
+  fi
+  echo "telemetry: no line from this careerbrew program; run: careerbrew telemetry status"
+  return 1
 }
 
 open_work() { scripts/open-work.sh; }

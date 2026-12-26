@@ -299,7 +299,7 @@ pub(super) fn save_web<T>(
     let view = View::Web(Some(Box::new(today)));
     // The day's own records, checked as `day log` in the terminal checks them.
     // The PM draft of this view reads the edit history and its resets
-    // (`pm_report`); the sent updates are not opened.
+    // and the sent update of the workday before, for its promises (`pm_report`).
     let used = |rel: &str| {
         crate::steps::rust15::used_day_file(rel)
             || crate::steps::rust15::pm_plan_file(rel)
@@ -495,6 +495,8 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // The PM draft reads the learned edits and their resets.
+            || matches!(rel, careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)
             || (web
                 && (cache_record(rel)
                     || matches!(

@@ -3635,7 +3635,7 @@ fn feed_transcript_serves_what_python_reads_another_way() {
             "served/keep-wide-digits",
             CALL.to_owned(),
             "settings.yaml",
-            days("'\u{ff13}\u{ff10}'"),
+            days("'\u{ff15}'"),
             &args[..],
         ),
         (
@@ -3705,20 +3705,37 @@ fn feed_transcript_serves_what_python_reads_another_way() {
             &args[..],
         ),
     ] {
+        // A saved original whose fate shows how many days were read: 80 days
+        // old stays with 1_000 and not with 30; 10 days old goes with 5.
+        let old = match key {
+            "served/keep-underscore" => Some(("2026-09-01T00:00:00Z", true)),
+            "served/keep-wide-digits" => Some(("2026-11-10T00:00:00Z", false)),
+            _ => None,
+        };
+        let original = old.map_or_else(String::new, |(at, _)| {
+            format!("{{\"id\":\"chat:old\",\"at\":\"{at}\",\"original\":{{}}}}\n")
+        });
         let run = |side: &Side| {
             restore(&home);
             std::fs::write(&session, &session_text).unwrap();
             if !name.is_empty() {
                 put(name, &text);
             }
+            if !original.is_empty() {
+                put("work/feed/originals.jsonl", &original);
+            }
             oracle::result(&observe_current(&home, argv, side))
         };
         let want = oracle::answer(
             key,
-            serde_json::json!([NOW, session_text, name, text]),
+            serde_json::json!([NOW, session_text, name, text, original]),
             || run(&Side::Python),
         );
         assert_eq!(run(&Side::Native), want, "{key}");
+        if let Some((_, kept)) = old {
+            let saved = std::fs::read_to_string(home.data.join("work/feed/originals.jsonl"));
+            assert_eq!(saved.unwrap().contains("chat:old"), kept, "{key}");
+        }
     }
 }
 
