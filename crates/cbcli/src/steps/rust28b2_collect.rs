@@ -1286,6 +1286,7 @@ fn collect(
         None
     };
     let mut source_events: Vec<Ev> = Vec::new();
+    let clock_was_pinned = careerbrew_vault::clock::text().is_some();
     let settings = pin_clock(root)?;
     let settings = match &settings {
         Value::Null => serde_json::Map::new(),
@@ -1297,29 +1298,17 @@ fn collect(
         Some(Value::Bool(b)) => Some(*b),
         Some(_) => None,
     };
-    // A hand-over here must not repeat a source or see its own evidence.
-    let report = if step.is_none() && flag("run_pages")? {
+    // Check the current summaries before any source runs. A source can add
+    // a report, so take the final list and identity at the time of writing.
+    let report_folder = if step.is_none() && flag("run_pages")? {
         let folder = root.join("out/reports");
-        let kept = summaries(&folder)?;
-        let seq = kept
+        if summaries(&folder)?
             .iter()
-            .map(|s| s.seq)
-            .max()
-            .unwrap_or(0)
-            .max(0)
-            .checked_add(1)?;
-        let stamp = careerbrew_feed::now_iso();
-        if stamp.len() != 25 {
+            .any(|summary| summary.seq == i64::MAX)
+        {
             return None;
         }
-        let id = new_id(&kept, &folder, &stamp, seq)?;
-        Some(ReportPlan {
-            folder,
-            kept,
-            stamp,
-            seq,
-            id,
-        })
+        Some(folder)
     } else {
         None
     };
@@ -1563,9 +1552,9 @@ fn collect(
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
     let texts: Vec<String> = reasons.clone();
     let memory_parts = memory_parts(notes, projects, removed);
-    let stdout = if let Some(report) = report {
+    let stdout = if let Some(folder) = report_folder {
         let page = page(new, total, &texts, &memory_parts, notes, removed);
-        match finish(ctx, &page, &terms, report) {
+        match finish(ctx, &page, &terms, &folder, clock_was_pinned) {
             Ok(text) => text,
             Err(error) => return Some(save_error("the run page", Some(error))),
         }
@@ -1804,24 +1793,34 @@ fn page(
     }
 }
 
-struct ReportPlan {
-    folder: PathBuf,
-    kept: Vec<Summary>,
-    stamp: String,
-    seq: i64,
-    id: String,
-}
-
-/// The report identity and pruning order were checked before writing.
-fn finish(ctx: &Ctx, page: &Page, terms: &[String], report: ReportPlan) -> std::io::Result<String> {
-    let ReportPlan {
-        folder,
-        kept,
-        stamp,
-        seq,
-        id,
-    } = report;
-    std::fs::create_dir_all(&folder)?;
+/// Read the current report list after collection and keep a late error native.
+fn finish(
+    ctx: &Ctx,
+    page: &Page,
+    terms: &[String],
+    folder: &Path,
+    clock_was_pinned: bool,
+) -> std::io::Result<String> {
+    let kept = summaries(folder)
+        .ok_or_else(|| std::io::Error::other("could not read the current report summaries"))?;
+    let seq = kept
+        .iter()
+        .map(|summary| summary.seq)
+        .max()
+        .unwrap_or(0)
+        .max(0)
+        .checked_add(1)
+        .ok_or_else(|| std::io::Error::other("report sequence is out of range"))?;
+    let stamp = if clock_was_pinned {
+        careerbrew_feed::now_iso()
+    } else {
+        chrono::Utc::now()
+            .with_timezone(&careerbrew_feed::local_zone())
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+    };
+    let id = new_id(&kept, folder, &stamp, seq)
+        .ok_or_else(|| std::io::Error::other("could not format the report time"))?;
+    std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(page, &id);
     let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);

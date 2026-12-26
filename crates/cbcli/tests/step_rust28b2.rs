@@ -1571,6 +1571,90 @@ fn work_collect_keeps_a_command_row_with_a_numeric_url() {
     assert!(!h.data.join("work/evidence.jsonl").exists());
 }
 
+#[test]
+fn work_collect_reads_command_note_fields_like_python() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-note-text",
+        &[
+            COLLECT,
+            PLAIN,
+            NOTES_PROJECT,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+            ),
+            (
+                "plugins/synth/rows.jsonl",
+                concat!(
+                    "{\"id\":\"list\",\"title\":\"List link\",\"repo\":\"synth/repo\",\"at\":\"2026-11-19T10:00:00Z\",\"url\":[\"alpha\",true,null,1e-7]}\n",
+                    "{\"id\":\"map\",\"title\":\"Map link\",\"repo\":\"synth/repo\",\"at\":20261119,\"url\":{\"z\":1e22,\"a\":false}}\n",
+                    "{\"id\":\"true\",\"title\":\"True link\",\"repo\":\"synth/repo\",\"at\":\"2026-11-19\",\"url\":true}\n",
+                    "{\"id\":\"zero\",\"title\":\"Zero link\",\"repo\":\"synth/repo\",\"at\":\"2026-11-19\",\"url\":-0.0}\n",
+                    "{\"id\":\"cut\",\"title\":\"At the cutoff\",\"repo\":\"synth/repo\",\"at\":\"2026-11-13T09:00:00Z\",\"url\":null}\n",
+                    "{\"id\":\"older\",\"title\":\"Before the cutoff\",\"repo\":\"synth/repo\",\"at\":\"2026-11-13T08:59:59Z\"}\n",
+                    "{\"id\":\"personal\",\"title\":\"Personal item\",\"repo\":\"synth/repo\",\"at\":\"2026-11-19\",\"personal\":[1]}\n",
+                ),
+            ),
+        ],
+    );
+    no_python(&mut h);
+    assert_same_tty(&h, &["work", "collect"], "command note text and cutoff");
+    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
+    for title in [
+        "List link",
+        "Map link",
+        "True link",
+        "Zero link",
+        "At the cutoff",
+    ] {
+        assert!(notes.contains(title), "{notes}");
+    }
+    for title in ["Before the cutoff", "Personal item"] {
+        assert!(!notes.contains(title), "{notes}");
+    }
+}
+
+#[test]
+fn work_collect_reads_reports_created_by_a_source() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-report-created-by-source",
+        &[
+            ZONE,
+            PLAIN,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/sh collect.sh\n",
+            ),
+            (
+                "plugins/synth/collect.sh",
+                concat!(
+                    "mkdir -p \"$CAREERBREW_HOME/out/reports\"\n",
+                    "echo '{\"run\":\"work-collect\",\"seq\":7}' > \"$CAREERBREW_HOME/out/reports/work-collect-20261120-090000.json\"\n",
+                    "echo '{\"id\":\"a\",\"title\":\"Synthetic design review\"}'\n",
+                ),
+            ),
+        ],
+    );
+    no_python(&mut h);
+    assert_same(
+        &h,
+        &["work", "collect"],
+        true,
+        "report created while collecting",
+    );
+    let folder = h.data.join("out/reports");
+    let latest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join("latest.json")).unwrap()).unwrap();
+    assert_eq!(latest["seq"], 8);
+    assert_eq!(latest["id"], "work-collect-20261120-090000-8");
+}
+
 /// #2162: plugin commands run last. A source listed after a command that
 /// hands over does so before the command ran.
 #[test]

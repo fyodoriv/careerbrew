@@ -14067,4 +14067,6 @@ The calendar loader reads the two own files too, and hands over on a file it can
 Work collect checks the project note destinations before it starts a plugin
 command. It stores the evidence with its original field types. The note writer
 reads date-only and local timestamps and converts evidence fields to text as
-Python does when it matches projects and writes notes.
+Python does when it matches projects and writes notes. An unread edit can
+send the command to Python before any source runs. Run pages read the
+current report list and assign a time and sequence after collection.
