@@ -14082,6 +14082,7 @@ The `seeded` census rows of `start` and the watcher stay: saved files of that ho
 Two checks kept it on Python.
 It refused any `work/connectors.yaml`, so the Slack entry that `connect slack` saves was enough.
 Python's inbox reads that file only for Jira tickets and Jira or GitHub links, so native now refuses only those kinds and an entry with no kind.
+A file that cannot be read or is not a mapping, a `connectors` value that is not a list, and a `kind` that is not text go to Python too.
 It also refused `notify_events`, `notify_min_priority` and `stt_command`, which the inbox never reads.
 
 - Hypothesis: these two checks are why the seeded `day inbox` needs Python.
