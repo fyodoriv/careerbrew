@@ -376,6 +376,7 @@ fn a_removed_concept_does_not_break_the_next_step_or_the_status() {
 #[test]
 fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
     let toy = Toy::staged("learn-leech");
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
     let mut leech = false;
     for round in 0..12 {
         // One correct answer, a month, then a miss at the review.
@@ -384,11 +385,62 @@ fn a_concept_that_is_forgotten_often_is_flagged_and_stays_answerable() {
         let later = day + chrono::Duration::days(30);
         let [day, later] = [day, later].map(|date| format!("{date}T09:00:00+00:00"));
         toy.answer(&day, "queue", "correct", "high", "apply", "quiz");
+        if round == 11 {
+            let mut child = Command::new(std::env::current_exe().unwrap());
+            base(&mut child, &toy.home);
+            let done = child
+                .args([
+                    "--exact",
+                    "last_review_returns_the_leech_field",
+                    "--nocapture",
+                ])
+                .env("LAST_REVIEW_AT", &later)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+            assert!(String::from_utf8_lossy(&done.stdout).contains("checked final review"));
+            continue;
+        }
         let said = toy.answer(&later, "queue", "wrong", "high", "apply", "review");
         leech |= said.contains("leech");
     }
     assert!(leech);
     assert_eq!(toy.status("2027-12-01T09:00:00+00:00")["answers"], 24);
+    let log = std::fs::read_to_string(toy.home.data.join("learn/toy/log.jsonl")).unwrap();
+    let saved: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(saved.iter().any(|row| row["leech"] == true), "{log}");
+    assert_eq!(
+        saved.iter().filter(|row| row["mode"] == "review").count(),
+        12,
+        "{log}"
+    );
+}
+
+// The vault reads its key path from the environment. Isolate it from parallel tests.
+#[test]
+fn last_review_returns_the_leech_field() {
+    let Ok(later) = std::env::var("LAST_REVIEW_AT") else {
+        return;
+    };
+    let root = careerbrew_learn::root().unwrap();
+    let last = careerbrew_learn::project::answer(
+        &root,
+        "Toy",
+        "queue",
+        "wrong",
+        "high",
+        "apply",
+        "review",
+        "open",
+        None,
+        Some(later.parse().unwrap()),
+    )
+    .unwrap();
+    assert!(last["leech"].is_boolean(), "{last}");
+    println!("checked final review");
 }
 
 #[test]

@@ -1319,6 +1319,16 @@ pub(super) struct IncomeBet {
     pub pivot: J,
     /// The value and the day of the reading.
     pub baseline: Option<(J, String)>,
+    /// Why Python raises on that reading.
+    pub broken: Option<BrokenBaseline>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum BrokenBaseline {
+    /// No `value` key: a `KeyError`.
+    NoValue,
+    /// A true value that is no number: a `TypeError`.
+    NotANumber,
 }
 
 /// Some(None) with no such bet; None where a saved record cannot be read.
@@ -1346,13 +1356,34 @@ pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
     let row = live("careerbrew", &rows)
         .filter(|(_, row)| get(row, "baseline").is_some_and(|value| !falsy(value)))
         .last();
+    let mut broken = None;
     let baseline = match row {
         None => None,
         Some((_, row)) => {
-            let value = number(get(row, "value"))?;
-            if matches!(value, J::Null) {
-                return None;
-            }
+            // A false value is printed as it is, with no change.
+            let value = match get(row, "value") {
+                Some(Canon::Null) => J::Null,
+                Some(Canon::Bool(b)) => J::Bool(*b),
+                Some(Canon::Str(s)) if s.is_empty() => J::str(""),
+                Some(Canon::List(l)) if l.is_empty() => J::List(Vec::new()),
+                Some(Canon::Map(m)) if m.is_empty() => J::Map(Vec::new()),
+                None => {
+                    broken = Some(BrokenBaseline::NoValue);
+                    J::Null
+                }
+                Some(Canon::Str(_) | Canon::List(_) | Canon::Map(_)) => {
+                    broken = Some(BrokenBaseline::NotANumber);
+                    J::Null
+                }
+                other => {
+                    let value = number(other)?;
+                    // Infinity and NaN stay with Python.
+                    if matches!(value, J::Null) {
+                        return None;
+                    }
+                    value
+                }
+            };
             Some((value, text(row, "at")?.chars().take(10).collect()))
         }
     };
@@ -1360,6 +1391,7 @@ pub(super) fn income_bet(ctx: &Ctx) -> Option<Option<IncomeBet>> {
         success: number(get(&bet, "success"))?,
         pivot: number(get(&bet, "pivot"))?,
         baseline,
+        broken,
     }))
 }
 
@@ -3867,7 +3899,7 @@ fn write_failure(kind: std::io::ErrorKind) -> (&'static str, i32) {
 }
 
 /// `str(exc)` of an `OSError` with a file name.
-fn python_os_error(error: &std::io::Error, path: &Path) -> String {
+pub(super) fn python_os_error(error: &std::io::Error, path: &Path) -> String {
     let code = error.raw_os_error().unwrap_or_default();
     let shown = error.to_string();
     let reason = shown.split(" (os error ").next().unwrap_or(&shown);

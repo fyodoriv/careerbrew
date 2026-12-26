@@ -452,14 +452,14 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A refused first end hands over before the day is claimed: Python then runs
-/// the whole command. Reading may leave empty lock files, which hold no data.
+/// A refused first end stops before the day is claimed, and Python runs the
+/// whole command when it hands over. Reading may leave empty lock files, which hold no data.
 #[test]
 fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
-    // The last one is found by the draft, inside the day log save.
+    // "an edit history that is a folder" is found by the draft, inside the day log save.
     let draft = "day/pm-2026-11-05.md";
     let cases: [(&str, &str, &[u8]); 5] = [
         ("a damaged loop store", "day/loops.json", b"{"),
@@ -483,8 +483,63 @@ fn a_refused_day_end_writes_no_data() {
         }
         let before = folder(&root);
         let out = native(&root, &base, busy).output().unwrap();
-        assert_eq!(out.status.code(), Some(64), "{name}");
-        assert!(out.stdout.is_empty(), "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        // Python stops on a damaged loop store, so native refuses it by name.
+        let refused = file == "day/loops.json";
+        let code = if refused { 2 } else { 64 };
+        assert_eq!(out.status.code(), Some(code), "{name}");
+        assert_eq!(out.stdout.is_empty(), !refused, "{name}");
+        let mut after = folder(&root);
+        // A refusal writes its `cli.run` row, and no user data.
+        if refused {
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+        }
+        assert_eq!(after, before, "{name}");
     }
+}
+
+/// Both runs look before either claims the end, so one loses the claim.
+#[test]
+fn a_second_day_end_at_the_same_time_says_already_ended() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["name"] == "new").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = home_of(case, &base);
+    let day = &str_of(&case["now"])[..10];
+    std::fs::create_dir_all(root.join("day")).unwrap();
+    let held = std::fs::File::create(root.join(format!("day/.work-{day}.json.lock"))).unwrap();
+    held.lock().unwrap();
+    let mut runs: Vec<_> = (0..2)
+        .map(|_| {
+            native(&root, &base, case)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    for run in &mut runs {
+        assert!(
+            run.try_wait().unwrap().is_none(),
+            "no run waits for the day"
+        );
+    }
+    held.unlock().unwrap();
+    let said: Vec<String> = runs
+        .into_iter()
+        .map(|run| {
+            let out = run.wait_with_output().unwrap();
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(out.status.code(), Some(0), "{text}");
+            text
+        })
+        .collect();
+    let count = |want: &str| said.iter().filter(|text| text.contains(want)).count();
+    assert_eq!(count("end of day: already ended at"), 1, "{said:?}");
+    assert_eq!(count("end of day: PM draft ready"), 1, "{said:?}");
+    let ends = events(&root);
+    let ends = ends.iter().filter(|row| row["event"] == "workday.end");
+    assert_eq!(ends.count(), 1);
 }

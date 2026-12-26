@@ -132,6 +132,42 @@ fn sent_messages_become_promises() {
 }
 
 #[test]
+fn one_live_promise_replaces_the_manual_link_until_done() {
+    let h = home("promise-owner", &asked_and_replied(), &[(".plaintext", "")]);
+    restore(&h);
+    let file = h.data.join("in/events.jsonl");
+    let name = careerbrew_projects::promises::name_for("slack:D1:2");
+    let run = |args: &[&str]| {
+        let got = terminal_current(&h, args);
+        assert_eq!(got.code, Some(0), "{args:?}: {got:?}");
+        got.stdout
+    };
+    run(&["work", "feed", "add", file.to_str().unwrap()]);
+    run(&[
+        "day",
+        "handoff",
+        "add",
+        "promises",
+        "Look into the timeout",
+        "--link",
+        LINK,
+    ]);
+    let show = ["day", "handoff", "show", "--today"];
+    let shown = run(&show);
+    assert!(shown.contains("Promises you made (1):"), "{shown}");
+    assert!(
+        shown.contains(&format!("[{name}] Look into the timeout (to Sam) {LINK}")),
+        "{shown}"
+    );
+    run(&["work", "promise", "done", &name]);
+    let empty = run(&show);
+    assert!(
+        empty.contains("handoff: none") && !empty.contains(LINK),
+        "{empty}"
+    );
+}
+
+#[test]
 fn a_promise_lives_until_it_is_closed_and_bad_input_names_the_fix() {
     let h = home(
         "map-promise-life",
