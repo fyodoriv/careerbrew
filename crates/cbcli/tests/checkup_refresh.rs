@@ -779,7 +779,7 @@ fn a_ref_a_later_sync_run_holds_is_counted() {
     a_ref_imported_after_its_read_is_counted(true);
 }
 
-/// `test_project_research.py`: the memory file and the tracker refresh, the
+/// The memory file and the tracker refresh, the
 /// address with no answer stays stale, and child issues are only proposed.
 #[test]
 fn a_refresh_reads_each_stale_source_and_proposes_children() {
@@ -814,15 +814,30 @@ fn a_refresh_reads_each_stale_source_and_proposes_children() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
-    assert!(out.contains("1 stale;"), "{out}{err}");
+    assert!(
+        out.contains(&format!("1 stale; stalest: billing url {url}")),
+        "{out}{err}"
+    );
     assert!(out.contains("refreshed 2, proposed"), "{out}{err}");
     let rows = sources(&home, "billing");
-    let bad = rows.iter().find(|row| row["kind"] == "url").unwrap();
-    assert!(bad["stale_reason"].is_string(), "{rows:?}");
+    let bad = rows
+        .iter()
+        .find(|row| row["kind"] == "url" && row["ref"] == url)
+        .unwrap();
+    assert!(
+        bad["stale_reason"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty()),
+        "{rows:?}"
+    );
     assert!(rows.iter().all(|row| row["ref"] != "PROJ-101"), "{rows:?}");
-    let saved = home.read(LEDGER);
-    let proposed = saved.split("proposed:").nth(1).unwrap();
-    assert!(proposed.contains("ref: PROJ-101"), "{saved}");
+    let canon = careerbrew_vault::json_yaml::yaml_read(&home.read(LEDGER)).unwrap();
+    let saved = careerbrew_setup::value::from_canon(&canon);
+    let proposed = saved["projects"]["billing"]["proposed"].as_array().unwrap();
+    assert!(
+        proposed.iter().any(|row| row["ref"] == "PROJ-101"),
+        "{saved}"
+    );
 }
 
 fn jira(home: &Home, address: &str) {

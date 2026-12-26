@@ -460,7 +460,7 @@ fn the_grep_sees_a_path_built_from_parts_and_unit_tests_a_story_runs() {
     // us-37 still runs this file.
     assert_eq!(scope("tests/unit/test_server.py", &steps, &run), both);
     assert_eq!(
-        scope("tests/unit/test_learn.py", &steps, &run),
+        scope("tests/unit/test_synthetic_unit_only.py", &steps, &run),
         BTreeSet::from(["unit".to_owned()])
     );
     let (walk, at_repo) = (re(WALK), re(AT_ROOT));

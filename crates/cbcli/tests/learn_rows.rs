@@ -1,4 +1,4 @@
-//! `careerbrew learn` as `tests/unit/test_learn.py` checks it (#2088), run on
+//! `careerbrew learn` (#2088), run on
 //! the native program with a pinned clock. Synthetic data only.
 mod common;
 
