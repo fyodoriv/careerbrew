@@ -13,11 +13,8 @@
 //! its route. `--check` writes nothing and exits 1 when either file is stale
 //! (the `registry` gate step).
 //!
-//! Only `--python <path>` reads the argparse tree. Without it nothing starts
-//! Python or uv: the committed registry is the source, `--check` tells whether
-//! its parts and the route table agree, and a plain run rewrites the routes.
-
-mod export;
+//! The committed registry is the source. Use `--from <registry.json>` to
+//! compare or import a reviewed snapshot without starting an interpreter.
 
 use serde_json::Value;
 use std::{
@@ -25,7 +22,7 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::{Command, ExitCode},
+    process::ExitCode,
 };
 
 const REGISTRY: &str = "crates/cbcli/registry/registry.json";
@@ -38,43 +35,25 @@ struct Options {
     check: bool,
     /// Where the two committed files live.
     root: PathBuf,
-    /// The interpreter that holds `careerbrew`; without it no Python runs.
-    python: Option<PathBuf>,
+    snapshot: Option<PathBuf>,
 }
 
 fn options(args: &[OsString]) -> Option<Options> {
     let mut found = Options {
         check: false,
         root: PathBuf::from("."),
-        python: None,
+        snapshot: None,
     };
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.to_str()? {
             "--check" => found.check = true,
             "--root" => found.root = args.next()?.into(),
-            "--python" => found.python = Some(args.next()?.into()),
+            "--from" => found.snapshot = Some(args.next()?.into()),
             _ => return None,
         }
     }
     Some(found)
-}
-
-/// The registry text a fresh export of the parser gives.
-fn export(python: &Path) -> Result<String, String> {
-    let mut command = Command::new(python);
-    let code = format!("{}\nsys.stdout.write(render(export()))\n", export::EXPORT);
-    let out = command
-        .args(["-I", "-c", &code])
-        .output()
-        .map_err(|_| "cannot run Python".to_owned())?;
-    if !out.status.success() {
-        return Err(format!(
-            "the parser export failed:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    String::from_utf8(out.stdout).map_err(|_| "the parser export is not UTF-8".to_owned())
 }
 
 fn rows(registry: &Value) -> &[Value] {
@@ -256,7 +235,7 @@ fn verdict(found: &[String], agreed: &str) -> Result<String, String> {
     };
     let shown = found[..found.len().min(20)].join(", ");
     Err(format!(
-        "the action registry is stale: {shown}{more}\nfix: {FIX} --python .venv/bin/python"
+        "the action registry is stale: {shown}{more}\nfix: review {REGISTRY}, then run {FIX}"
     ))
 }
 
@@ -278,17 +257,23 @@ fn run(options: &Options) -> Result<String, String> {
             ));
         }
     }
-    let fresh_text = match &options.python {
-        Some(python) => export(python)?,
+    let fresh_text = match &options.snapshot {
+        Some(path) => {
+            fs::read_to_string(path).map_err(|_| format!("cannot read {}", path.display()))?
+        }
         None => registry_text.clone(),
     };
     let fresh: Value =
         serde_json::from_str(&fresh_text).map_err(|_| format!("{REGISTRY} is not JSON"))?;
+    if options.snapshot.is_some() {
+        let routes = render_routes(&cli_names(&fresh), &read_routes(&routes_text));
+        verdict(&inconsistent(&fresh, &routes), "valid snapshot")?;
+    }
     if options.check {
-        return match options.python {
+        return match options.snapshot {
             Some(_) => verdict(
                 &stale(&registry_text, &routes_text, &fresh_text, &fresh),
-                "registry and routes match the CLI parser",
+                "registry and routes match the snapshot",
             ),
             None => verdict(
                 &inconsistent(&fresh, &routes_text),
@@ -302,7 +287,9 @@ fn run(options: &Options) -> Result<String, String> {
             .and_then(|()| fs::write(path, text))
             .map_err(|_| format!("cannot write {}", path.display()))
     };
-    write(&registry, &fresh_text)?;
+    if options.snapshot.is_some() {
+        write(&registry, &fresh_text)?;
+    }
     write(
         &routes,
         &render_routes(&cli_names(&fresh), &read_routes(&routes_text)),
@@ -312,17 +299,17 @@ fn run(options: &Options) -> Result<String, String> {
         fresh["meta"]["rows"],
         fresh["help"].as_object().map_or(0, serde_json::Map::len)
     );
-    Ok(match options.python {
+    Ok(match options.snapshot {
         Some(_) => format!("wrote {count}"),
-        None => format!(
-            "rewrote the routes for {count} from the committed registry; to read the CLI parser: {FIX} --python .venv/bin/python"
-        ),
+        None => format!("rewrote the routes for {count} from the committed registry"),
     })
 }
 
 pub fn command(args: &[OsString]) -> ExitCode {
     let Some(options) = options(args) else {
-        eprintln!("usage: cargo xtask gen-registry [--check] [--root <dir>] [--python <path>]");
+        eprintln!(
+            "usage: cargo xtask gen-registry [--check] [--root <dir>] [--from <registry.json>]"
+        );
         return ExitCode::from(2);
     };
     match run(&options) {

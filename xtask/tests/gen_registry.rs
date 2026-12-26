@@ -30,11 +30,11 @@ fn python() -> String {
 }
 
 fn gen_registry(root: &Path, more: &[&str]) -> Output {
-    let python = python();
+    let snapshot = repo().join(REGISTRY);
     let mut args = vec![
         "gen-registry",
-        "--python",
-        &python,
+        "--from",
+        snapshot.to_str().unwrap(),
         "--root",
         root.to_str().unwrap(),
     ];
@@ -55,10 +55,6 @@ fn root() -> tempfile::TempDir {
 
 #[test]
 fn the_registry_and_routes_keep_the_recorded_bytes() {
-    // Retired with Python (#304): the export reads the Python command parser.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let root = root();
     let routes = read(repo().join(ROUTES));
     // A native line must stay; a gone action must go.
@@ -71,28 +67,19 @@ fn the_registry_and_routes_keep_the_recorded_bytes() {
     assert!(out.status.success(), "{out:?}");
     assert!(
         read(root.path().join(REGISTRY)) == read(repo().join(REGISTRY)),
-        "run: cargo xtask gen-registry --python .venv/bin/python"
+        "the imported snapshot changed"
     );
     assert!(read(root.path().join(ROUTES)) == routes);
-    // The help text is that of the pinned Python: a new pin needs a new export.
-    let meta: serde_json::Value = serde_json::from_str(&read(root.path().join(REGISTRY))).unwrap();
-    let pin = read(repo().join(".python-version"));
-    let minor: Vec<_> = pin.trim().split('.').take(2).collect();
-    assert_eq!(meta["meta"]["python"], minor.join("."));
-    assert_eq!(meta["meta"]["columns"], 80);
+
     let out = gen_registry(root.path(), &["--check"]);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "gen-registry: registry and routes match the CLI parser\n"
+        "gen-registry: registry and routes match the snapshot\n"
     );
 }
 
 #[test]
 fn stale_check_reports_the_row_page_route_file_and_repair() {
-    // Retired with Python (#304): the export reads the Python command parser.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
     let root = root();
     let mut registry: serde_json::Value =
         serde_json::from_str(&read(repo().join(REGISTRY))).unwrap();
@@ -107,11 +94,29 @@ fn stale_check_reports_the_row_page_route_file_and_repair() {
     fs::write(root.path().join(ROUTES), "init native\n").unwrap();
     let out = gen_registry(root.path(), &["--check"]);
     assert_eq!(out.status.code(), Some(1));
-    // The line the Python script printed for this damage, with the new command.
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        format!("gen-registry: the action registry is stale: rows.{row}, help['config set'], {ROUTES}\nfix: cargo xtask gen-registry --python .venv/bin/python\n")
+        format!("gen-registry: the action registry is stale: rows.{row}, help['config set'], {ROUTES}\nfix: review {REGISTRY}, then run cargo xtask gen-registry\n")
     );
+    assert_eq!(read(root.path().join(ROUTES)), "init native\n");
+}
+
+#[test]
+fn an_invalid_snapshot_preserves_both_files() {
+    let root = root();
+    fs::write(root.path().join(REGISTRY), "saved").unwrap();
+    fs::write(root.path().join(ROUTES), "init native\n").unwrap();
+    let source = root.path().join("broken.json");
+    fs::write(&source, r#"{"rows":[]}"#).unwrap();
+    let out = xtask(&[
+        "gen-registry",
+        "--root",
+        root.path().to_str().unwrap(),
+        "--from",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(read(root.path().join(REGISTRY)), "saved");
     assert_eq!(read(root.path().join(ROUTES)), "init native\n");
 }
 
