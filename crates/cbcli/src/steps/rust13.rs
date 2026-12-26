@@ -3052,7 +3052,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         });
     let signals = if expire && checks {
         Some(careerbrew_day::done_elsewhere::Signals::load(
-            &evidence, &feed,
+            &evidence,
+            &feed,
+            careerbrew_projects::zone::local_zone(root),
         )?)
     } else {
         None

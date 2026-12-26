@@ -4519,6 +4519,12 @@ A value that is not `true` or `false` still uses Python.
 - Pivot: 1 difference that 2 fix rounds do not remove; then a home with the setting keeps its handover.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+A review of yours or a green CI run in the feed can have a time with no zone, bad text, a number or no time.
+As in Python, a time with no zone is local time, and the others count as after the ask.
+This covers asks from plugin suggestions, agent tasks and pull request references.
+An ask with no readable `created_at` stays open as "maybe done".
+Before, Rust handed these over, and with a Jira source Python then asked Jira a second time.
+
 #### Populated inbox and task writes (#929, 2026-12-15)
 
 - **Hypothesis**: Reusing task suggestions during regeneration and matching evidence to the requested action lets Rust refresh a populated inbox. The handler at 7a036b661 refuses every home with a task file.

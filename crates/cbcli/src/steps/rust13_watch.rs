@@ -42,6 +42,7 @@ fn signals(ctx: &Ctx, store: &Store<'_>) -> Option<careerbrew_day::done_elsewher
     careerbrew_day::done_elsewhere::Signals::load(
         &rows_of(store, &root.join("work/evidence.jsonl"))?,
         &rows_of(store, &careerbrew_feed::feed::events_path(root))?,
+        careerbrew_projects::zone::local_zone(root),
     )
 }
 
