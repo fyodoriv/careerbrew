@@ -501,12 +501,27 @@ What the suite does not check:
 
 ## Damaged records of the focus family (#2121)
 
-`work focus`, `day pm-grade` and `day send` hand over before their first write when a saved record has a shape that Python stops on or reads another way.
-The records are goals, calendars, projects, task links, evidence notes and a folder where a file belongs.
-Only `work focus` checks today's saved plan and a level the ladder does not have.
-These stay native: `links: null`, `promise: false`, a calendar `me: false` and an archived project with no `sources` key.
-The check is `crates/cbcli/src/steps/rust28c_inputs.rs`, and its cases are in `crates/cbcli/tests/step_rust28c.rs`.
-When Python leaves the repository, each hand-over becomes a refusal that names the file.
+`work focus`, `day pm-grade` and `day send` name most saved records that Python stops on (#2073).
+The command names the file, writes nothing and exits with Python's code.
+The records are goals, a local calendar, projects, the links of an open task, evidence notes, the PM edit history and a folder where a file belongs.
+
+Where Python may or may not read a record, the command hands over before its first write or request:
+
+- `work focus` reads today's saved plan only outside a meeting and its preparation, before the end of work.
+  A plan that it cannot use goes to Python.
+- A calendar with an address and a numeric `me` goes to Python, which fetches it first.
+- Bad links on a closed task go to Python.
+- A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
+- One case differs: for a day log that is not UTF-8, native can answer `day pm-grade` itself.
+  It exits with 2, as Python does, in other words (a `known.csv` row of #2217).
+
+Because of these hand-overs, the port row of this family stays open.
+A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
+
+- The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
+- `crates/cbcli/tests/focus_saved_shapes.rs` compares each shape with Python.
+- A refusal prints its own line, not Python's error text.
+- Python may save some files before it stops; native stops before its first write.
 
 ## Ports resumed (2026-12-14)
 
@@ -9263,7 +9278,7 @@ Python would print or compare another way, and a stamp outside the plain
 ISO forms. Only a run with a connector reads `CAREERBREW_HTTP_FIXTURES`.
 Tests: `crates/cbcli/tests/step_rust29b.rs`, recorded answers and a local
 HTTP server on 127.0.0.1 for the real client (200, 401, 404, PagerDuty's
-`Accept` header, and the redirect, proxy and non-JSON refusals).
+`Accept` header, a non-JSON answer, and the redirect and proxy refusals).
 
 **work.linkedin since rust-28 (#452, `steps/rust28m_linkedin.rs`).** The
 native side runs the usual `work linkedin` itself: the block from
@@ -11363,6 +11378,7 @@ native control, a path mismatch or a single failure in isolated replay.
 A pinned `CAREERBREW_NOW` without a zone is local time.
 A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
 A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset all that day; any other offset stays with Python (#2111).
+That holds in a home with no task list too (#2450).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
 `work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
@@ -13410,8 +13426,11 @@ An address is requested as `urllib` requests it: no fragment, and the same error
 A proxy is read as `urllib` reads it, `socks5://` and `https://` settings included, and the evidence collect reads through it too.
 A local file source is read in any shape: a symlink, any size, any path and any bytes.
 A sync reads a memory file with Windows line endings, and repairs old source refs.
-Three proxy cases go to Python before the first request (#2327): an `https://` proxy for an `http` address, a setting that cannot be read, and an address with a user name behind a proxy.
-Three differences stay (#2327): `"`, `<`, `>` and `'` in a query are sent percent-encoded, a proxy gets no fragment, and the words of a failed collect request behind a proxy differ.
+An `https://` proxy for an `http` address is spoken to over TLS, and an address with a user name goes to the proxy as written (`crates/sources/src/proxy_send.rs`).
+A proxy setting that names no server is a row of the run.
+A sign-in page where JSON was due is the source's row, with Python's words.
+These go to Python before the first request (#2327): an address with `{`, `}`, `^`, a backtick, `\`, `"`, `<`, `>`, a dot segment or `'` in the query, a proxy port in digits of another script, a proxy variable that is not UTF-8, macOS proxy settings that cannot be read, an `https://` proxy that `HTTPS_PROXY` applies to, and an Outlook connector with a proxy setting its sign-in cannot use.
+Two differences stay (#2327): a plain `http://` proxy gets no fragment, so a link with a non-ASCII fragment, which Python fails on, is read, and the words of a failed request behind a proxy differ.
 The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
@@ -14165,6 +14184,8 @@ Pre-registration for these two inputs (#1835):
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
 Settings that daily use saves and that change nothing a start or a turn writes keep the home native (#1995): `pm_send_via`, `pm_email`, `work_steps` (names only) and `feed_tool_sources`.
+So do `project_priority` and `notify_min_priority`.
+An edited `sensitive-terms.txt` keeps the home native as an edited `profile.yaml` does: a start hands over only when Python would redact one of its texts.
 Python still reads `pm_email` for its "getting started" count.
 A watcher turn also serves `run_pages`; a start does not, because it writes a run page.
 A start and a watcher turn serve `jobs/search.json`, the file of an active job search.
@@ -14174,7 +14195,7 @@ A start and a watcher turn collect a `work/sources.yaml` that lists only local g
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
-The census home `used` still hands over: its projects and its `project_priority` need Python.
+The census home `used` still hands over (see "The start path on 2026-12-26" below).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
@@ -14501,6 +14522,14 @@ On a corporate machine the day commands never read `jobs/search.json`, so a dama
 `day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
 Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
 
+Stops that the damaged-file suite found (#2217):
+
+- `day plan` now runs the daily telemetry step after its `cli.run` row.
+- `day plan` and `day next` stop on the same numeric calendar `me` as `day log` (exit 2; Python exits 1).
+- `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
+- `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
+- Python may save the day log before it fails; native stops before its first write.
+
 ## Stories run the native program (#2246)
 
 `cb` in `tests/e2e/lib.sh` now runs `careerbrew-native` from the release build.
@@ -14754,6 +14783,34 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Success: files and events equal Python's in the 2 synthetic homes with a log and no plan.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+`day inbox` reads `work/feed-rules.yaml` natively (#1835). YAML that only Python reads, such as a merge key, still goes to Python.
+
+## The start path on 2026-12-26
+
+`start` and one watcher turn ran natively in synthetic `used` and `seeded` census homes, on train BP.
+The hand-over checks were skipped one at a time in a throwaway build, to find the reason behind each.
+The five whole-home rows of `config/handover-ledger.csv` keep their text, and their `where` column now names the site of each reason.
+
+| Reason | Used `start` | Used watcher | Seeded `start` | Seeded watcher | Ledger row |
+|---|---|---|---|---|---|
+| `run_pages: false` | yes | no | no | no | ported in #2426 |
+| `stt_command` | no | no | yes | no | `start_settings`, #1995 |
+| `notify_events: true` | no | no | yes | yes | `daily_setting`, #1835 |
+| Daily work records at the day log save | yes | yes | yes | yes | `save_for_watch`, #2456 |
+| A configured connector | no | no | yes | yes | `records_read`, #1835 |
+| A git source the port does not read | no | no | yes | yes | `git_sources`, #1995 |
+
+`project_priority`, `notify_min_priority` and an edited `sensitive-terms.txt` were reasons on train BO and are ported here.
+With the git source skipped, the seeded watcher turn showed no further reason.
+With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
+None of the five rows closes yet.
+
+- Hypothesis: an edited term list and the two settings need no Python.
+- Measurement: the hosted `step_start_terms` suite (Python's recorded answers) and `start_profile`.
+- Success: the output, the events and the written files equal Python's recorded answers in the 4 cases of `step_start_terms`, and a term on the page still hands over.
+- Pivot: 1 difference; then that input keeps its hand-over.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
 
 ## The browser seed is native (#2246)
 

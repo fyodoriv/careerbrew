@@ -1668,6 +1668,30 @@ fn the_day_check_and_day_update_take_every_field_of_a_work_step() {
     }
 }
 
+/// A second reason stops the native plan: the step's fault is read from the
+/// same later spelling that Python takes, so no wrong error is printed.
+#[test]
+fn a_later_alias_gives_no_step_fault_when_another_setting_goes_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-day-staging-alias",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nsample_note: x\nwork_steps: [{step: /one, long_running: true, longRunning: false, operatorTurn: true}]\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "update", "/one", "--status", "running"],
+        false,
+        "a later alias with another setting",
+    );
+}
+
 /// Python crashes on a refused installed plugin, so no plan exists to port.
 /// The native program names the repair and writes no record (#2353).
 #[test]
@@ -3662,7 +3686,7 @@ fn the_plan_commands_refuse_a_folder_in_place_of_a_record() {
 fn the_plan_commands_refuse_shapes_the_app_never_writes() {
     // `day plan` hands over a pin with an offset.
     strict("2026-12-03T10:00:00");
-    // None: Python reads it, so it goes there. Else the exit code of the stop.
+    // None: Python reads it, and so does native. Else the exit code of the stop.
     for (rel, text, command, stop) in [
         ("goals.yaml", "long_term: x\n", "next", Some(2)),
         (
@@ -3704,7 +3728,7 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
         let args = ["day", command];
         match stop {
             Some(code) => assert_stopped_on_a_file(&home, &args, code, rel, rel),
-            None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
+            None => assert!(assert_same(&home, &args, true, "plan shapes"), "{rel}"),
         }
     }
     let home = prepare_setup(&Setup {
