@@ -1520,10 +1520,10 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     let (answer, _) = compare_live(&passed, &update, true, "verify passes");
     assert_eq!(answer.code, Some(0));
     assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        false,
+        true,
         "a handled item it does not check",
     ));
 }
