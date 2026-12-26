@@ -228,6 +228,17 @@ const CASES: &[(&str, &str)] = &[
     ("tab in a comment", "a: 1 #\tnote\n"),
     ("tab after a block header", "a: |\t\n  b\n"),
     ("tab alone before a value", "\ta: 1\n"),
+    // Forms the settings rewrite check accepts or refuses.
+    ("tab first in block text", "a: |\n  \tx\n"),
+    ("tab line in block text", "note: |\n  a\n  \t\n  b\n"),
+    ("tab line opens block text", "note: |\n  \t\n  x\n"),
+    ("tab line alone in block text", "a: |\n  \t\nb: 1\n"),
+    (
+        "tab line in numbered block text",
+        "a: |2\n    x\n  \t\nb: 1\n",
+    ),
+    ("tab line in double quotes", "note: \"a\n\t\nb\"\n"),
+    ("trailing tab in folded text", "a: >\n  b\t\n  c\n"),
 ];
 
 fn ask_python(texts: &[&str]) -> Value {

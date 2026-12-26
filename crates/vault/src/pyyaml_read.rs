@@ -23,6 +23,11 @@ const STANDARD: &str = "tag:yaml.org,2002:";
 const MAX_DEPTH: usize = 100;
 /// More spaces than any indentation in a real file.
 const MARGIN: &str = "                                        ";
+/// Stands for a tab while the text is parsed. PyYAML takes a tab as content
+/// in quotes, comments and block text, and its two loaders differ or raise
+/// elsewhere. The parser reads this character only as content, so where it
+/// lands says where the tab was.
+const TAB: char = '\u{e000}';
 /// Aliases copy their value, so a small text can grow without bound.
 const MAX_NODES: usize = 200_000;
 
@@ -30,7 +35,17 @@ const MAX_NODES: usize = 200_000;
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     check_characters(text)?;
-    let builder = parse(text)?;
+    if text.contains(TAB) {
+        return Err(NoValue::Refused("a private use character"));
+    }
+    let tabbed = text.contains('\t');
+    let edge_tab = text.lines().any(|line| {
+        let space = |c: char| c == ' ' || c == '\t';
+        let body = line.trim_start_matches(space);
+        let indent = &line[..line.len() - body.len()];
+        indent.contains('\t') || body[body.trim_end_matches(space).len()..].contains('\t')
+    });
+    let builder = parse(&text.replace('\t', &TAB.to_string()), tabbed, edge_tab)?;
     if let Some(failed) = builder.failed {
         return Err(failed);
     }
@@ -45,11 +60,14 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
 /// Parses the text. PyYAML ignores indentation inside `[...]` and `{...}`, and
 /// the parser does not, so a closing bracket that it stops at gets more
 /// spaces. Indentation before a closing bracket means nothing to PyYAML.
-fn parse(text: &str) -> Result<Builder, NoValue> {
+fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
     let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
     for _ in 0..=MAX_DEPTH {
         let text = lines.concat();
-        let mut builder = Builder::default();
+        let mut builder = Builder {
+            edge_tab,
+            ..Builder::default()
+        };
         let Err(error) = Parser::new_from_str(&text).load(&mut builder, true) else {
             // A second definition of an anchor raises in PyYAML.
             check_anchor_names(&text)?;
@@ -68,7 +86,7 @@ fn parse(text: &str) -> Result<Builder, NoValue> {
     }
     // The two parsers differ inside brackets and at tabs, so only elsewhere
     // does a parse error mean that PyYAML raises too.
-    if text.contains(['[', '{', '\t']) {
+    if tabbed || text.contains(['[', '{']) {
         Err(NoValue::Refused("a form the parser cannot read"))
     } else {
         Err(NoValue::Error)
@@ -97,6 +115,9 @@ fn check_anchor_names(text: &str) -> Result<(), NoValue> {
     let mut names = HashSet::new();
     for token in Scanner::new(text.chars()) {
         if let TokenType::Anchor(name) = token.1 {
+            if name.contains(TAB) {
+                return Err(TAB_OUTSIDE);
+            }
             if !names.insert(name) {
                 return Err(NoValue::Error);
             }
@@ -104,6 +125,8 @@ fn check_anchor_names(text: &str) -> Result<(), NoValue> {
     }
     Ok(())
 }
+
+const TAB_OUTSIDE: NoValue = NoValue::Refused("a tab outside quotes, comments and block text");
 
 /// A finished node. `size` counts it and everything inside it.
 #[derive(Clone)]
@@ -132,6 +155,8 @@ struct Builder {
     docs: Vec<Canon>,
     nodes: usize,
     failed: Option<NoValue>,
+    /// A line starts or ends with a tab, which folding may drop.
+    edge_tab: bool,
 }
 
 /// Python's `==` for two dictionary keys: `1`, `1.0` and `true` are one key.
@@ -222,6 +247,26 @@ impl Builder {
                     .map(|value| (value, false))
                     .map_err(|_| NoValue::Error),
             }
+        };
+        let marked = |part: &str| part.contains(TAB);
+        if tag
+            .as_ref()
+            .is_some_and(|tag| marked(&tag.suffix) || marked(&tag.handle))
+        {
+            return self.fail(TAB_OUTSIDE);
+        }
+        let text = if marked(&text) {
+            let kept = match style {
+                TScalarStyle::Plain => false,
+                TScalarStyle::Literal => true,
+                _ => !self.edge_tab,
+            };
+            if !kept {
+                return self.fail(TAB_OUTSIDE);
+            }
+            text.replace(TAB, "\t")
+        } else {
+            text
         };
         let read = match tag {
             None if style == TScalarStyle::Plain => plain(&text),
