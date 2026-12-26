@@ -57,6 +57,17 @@ const PROJECTS: &[&[&str]] = &[
     ],
 ];
 
+/// The frozen console runs in another tree. A home that names the built
+/// checkout lets it hand `checklist` and `day inbox` to the native program.
+fn with_checkout(mut home: Home) -> Home {
+    native_checkout(&mut home);
+    home
+}
+
+fn checkout_home(setup: &Setup) -> Home {
+    with_checkout(prepare_setup(setup))
+}
+
 fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
 }
@@ -319,11 +330,11 @@ fn time_baseline_matches_python() {
 fn checklist_matches_python() {
     strict(NOW);
     same(
-        &empty_home("checklist-empty"),
+        &with_checkout(empty_home("checklist-empty")),
         &["checklist"],
         "checklist fresh",
     );
-    let set = prepare_setup(&Setup {
+    let set = checkout_home(&Setup {
         id: "checklist-pm",
         cli: &[],
         files: &[(
@@ -332,7 +343,7 @@ fn checklist_matches_python() {
         )],
     });
     same(&set, &["checklist"], "checklist pm set and hidden");
-    let goals = prepare_setup(&Setup {
+    let goals = checkout_home(&Setup {
         id: "checklist-goal",
         cli: &[],
         files: &[
@@ -343,7 +354,7 @@ fn checklist_matches_python() {
     });
     same(&goals, &["checklist"], "checklist with a goals file");
     // Every step done: the list is shown as done and the hide line goes.
-    let all = prepare_setup(&Setup {
+    let all = checkout_home(&Setup {
         id: "checklist-all",
         cli: &[],
         files: &[
@@ -367,7 +378,7 @@ fn checklist_matches_python() {
     });
     same(&all, &["checklist"], "checklist every step done");
     // Some files exist but mark nothing done; a legacy upcoming goal counts.
-    let partial = prepare_setup(&Setup {
+    let partial = checkout_home(&Setup {
         id: "checklist-partial",
         cli: &[],
         files: &[
@@ -390,7 +401,7 @@ fn checklist_matches_python() {
     // Shapes the shared view leaves to Python: a goal date YAML reads as a
     // date (Python compares it with text and raises), and a task in the old
     // one-`link` form (`priorities._migrate` rewrites it).
-    let dated = prepare_setup(&Setup {
+    let dated = checkout_home(&Setup {
         id: "checklist-yaml-date",
         cli: &[],
         files: &[
@@ -403,7 +414,7 @@ fn checklist_matches_python() {
         ],
     });
     refused(&dated, &["checklist"], "checklist goal with a YAML date");
-    let legacy = prepare_setup(&Setup {
+    let legacy = checkout_home(&Setup {
         id: "checklist-legacy-link",
         cli: &[],
         files: &[
@@ -4537,7 +4548,7 @@ const SAY_TERMS: (&str, &str) = (
 #[test]
 fn lines_are_redacted_as_say_does() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "say-terms",
         cli: &[],
         files: files(vec![
@@ -5045,7 +5056,7 @@ fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
 #[test]
 fn plugin_resources_count_for_drill_progress_and_the_checklist() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "rust24-plugin-resources",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[ZONE, PLAIN],
@@ -5577,7 +5588,7 @@ fn an_update_waiting_for_the_lock_uses_the_commit_time() {
 #[test]
 fn day_inbox_on_a_terminal_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-tty",
         cli: &[],
         files: &[ZONE, PLAIN, ("sensitive-terms.txt", "zeta\n")],
@@ -5653,7 +5664,7 @@ const GROUPED_TASKS: &str = "tasks:
 #[test]
 fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-groups",
         cli: &[],
         files: &[
@@ -5681,7 +5692,7 @@ fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
 #[test]
 fn a_made_up_link_label_leaves_out_the_query() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-link-query",
         cli: &[],
         files: &[
@@ -5703,7 +5714,7 @@ fn a_made_up_link_label_leaves_out_the_query() {
 #[test]
 fn day_inbox_with_a_port_in_a_task_link_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-link-port",
         cli: &[],
         files: &[
@@ -5754,7 +5765,7 @@ const INBOX_TASKS: &str = "tasks:
 #[test]
 fn day_inbox_with_an_open_task_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let home = checkout_home(&Setup {
         id: "inbox-open-task",
         cli: &[],
         files: &[ZONE, PLAIN, ("work/tasks.yaml", INBOX_TASKS)],
@@ -5788,7 +5799,7 @@ fn day_inbox_after_dismissed_questions_matches_python() {
     let files = &[ZONE, PLAIN, ("work/tasks.yaml", FOUR_TASKS)];
     let fifth = "competency-16fd8d12";
     // Without a decision, the native inbox asks the fifth question too.
-    let open = prepare_setup(&Setup {
+    let open = checkout_home(&Setup {
         id: "inbox-questions-open",
         cli: &[&["day", "inbox"]],
         files,
@@ -5798,7 +5809,7 @@ fn day_inbox_after_dismissed_questions_matches_python() {
     assert!(observe(&open, &["day", "inbox"], &Side::Native)
         .stdout
         .contains(fifth));
-    let muted = prepare_setup(&Setup {
+    let muted = checkout_home(&Setup {
         id: "inbox-questions-muted",
         cli: &[
             &["day", "inbox"],
