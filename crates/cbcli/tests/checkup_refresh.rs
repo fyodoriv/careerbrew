@@ -1541,7 +1541,10 @@ fn github_hosts_outside_ascii_are_compared_in_small_letters() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(reason.contains("SYNTH_TOKEN"), "{reason}");
+    assert_eq!(
+        reason,
+        "secret env reference did not resolve (fix: `careerbrew connect <name>` or check the reference)"
+    );
 }
 
 /// A watcher turn that may not read business data saves why the link of an

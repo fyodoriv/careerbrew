@@ -129,6 +129,7 @@ fn stale_sources(
         return None;
     };
     let mut notes = Vec::new();
+    let mut policy = None;
     for (name, project) in projects {
         let Canon::Str(name) = name else { return None };
         let project = careerbrew_setup::value::from_canon(project);
@@ -160,7 +161,21 @@ fn stale_sources(
                 // A plugin's allowed hosts and readers decide an unmarked URL.
                 // With no plugin, Python tracks it.
                 if kind == "url" && !open_hosts {
-                    return None;
+                    if policy.is_none() {
+                        let plugins = careerbrew_setup::redaction::installed()?;
+                        let agent = plugins.iter().any(|plugin| {
+                            careerbrew_setup::value::strings(plugin.manifest.get("agent_reads"))
+                                .iter()
+                                .any(|kind| kind == "url")
+                        });
+                        policy = Some((careerbrew_sources::allowed_hosts().ok()?, agent));
+                    }
+                    let (allowed, agent) = policy.as_ref()?;
+                    let host = crate::steps::rust28absorb::refs::python_host(reference)?;
+                    if !agent && !careerbrew_sources::http::host_allowed(&host, allowed.as_deref())
+                    {
+                        continue;
+                    }
                 }
             }
             let age = if careerbrew_day::truthy(source.get("checked_at")) {
