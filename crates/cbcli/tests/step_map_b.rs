@@ -1559,6 +1559,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         "--impact",
         "cut pages 40%",
     ]);
+    let (code, hidden) = native(&home, STANDUP, &["work", "linkedin", "--show"]);
+    assert_eq!(code, Some(0), "{hidden}");
+    let saved = fs::read_to_string(data.join("out/linkedin.md")).unwrap();
+    for term in ["ZorblaxGateway", "40%"] {
+        assert!(!hidden.contains(term), "{hidden}");
+        assert!(saved.contains(term), "{saved}");
+    }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
     assert!(
         shown.contains("ZorblaxGateway") && shown.contains("40%"),
@@ -1608,7 +1615,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     let report = |id: &str| {
         let body = json!({"note": "the example is wrong"}).to_string();
-        http("POST", &format!("/api/explanations/{id}/flag"), body).0
+        http("POST", &format!("/api/explanations/{id}/flag"), body)
     };
     let studied = || http("GET", "/api/cards", String::new()).1["queue"].clone();
     let explained = |card: &Value| {
@@ -1617,7 +1624,9 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     assert_eq!(publish(card(HEAP)), Some(0));
     let id = format!("kb-{}", source_id(HEAP));
-    assert_eq!(report(&id), 200);
+    let (status, response) = report(&id);
+    assert_eq!(status, 200);
+    assert_eq!(response["flag"]["note"], "the example is wrong");
     let waiting = queue();
     assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
     assert_eq!(
@@ -1631,12 +1640,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     );
     assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
     assert_eq!(queue(), json!([]));
-    assert_eq!(report("kb-nope"), 404);
+    assert_eq!(report("kb-nope").0, 404);
 
     // A public card alone is studyable, with its explanation.
     let shown = studied();
     assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
     assert_eq!(shown[0]["id"], id.as_str());
+    assert_eq!(shown[0]["deck"], "public");
     explained(&shown[0]);
 
     // The owner's own card gets the explanation and hides the public one.
@@ -2620,6 +2630,17 @@ fn a_running_host_session_lifts_a_careerbrew_session_to_working() {
     assert_eq!(code, Some(0), "{out}");
     // careerbrew alone says `soon` for h-run; h-idle is host-only.
     assert_eq!(page_counts(&home), [0, 1, 1, 0]);
+    let page = latest(&home, "html");
+    let table = page
+        .split_once("<h2 id=\"t-sessions\">")
+        .unwrap()
+        .1
+        .split_once("</section>")
+        .unwrap()
+        .0;
+    for cell in ["🟢 alpha", "🟡 beta"] {
+        assert!(table.contains(cell), "{cell}: {table}");
+    }
 }
 
 #[test]

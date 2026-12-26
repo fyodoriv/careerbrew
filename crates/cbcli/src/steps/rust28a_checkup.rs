@@ -1144,7 +1144,9 @@ mod tests {
             assert_eq!(stale.fix.contains("npm ci"), input == "package-lock.json");
             assert!(stale.fix.ends_with("npm run build"));
             stamp("dist/index.html", 30);
-            assert!(web_row(web).unwrap().ok, "{input}");
+            let rebuilt = web_row(web).unwrap();
+            assert!(rebuilt.ok, "{input}");
+            assert!(rebuilt.fix.is_empty(), "{input}: {}", rebuilt.fix);
             stamp(input, 10);
         }
     }
