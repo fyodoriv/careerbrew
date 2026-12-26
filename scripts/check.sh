@@ -210,7 +210,7 @@ if [ -f pyproject.toml ]; then
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
 fi
 # These two read no Python, so they stay when pyproject.toml goes (#2462).
-if [ -f Cargo.toml ] && [ -f scripts/native.sh ]; then
+if [ -f pyproject.toml ] || [ -d crates/cbcli/registry ]; then
   # The committed action registry and route table agree with each other (rust-03). It reads no Python: the
   # live parser comparison is a Rust test (xtask/tests/gen_registry.rs). It never caches.
   registry_checks() {

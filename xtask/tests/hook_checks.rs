@@ -102,21 +102,11 @@ exec "$PWD/bin/verify-push-context"
             "#!/bin/sh\necho gate >gate-ran\nexit 1\n",
         );
         fs::write(root.join("data/sensitive-terms.txt"), TERM).unwrap();
-        // Point the real CLI handler at the fixture instead of its build checkout.
-        executable(
-            &root.join(".venv/bin/careerbrew"),
-            r#"#!/usr/bin/env python3
-import os,sys
-from argparse import Namespace
-from careerbrew.cli import cmd_privacy_scan
-assert sys.argv[1:3] == ["privacy","scan"]
-sys.exit(cmd_privacy_scan(Namespace(repo=os.getcwd(),files=[],show=False,staged="--staged" in sys.argv)))
-"#,
-        );
-        // leak-check.sh runs the scan through native.sh; this one reaches the handler above.
+        // leak-check.sh runs `privacy scan` through native.sh. This one scans the fixture,
+        // never the build checkout.
         executable(
             &root.join("scripts/native.sh"),
-            "#!/bin/sh\nexec \"$PWD/.venv/bin/careerbrew\" \"$@\"\n",
+            "#!/bin/sh\n[ \"$1 $2\" = 'privacy scan' ] || exit 94\nshift 2\nexec \"$PWD/bin/careerbrew-xtask\" leak-check --repo \"$PWD\" --configured \"$@\"\n",
         );
         executable(
             &root.join("bin/gitleaks"),

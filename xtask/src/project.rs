@@ -38,3 +38,8 @@ pub fn python_retired(root: &Path) -> bool {
         && fs::read_to_string(root.join(ROOT))
             .is_ok_and(|text| text.contains("\n[workspace.metadata.careerbrew]\n"))
 }
+
+/// `python_retired` for the checkout this program was built from: what a test asks.
+pub fn retired_here() -> bool {
+    python_retired(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+}

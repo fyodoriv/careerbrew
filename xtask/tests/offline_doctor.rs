@@ -204,6 +204,10 @@ fn installed() -> tempfile::TempDir {
         "src/careerbrew/jobs/node_runtime.py",
         "rust-toolchain.toml",
     ] {
+        // The Node installer is Python until #2464 replaces it.
+        if name.ends_with(".py") && careerbrew_xtask::project::retired_here() {
+            continue;
+        }
         fs::copy(source.join(name), root.join(name)).unwrap();
     }
     let bin = root.join("bin");

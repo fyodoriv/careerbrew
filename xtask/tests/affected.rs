@@ -253,6 +253,10 @@ fn invalid_ref_and_forbidden_reads() {
 
 #[test]
 fn only_selected_tests_overlap_and_cancellation_reaps_the_child() {
+    // Retired with Python (#304): it runs the pytest selector.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let repo = Repo::new();
     repo.write(".gitignore", ".pytest_cache/\n");
     repo.git(&["add", "--", ".gitignore"]);
