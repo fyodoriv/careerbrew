@@ -1212,12 +1212,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a user who starts long runs from a terminal or an agent, **I want** each one to end with one HTML page (Done with evidence, Blockers with the fix, Next with the exact command) and my agent to ask me which next action to take, **so that** I read one scannable page instead of a wall of text and never lose a next step.
 - **Acceptance criteria**:
   - Given `scripts/checkup.sh`, `careerbrew` with no command, `review`, `work collect`, `day plan`, `checkup`, `machine ready`, `machine new-user`, or `plugin new`, when it finishes, then it writes a self-contained page (inline CSS, light and dark, no network, no script) under `private/out/reports/<run>-<date>-<time>.html`, copies it to `latest.html`, and prints only the page path and one summary line (its key counts first) instead of its step text; `scripts/checkup.sh` folds each section's text into the page (test: `test_each_long_run_prints_only_its_page_path_and_one_summary_line`).
-  - Given the repo checkup and open work found by the wrap-up skill, when the page is written, then each item is a Next step with its command and the open work is a blocker, never "No open work" (test: `test_open_work_from_the_wrap_up_skill_is_a_blocker_with_next_steps`).
+  - Given the repo checkup and open work found by the wrap-up skill, when the page is written, then each item is a Next step with its command and the open work is a blocker, never "No open work" (test: `map_2531_run_pages.rs::checkup_sh_runs_the_wrap_up_skills_script_and_lists_its_items`).
   - Given a run page, when I run `careerbrew report latest`, then its Done, Blockers, and Next items print as text, without the page-only detail.
   - Given an agent, when it runs `careerbrew report latest --json`, then it gets counts, ids, statuses, and next-action commands only: a task title or a question's text stays on the page (test: `test_summary_is_content_free_and_detail_stays_on_the_page`).
   - Given the web app, when I open Reports (or run `careerbrew open --report latest`), then the newest page shows in a sandboxed frame behind the app's token, with every kept page listed.
   - Given `careerbrew config set run_pages false`, when a long run finishes, then it prints its step text, as before.
-- **Metric**: lines `scripts/checkup.sh` prints with pages on, on the stub repo (`test_checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line`). **Target**: 2 (was 34), with 9 of 9 long runs writing a page and printing only two lines.
+- **Metric**: lines `scripts/checkup.sh` prints with pages on, on the stub repo (`map_2531_run_pages.rs::checkup_sh_writes_its_page_and_prints_the_path_and_one_summary_line`). **Target**: 2 (was 34), with 9 of 9 long runs writing a page and printing only two lines.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Reports
 
