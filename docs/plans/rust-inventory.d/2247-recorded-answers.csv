@@ -1,0 +1,1 @@
+crates/cbcli/tests/secret_terminal.rs,keep-native,rust-00,secret set on a controlling terminal does not echo the value (#2247)

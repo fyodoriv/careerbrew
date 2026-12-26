@@ -8,10 +8,9 @@ record=xtask/tests/fixtures/oracle/web.json
 case ${1:-} in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
-        # New routes supply their own cases, and the driver that sets them up,
-        # against the frozen handler.
+        # New routes supply their own cases. The Python driver that sets them up
+        # comes from the pinned commit, with the frozen handler.
         cp tests/fixtures/web/rust25-cases.json "$scratch/tests/fixtures/web/"
-        cp tests/oracles/rust25.py "$scratch/tests/oracles/"
         printf '%s\n' "$pin" > "$scratch/revision"
         uv sync --locked --no-dev --quiet --directory "$scratch"
         ;;
@@ -21,8 +20,8 @@ case ${1:-} in
     *) echo "usage: $0 record|replay" >&2; exit 2 ;;
 esac
 cargo build --locked -p careerbrew-web -p careerbrew-cli --bin web-component --bin careerbrew-native
-binary=$(cargo test --locked --no-run -p careerbrew-xtask --test rust25 --message-format=json-render-diagnostics |
-    jq -er 'select(.reason == "compiler-artifact" and .target.name == "rust25" and .profile.test) | .executable')
+binary=$(cargo test --locked --no-run -p careerbrew-xtask --test web_answers --message-format=json-render-diagnostics |
+    jq -er 'select(.reason == "compiler-artifact" and .target.name == "web_answers" and .profile.test) | .executable')
 bins="${CARGO_TARGET_DIR:-$PWD/target}/debug"
 if [[ $1 == record ]]; then
     CB_WEB_REFERENCE="$scratch" CB_WEB_BINS="$bins" "$binary" web_answers::

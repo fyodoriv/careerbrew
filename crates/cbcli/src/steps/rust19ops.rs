@@ -5,6 +5,7 @@ use super::rust16::out;
 use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
+use crate::handover::blame;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::search;
 use careerbrew_setup::value::{from_canon, to_canon, yaml_read};
@@ -102,7 +103,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         if !points_here() {
             // Writing through a link or into a folder stays with Python.
             if marker.symlink_metadata().is_ok_and(|m| !m.is_file()) {
-                return None;
+                return blame("marker in the career-ops checkout is a link");
             }
             if fs::write(&marker, format!("{}\n", data.display())).is_err() {
                 return Some(false);
@@ -274,7 +275,18 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
         }
         "ops.status" => {
             // Python stops on a time zone it does not know.
-            zone_file_name(ctx)?;
+            if zone_file_name(ctx).is_none() {
+                // A damaged file, `TZ` or `/etc/localtime` can fail here too.
+                let set = peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|s| {
+                    s.get("timezone")
+                        .and_then(|zone| zone.as_str())
+                        .is_some_and(|zone| !zone.is_empty())
+                });
+                if set {
+                    return blame("timezone setting is not a known zone");
+                }
+                return None;
+            }
             let daily = match daily_scan(ctx, &data)? {
                 Ok(daily) => daily,
                 Err(stop) => return Some(stop),
@@ -429,6 +441,8 @@ pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, 
         return;
     };
     if record_scan(ctx, store, due, notify).is_none() {
+        // The turn goes on, so a row that the scan named must not stay.
+        crate::handover::clear_blame();
         super::unowned::emit_fields(
             &ctx.root,
             "day.source.error",
@@ -870,7 +884,9 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
     };
-    let home = if let Some(h) = path("CAREERBREW_CAREER_OPS_DIR") {
+    let given = path("CAREERBREW_CAREER_OPS_DIR");
+    let set = given.is_some();
+    let home = if let Some(h) = given {
         h
     } else {
         let base = path("XDG_DATA_HOME").or_else(|| Some(path("HOME")?.join(".local/share")))?;
@@ -878,12 +894,16 @@ fn checkout(tag: &str, short: &str) -> Option<PathBuf> {
             .join(format!("{tag}-{short}"))
     };
     let text = home.to_str()?;
-    (home.is_absolute()
+    let plain = home.is_absolute()
         && !text.contains("//")
         && !text.contains("/./")
         && !text.ends_with('/')
-        && !text.ends_with("/."))
-    .then_some(home)
+        && !text.ends_with("/.");
+    match plain {
+        true => Some(home),
+        false if set => blame("is not a plain absolute path"),
+        false => None,
+    }
 }
 
 fn git_head(home: &Path) -> Option<String> {
