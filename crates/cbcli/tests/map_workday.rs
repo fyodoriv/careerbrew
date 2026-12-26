@@ -41,6 +41,24 @@ fn add_plugin(home: &Home, extra: &str, files: &[(&str, &str)]) -> (i32, String)
     said(home, &["plugin", "add", source.to_str().unwrap()])
 }
 
+/// Installs a plugin that ships commands, with a stand-in `agentbrew`.
+fn add_commands_plugin(home: &Home, extra: &str, files: &[(&str, &str)]) -> (i32, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let tool = home.base.join("bin/agentbrew");
+    put(&tool, "#!/bin/sh\nexit 0\n");
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let source = home.base.join("source");
+    let manifest = format!("name: steps-co\nversion: 1.0.0\n{extra}");
+    put(&source.join("careerbrew-plugin.yaml"), &manifest);
+    for (name, text) in files {
+        put(&source.join(name), text);
+    }
+    let path = format!("{}:/usr/bin:/bin", home.base.join("bin").display());
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &args);
+    (code, format!("{out}{err}"))
+}
+
 fn plan(home: &Home, now: &str) -> Value {
     home.json(now, &["day", "run", "--json"])
 }
@@ -144,7 +162,7 @@ fn a_plugins_own_command_and_skill_are_found() {
         ),
         ("skills/standup/SKILL.md", user_only),
     ];
-    let (code, out) = add_plugin(&home, extra, &files);
+    let (code, out) = add_commands_plugin(&home, extra, &files);
     assert_eq!(code, 0, "{out}");
     let got = plan(&home, NOW);
     assert!(path_of(&home, &got, "/team-sync").ends_with("commands/team-sync.md"));
@@ -217,7 +235,9 @@ fn update_writes_one_row_and_refuses_bad_input() {
 
 #[test]
 fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
-    let home = settings("work_steps: [/standup, /review-prs, /deploy]\n");
+    // Pages stay on here: `day render` writes the report.
+    let body = "timezone: Etc/UTC\nwork_steps: [/standup, /review-prs, /deploy]\n";
+    let home = Home::new(&[("settings.yaml", body)]);
     let summary = format!("met {}", CANARIES[0]);
     let ask = format!("approve the {} draft", CANARIES[1]);
     home.ok(
@@ -287,12 +307,18 @@ fn row_text_shows_on_the_page_and_to_a_granted_agent_only() {
     );
 }
 
+// Python reads such a file as empty. The hand-over ledger refuses it.
 #[test]
-fn a_status_file_that_is_no_mapping_reads_as_empty() {
+fn a_status_file_that_is_no_mapping_is_refused_and_kept() {
     let home = settings("");
-    home.write("day/work-2026-10-28.json", "[\"not\", \"an\", \"object\"]");
-    let got = plan(&home, NOW);
-    assert_eq!(row(&got, "/careerbrew")["status"], json!("waiting"));
+    let body = "[\"not\", \"an\", \"object\"]";
+    home.write("day/work-2026-10-28.json", body);
+    let (code, out) = said(&home, &["day", "run", "--json"]);
+    assert!(
+        code != 0 && out.contains("has invalid fields"),
+        "{code} {out}"
+    );
+    assert_eq!(home.read("day/work-2026-10-28.json"), body);
 }
 
 #[test]
@@ -352,7 +378,7 @@ fn a_command_file_selection_resolves_without_its_siblings() {
             ("commands/team-check.md", "selected\n"),
             ("commands/other-owner.md", "not selected\n"),
         ];
-        let (code, out) = add_plugin(&home, &extra, &files);
+        let (code, out) = add_commands_plugin(&home, &extra, &files);
         assert_eq!(code, 0, "{out}");
         let got = plan(&home, NOW);
         assert!(path_of(&home, &got, "/team-check").ends_with("commands/team-check.md"));

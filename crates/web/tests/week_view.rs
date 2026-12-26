@@ -311,7 +311,7 @@ fn cases() -> Vec<Case> {
                 "name: demo\nversion: '1'\nprovides: {ladders: [ladders]}\n",
             )
             .file("plugins/demo/ladders/generic-swe.yaml", ladder.replace("Delivery and execution", "Synthetic team delivery")),
-        case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
+        case("extra-knowledge", Same).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
         case("missing-ladder", Same).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
@@ -337,7 +337,7 @@ fn cases() -> Vec<Case> {
         case("bare-skipped-pin", Python)
             .bare()
             .pin("2026-03-08T02:30"),
-        case("bare-extra-knowledge", Python)
+        case("bare-extra-knowledge", Same)
             .bare()
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // `day/` is a link to nowhere: nothing is written first.
