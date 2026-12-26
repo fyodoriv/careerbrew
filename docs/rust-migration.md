@@ -418,6 +418,8 @@ stamp may end in `Z`, and a saved standup dates the row review. `work focus`
 stays open in #2166.
 The standup report drops an evidence or feed time with no digit, as Python
 drops a time it cannot read (#1835).
+The web app reads and saves the day log natively also when a plugin sets
+`agent_may_read_business`: an accept or dismiss there stays native (#1835).
 
 **The `day` commands in that home (#2165).** Four things sent them to Python.
 Notification and speech settings: only the watcher, `notify` and voice practice read them.
