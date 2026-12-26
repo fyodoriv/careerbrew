@@ -658,3 +658,18 @@ fn sign_in_classifiers_distinguish_retry_and_refusal() {
     assert!(classify_refresh(&json!({"error":"synthetic_refusal"}))
         .contains("refused the token (synthetic_refusal)"));
 }
+
+#[test]
+fn incomplete_scan_does_not_accuse_a_file_of_containing_terms() {
+    let mut facts = json!({"scan_ok":false, "scan_incomplete":true,
+        "scan_files":["Git index or working tree"]});
+    let rows = machine::readiness_rows(&facts);
+    let scan = rows.last().unwrap();
+    assert_eq!(scan["ok"], false);
+    assert!(scan["fix"].as_str().unwrap().contains("did not finish"));
+    assert!(!scan["fix"].as_str().unwrap().contains("move company content"));
+    facts["scan_incomplete"] = json!(false);
+    facts["scan_files"] = json!(["example.txt"]);
+    let rows = machine::readiness_rows(&facts);
+    assert!(rows.last().unwrap()["fix"].as_str().unwrap().contains("move company content out of: example.txt"));
+}
