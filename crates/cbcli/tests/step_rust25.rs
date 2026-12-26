@@ -1306,15 +1306,13 @@ fn git_repo(home: &Home, folder: &str, origin: Option<&str>) {
 fn indie_run_picks_a_failing_pull_request_as_python_does() {
     strict(NOW);
     // Route key: "indie.run".
+    const SETTINGS: &str = "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n";
     let mut home = prepare_setup(&Setup {
         id: "run-red-pr",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            (
-                "settings.yaml",
-                "timezone: Etc/UTC\nrun_pages: false\nindie_roots: /nonexistent/roots\nindie_red_first: true\n",
-            ),
+            ("settings.yaml", SETTINGS),
             (
                 "work/sources.yaml",
                 "sources:\n- kind: github\n  user: me\n  token: env:SYNTHETIC_RED_TOKEN\n",
@@ -1353,19 +1351,52 @@ fn indie_run_picks_a_failing_pull_request_as_python_does() {
     ] {
         let path = home.data.join("repos").join(bet);
         bets.push_str(&format!(
-            "  {bet}:\n    path: {}\n    state: active\n",
+            "  {bet}:\n    path: {}\n    state: active\n    kind: product\n    hypothesis: Users will pay for the demo\n    metric: users\n    success: 10\n    pivot: 2\n    measure: echo 5\n",
             path.display()
         ));
         git_repo(&home, &format!("repos/{bet}"), Some(origin));
     }
     plant(&home, "indie/bets.yaml", &bets);
-    assert_same(&home, &["indie", "run"], true, "indie.run red pull request");
-    assert_same(
+    let (shown, _) = compare_live(&home, &["indie", "run"], true, "indie.run red pull request");
+    assert!(shown.stdout.contains("fix failing checks on PR #7"));
+    let (shown, _) = compare_live(
         &home,
         &["indie", "run", "--json"],
         true,
         "indie.run red pull request json",
     );
+    let plan: serde_json::Value = serde_json::from_str(&shown.stdout).unwrap();
+    let bets = plan["bets"].as_array().unwrap();
+    assert_eq!(bets.len(), 3);
+    for bet in bets {
+        match bet["bet"].as_str().unwrap() {
+            "red" => assert_eq!(
+                bet["next"],
+                json!({"kind": "red_pr", "number": 7, "do": "fix failing checks on PR #7"})
+            ),
+            "green" | "local" => assert_eq!(bet["next"]["kind"], "plan"),
+            name => panic!("unexpected bet {name}"),
+        }
+    }
+    plant(
+        &home,
+        "settings.yaml",
+        &SETTINGS.replace("indie_red_first: true", "indie_red_first: false"),
+    );
+    let (shown, _) = compare_live(
+        &home,
+        &["indie", "run", "--json"],
+        true,
+        "indie.run without red pull request priority",
+    );
+    let plan: serde_json::Value = serde_json::from_str(&shown.stdout).unwrap();
+    let red = plan["bets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|bet| bet["bet"] == "red")
+        .unwrap();
+    assert_eq!(red["next"]["kind"], "plan");
 }
 
 #[test]
