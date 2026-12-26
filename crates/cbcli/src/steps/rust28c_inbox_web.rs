@@ -89,6 +89,14 @@ fn view(ctx: &Ctx, key: &str, head: &J, calendar: &daylog_web::DecisionCalendar)
 }
 
 pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
+    careerbrew_day::meetings::forget_link();
+    decide(path, body).or_else(|| {
+        careerbrew_day::meetings::link_was_read()
+            .then(|| (500, careerbrew_day::meetings::LINK_STOP.into()))
+    })
+}
+
+fn decide(path: &str, body: &str) -> Option<Answer> {
     let parts = path.split('/').collect::<Vec<_>>();
     let ["", "api", family, id, action] = parts.as_slice() else {
         return None;

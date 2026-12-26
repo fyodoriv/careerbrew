@@ -1833,6 +1833,8 @@ fn exchange(
         .iter()
         .map(|(name, _)| (*name).to_owned())
         .collect::<Vec<_>>();
+    // How often `urllib` was sent to each address.
+    let mut visited = std::collections::BTreeMap::<String, u32>::new();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
         let host = &parsed.host;
@@ -1921,7 +1923,12 @@ fn exchange(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() && !no_redirect {
+        // `urllib` follows only these codes of a link.
+        let follows = match limits {
+            Limits::Whole => (300..400).contains(&code) && body.is_none() && !no_redirect,
+            Limits::EachStep => matches!(code, 301..=303 | 307 | 308),
+        };
+        if follows {
             if let Some(next) = response.header("location").and_then(|location| {
                 // A calendar link follows a relative target, as `urllib` does.
                 if public.is_some() || plain_http {
@@ -1934,6 +1941,20 @@ fn exchange(
                 target(&url, location)
             }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
+                if limits == Limits::EachStep {
+                    let times = visited.entry(url.clone()).or_default();
+                    if *times >= 4 {
+                        break;
+                    }
+                    *times += 1;
+                    // `urllib` reads the body before it goes on.
+                    std::io::copy(&mut response.into_reader(), &mut std::io::sink()).map_err(
+                        |error| match stalled(&error) {
+                            true => timed_out(),
+                            false => SourceError::new("OSError", "redirect answer was cut off"),
+                        },
+                    )?;
+                }
                 continue;
             }
         }
@@ -1946,6 +1967,10 @@ fn exchange(
             {
                 http::redirect(&url, &next, &names, allowed)?;
             }
+        }
+        // `urllib` raises for the status of a link and reads no body.
+        if limits == Limits::EachStep && !(200..300).contains(&code) {
+            return Ok((code, reason, Vec::new()));
         }
         let mut data = Vec::new();
         let most = match limits {

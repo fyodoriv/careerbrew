@@ -415,7 +415,7 @@ fn scan_receipt(stdout: &str) -> Option<Vec<(&'static str, Option<i64>)>> {
 
 /// `npm run --silent scan -- --json`: its stdout and exit code, or the word
 /// for why there is none.
-fn run_scan(home: &Path, data: &Path) -> Result<(Vec<u8>, i32), &'static str> {
+fn run_scan(home: &Path, data: &Path, limit: Duration) -> Result<(Vec<u8>, i32), &'static str> {
     let mut sink = tempfile::tempfile().map_err(|_| "cannot-start")?;
     let mut command = Command::new("npm");
     command
@@ -430,7 +430,7 @@ fn run_scan(home: &Path, data: &Path) -> Result<(Vec<u8>, i32), &'static str> {
         command.env_remove(format!("CAREERBREW_NATIVE_{name}"));
     }
     let mut child = command.spawn().map_err(|_| "cannot-start")?;
-    let Some(status) = child.wait_timeout(SCAN_TIMEOUT).ok().flatten() else {
+    let Some(status) = child.wait_timeout(limit).ok().flatten() else {
         if let Ok(group) = i32::try_from(child.id()) {
             // SAFETY: kill reads no memory; the group is the child's own.
             unsafe { libc::kill(-group, libc::SIGKILL) };
@@ -454,7 +454,7 @@ pub(super) fn watch_scan(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>, 
     let Some(Some(due)) = scan_due(ctx, store) else {
         return;
     };
-    if record_scan(ctx, store, due, notify).is_none() {
+    if record_scan(ctx, store, due, notify, SCAN_TIMEOUT).is_none() {
         // The turn goes on, so a row that the scan named must not stay.
         crate::handover::clear_blame();
         super::unowned::emit_fields(
@@ -480,6 +480,7 @@ fn record_scan(
     store: &careerbrew_vault::store::Store<'_>,
     due: Due,
     notify: Notify,
+    limit: Duration,
 ) -> Option<()> {
     let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
@@ -492,7 +493,7 @@ fn record_scan(
     let mut row = vec![(text("day"), text(&due.day)), (text("at"), text(&due.at))];
     let mut added = None;
     let ran = if home.join("package.json").is_file() {
-        run_scan(&home, &ctx.root.join("career-ops"))
+        run_scan(&home, &ctx.root.join("career-ops"), limit)
     } else {
         Err("not-installed")
     };
@@ -1559,6 +1560,97 @@ mod tests {
         };
         let store = careerbrew_vault::store::Store::new(&root, false, &keys);
         watch_scan(&ctx, &store, say);
+    }
+
+    #[test]
+    fn a_scan_past_its_limit_is_killed_and_named_timeout() {
+        assert_eq!(super::SCAN_TIMEOUT.as_secs(), 1200);
+        // The install and `npm` come from the environment, so the test runs
+        // again in a child with a home of its own.
+        let Ok(dir) = std::env::var("SLOW_SCAN_TEST_HOME") else {
+            use std::os::unix::fs::PermissionsExt;
+            let home = tempfile::tempdir().unwrap();
+            let at = |rel: &str| home.path().join(rel);
+            for folder in ["records", "checkout", "bin"] {
+                std::fs::create_dir_all(at(folder)).unwrap();
+            }
+            std::fs::write(at("checkout/package.json"), "{}").unwrap();
+            // `ran` shows that the run happened; `late`, that a second
+            // process outlived the kill of the group.
+            let script = "#!/bin/sh\n: >\"$HOME/ran\"\n(sleep 4; : >\"$HOME/late\") &\nsleep 30\n";
+            std::fs::write(at("bin/npm"), script).unwrap();
+            let run = std::fs::Permissions::from_mode(0o700);
+            std::fs::set_permissions(at("bin/npm"), run).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("PATH", format!("{}:/usr/bin:/bin", at("bin").display()))
+                .env("SLOW_SCAN_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", at("records"))
+                .env("CAREERBREW_CAREER_OPS_DIR", at("checkout"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(at("ran").exists());
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            assert!(!at("late").exists());
+            return;
+        };
+        let root = std::path::Path::new(&dir).join("records");
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "jobs_scan_daily: true\n").unwrap();
+        let env = crate::Env {
+            columns: None,
+            stdout_is_terminal: false,
+            caps: crate::events::Caps::from_env(|_| None),
+        };
+        let reg = crate::registry::Registry::load().unwrap();
+        let ctx = Ctx {
+            reason: Default::default(),
+            root: root.clone(),
+            env: &env,
+            reg: &reg,
+        };
+        let keys = |_: bool| -> Result<String, careerbrew_vault::atomic::StoreError> {
+            unreachable!("plain files need no key")
+        };
+        let store = careerbrew_vault::store::Store::new(&root, false, &keys);
+        let due = scan_due(&ctx, &store).unwrap().unwrap();
+        let limit = std::time::Duration::from_secs(1);
+        record_scan(&ctx, &store, due, |_, _| Some(()), limit).unwrap();
+        let status = daily_scan(&ctx, &root.join("career-ops"))
+            .unwrap()
+            .ok()
+            .unwrap()
+            .json;
+        assert_eq!(status["last"]["result"], "failed");
+        assert_eq!(status["last"]["error"], "timeout");
+        assert_eq!(
+            (&status["ok_days"], &status["failed_days"]),
+            (&json!(0), &json!(1))
+        );
+    }
+
+    #[test]
+    fn the_watch_turn_gives_the_scan_its_whole_limit() {
+        // No run can see the limit without waiting 20 minutes, so this reads
+        // the source above the tests: the two calls, and the wait of the scan.
+        // A new binding of `limit` before the wait would still pass (#2088).
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steps/rust19ops.rs");
+        let source = std::fs::read_to_string(path).unwrap();
+        let (code, _) = source.split_once("\nmod tests {").unwrap();
+        let code: String = code.split_whitespace().collect();
+        for call in [
+            "record_scan(ctx,store,due,notify,SCAN_TIMEOUT)",
+            r#"run_scan(&home,&ctx.root.join("career-ops"),limit)"#,
+        ] {
+            assert_eq!(code.matches(call).count(), 1, "{call}");
+        }
+        let (_, scan) = code.split_once("fnrun_scan(").unwrap();
+        let (scan, _) = scan.split_once("fnwatch_scan(").unwrap();
+        assert_eq!(scan.matches("wait_timeout(").count(), 1);
+        assert!(scan.contains("child.wait_timeout(limit)"), "{scan}");
     }
 
     #[test]

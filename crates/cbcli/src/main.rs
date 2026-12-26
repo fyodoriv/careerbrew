@@ -55,10 +55,10 @@ fn main() {
     // `cli.command` row.
     if args == ["__web-daylog"] {
         let Some(body) = careerbrew_cli::steps::rust28c::web_daylog() else {
-            std::process::exit(if careerbrew_vault::write_mark::started() {
-                1
-            } else {
+            std::process::exit(if careerbrew_cli::steps::rust28c::may_forward() {
                 careerbrew_cli::UNSUPPORTED
+            } else {
+                1
             });
         };
         let written = std::io::stdout().write_all(body.as_bytes());

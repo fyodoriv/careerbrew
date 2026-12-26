@@ -156,6 +156,11 @@ fn planner_policy(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// False after a write or a calendar fetch: Python would repeat it.
+pub fn may_forward() -> bool {
+    !careerbrew_vault::write_mark::started() && !careerbrew_day::meetings::link_was_read()
+}
+
 /// Probe the write locks without creating a file or taking another writer's lock.
 fn lock_ready(path: &Path) -> bool {
     match std::fs::symlink_metadata(path) {
@@ -167,7 +172,14 @@ fn lock_ready(path: &Path) -> bool {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    careerbrew_day::meetings::forget_link();
     run_checked(name, args, ctx).or_else(|| {
+        if careerbrew_day::meetings::link_was_read() {
+            return Some(super::rust16::fail(
+                careerbrew_day::meetings::LINK_STOP,
+                "US-59",
+            ));
+        }
         careerbrew_vault::write_mark::started().then(|| {
             super::rust16::fail(
                 "could not finish the command after reading its saved inputs",
@@ -1351,16 +1363,24 @@ fn goals_ok(goals: &Canon, falsy: &dyn Fn(&Canon) -> bool) -> bool {
     }
 }
 
+/// `work_days` of the settings, Monday first.
+fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
+    let layers = Some(ctx.team_layers()?);
+    careerbrew_day::loader::day_planning_settings(store, &ctx.root, layers)
+        .map(|cfg| cfg.inputs.days)
+}
+
 /// The answer of a day command when a saved file would stop Python: one line
 /// that names the file, before the first write. `Some(None)` goes on, and
 /// `None` hands over: Python may not read that file.
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command) else {
+    let days = work_days(ctx, &store);
+    let Some(rel) = inputs::python_stops_on(&store, &ctx.root, day, command, days) else {
         return Some(None);
     };
-    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command) {
+    if inputs::python_may_skip(&store, &ctx.root, day, &rel, command, days) {
         return None;
     }
     let story = match command {
@@ -1382,7 +1402,7 @@ pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
         return false;
     };
     let store = vault.store();
-    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next)
+    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next, None)
         .is_some_and(|rel| !inputs::stray_mark(&store, &ctx.root, &rel))
         && !ctx.root.join("work/projects.yaml").exists()
 }
@@ -1904,8 +1924,8 @@ fn build_task_plan(
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
-    // Python prints an older task's text that is no date and counts no due day.
-    clock.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    // Python prints any true `due` and counts a day for every ISO form.
+    clock.python_due = true;
     clock.days = 1;
     clock.remote_calendars = true;
     clock.refresh_outlook = true;
@@ -2181,7 +2201,7 @@ pub(super) fn next_step(
     today.days = 1;
     today.remote_calendars = true;
     today.refresh_outlook = true;
-    today.keeps_due = careerbrew_web::day_views::due_is_no_date;
+    today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
     let home = home(
         &ctx.root,
@@ -2420,8 +2440,10 @@ pub(super) fn rebuild_log(
             false,
         ));
     }
-    if let Some(rel) = inputs::python_stops_on(&context.store(), &ctx.root, &day, DayCommand::Log) {
-        if inputs::python_may_skip(&context.store(), &ctx.root, &day, &rel, DayCommand::Log) {
+    let (store, command) = (context.store(), DayCommand::Log);
+    let days = work_days(ctx, &store);
+    if let Some(rel) = inputs::python_stops_on(&store, &ctx.root, &day, command, days) {
+        if inputs::python_may_skip(&store, &ctx.root, &day, &rel, command, days) {
             return None;
         }
         let line = format!("error: {} (breaks US-59)", unread_input(&rel));
@@ -3265,7 +3287,13 @@ impl SavedLog {
 }
 
 /// See `SavedLog`.
-pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
+/// `watched`: the watcher's turn, which takes a plugin that sets team work
+/// hours.
+pub(crate) fn prepare_save(
+    ctx: &Ctx,
+    watched: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<SavedLog> {
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
@@ -3274,10 +3302,13 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    if ctx.team_defaults_present() {
+    let cfg = if !ctx.team_defaults_present() {
+        settings(&store, &ctx.root, false)?
+    } else if watched {
+        planner_settings(ctx, &store, false)?
+    } else {
         return None;
-    }
-    let cfg = settings(&store, &ctx.root, false)?;
+    };
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(
         &ctx.root,

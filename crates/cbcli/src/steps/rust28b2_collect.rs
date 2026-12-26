@@ -228,7 +228,87 @@ struct GitSource {
     origin: String,
     repo: String,
     name: String,
-    authors: Vec<String>,
+    authors: Authors,
+    /// `expanduser` found no home folder for `~user`: the source fails.
+    no_home: bool,
+}
+
+/// `src.get("authors") or []`: Python asks `email not in authors`, so a text
+/// takes each email that is part of it.
+enum Authors {
+    Listed(Vec<Canon>),
+    Text(String),
+    /// A map with entries: Python asks its keys.
+    Keys(Vec<(Canon, Canon)>),
+}
+
+impl Authors {
+    fn takes(&self, email: &str) -> bool {
+        match self {
+            Self::Listed(items) => {
+                items.is_empty()
+                    || items
+                        .iter()
+                        .any(|item| matches!(item, Canon::Str(text) if text == email))
+            }
+            Self::Text(text) => text.contains(email),
+            Self::Keys(pairs) => pairs
+                .iter()
+                .any(|(key, _)| matches!(key, Canon::Str(text) if text == email)),
+        }
+    }
+
+    /// The value as the cache name holds it.
+    fn key(&self) -> Canon {
+        match self {
+            Self::Listed(items) => Canon::List(items.clone()),
+            Self::Text(text) => Canon::Str(text.clone()),
+            Self::Keys(pairs) => Canon::Map(pairs.clone()),
+        }
+    }
+}
+
+/// The root and the parts of `Path(raw)`.
+fn path_parts(raw: &str) -> (&'static str, Vec<String>) {
+    let root = if raw.starts_with("//") && !raw.starts_with("///") {
+        "//"
+    } else if raw.starts_with('/') {
+        "/"
+    } else {
+        ""
+    };
+    let parts = raw
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .map(str::to_owned)
+        .collect();
+    (root, parts)
+}
+
+/// `pwd.getpwnam(name).pw_dir`, or Some(None) for an unknown user. None when
+/// the lookup fails or the folder is not UTF-8.
+fn user_home(name: &str) -> Option<Option<String>> {
+    let name = std::ffi::CString::new(name).ok()?;
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut buffer = vec![0 as libc::c_char; 1 << 16];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call, and `buffer` outlives
+    // the strings that `found` points to.
+    let code = unsafe {
+        libc::getpwnam_r(
+            name.as_ptr(),
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+    if found.is_null() {
+        return (code == 0).then_some(None);
+    }
+    // SAFETY: `found` is not null, so `entry` holds a NUL-ended `pw_dir`.
+    let folder = unsafe { std::ffi::CStr::from_ptr((*found).pw_dir) };
+    Some(Some(folder.to_str().ok()?.to_owned()))
 }
 
 /// A source this port runs, in file order.
@@ -412,44 +492,59 @@ fn source(item: &Canon, origin: &str) -> Option<Source> {
 }
 
 /// `Path(src["path"]).expanduser()` and `src.get("authors") or []`; None
-/// for a path `pathlib` would print another way or authors that are not a
-/// list of strings.
+/// for no path text, or authors that Python cannot ask (a number, a date).
+/// Also None for a map with a key that is not text: it has no cache name.
 fn git_source(item: &Canon, origin: &str) -> Option<GitSource> {
     let Some(Canon::Str(raw)) = get(item, "path") else {
         return None;
     };
-    let repo = if raw == "~" || raw.starts_with("~/") {
-        let home = std::env::var("HOME").ok()?;
-        format!("{}{}", home.trim_end_matches('/'), &raw[1..])
-    } else if raw.starts_with('~') {
+    if raw.contains('\0') {
         return None;
-    } else {
-        raw.clone()
+    }
+    let (mut root, mut parts) = path_parts(raw);
+    let mut no_home = false;
+    let tilde = parts.first().and_then(|first| first.strip_prefix('~'));
+    if let (true, Some(user)) = (root.is_empty(), tilde) {
+        let folder = if user.is_empty() {
+            Some(std::env::var("HOME").ok()?)
+        } else {
+            user_home(user)?
+        };
+        match folder {
+            Some(folder) => {
+                let folder = folder.trim_end_matches('/');
+                let (top, mut inner) = path_parts(if folder.is_empty() { "/" } else { folder });
+                inner.extend(parts.drain(1..));
+                (root, parts) = (top, inner);
+            }
+            None => no_home = true,
+        }
+    }
+    let name = parts.last().cloned().unwrap_or_default();
+    let repo = match (root, parts.join("/")) {
+        ("", joined) if joined.is_empty() => ".".to_owned(),
+        (root, joined) => format!("{root}{joined}"),
     };
-    if repo.contains('\0') || !plain_root(Path::new(&repo)) {
-        return None;
-    }
-    let name = repo.rsplit('/').next()?.to_owned();
-    if name.is_empty() || name == ".." {
-        return None;
-    }
     let authors = match get(item, "authors") {
-        None | Some(Canon::Null) | Some(Canon::Bool(false)) => Vec::new(),
-        Some(Canon::Str(text)) if text.is_empty() => Vec::new(),
-        Some(Canon::List(items)) => items
-            .iter()
-            .map(|author| match author {
-                Canon::Str(text) => Some(text.clone()),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?,
+        None | Some(Canon::Null | Canon::Bool(false)) => Authors::Listed(Vec::new()),
+        Some(Canon::Int(n)) if n.to_string() == "0" => Authors::Listed(Vec::new()),
+        Some(Canon::Float(n)) if *n == 0.0 => Authors::Listed(Vec::new()),
+        Some(Canon::Map(pairs)) if pairs.is_empty() => Authors::Listed(Vec::new()),
+        Some(Canon::Str(text)) if text.is_empty() => Authors::Listed(Vec::new()),
+        Some(Canon::Str(text)) => Authors::Text(text.clone()),
+        Some(Canon::List(items)) => Authors::Listed(items.clone()),
+        Some(Canon::Map(pairs)) => Authors::Keys(pairs.clone()),
         Some(_) => return None,
     };
+    // The cache name needs a text key in every map. Said here, before any
+    // source has run a command or sent a request.
+    careerbrew_vault::helpers::digest(&[authors.key()]).ok()?;
     Some(GitSource {
         origin: origin.to_owned(),
         repo,
         name,
         authors,
+        no_home,
     })
 }
 
@@ -671,7 +766,7 @@ fn count(text: &str) -> Option<i64> {
 /// The `read()` inside `collect_git`: one row per commit by a wanted
 /// author, with its `--numstat` totals, or Err(the `ValueError` text) for
 /// a header line with too few fields. None refuses.
-fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Canon>, String>> {
+fn parse_log(out: &str, name: &str, authors: &Authors) -> Option<Result<Vec<Canon>, String>> {
     struct Commit {
         id: String,
         title: String,
@@ -693,7 +788,7 @@ fn parse_log(out: &str, name: &str, authors: &[String]) -> Option<Result<Vec<Can
                 )));
             };
             current = false;
-            if !authors.is_empty() && !authors.iter().any(|a| a == email) {
+            if !authors.takes(email) {
                 continue;
             }
             let short: String = sha.chars().take(12).collect();
@@ -758,6 +853,9 @@ fn cache_entry(
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
 ) -> Option<Result<CacheEntry, String>> {
+    if src.no_home {
+        return Some(Err("Could not determine home directory.".to_owned()));
+    }
     let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
         Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
@@ -766,7 +864,7 @@ fn cache_entry(
         Canon::Str("git-evidence".to_owned()),
         Canon::Str(src.repo.clone()),
         Canon::Str(head),
-        Canon::List(src.authors.iter().cloned().map(Canon::Str).collect()),
+        src.authors.key(),
     ])
     .ok()?;
     let file = root.join("cache").join(format!("{key}.json"));

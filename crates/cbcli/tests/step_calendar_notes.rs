@@ -11,8 +11,8 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
-use common::{native_checkout, strict, with_env, Home, Setup};
-use oracle::{compare_live, prepare_setup};
+use common::{native_checkout, observe, strict, with_env, Home, Setup, Side};
+use oracle::{compare_live, prepare_setup, recording};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
@@ -203,6 +203,21 @@ fn reply(mut stream: std::net::TcpStream) {
         }
         return;
     }
+    COUNTS.lock().unwrap().push(path.clone());
+    if let Some((status, header)) = match path.as_str() {
+        // The status is enough: this body never comes.
+        "/denied-stall.ics" => Some(("401 Unauthorized", "")),
+        // `urllib` reads this body before it follows.
+        "/moved-stall.ics" => Some(("302 Found", "Location: /empty.ics\r\n")),
+        _ => None,
+    } {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 {status}\r\n{header}Content-Length: 100\r\nConnection: close\r\n\r\n",
+        );
+        std::thread::sleep(std::time::Duration::from_secs(45));
+        return;
+    }
     if path == "/slow.ics" {
         // Longer than the 30 seconds each side gives a calendar.
         std::thread::sleep(std::time::Duration::from_secs(45));
@@ -215,6 +230,13 @@ fn reply(mut stream: std::net::TcpStream) {
         body.len(),
     );
     let _ = stream.write_all(&body);
+}
+
+/// The path of each request the server got.
+static COUNTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn requests(path: &str) -> usize {
+    COUNTS.lock().unwrap().iter().filter(|p| *p == path).count()
 }
 
 /// A calendar server on this machine; it lives as long as the test. The port
@@ -300,11 +322,29 @@ fn a_subscribed_link_is_like_python() {
         "large",
         "trickle",
         "stall",
+        "denied-stall",
+        "moved-stall",
     ] {
         let h = linked(name, &format!("{base}/{name}.ics"));
-        // A vCard, and a zone block that is not the named zone, are Python's.
-        let served = !matches!(name, "card" | "other-block" | "slash-block" | "no-from");
-        compare_live(&h, &["day", "plan"], served, &format!("link {name}"));
+        // A vCard, and a zone block that is not the named zone, are out of
+        // reach: one fetch, one sentence, and no hand-over.
+        if matches!(name, "card" | "other-block" | "slash-block" | "no-from") {
+            if !recording() {
+                let out = observe(&h, &["day", "plan"], &Side::Native);
+                assert_eq!(out.code, Some(1), "{name}");
+                assert!(
+                    !out.files.iter().any(|f| f.starts_with("day/plan")),
+                    "{name}"
+                );
+                assert_eq!(requests(&format!("/{name}.ics")), 1, "{name}");
+            }
+            continue;
+        }
+        compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
+        // `urllib` is sent to one address at most four times after the first.
+        if name == "loop" && !recording() {
+            assert_eq!(requests("/loop.ics"), 5);
+        }
     }
     // Nothing listens on this port.
     let h = linked("refused", "http://127.0.0.1:47372/calendar.ics");
