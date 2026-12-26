@@ -497,6 +497,7 @@ fn end(home: &Home, rel: &str) -> serde_json::Value {
 #[test]
 fn changes_replan_with_a_dangling_output_link_matches_python() {
     strict(NOW);
+    let mut differ = Vec::new();
     for (link, target) in [
         ("data/out/promo-synthetic-ladder-two.md", "../../kept/doc"),
         ("data/metrics.jsonl", "../kept/metrics"),
@@ -518,6 +519,10 @@ fn changes_replan_with_a_dangling_output_link_matches_python() {
             serde_json::json!({"code": code, "link": end(&home, link), "target": end(&home, &kept)})
         };
         let want = oracle::answer(link, oracle::start(&home, args), || run(&Side::Python));
-        assert_eq!(run(&Side::Native), want, "{link}");
+        let got = run(&Side::Native);
+        if got != want {
+            differ.push(format!("{link}: native {got} python {want}"));
+        }
     }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }

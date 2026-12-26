@@ -2695,6 +2695,10 @@ fn walk(
         if replan && meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
             if super::rust16::linked_output(rel) {
+                // Python reads a link to a file not there yet as no file.
+                if super::rust25::links_to_new_file(&path) {
+                    continue;
+                }
                 meta = std::fs::metadata(&path).ok()?;
             }
         }

@@ -4164,11 +4164,15 @@ pub(super) fn output_ok(path: &Path, directory: bool) -> bool {
 /// A file Python can write: one `output_ok` takes, or a link to a file not
 /// there yet in a folder that is. Python reads that link as no file.
 fn file_or_new(path: &Path) -> bool {
-    output_ok(path, false)
-        || std::fs::read_link(path).is_ok_and(|target| {
-            let target = path.parent().unwrap_or(path).join(target);
-            target.symlink_metadata().is_err() && target.parent().is_some_and(Path::is_dir)
-        })
+    output_ok(path, false) || links_to_new_file(path)
+}
+
+/// A link to a file that is not there, in a folder that is.
+pub(super) fn links_to_new_file(path: &Path) -> bool {
+    std::fs::read_link(path).is_ok_and(|target| {
+        let target = path.parent().unwrap_or(path).join(target);
+        target.symlink_metadata().is_err() && target.parent().is_some_and(Path::is_dir)
+    })
 }
 
 /// Why a pivot's writes stopped.
