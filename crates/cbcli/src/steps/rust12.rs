@@ -460,7 +460,7 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
         careerbrew_learn::cards::due_now(root, &folder, &card_ids).map_err(|_| Stop::HandOver)?;
     due += pending.iter().filter(|due| **due <= now).count() as u64;
     Ok(format!(
-        "{name}: {mastered}/{} mastered, {due} due\n",
+        "{name}: {mastered}/{} mastered, {due} due",
         concepts.len()
     ))
 }
@@ -762,12 +762,12 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let mut lines = String::new();
+    let mut lines = Vec::new();
     for name in &names {
         let dir = lp::slug(name);
         let stop = match list_line(&store, root, name, &dir) {
             Ok(line) => {
-                lines.push_str(&line);
+                lines.push(line);
                 continue;
             }
             Err(Stop::HandOver) => return None,
@@ -786,19 +786,20 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         let refused = refuse_damaged(ctx, "learn.list", &files, &fix)
             .or_else(|| say_stop(ctx, "learn.list", stop, &fix))?;
         // Python prints each earlier project before it reaches this one.
-        let lines = match lines.as_str() {
-            "" => lines,
-            _ => super::say_text(&lines, &ctx.say_terms()?),
-        };
+        let mut said = String::new();
+        for line in &lines {
+            said.push_str(&super::say_text(line, &ctx.say_terms()?));
+        }
         return Some(Outcome {
-            stdout: lines + &refused.stdout,
+            stdout: said + &refused.stdout,
             ..refused
         });
     }
     let out = if names.is_empty() {
         careerbrew_learn::cli::learn_list(root).ok()?.stdout
     } else {
-        format!("{lines}{} learn project(s).\n", names.len())
+        lines.push(format!("{} learn project(s).\n", names.len()));
+        lines.join("\n")
     };
     let mut dirs = vec![base.clone()];
     dirs.extend(
