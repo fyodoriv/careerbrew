@@ -141,7 +141,10 @@ fn with_notifications_on_only_news_moves_a_version() {
     let home = Home::new(&[("settings.yaml", "notify_events: true\n")]);
     native(&home, &["start", "--no-watch", "--no-web"]);
     home.write("work/tasks.yaml", TASKS);
-    home.write("work/evidence.jsonl", &note("note:a", "Ship the synthetic search"));
+    home.write(
+        "work/evidence.jsonl",
+        &note("note:a", "Ship the synthetic search"),
+    );
     let mut state: serde_json::Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
     state["state"] = "on".into();
     home.write("day/watch.json", &state.to_string());
@@ -165,7 +168,10 @@ fn with_notifications_on_only_news_moves_a_version() {
     assert_eq!(turn(&home), results, "an ask is no result row");
     let after = versions(&home);
     assert_ne!(after.0, before.0, "the live views see the new notification");
-    assert_ne!(after.1, before.1, "the cached views see the new notification");
+    assert_ne!(
+        after.1, before.1,
+        "the cached views see the new notification"
+    );
     assert_eq!(notices(&home)["items"].as_array().unwrap().len(), 2);
 
     // A notification of an older version has none of the three fields.
