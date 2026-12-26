@@ -174,19 +174,22 @@ impl<'a> Store<'a> {
         if self.encryption_enabled() && self.sealable(path) {
             return Ok(true);
         }
-        let mut file = match OpenOptions::new()
+        let mut header = [0; crate::MAGIC.len()];
+        let read = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NONBLOCK)
             .open(path)
-        {
-            Ok(file) => file,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-            Err(e) => return Err(e.into()),
-        };
-        let mut header = [0; crate::MAGIC.len()];
-        match file.read_exact(&mut header) {
+            .and_then(|mut file| file.read_exact(&mut header));
+        match read {
             Ok(()) => Ok(header == crate::MAGIC),
-            Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(false),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::UnexpectedEof) => {
+                Ok(false)
+            }
+            // A plaintext append only needs write access. With encryption on,
+            // an unreadable header cannot rule out previously sealed rows.
+            Err(e) if e.kind() == ErrorKind::PermissionDenied && !self.encryption_enabled() => {
+                Ok(false)
+            }
             Err(e) => Err(e.into()),
         }
     }
@@ -307,13 +310,14 @@ impl<'a> Store<'a> {
 
     fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
         let key = if seal { Some(self.key(true)?) } else { None };
+        let bytes = atomic::encode(key.as_deref(), seal, text)?;
         crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
         if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
-            atomic::write_private_text(path, key.as_deref(), seal, text)?;
+            atomic::write_private_bytes(path, &bytes)?;
         } else {
-            atomic::write_text(path, key.as_deref(), seal, text)?;
+            atomic::write_bytes(path, &bytes)?;
         }
         trace_write(path)
     }

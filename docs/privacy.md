@@ -379,6 +379,11 @@ single and paired saves. Appends that follow links still use the target policy.
 
 A save also keeps the protection of the original target. When append or
 upsert replaces a link to sealed rows, later updates recognize the vault
-header even in a plaintext folder. A missing key stops a draft save before
-the data folder or its permissions change. Key creation and folder changes
-set the request thread’s write flag before they start.
+header even in a plaintext folder. With encryption off, a write-only file
+still accepts plaintext appends. With encryption on, an unreadable header
+stops the append.
+
+A draft save checks the key and encodes the text before creating the draft
+folder or changing data folder permissions. An invalid key leaves the draft
+and its links untouched. Key creation and folder changes set the request
+thread’s write flag before they start.

@@ -395,13 +395,26 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     // The lesson reads these files: a shape it cannot read is Python's.
     careerbrew_day::pm_learn::rules(&ctx.root, None).ok()?;
-    let path = sub(&ctx.root, &format!("day/pm-{day}.md"))?;
+    let relative = format!("day/pm-{day}.md");
     let edited = !careerbrew_day::strip(&note).is_empty();
     if edited {
-        ctx.store().write_text(&path, &note).ok()?;
-    } else if path.exists() {
-        careerbrew_vault::write_mark::mark();
-        std::fs::remove_file(&path).ok()?;
+        use careerbrew_vault::atomic::StoreError;
+        match ctx.store().write_text(&ctx.root.join(&relative), &note) {
+            Ok(()) => {}
+            Err(StoreError::Vault | StoreError::Utf8) if ctx.key_file.exists() => {
+                return Some(Err((
+                    500,
+                    "Could not encrypt the PM draft. Check the vault key and try again.".into(),
+                )));
+            }
+            Err(_) => return None,
+        }
+    } else {
+        let path = sub(&ctx.root, &relative)?;
+        if path.exists() {
+            careerbrew_vault::write_mark::mark();
+            std::fs::remove_file(&path).ok()?;
+        }
     }
     // The lesson is extra: a failure here never fails the save (issue #185).
     if careerbrew_day::pm_learn::record(&ctx.root, &day, &note, "web").is_err() {
