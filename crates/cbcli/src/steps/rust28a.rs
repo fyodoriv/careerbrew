@@ -64,6 +64,20 @@ pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
     refresh_records(ctx, &vault, every, write)
 }
 
+/// Whether a plugin lets Python's refresh read a source of `records`. The
+/// refresh above reads none, so a watcher turn must not run it then.
+pub(super) fn read_due(
+    ctx: &super::Ctx,
+    records: impl FnOnce() -> Option<Vec<(String, careerbrew_vault::canon::Canon)>>,
+) -> Option<bool> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    if policy["agent_may_read_business"] != true {
+        return Some(false);
+    }
+    let reading = super::rust24::project_reading(ctx, &policy)?;
+    refresh::due(ctx, &reading, super::rust18::py_now_utc(ctx)?, records()?)
+}
+
 /// The checks of that refresh on records not saved yet; it writes nothing.
 pub(super) fn refresh_serves(
     ctx: &super::Ctx,
