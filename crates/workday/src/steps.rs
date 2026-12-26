@@ -138,7 +138,8 @@ fn check_verify(verify: &str, where_: &str) -> Result<()> {
 }
 
 fn check_cycle(fields: &Map<String, Value>, key: &str, where_: &str) -> Result<Option<String>> {
-    let Some(value) = fields.get(key) else {
+    // Python reads `null` as a field left out.
+    let Some(value) = fields.get(key).filter(|value| !value.is_null()) else {
         return Ok(None);
     };
     let Some(cycle) = value.as_str() else {
@@ -280,6 +281,12 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
         .iter()
         .map(|value| normalize(value))
         .collect::<Result<Vec<_>>>()?;
+    let mut commands = Vec::new();
+    for key in ["cycle", "review_ask_cycle"] {
+        if let Some(command) = check_cycle(&fields, key, &where_)? {
+            commands.push((key, command));
+        }
+    }
     let watch = strings(fields.get("watch"), "watch", &where_)?;
     let watch_pattern = Regex::new(r"^(?:repo|feed|file):\S+$").expect("watch input");
     for input in &watch {
@@ -304,10 +311,8 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
         "cycle": "",
         "watch": watch,
     });
-    for key in ["cycle", "review_ask_cycle"] {
-        if let Some(command) = check_cycle(&fields, key, &where_)? {
-            out[key] = json!(command);
-        }
+    for (key, command) in commands {
+        out[key] = json!(command);
     }
     Ok(out)
 }
@@ -463,10 +468,10 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    // Built-in steps come from the program's own checkout, whatever
+    // `CAREERBREW_NATIVE_REPO` names.
+    let repo = careerbrew_vault::checkout::program();
+    let repo = repo.canonicalize().unwrap_or(repo);
     let mut candidates = Vec::new();
     for root in roots {
         let skills = root.join("skills");
@@ -699,7 +704,7 @@ pub fn resolve_origin(step: &str, origin: &str) -> Result<Value> {
         }
         return Ok(resolution(None, false, String::new(), Some(format!("plugin source unavailable for {step}; repair its declared plugin resource before this step"))));
     }
-    resolve_in(step, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+    resolve_in(step, &careerbrew_vault::checkout::program())
 }
 
 pub fn about(step: &Value, resolved: &Value) -> String {

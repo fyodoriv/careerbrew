@@ -221,7 +221,7 @@ The pictures are drawn and compared only on the hosted Linux runner, so a screen
 What is fixed, so a picture changes only when the screen does (`web/playwright.visual.config.ts`, `web/visual/helpers.ts`):
 
 - **Clock**: the server runs at `CAREERBREW_NOW=2026-10-19T09:00` (a Monday), and the browser's clock stands still at the same moment, both in Etc/GMT+4. The config fixes the day, whatever your shell exports.
-- **Data**: the e2e seed (`tests/e2e/web-seed-and-serve.sh`, which runs every seed step in one process: `tests/e2e/web_seed.py`) on a fresh temporary data root, never your `private/`. A state the seed lacks is a GET answer patched in the page, never a write to the server, so the tests run side by side. The visual fixture stops every write that a test does not answer itself with `answer()` (the sign-in posts pass), even one sent while a page closes: one stray write changed every later picture (2026-11-27).
+- **Data**: the e2e seed (`tests/e2e/web-seed-and-serve.sh`, which runs the seed program `xtask/src/bin/web-seed.rs`, one `careerbrew` command for each step) on a fresh temporary data root, never your `private/`. A state the seed lacks is a GET answer patched in the page, never a write to the server, so the tests run side by side. The visual fixture stops every write that a test does not answer itself with `answer()` (the sign-in posts pass), even one sent while a page closes: one stray write changed every later picture (2026-11-27).
 - **Screen**: desktop 1280 × 800 and phone 390 × 844 (touch), scale 1, light colours, en-US, reduced motion, no animations, no caret, and the pointer moved away.
 - **Fonts**: the Mac system font (on Linux: Liberation Sans), pinned in the picture's page, so a font installed on one machine never moves a picture.
 - **Saved Reports measurements**: only the visual config sets `CAREERBREW_VISUAL_SEED=1`. The seed pins watcher CPU history to 120 ms before saving the review report, matching the existing Review page fixture. Functional tests keep the measured CPU history and its 500 ms decision boundary.
@@ -454,7 +454,7 @@ The native tests check the JSON fields and endpoint order.
 ### US-59 PM editor seed (#303)
 
 - **Hypothesis**: A Rust fixture can prepare the same encrypted records and learned omission for the real editor, without the Python seed or its shell launcher.
-- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed`, hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed` (refusals), hosted `xtask/tests/pm_cut_seed_app.rs` (the drafts), hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
 - **Success**: Three saved edits remove exactly the Other line from the two-line draft. One editor case restores the line with zero saves or file changes. Reject every invalid fixture root before seeding. Reduce tracked Python files from 456 to 455.
 - **Pivot**: Retain the old seed on one changed draft, missing warning, unowned write, bypassed check or failed editor case.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The US-59 fixture and browser assertions at `949327ba7` (2026) specify the expected drafts.
@@ -469,7 +469,16 @@ raw and displayed drafts saved by the app before starting the server.
 The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
-The ordinary app still provides the CLI preview and web server.
+The release program (`target/release/careerbrew-native`) still provides the CLI preview and web server.
+
+### Seed and server helpers without Python (#2463)
+
+`pm-cut-seed`, `live-health-fixture` and the commands of `api-timing` run the release program.
+A route that still hands over goes to Python through the program's own fallback.
+One command still starts Python: the watcher cycle of `api-timing`, until the program serves a cycle after a `work note` (#2509).
+Build the program first: `scripts/build-native.sh`.
+Each helper stops with that command when the program is missing or, for a release build, old.
+The check of the US-59 seed with the real program is `xtask/tests/pm_cut_seed_app.rs`.
 
 ### Browser fixture timeouts (#303)
 

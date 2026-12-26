@@ -178,7 +178,7 @@ fn examples_dir() -> Option<PathBuf> {
     let repo = match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => PathBuf::from(repo),
         Ok(_) => return None,
-        Err(_) => PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+        Err(_) => careerbrew_vault::checkout::program(),
     };
     let dir = repo.join("profile/examples");
     dir.is_dir().then_some(dir)
@@ -693,7 +693,7 @@ fn repo_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+        Err(_) => Some(careerbrew_vault::checkout::program()),
     }
 }
 
@@ -1877,8 +1877,17 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     else {
         return failed();
     };
-    if careerbrew_setup::plugins::migrate_legacy_commands(name).is_err() {
-        return failed();
+    match careerbrew_setup::plugins::migrate_legacy_commands(name) {
+        Ok(()) => {}
+        // Python prints a failed check of the archive as it is.
+        Err(error)
+            if error
+                .message
+                .starts_with("legacy command archive verification failed") =>
+        {
+            return Some(super::recovery(&error.message));
+        }
+        Err(_) => return failed(),
     }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {

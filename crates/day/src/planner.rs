@@ -11,11 +11,10 @@
 //! datetimes that share one `tzinfo`.
 //!
 //! `load` refuses (None) any task this port could read differently from
-//! Python: a non-string id or title, a duplicate id, an impact that is not an
-//! integer, a text or null, a non-number urgency, an estimate that is not a
-//! number, a text or null, a text `text_estimate` does not read, a due that is
-//! not `YYYY-MM-DD`, a `competencies` value that is not a list of strings, and
-//! a `source` or `why` that is not a string.
+//! Python: a non-string id or title, a duplicate id, an impact of 1e15 or
+//! more, a due that is not `YYYY-MM-DD`, a `competencies`
+//! value that is not a list of strings, and a `source` or `why` that is not a
+//! string.
 //!
 //! Since rust-28l the caller passes `Inputs`: the work hours and days of
 //! `settings.yaml`, yesterday's planned task ids (`load_carry`) and the
@@ -473,29 +472,32 @@ pub struct Planner {
     pub inputs: Inputs,
 }
 
+/// `priorities._num`: `float(value)`, or the default for what `float`
+/// refuses or what is not finite. None for a text of 1e15 or more.
 fn number(value: Option<&Value>, default: f64) -> Option<f64> {
     match value {
         None | Some(Value::Null) => Some(default),
         Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite()),
-        _ => None,
+        Some(Value::String(text)) => Some(finite_or(text, default)).filter(|v| v.abs() < 1e15),
+        Some(Value::Bool(on)) => Some(f64::from(u8::from(*on))),
+        Some(Value::Array(_) | Value::Object(_)) => Some(default),
     }
 }
 
+fn finite_or(text: &str, default: f64) -> f64 {
+    let number = careerbrew_career::py::float(text).filter(|v| v.is_finite());
+    number.unwrap_or(default)
+}
+
 /// `priorities.estimate` of a saved text: `float(text)`, or 1 hour for a
-/// text that is no number or is out of range. None where Rust and Python
-/// read a text differently: `_` between digits, other alphabets' digits and
-/// control characters.
-fn text_estimate(text: &str) -> Option<f64> {
-    let plain = |c: char| c.is_ascii_graphic() || " \t\r\n".contains(c);
-    if text.contains('_') || !text.chars().all(plain) {
-        return None;
-    }
-    let hours = text.trim().parse::<f64>().unwrap_or(1.0);
-    Some(if hours > 0.0 && hours <= MAX_HOURS {
+/// text that is no number or is out of range.
+fn text_estimate(text: &str) -> f64 {
+    let hours = finite_or(text, 1.0);
+    if hours > 0.0 && hours <= MAX_HOURS {
         hours
     } else {
         1.0
-    })
+    }
 }
 
 fn due_shape(text: &str) -> bool {
@@ -508,10 +510,10 @@ fn due_shape(text: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
-/// The text Python prints for each saved `impact` that is a list or a
-/// mapping, by task id: the JSON rows lose the order and the key types of a
-/// mapping. None refuses a value this port cannot print: a float with no
-/// finite value or a timestamp. A home with no readable task file has none.
+/// The text Python prints for each saved `impact` the JSON rows cannot hold,
+/// by task id: the order and key types of a mapping, a number that is not
+/// finite and a time. None refuses a value this port cannot print. A home
+/// with no readable task file has none.
 pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, String>> {
     let saved = store
         .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
@@ -523,17 +525,20 @@ pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, Strin
     let Some(Canon::List(rows)) = field(fields, "tasks") else {
         return Some(texts);
     };
+    let mut keep = |row: &[(Canon, Canon)], text: String| {
+        if let Some(Canon::Str(id)) = field(row, "id") {
+            texts.insert(id.clone(), text);
+        }
+    };
     for row in rows {
         let Canon::Map(row) = row else { continue };
         match field(row, "impact") {
-            Some(Canon::Float(value)) if !value.is_finite() => return None,
-            Some(Canon::DateTime(_)) => return None,
-            Some(value @ (Canon::List(_) | Canon::Map(_))) => {
-                let text = py_repr(value)?;
-                if let Some(Canon::Str(id)) = field(row, "id") {
-                    texts.insert(id.clone(), text);
-                }
+            Some(Canon::Float(value)) if !value.is_finite() => {
+                keep(row, careerbrew_career::py::float_repr(*value));
             }
+            // `str()` of the `datetime` PyYAML makes.
+            Some(Canon::DateTime(at)) => keep(row, at.replacen('T', " ", 1)),
+            Some(value @ (Canon::List(_) | Canon::Map(_))) => keep(row, py_repr(value)?),
             _ => {}
         }
     }
@@ -587,9 +592,11 @@ fn joins_keys(pairs: &[(Canon, Canon)]) -> bool {
     })
 }
 
-/// `priorities.load()` checked for this port; None refuses.
-pub fn load(root: &Path) -> Option<Vec<Task>> {
-    tasks_from_rows(&careerbrew_projects::priorities::load(root).ok()?)
+/// `priorities.load()` checked for this port; None refuses. `keeps_due`
+/// names the other saved `due` texts to keep (`tasks_from_rows_keeping`).
+pub fn load(root: &Path, keeps_due: fn(&str) -> bool) -> Option<Vec<Task>> {
+    let rows = careerbrew_projects::priorities::load(root).ok()?;
+    tasks_from_rows_keeping(&rows, keeps_due)
 }
 
 /// `impact` as Python prints it and as it scores it: `float(value)`, or 3
@@ -611,23 +618,22 @@ fn impact_of(value: Option<&Value>) -> Option<(String, f64)> {
         // `float` refuses these; `impact_texts` gives the printed text.
         Some(Value::Array(_) | Value::Object(_)) => Some((String::new(), 3.0)),
         Some(Value::Null) => Some(("None".to_string(), 3.0)),
-        // `float` also reads underscores and the digits of other scripts.
-        Some(Value::String(text))
-            if !text.contains(|c: char| {
-                c == '_' || c.is_control() || (c.is_numeric() && !c.is_ascii())
-            }) =>
-        {
-            let number = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
-            // Python prints a score this large with an exponent.
-            let number = number.unwrap_or(3.0);
+        // Python prints a score this large with an exponent.
+        Some(Value::String(text)) => {
+            let number = finite_or(text, 3.0);
             (number.abs() < 1e15).then(|| (text.clone(), number))
         }
-        Some(Value::String(_)) => None,
     }
 }
 
 /// Validate prospective task rows with the same rules as saved rows.
 pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
+    tasks_from_rows_keeping(rows, |_| false)
+}
+
+/// `tasks_from_rows` that also keeps a `due` text `keeps_due` accepts: an
+/// older task's invalid date, which Python prints and does not count.
+pub fn tasks_from_rows_keeping(rows: &[Value], keeps_due: fn(&str) -> bool) -> Option<Vec<Task>> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for t in rows {
@@ -657,13 +663,15 @@ pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
                     1.0
                 }
             }
-            Some(Value::String(text)) => text_estimate(text)?,
-            Some(_) => return None,
+            Some(Value::String(text)) => text_estimate(text),
+            // 1 hour for a list or a mapping. `float` reads a bool as 1 or 0,
+            // and 0 is out of range.
+            Some(Value::Bool(_) | Value::Array(_) | Value::Object(_)) => 1.0,
         };
         let due = match obj.get("due") {
             None | Some(Value::Null) => None,
             Some(Value::String(s)) if s.is_empty() => None,
-            Some(Value::String(s)) if due_shape(s) => Some(s.clone()),
+            Some(Value::String(s)) if due_shape(s) || keeps_due(s) => Some(s.clone()),
             Some(_) => return None,
         };
         let competencies = match obj.get("competencies") {
@@ -708,6 +716,10 @@ const MAX_HOURS: f64 = 200.0;
 /// Days from `day` (days since 1970-01-01) to a `YYYY-MM-DD` due date, or
 /// None when `date.fromisoformat` would fail.
 pub fn due_days(due: &str, day: i64) -> Option<i64> {
+    // chrono reads short months and year 0; Python does not.
+    if !due_shape(due) || due.starts_with("0000") {
+        return None;
+    }
     let date = chrono::NaiveDate::parse_from_str(due, "%Y-%m-%d").ok()?;
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
     Some((date - epoch).num_days() - day)

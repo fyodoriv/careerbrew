@@ -292,6 +292,30 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
     })
 }
 
+/// The homes that take the work turn: they hold something a plan is built
+/// from.
+fn holds_work(root: &Path, today: &str) -> bool {
+    let filled = |rel: &str| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0);
+    // `_maybe_plan` reads the plan the day log saves. With a log but no
+    // plan, Python builds one, as the work turn does.
+    let unplanned = root.join(format!("day/log-{today}.md")).exists()
+        && !root.join(format!("day/plan-{today}.json")).is_file();
+    unplanned
+        || [
+            "work/tasks.yaml",
+            "goals.yaml",
+            "work/projects.yaml",
+            "day/notifications.json",
+        ]
+        .iter()
+            .any(|rel| root.join(rel).exists())
+        // The evidence source reads the last two, and may make today's first
+        // result.
+        || filled(&format!("day/{today}.jsonl"))
+        || filled("work/feed/events.jsonl")
+        || filled("work/evidence.jsonl")
+}
+
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
@@ -301,22 +325,8 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let store = vault.store();
     let examples = super::examples()?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
-    let results = root.join(format!("day/{today}.jsonl"));
     let plan = root.join(format!("day/plan-{today}.json"));
-    // `_maybe_plan` reads the plan the day log saves. With a log but no
-    // plan, Python builds one, as the work turn does.
-    let unplanned = root.join(format!("day/log-{today}.md")).exists() && !plan.is_file();
-    if unplanned
-        || root.join("work/tasks.yaml").exists()
-        || root.join("goals.yaml").exists()
-        || root.join("work/projects.yaml").exists()
-        || root.join("day/notifications.json").exists()
-        || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
-        // The evidence source reads these, and may make today's first result.
-        || ["work/feed/events.jsonl", "work/evidence.jsonl"]
-            .iter()
-            .any(|rel| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0))
-    {
+    if holds_work(root, &today) {
         return work_turn(ctx, &vault, &examples);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
@@ -344,6 +354,13 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let rows = |rel: &str| store.read_jsonl(&root.join(rel), false).ok();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let field = crate::steps::rust14::get;
+
+    // Here, not only at the day log save: a later run of the day can write
+    // without one.
+    ["machine.yaml", "work/team.yaml"]
+        .iter()
+        .all(|rel| python_reads(store, root, rel))
+        .then_some(())?;
 
     // Saving new results reads each stored row.
     let results_read = rows(&format!("day/{today}.jsonl"))?.iter().all(|row| {
@@ -424,6 +441,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         && scan_read)
         .then_some(())?;
     records_read(ctx, store)?;
+    crate::steps::rust14::watch_notify_readable(&ctx.root).then_some(())?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 
@@ -492,7 +510,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let there = |rel: &str| root.join(rel).exists();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let map = |value: &Canon| matches!(value, Canon::Map(_));
-    let mut events = Vec::new();
     let mut notices = Vec::new();
     if there("work/evidence.jsonl") {
         let rows = store
@@ -530,7 +547,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         rows.iter()
             .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
             .then_some(())?;
-        events = rows;
     }
     if there("work/feed-rules.yaml") {
         let saved = store
@@ -543,20 +559,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         if let Some(Canon::List(rules)) = field(&saved, "rules") {
             rules.iter().all(rule_values).then_some(())?;
         }
-    }
-    if there("work/connectors.yaml") {
-        // A configured connector is collected by Python only.
-        let saved = store
-            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-            .ok()?;
-        let none = saved == Canon::Null
-            || (map(&saved)
-                && match field(&saved, "connectors") {
-                    None => true,
-                    Some(Canon::List(rows)) => rows.is_empty(),
-                    Some(_) => false,
-                });
-        none.then_some(())?;
     }
     if there("day/notifications.json") {
         let saved = store
@@ -571,18 +573,14 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .then_some(())?;
         notices.clone_from(items);
     }
-    feed_shapes(&events, &notices)
+    feed_shapes(&notices)
 }
 
-/// The inbox proposes feed rules from these fields; Python takes each as text.
-fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
+/// A dismissed notice names the events that count for a feed rule; each name
+/// must be text. A place of any type prints as Python prints it.
+fn feed_shapes(notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
     let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
-    let marks = events.iter().all(|row| {
-        ["source", "channel", "from"]
-            .iter()
-            .all(|name| text(field(row, name)))
-    });
     let refs = notices.iter().all(|notice| {
         text(field(notice, "ref"))
             && match field(notice, "refs") {
@@ -590,7 +588,7 @@ fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
                 other => text(other),
             }
     });
-    (marks && refs).then_some(())
+    refs.then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).
@@ -605,7 +603,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -613,7 +611,8 @@ fn work_turn(
             || refresh::WORK_RECORDS.contains(&rel)
             || rel == "work/feed/originals.jsonl"
     };
-    let terms = ctx.say_terms()?;
+    // An unreadable term list hands over before any write.
+    ctx.say_terms()?;
     let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
@@ -639,7 +638,7 @@ fn work_turn(
     if !planned && plan_work(ctx, &store, today, &learned).is_none() {
         log("watcher: the plan step failed; the next turn tries again");
     }
-    if suggest(ctx, &store, &learned, &terms).is_none() {
+    if suggest(ctx, &store, &learned).is_none() {
         log("watcher: the suggest step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -675,12 +674,7 @@ fn plan_work(
 }
 
 /// `watch._maybe_suggest`: a changed next step is kept and said once.
-fn suggest(
-    ctx: &Ctx,
-    store: &Store<'_>,
-    extra: &dyn Fn(&str) -> bool,
-    terms: &[String],
-) -> Option<()> {
+fn suggest(ctx: &Ctx, store: &Store<'_>, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     let root = ctx.root.as_path();
     let (_, nudge) = crate::steps::rust28c::next_step(ctx, extra, true)?;
     let Some(nudge) = nudge else {
@@ -703,23 +697,81 @@ fn suggest(
             .append_jsonl(&root.join("day/suggestions.jsonl"), &[row])
             .ok()?;
     }
-    let said = if nudge.kind == "gate" {
+    // `pop_up` redacts once, as `watch.notify` does: a second pass would
+    // match a term inside `[REDACTED]`.
+    pop_up(
+        root,
+        &suggestion_message(nudge.kind, &nudge.title, &nudge.text),
+    )
+}
+
+/// The text of a next-step pop-up before redaction.
+fn suggestion_message(kind: &str, title: &str, text: &str) -> String {
+    if kind == "gate" {
         "Next: close the open prep gate in today's plan.".to_owned()
-    } else if nudge.title.is_empty() {
-        format!("Next: \u{2014} {}", nudge.text)
+    } else if title.is_empty() {
+        format!("Next: \u{2014} {text}")
     } else {
-        format!("Next: {} \u{2014} {}", nudge.title, nudge.text)
+        format!("Next: {title} \u{2014} {text}")
+    }
+}
+
+/// The records of daily work that the day log save passes over (#2456):
+/// Python writes the same files with each one whole or cut. A machine record
+/// or team file that Python cannot read stays with it (`python_reads`).
+pub(super) fn daily_record(root: &Path, rel: &str) -> bool {
+    match rel {
+        "work/sessions.json" | "work/agents/events.jsonl" | "work/agents/.lock" => true,
+        "day/loops.json" | "day/work-history.json" => true,
+        "growth/days.jsonl" => true,
+        "machine.yaml" | "work/team.yaml" => careerbrew_vault::transfer::Context::from_env()
+            .is_ok_and(|context| python_reads(&context.store(), root, rel)),
+        _ => rel
+            .strip_prefix("day/work-")
+            .and_then(|name| name.strip_suffix(".json"))
+            .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok()),
+    }
+}
+
+/// What Python's `or {}` and `or []` take for an absent value.
+fn empty(value: &Canon) -> bool {
+    match value {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(number) => number.to_string() == "0",
+        Canon::Float(number) => *number == 0.0,
+        Canon::Str(text) => text.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        _ => false,
+    }
+}
+
+/// True when Python reads `machine.yaml` or `work/team.yaml` with no error:
+/// its sources log one for a file they cannot read, or for a `team` that
+/// cannot be walked. An absent or empty file is fine.
+fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
+    let Ok(saved) = store.read_yaml(&root.join(rel), Canon::Null, false) else {
+        return false;
     };
-    let said: String = crate::steps::say_text(&said, terms)
-        .trim_end_matches('\n')
-        .chars()
-        .take(180)
-        .collect();
-    pop_up(&said)
+    if empty(&saved) {
+        return true;
+    }
+    if !matches!(saved, Canon::Map(_)) {
+        return false;
+    }
+    // A corporate machine has other study blocks.
+    if rel == "machine.yaml" {
+        return crate::steps::rust28c::personal_machine(rel);
+    }
+    rel != "work/team.yaml"
+        || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {
+            empty(team) || matches!(team, Canon::List(_) | Canon::Str(_) | Canon::Map(_))
+        })
 }
 
 fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
+        || daily_record(root, rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
         // The git source keeps one entry for each repository head.
@@ -746,7 +798,7 @@ fn results_file(rel: &str) -> bool {
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
-/// A home with kept records takes the work turn's plan, as the loop does.
+/// A home with work takes the work turn's plan, as the loop does.
 fn prepare_cycle(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -759,19 +811,18 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
-    if keeps_records(&ctx.root) {
+    if work_home(ctx)? {
         return refresh::plan_work(ctx, &store, vault, false, extra);
     }
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
 }
 
-/// A home with a project file or stored notifications takes the work
-/// turn's plan, which keeps them.
-fn keeps_records(root: &Path) -> bool {
-    root.join("work/projects.yaml").exists() || root.join("day/notifications.json").exists()
+fn work_home(ctx: &Ctx) -> Option<bool> {
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    Some(holds_work(&ctx.root, &today))
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -781,7 +832,7 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
     // The work turn also serves the kept records `read_as_python` checked.
-    let work = keeps_records(&ctx.root);
+    let work = work_home(ctx)?;
     let extra = |rel: &str| {
         watch_extra(&ctx.root, &examples, rel)
             || (work
@@ -831,9 +882,10 @@ fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<
         ],
     );
     update_state(store, root, vec![("last_plan_day", key(today))])?;
-    pop_up(&format!(
+    let ready = format!(
         "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
-    ))
+    );
+    pop_up(root, &ready)
 }
 
 /// The stamp and row count of the last cycle.
@@ -1258,6 +1310,55 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
     update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
     let _ = pop_up(
+        root,
         "careerbrew update failed its check; the watcher keeps running the previous version",
     );
+}
+
+#[cfg(test)]
+mod popup_tests {
+    use super::super::refresh::pop_up_through;
+
+    /// `test_v2_grader.py`: the employer of `profile.yaml` and the terms of
+    /// `sensitive-terms.txt` leave a pop-up, and the message is one argument.
+    /// Both pop-ups go through `pop_up`, which redacts once.
+    #[test]
+    fn a_suggestion_pop_up_hides_the_terms_of_your_files() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", root.join("backup.key"));
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("profile.yaml"), "employer: CANARYCORP\n").unwrap();
+        // `act` is also inside `[REDACTED]`: a second pass would match it.
+        std::fs::write(root.join("sensitive-terms.txt"), "PROJECTZEBRA\nact\n").unwrap();
+        let sent = |message: &str| {
+            let args = std::cell::RefCell::new(Vec::new());
+            pop_up_through(&root, message, &|given| {
+                *args.borrow_mut() = given.to_vec();
+                Some(())
+            })
+            .unwrap();
+            args.into_inner()
+        };
+
+        let title = r#"migrate PROJECTZEBRA for CANARYCORP "quoted" \"#;
+        let args = sent(&super::suggestion_message("task", title, "Work on t001."));
+        let (message, script) = args.split_last().unwrap();
+        assert!(message.starts_with("Next: migrate"), "{message}");
+        assert!(message.contains("\"quoted\""), "{message}");
+        let all = args.join(" ");
+        assert!(
+            !all.contains("PROJECTZEBRA") && !all.contains("CANARYCORP"),
+            "{all}"
+        );
+        let script = script.join(" ");
+        assert!(
+            script.contains("item 1 of argv") && !script.contains("migrate"),
+            "{script}"
+        );
+
+        let args = sent("1 change(s): act now.");
+        assert_eq!(args.last().unwrap(), "1 change(s): [REDACTED] now.");
+    }
 }

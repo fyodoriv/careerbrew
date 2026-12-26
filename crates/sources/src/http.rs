@@ -72,19 +72,41 @@ pub fn parse_url(url: &str) -> Result<Url> {
 }
 
 /// True when `ureq` would send another path or query than `urllib`, which
-/// sends the text as it is: a dot segment, a backslash, or a character that
-/// `ureq` percent-encodes.
+/// sends the text as it is: a `.` or `..` segment of the path (also written
+/// `%2e`), a backslash, or a character that `ureq` percent-encodes. A name
+/// that starts with a dot, such as `.github`, goes out unchanged.
 pub fn rewritten(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    lower.contains("/.")
-        || lower.contains("%2e")
-        || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
+    let path = url.split_once('?').map_or(url, |(path, _)| path);
+    path.split('/').any(|segment| {
+        let segment = segment.to_ascii_lowercase().replace("%2e", ".");
+        segment == "." || segment == ".."
+    }) || url.contains(['\\', '"', '<', '>', '^', '{', '}', '`'])
         || url
             .split_once('?')
             .is_some_and(|(_, query)| query.contains('\''))
 }
 
+/// The host a policy checks. `parse_url` keeps the brackets and the port of an
+/// IPv6 literal; Python's `hostname` has neither.
+pub fn policy_host(host: &str) -> &str {
+    host.strip_prefix('[')
+        .and_then(|rest| rest.split_once(']'))
+        .filter(|(literal, port)| {
+            // Python refuses brackets around anything but an IPv6 address.
+            let address = literal
+                .split_once('%')
+                .map_or(*literal, |(address, _)| address);
+            address.parse::<std::net::Ipv6Addr>().is_ok()
+                && (port.is_empty()
+                    || port
+                        .strip_prefix(':')
+                        .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit())))
+        })
+        .map_or(host, |(literal, _)| literal)
+}
+
 pub fn host_allowed(host: &str, allowed: Option<&[String]>) -> bool {
+    let host = policy_host(host);
     if matches!(host, "127.0.0.1" | "localhost" | "::1") {
         return true;
     }
@@ -105,7 +127,8 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
         Ok(())
     } else {
         Err(SourceError::connector(format!(
-            "host {host} is not in the plugin policy allowed_hosts"
+            "host {} is not in the plugin policy allowed_hosts",
+            policy_host(&host)
         )))
     }
 }
@@ -124,7 +147,7 @@ pub fn redirect(
     if old.scheme == "https" && new.scheme != "https" {
         return Err(SourceError::connector(format!(
             "redirect from HTTPS to plain HTTP refused ({})",
-            new.host
+            policy_host(&new.host)
         )));
     }
     let another_origin = (&old.scheme, &old.host, old.port) != (&new.scheme, &new.host, new.port);
@@ -135,7 +158,7 @@ pub fn redirect(
     {
         return Err(SourceError::connector(format!(
             "redirect to another address refused for a request that carries a token ({})",
-            new.host
+            policy_host(&new.host)
         )));
     }
     Ok(target.to_owned())

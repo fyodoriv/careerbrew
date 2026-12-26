@@ -704,6 +704,10 @@ fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
 
 #[test]
 fn the_console_script_prints_its_checkout_from_another_directory() {
+    // Retired with Python (#304): it runs the Python console script.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let root = root();
     let data = tmp.path().join("data");
@@ -851,6 +855,53 @@ fn the_native_mode_starts_the_program_and_python_is_the_way_back() {
             row("cli.start", "python"),
         ]
     );
+}
+
+// #2245: an update of a launcher from before the two modes keeps Python and
+// marks it as not chosen, so a later default can move it; an asked mode stays.
+#[test]
+fn an_update_keeps_python_and_remembers_who_chose_the_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().canonicalize().unwrap();
+    let app = home.join("app");
+    let program = app.join("target/release/careerbrew-native");
+    let launcher = home.join("bin/careerbrew");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::create_dir_all(home.join("bin")).unwrap();
+    fs::write(&program, "#!/bin/sh\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n\
+         exec uv run careerbrew \"$@\"\n",
+    )
+    .unwrap();
+    // The daily update runs the installer with no flag.
+    let switch = |flags: &[&str]| {
+        passed(
+            &Command::new("bash")
+                .arg(root().join("scripts/install-launcher.sh"))
+                .args(flags)
+                .arg(&app)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &home)
+                .env("CAREERBREW_BIN_DIR", home.join("bin"))
+                .output()
+                .unwrap(),
+        );
+        let written = fs::read_to_string(&launcher).unwrap();
+        ["mode=", "chosen="].map(|key| {
+            let line = written.lines().find(|line| line.starts_with(key));
+            line.unwrap_or_default().to_owned()
+        })
+    };
+    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
+    assert_eq!(switch(&[]), ["mode=python", "chosen=no"]);
+    assert_eq!(switch(&["--native"]), ["mode=native", "chosen=yes"]);
+    assert_eq!(switch(&[]), ["mode=native", "chosen=yes"]);
+    assert_eq!(switch(&["--python"]), ["mode=python", "chosen=yes"]);
+    assert_eq!(switch(&[]), ["mode=python", "chosen=yes"]);
 }
 
 #[test]

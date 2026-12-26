@@ -17,6 +17,7 @@ use crate::http::{self, Request, Response};
 use crate::json::{self, J};
 use crate::token::{self, TokenSource};
 use crate::version;
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -252,14 +253,53 @@ fn route(method: &str, path: &str) -> Option<&'static Route> {
 struct ApiError {
     status: u16,
     message: String,
+    /// The Python exception name, for an error Python logs as `web.api`.
+    fault: Option<&'static str>,
 }
 
 fn api_error(status: u16, message: impl Into<String>) -> ApiError {
     ApiError {
         status,
         message: message.into(),
+        fault: None,
     }
 }
+
+const INFINITE_AGE: &str = "web_token_max_days is infinity, so set it to a number of days";
+
+/// The token cannot be read or saved, or its age is infinity: Python answers
+/// 500 on a view (#840).
+fn token_fault(name: &'static str) -> ApiError {
+    let message = match name {
+        "OverflowError" => format!("server error: {INFINITE_AGE}"),
+        _ => "server error: the sign-in token cannot be read or saved, so check the data folder"
+            .to_owned(),
+    };
+    ApiError {
+        fault: Some(name),
+        ..api_error(500, message)
+    }
+}
+
+/// On a POST and on `/api/session`, Python counts an infinite age as bad
+/// input: 400, and no `web.api` row.
+fn as_bad_input(error: ApiError) -> ApiError {
+    match error.fault {
+        Some("OverflowError") => api_error(400, format!("bad request: {INFINITE_AGE}")),
+        _ => error,
+    }
+}
+
+/// What the saved `machine.yaml` says about the job-hunt guard.
+enum Role {
+    Corporate,
+    Other,
+    /// Python fails on this file; the class is for the event log.
+    Broken(&'static str),
+    Python,
+}
+
+const ROLE_UNREADABLE: &str = "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.";
 
 /// Server-instance state. Lifecycle: one per `Server`; it goes away with it.
 pub struct State {
@@ -551,7 +591,16 @@ impl State {
         host == format!("127.0.0.1:{}", self.port) || host == format!("localhost:{}", self.port)
     }
 
+    /// Python's `web.api` error row and stderr line: the class only.
+    fn log_fault(&self, started: Instant, kind: &str, route: &str, name: &str) {
+        self.api_error(started, route, &name.to_ascii_lowercase());
+        eprintln!("careerbrew serve: {kind} {route} failed: {name}");
+    }
+
     fn check_token(&self, given: &str) -> Result<Option<DateTime<FixedOffset>>, ApiError> {
+        if let Some(name) = self.tokens.fault(&self.ctx) {
+            return Err(token_fault(name));
+        }
         let (tok, expires) = self.tokens.current(&self.ctx);
         if tok.is_empty() || !ct_eq(given.as_bytes(), tok.as_bytes()) {
             return Err(api_error(
@@ -570,35 +619,56 @@ impl State {
         Ok(expires)
     }
 
-    fn corporate(&self) -> Option<bool> {
-        use careerbrew_vault::json_yaml::{plain_document, yaml_read};
+    /// `machine.role()` of the saved `machine.yaml`, read as PyYAML reads it.
+    fn machine_role(&self) -> Role {
+        use careerbrew_vault::atomic::StoreError;
+        use careerbrew_vault::pyyaml_read::{read, NoValue};
 
-        let Some(text) = self
+        let text = match self
             .ctx
             .store()
             .read_text(&self.root().join("machine.yaml"), None, false)
-            .ok()?
-        else {
-            return Some(false);
+        {
+            Ok(Some(text)) => text,
+            Ok(None) => return Role::Other,
+            Err(StoreError::Utf8) => return Role::Broken("UnicodeDecodeError"),
+            Err(_) => return Role::Broken("OSError"),
         };
-        // Python decides the request when the two YAML readers may disagree.
-        let text = text.replace("\r\n", "\n");
-        let record = yaml_read(&text).ok()?;
-        if !plain_document(&text, &record) {
-            return None;
-        }
-        match record {
-            Canon::Map(fields) => Some(fields.iter().any(|(key, value)| {
-                matches!(key, Canon::Str(key) if key == "role")
-                    && matches!(value, Canon::Str(role) if role == "corporate")
-            })),
-            other if !careerbrew_day::inbox::truthy(&other) => Some(false),
-            _ => None,
+        match read(&text) {
+            Ok(Canon::Map(fields)) => {
+                let role = fields
+                    .iter()
+                    .rev()
+                    .find(|(key, _)| matches!(key, Canon::Str(key) if key == "role"));
+                match role {
+                    Some((_, Canon::Str(role))) if role == "corporate" => Role::Corporate,
+                    _ => Role::Other,
+                }
+            }
+            Ok(other) if !careerbrew_day::inbox::truthy(&other) => Role::Other,
+            Ok(_) => Role::Broken("AttributeError"),
+            Err(NoValue::Error) => Role::Broken("YAMLError"),
+            // PyYAML may read this text, so Python decides. Without Python the
+            // request is refused, so a corporate block stays in force.
+            Err(NoValue::Refused(_)) => Role::Python,
         }
     }
 
     fn guard(&self, req: &Request, path: &str) -> Result<(), Outcome> {
+        let started = Instant::now();
         let answer = |error: ApiError| {
+            let error = if req.method == "POST" {
+                as_bad_input(error)
+            } else {
+                error
+            };
+            if let Some(name) = error.fault {
+                let (kind, route) = match req.method.as_str() {
+                    "GET" => ("view", route_name(path)),
+                    _ => ("post", act_route(path)),
+                };
+                self.log_fault(started, kind, &route, name);
+            }
             Outcome::Answer(send_json(error.status, &json::error(error.message), &[]))
         };
         if !self.host_ok(req) {
@@ -606,7 +676,31 @@ impl State {
         }
         self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
             .map_err(answer)?;
-        let corporate = self.corporate().ok_or(Outcome::Forward("rust-25"))?;
+        let corporate = match self.machine_role() {
+            Role::Corporate => true,
+            Role::Other => false,
+            Role::Python => return Err(Outcome::Forward("rust-25")),
+            // As Python: no guarded request is answered when the role cannot
+            // be read.
+            // A Python POST answers 400 with no event for its input errors.
+            Role::Broken("AttributeError" | "UnicodeDecodeError") if req.method == "POST" => {
+                return Err(answer(api_error(400, ROLE_UNREADABLE)));
+            }
+            // Python's status for a POST depends on the error type, which the
+            // reader does not give. Nothing is written yet.
+            Role::Broken("YAMLError") if req.method == "POST" => {
+                return Err(Outcome::Forward("rust-25"));
+            }
+            Role::Broken(class) => {
+                let route = if req.method == "GET" {
+                    route_name(path)
+                } else {
+                    act_route(path)
+                };
+                self.api_error(started, &route, class);
+                return Err(answer(api_error(500, ROLE_UNREADABLE)));
+            }
+        };
         if corporate && JOB_PATHS.iter().any(|p| path.starts_with(p)) {
             return Err(answer(api_error(
                 403,
@@ -685,8 +779,8 @@ impl State {
         self.web_token_at(token::now(&self.ctx)).0
     }
 
-    /// The token, and false when a new one could not be saved.
-    fn web_token_at(&self, now: DateTime<FixedOffset>) -> (String, bool) {
+    /// The token, and the exception name when a new one could not be saved.
+    fn web_token_at(&self, now: DateTime<FixedOffset>) -> (String, Option<&'static str>) {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -699,7 +793,7 @@ impl State {
             unsafe { libc::flock(fd, libc::LOCK_EX) };
         }
         let reason = match token::stored_token(&self.ctx) {
-            Some((tok, created)) if now < token::expires(&self.ctx, created) => return (tok, true),
+            Some((tok, created)) if now < token::expires(&self.ctx, created) => return (tok, None),
             Some(_) => "age",
             None => "first",
         };
@@ -709,19 +803,23 @@ impl State {
             (Canon::Str("token".into()), Canon::Str(tok.clone())),
             (Canon::Str("created".into()), Canon::Str(created)),
         ]);
-        let saved = self
+        let failed = self
             .ctx
             .store()
             .write_json(&token::web_token_path(root), &record)
-            .is_ok();
-        if saved {
+            .err()
+            .map(|error| match error {
+                StoreError::Io(error) => token::os_error_name(error.kind()),
+                _ => "OSError",
+            });
+        if failed.is_none() {
             emit(
                 root,
                 "web.token",
                 vec![("status", Canon::Str(reason.into()))],
             );
         }
-        (tok, saved)
+        (tok, failed)
     }
 
     fn open_tab(&self, req: &Request, raw_body: &[u8]) -> Result<u16, Result<ApiError, String>> {
@@ -743,13 +841,13 @@ impl State {
             .filter(|v| (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase()))
             .unwrap_or("today");
         let token = if self.tokens.pinned.is_empty() {
+            if let Some(name) = self.tokens.fault(&self.ctx) {
+                return Err(Ok(token_fault(name)));
+            }
             // A tab with a token the server never saved could not sign in.
-            let (token, saved) = self.web_token_at(token::now(&self.ctx));
-            if !saved {
-                return Err(Ok(api_error(
-                    500,
-                    "server error: the sign-in token cannot be saved, so check the data folder",
-                )));
+            let (token, failed) = self.web_token_at(token::now(&self.ctx));
+            if let Some(name) = failed {
+                return Err(Ok(token_fault(name)));
             }
             token
         } else {
@@ -807,7 +905,7 @@ impl State {
                 }
             }
         })();
-        match result {
+        match result.map_err(|error| error.map(as_bad_input)) {
             Ok((data, extra)) => {
                 emit(
                     self.root(),
@@ -821,10 +919,15 @@ impl State {
                 send_json(200, &data, &extra)
             }
             // Python logs a broken token file as an API error (#840).
-            Err(Ok(e)) if e.status == 500 => {
-                self.api_error(started, "session", "oserror");
-                eprintln!("session {action} failed: OSError");
-                send_json(e.status, &json::error(e.message), &[])
+            Err(Ok(ApiError {
+                status,
+                message,
+                fault: Some(name),
+            })) => {
+                // Python's row names the route `session`, its line the action.
+                self.api_error(started, "session", &name.to_ascii_lowercase());
+                eprintln!("careerbrew serve: session {action} failed: {name}");
+                send_json(status, &json::error(message), &[])
             }
             Err(Ok(e)) => {
                 emit(
@@ -1561,9 +1664,12 @@ pub fn serve_one(state: &State, stream: TcpStream) {
                             "the Python handler behind the native web server did not answer ({SIGN_IN})"
                         )
                     };
+                    // Python's answer for a warmed view that fails (#1995).
+                    let warmed = req.method == "GET" && crate::response_cache::warmed(&req.target);
+                    let status = if warmed { 500 } else { 502 };
                     let _ = write_answer(
                         &mut stream,
-                        &send_json(502, &json::error(message), &[]),
+                        &send_json(status, &json::error(message), &[]),
                         req.http09,
                     );
                 }

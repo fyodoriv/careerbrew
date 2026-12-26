@@ -1,5 +1,6 @@
 //! US-64 API timing. Each invocation owns its server group, token and seed directory.
 //! Cache decisions and version changes determine success. Durations are observations.
+use careerbrew_xtask::native_program::{check, RELEASE};
 use serde_json::{json, Value};
 use std::{
     env,
@@ -208,6 +209,8 @@ impl Seed {
             "LC_ALL",
             "CAREERBREW_E2E_WEB_SERVER",
             "CAREERBREW_WEB_BIN",
+            "CAREERBREW_WEB_SEED_BIN",
+            "CI",
         ] {
             if let Some(value) = env::var_os(key) {
                 cmd.env(key, value);
@@ -229,8 +232,15 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        let mut cmd = self.command(".venv/bin/python");
-        cmd.args(["-m", "careerbrew"]).args(args);
+        // The program hands a cycle after a `work note` over (#2509).
+        let mut cmd = if args == ["day", "watch", "once"] {
+            let mut python = self.command(".venv/bin/python");
+            python.args(["-m", "careerbrew"]);
+            python
+        } else {
+            self.command(RELEASE)
+        };
+        cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
@@ -541,6 +551,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if let Err(problem) = check(&root, Path::new(RELEASE)) {
+        eprintln!("api-timing: {problem}");
+        return ExitCode::FAILURE;
+    }
     let report = match Seed::new(opts.port).and_then(|seed| measure(&seed)) {
         Ok(report) => report,
         Err(problem) => {
@@ -570,9 +585,15 @@ mod tests {
     use super::*;
     use regex::Regex;
 
-    #[test]
-    fn server_registry_and_warm_order_agree() {
-        let source = include_str!("../../../src/careerbrew/server.py");
+    /// The lists match the Python server's while its file exists (#304).
+    fn assert_server_lists() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        if careerbrew_xtask::project::python_retired(root) {
+            return;
+        }
+        let source = std::fs::read_to_string(root.join("src/careerbrew/server.py")).unwrap();
         let names = source
             .lines()
             .find(|s| s.starts_with("FOCUS_BLOCKS = "))
@@ -590,6 +611,11 @@ mod tests {
         ] {
             assert!(source.lines().any(|s| s == line));
         }
+    }
+
+    #[test]
+    fn server_registry_and_warm_order_agree() {
+        assert_server_lists();
         let paths = endpoints();
         let warm = warm_views();
         assert_eq!(paths.len(), 28);

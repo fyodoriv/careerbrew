@@ -100,6 +100,7 @@ impl Fixture {
         git(&checkout, &["checkout", "-q", "-b", "main"]);
         for (name, text) in [
             ("README.md", "synthetic\n"),
+            ("pyproject.toml", "# never read: uv is a fake\n"),
             ("commands/careerbrew.md", "Synthetic command.\n"),
             ("scripts/build-web.sh", "# never run: bash is a fake\n"),
         ] {

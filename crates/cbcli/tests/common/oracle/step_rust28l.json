@@ -93,6 +93,59 @@
     },
     "a_home_used_day_after_day_is_served#100": {
       "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "rust28l-cli-no-python",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "changes/snapshot.json 465",
+          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/cursors.json 529",
+          "day/inbox.json 5609",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/log-2026-12-02.md 1469",
+          "day/log-2026-12-03.md 1469",
+          "day/notifications.json 13 dc85ad94fe418f9b",
+          "day/plan-2026-12-02.json 1085",
+          "day/plan-2026-12-03.json 1085",
+          "day/pm-shown-2026-12-02.json 401",
+          "day/pm-shown-2026-12-03.json 401",
+          "day/suggestions.jsonl 169",
+          "day/watch.json 297",
+          "day/watch.state.lock 0 cbf29ce484222325",
+          "day/web.json 24 613148fee78919f1",
+          "metrics.jsonl 401",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 2409"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Other%3A%20next%3A%20ship%20the%20synthetic%20billing%20export%2C%20write%20a%20design%20doc%20for%20the%20synthetic%20cache%2C%20and%201%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "2ec35eeb5132bbf3b998a7b168d9d6c3b3d3a48b976b449f188793d544f43ec8"
+    },
+    "a_home_used_day_after_day_is_served#102": {
+      "args": [
         "work",
         "focus"
       ],
@@ -138,7 +191,7 @@
       "served": true,
       "start": "2d97235166e9cd172b6cd8fe67b6aab0d882e7205608909a8816d65e7bd9562b"
     },
-    "a_home_used_day_after_day_is_served#101": {
+    "a_home_used_day_after_day_is_served#103": {
       "args": [
         "day",
         "pm-grade"
@@ -189,7 +242,7 @@
       "served": true,
       "start": "fb8ed3dc76999b853c153251bd1fd23076c1abd4fb86d512123c6a1f65b2565d"
     },
-    "a_home_used_day_after_day_is_served#102": {
+    "a_home_used_day_after_day_is_served#104": {
       "args": [
         "day",
         "pm-grade",
@@ -241,7 +294,7 @@
       "served": true,
       "start": "15a169564bcac29114e58f75d76316d8afcb4421f1aef51b8eb834e1e02f628c"
     },
-    "a_home_used_day_after_day_is_served#103": {
+    "a_home_used_day_after_day_is_served#105": {
       "args": [
         "day",
         "send"
@@ -291,7 +344,7 @@
       "served": true,
       "start": "beda86ad5be991fbfd5e60c3a7a117fb6e57972ce2939f2e61aa9b62197c289c"
     },
-    "a_home_used_day_after_day_is_served#104": {
+    "a_home_used_day_after_day_is_served#106": {
       "args": [
         "day",
         "send",
@@ -343,7 +396,7 @@
       "served": true,
       "start": "304b3a67bc28847996172a175762152c719efc4890896c1d20862c4564e06d34"
     },
-    "a_home_used_day_after_day_is_served#105": {
+    "a_home_used_day_after_day_is_served#107": {
       "args": [
         "day",
         "send",
@@ -395,7 +448,7 @@
       "served": true,
       "start": "7ad2fe5b8ff56fd18f5a7e2f6da1cc77dafdeb2c0156c8be2bf62f9c2027dea3"
     },
-    "a_home_used_day_after_day_is_served#107": {
+    "a_home_used_day_after_day_is_served#109": {
       "args": [
         "work",
         "focus"
@@ -442,7 +495,40 @@
       "served": true,
       "start": "0a90cedd035d0abf36862a89e3d36e564bbfa4e498aefbe9147bc41775ed51fe"
     },
-    "a_home_used_day_after_day_is_served#108": {
+    "a_home_used_day_after_day_is_served#11": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 573",
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "day/plan-2026-12-03.json 1065",
+          "day/pm-shown-2026-12-03.json 337",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "6b664105357efe14c6da659c9b513110c10cd12e1b5fd1a204fd58cd901c5773"
+    },
+    "a_home_used_day_after_day_is_served#110": {
       "args": [
         "day",
         "pm-grade"
@@ -493,7 +579,7 @@
       "served": true,
       "start": "342a8e27c1fcde4e61b8ac103a0780ae15ce241c4082703835570c6cb6c7d06b"
     },
-    "a_home_used_day_after_day_is_served#109": {
+    "a_home_used_day_after_day_is_served#111": {
       "args": [
         "day",
         "pm-grade",
@@ -545,40 +631,7 @@
       "served": true,
       "start": "955fdc19cc2200342d64ccd769111befc8a83c558ed8570aacc5f26eb4802835"
     },
-    "a_home_used_day_after_day_is_served#11": {
-      "args": [
-        "day",
-        "send",
-        "--via",
-        "email"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/log-2026-12-03.md 573",
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "day/plan-2026-12-03.json 1065",
-          "day/pm-shown-2026-12-03.json 337",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
-      },
-      "served": true,
-      "start": "6b664105357efe14c6da659c9b513110c10cd12e1b5fd1a204fd58cd901c5773"
-    },
-    "a_home_used_day_after_day_is_served#110": {
+    "a_home_used_day_after_day_is_served#112": {
       "args": [
         "day",
         "send"
@@ -628,7 +681,7 @@
       "served": true,
       "start": "b0f423ae45223ab00aa7216835f13d8c21809b4d4b313f072c6883faf4a09c0d"
     },
-    "a_home_used_day_after_day_is_served#111": {
+    "a_home_used_day_after_day_is_served#113": {
       "args": [
         "day",
         "send",
@@ -680,7 +733,7 @@
       "served": true,
       "start": "83e9dcfb77a4173e5cc9480f6d333532d3345a3313e8964955e766208d4188be"
     },
-    "a_home_used_day_after_day_is_served#112": {
+    "a_home_used_day_after_day_is_served#114": {
       "args": [
         "day",
         "send",
@@ -732,7 +785,7 @@
       "served": true,
       "start": "f4fc173e579ba8ff7cb402fe79703d4647c1af25b69537ec815ae723fe16c054"
     },
-    "a_home_used_day_after_day_is_served#114": {
+    "a_home_used_day_after_day_is_served#116": {
       "args": [
         "work",
         "focus"
@@ -780,7 +833,7 @@
       "served": true,
       "start": "0ca4925efb3edf910ef43a28a42b63e1df7168162a2c2187e5c0f4d843d96734"
     },
-    "a_home_used_day_after_day_is_served#115": {
+    "a_home_used_day_after_day_is_served#117": {
       "args": [
         "day",
         "pm-grade"
@@ -832,7 +885,7 @@
       "served": true,
       "start": "b9cb12ae12bd0fc59526821b9bffffed9b5c245f3a0826295066fa560e6e50a0"
     },
-    "a_home_used_day_after_day_is_served#116": {
+    "a_home_used_day_after_day_is_served#118": {
       "args": [
         "day",
         "pm-grade",
@@ -885,7 +938,7 @@
       "served": true,
       "start": "7ceb1b2b31cdd13f83e9e813e11236ded49af61ddfa85ae42933593c365ed20f"
     },
-    "a_home_used_day_after_day_is_served#117": {
+    "a_home_used_day_after_day_is_served#119": {
       "args": [
         "day",
         "send"
@@ -936,7 +989,31 @@
       "served": true,
       "start": "978bd052a975b43f23b356991714f0688f6e30c9325b55a41487a0b0c1e1fa67"
     },
-    "a_home_used_day_after_day_is_served#118": {
+    "a_home_used_day_after_day_is_served#12": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t006\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "ed0fd55b35ecad4dcc9f0db59c6f4fd73f51a82c22080c5f03d5c84693546e60"
+    },
+    "a_home_used_day_after_day_is_served#120": {
       "args": [
         "day",
         "send",
@@ -989,7 +1066,7 @@
       "served": true,
       "start": "d121761ddf62fbabf72283d72fcdc9f9e38bef028becf2ae3115357012da617e"
     },
-    "a_home_used_day_after_day_is_served#119": {
+    "a_home_used_day_after_day_is_served#121": {
       "args": [
         "day",
         "send",
@@ -1041,30 +1118,6 @@
       },
       "served": true,
       "start": "e2b939269a49e5de7f12c63222a64ef9e5ad81688d8a37827e494b041837979f"
-    },
-    "a_home_used_day_after_day_is_served#12": {
-      "args": [
-        "work",
-        "focus"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t006\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
-      },
-      "served": true,
-      "start": "ed0fd55b35ecad4dcc9f0db59c6f4fd73f51a82c22080c5f03d5c84693546e60"
     },
     "a_home_used_day_after_day_is_served#13": {
       "args": [
@@ -3411,7 +3464,53 @@
       "served": true,
       "start": "06b23fc65863cc929cc73bbabae9f78add82aea109105e7c945fb4057a707c42"
     },
+    "a_home_used_day_after_day_is_served#85": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28l-ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-12-03.json 361",
+          "settings.yaml 25 66b2f7652d0503fd"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: nothing yet. Fix the ladder first: unknown ladder synthetic-ladder; have ['generic-swe']\nThis year: nothing yet. Fix the ladder first: unknown ladder synthetic-ladder; have ['generic-swe']\nThis company: nothing yet. Fix the ladder first: unknown ladder synthetic-ladder; have ['generic-swe']\n"
+      },
+      "served": true,
+      "start": "b96cc9d452a92e24116fb560b83904ef99d98710707c05bb227038fd25611e5d"
+    },
     "a_home_used_day_after_day_is_served#86": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28l-links",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-12-03.json 637",
+          "work/tasks.yaml 77 23c32b2262e3a99f"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "3f7acb48048982069820ce5c6b64c0dfc21cb2ac7f006d5a9814a8113ff2dde1"
+    },
+    "a_home_used_day_after_day_is_served#88": {
       "args": [
         "work",
         "focus"
@@ -3459,7 +3558,7 @@
       "served": true,
       "start": "60ebe8414b28c70c1cf4d27a7dbcba745c46bf05ed54e8fb324777410ca5c009"
     },
-    "a_home_used_day_after_day_is_served#87": {
+    "a_home_used_day_after_day_is_served#89": {
       "args": [
         "day",
         "pm-grade"
@@ -3511,7 +3610,38 @@
       "served": true,
       "start": "a7c39a908e9655cd8fcd4ebca17565987aca89af0c7199fa839de5129f66cf82"
     },
-    "a_home_used_day_after_day_is_served#88": {
+    "a_home_used_day_after_day_is_served#9": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "rust28l-home",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
+          "day/log-2026-12-03.md 573",
+          "day/plan-2026-12-02.json 107 d7250818d439b62e",
+          "day/plan-2026-12-03.json 1065",
+          "day/pm-shown-2026-12-03.json 337",
+          "metrics.jsonl 539 96f93987906de408",
+          "settings.yaml 183 a4233a46b999424d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 985 ef0f02e7ad5c030a"
+        ],
+        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "7c2a8387308603ceda90186312415577aff1a3abc668061b50d4acc479aeda6a"
+    },
+    "a_home_used_day_after_day_is_served#90": {
       "args": [
         "day",
         "pm-grade",
@@ -3564,7 +3694,7 @@
       "served": true,
       "start": "a1bd2157f46d06301337cef424926622a96fa0b7a0287cf09a4b7f724a6ca330"
     },
-    "a_home_used_day_after_day_is_served#89": {
+    "a_home_used_day_after_day_is_served#91": {
       "args": [
         "day",
         "send"
@@ -3615,38 +3745,7 @@
       "served": true,
       "start": "48855b8ff3d3a2f5f8ce66c758744a050cd9c29595e870a0a6faa93a542af935"
     },
-    "a_home_used_day_after_day_is_served#9": {
-      "args": [
-        "day",
-        "send"
-      ],
-      "label": "rust28l-home",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/log-2026-12-03.md 573",
-          "day/plan-2026-12-02.json 107 d7250818d439b62e",
-          "day/plan-2026-12-03.json 1065",
-          "day/pm-shown-2026-12-03.json 337",
-          "metrics.jsonl 539 96f93987906de408",
-          "settings.yaml 183 a4233a46b999424d",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 985 ef0f02e7ad5c030a"
-        ],
-        "stdout": "mailto:pm%40example.com?subject=Synthetic%20team%20update%202026-12-03&body=Other%3A%20next%3A%20migrate%20the%20synthetic%20queue%2C%20small%20synthetic%20fix%2C%20and%202%20more.\nopen that link to get a draft in your mail app; you press send\n"
-      },
-      "served": true,
-      "start": "7c2a8387308603ceda90186312415577aff1a3abc668061b50d4acc479aeda6a"
-    },
-    "a_home_used_day_after_day_is_served#90": {
+    "a_home_used_day_after_day_is_served#92": {
       "args": [
         "day",
         "send",
@@ -3699,7 +3798,7 @@
       "served": true,
       "start": "e0d9ec990cdea8b6bc692b5c70b49d8928e309e1a9d3d0279275608fcc066f54"
     },
-    "a_home_used_day_after_day_is_served#91": {
+    "a_home_used_day_after_day_is_served#93": {
       "args": [
         "day",
         "send",
@@ -3752,7 +3851,7 @@
       "served": true,
       "start": "4d805c8dc0a07b12c3516b00719d7949930382dc78f9a6b77b5ffe70681fcdd8"
     },
-    "a_home_used_day_after_day_is_served#93": {
+    "a_home_used_day_after_day_is_served#95": {
       "args": [
         "work",
         "focus"
@@ -3800,7 +3899,7 @@
       "served": true,
       "start": "63a4a043230303d11eb7fe1d7528e03ad8bdf4bd288ba1a86c0fb463a2f65bcb"
     },
-    "a_home_used_day_after_day_is_served#94": {
+    "a_home_used_day_after_day_is_served#96": {
       "args": [
         "day",
         "pm-grade"
@@ -3852,7 +3951,7 @@
       "served": true,
       "start": "82991f3751c06796ab2a0d031909736e19c6b61d80c1884666c1cf644dcd8a48"
     },
-    "a_home_used_day_after_day_is_served#95": {
+    "a_home_used_day_after_day_is_served#97": {
       "args": [
         "day",
         "pm-grade",
@@ -3905,7 +4004,7 @@
       "served": true,
       "start": "91dce9b23e236e671e85a3301539ede97b8c2300d66484d80df0445bf0484ae1"
     },
-    "a_home_used_day_after_day_is_served#96": {
+    "a_home_used_day_after_day_is_served#98": {
       "args": [
         "day",
         "send"
@@ -3956,7 +4055,7 @@
       "served": true,
       "start": "56cc051bef386e25c44008b3d18ec48610ea5d3b2a3b385ca9e78cb0a847ddf5"
     },
-    "a_home_used_day_after_day_is_served#97": {
+    "a_home_used_day_after_day_is_served#99": {
       "args": [
         "day",
         "send",
@@ -4008,59 +4107,6 @@
       },
       "served": true,
       "start": "80d3f62ae93295448eaae50ef7dcf7910a63414ad0ea0789cc27860f336200a1"
-    },
-    "a_home_used_day_after_day_is_served#98": {
-      "args": [
-        "day",
-        "send",
-        "--via",
-        "email"
-      ],
-      "label": "rust28l-cli-no-python",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "changes/snapshot.json 465",
-          "day/.2026-12-02.jsonl.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-01.lock 0 cbf29ce484222325",
-          "day/.pm-sent-2026-12-02.lock 0 cbf29ce484222325",
-          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
-          "day/cursors.json 529",
-          "day/inbox.json 5609",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/log-2026-12-02.md 1469",
-          "day/log-2026-12-03.md 1469",
-          "day/notifications.json 13 dc85ad94fe418f9b",
-          "day/plan-2026-12-02.json 1085",
-          "day/plan-2026-12-03.json 1085",
-          "day/pm-shown-2026-12-02.json 401",
-          "day/pm-shown-2026-12-03.json 401",
-          "day/suggestions.jsonl 169",
-          "day/watch.json 297",
-          "day/watch.state.lock 0 cbf29ce484222325",
-          "day/web.json 24 613148fee78919f1",
-          "metrics.jsonl 401",
-          "settings.yaml 125",
-          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/.memory-sync.lock 0 cbf29ce484222325",
-          "work/.projects.yaml.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 2409"
-        ],
-        "stdout": "mailto:?subject=Daily%20update%202026-12-03&body=Other%3A%20next%3A%20ship%20the%20synthetic%20billing%20export%2C%20write%20a%20design%20doc%20for%20the%20synthetic%20cache%2C%20and%201%20more.\nopen that link to get a draft in your mail app; you press send\n"
-      },
-      "served": true,
-      "start": "2ec35eeb5132bbf3b998a7b168d9d6c3b3d3a48b976b449f188793d544f43ec8"
     },
     "opened/rust28l-cli-dismissed/[\"day\", \"pm-grade\", \"--json\"]": {
       "answer": [
@@ -4668,7 +4714,351 @@
       ],
       "start": "f47f7147ec988bac12c4a487378326f4c21c153657964590908a2dc5bd76f32a"
     },
-    "setup/a_home_used_day_after_day_is_served#106": {
+    "setup/a_home_used_day_after_day_is_served#101": {
+      "answer": {
+        "files": {
+          ".metrics.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "changes/snapshot.json": {
+            "sealed": true,
+            "text": "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}"
+          },
+          "day/.2026-12-02.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/.pm-sent-2026-12-01.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/.pm-sent-2026-12-02.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/.suggestions.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/cursors.json": {
+            "sealed": true,
+            "text": "{\"calendar\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"changes\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"evidence\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"feed\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"mail\":{\"at\":\"2026-12-02T10:00:00\",\"last_good\":\"2026-12-02T10:00:00\",\"ok\":true},\"memory\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true}}"
+          },
+          "day/inbox.json": {
+            "sealed": true,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"Write a design doc for the synthetic cache\",\n        \"why\": \"the synthetic cache misses\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-b1ae4c40\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t003: Write a design doc for the synthetic cache (added by agent: the synthetic cache misses)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: the synthetic cache misses\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t004\",\n        \"title\": \"Review the synthetic teammate's change\",\n        \"why\": \"a synthetic review request\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-4c7dfec3\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t004: Review the synthetic teammate's change (added by agent: a synthetic review request)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic review request\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t005\",\n        \"title\": \"Small synthetic fix\",\n        \"why\": \"a synthetic lint warning\"\n      },\n      \"id\": \"agent-task-e510a133\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t005: Small synthetic fix (added by agent: a synthetic lint warning)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic lint warning\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t006\",\n        \"title\": \"Tidy the synthetic notes\",\n        \"why\": \"a synthetic mess\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-c85ddd5c\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t006: Tidy the synthetic notes (added by agent: a synthetic mess)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic mess\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-03-02\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-02 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"user\",\n        \"task\": \"t002\"\n      },\n      \"id\": \"competency-a564f181\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t002 (Migrate the synthetic queue) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\"\n      },\n      \"id\": \"competency-b846ef85\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t003 (Write a design doc for the synthetic cache) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t004\"\n      },\n      \"id\": \"competency-e5321595\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t004 (Review the synthetic teammate's change) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/log-2026-12-02.md": {
+            "sealed": true,
+            "text": "# Work log 2026-12-02\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-03\n\n- t003 Write a design doc for the synthetic cache (added by agent: the synthetic cache misses)\n\n## Open questions for me\n\n- Which promotion competency does t002 (Migrate the synthetic queue) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n- Which promotion competency does t003 (Write a design doc for the synthetic cache) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n- Which promotion competency does t004 (Review the synthetic teammate's change) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n\n## Focus\n\n- This week: Write a design doc for the synthetic cache\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
+          },
+          "day/notifications.json": {
+            "sealed": false,
+            "text": "{\"items\": []}"
+          },
+          "day/plan-2026-12-02.json": {
+            "sealed": true,
+            "text": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.75,\n  \"day\": \"2026-12-02\",\n  \"focus_minutes\": 336,\n  \"free_minutes\": 420,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-02T10:52+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-12-02T10:00+00:00\",\n      \"task\": \"t004\",\n      \"title\": \"Review the synthetic teammate's change\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-02T14:27+00:00\",\n      \"reason\": \"due 2026-12-08; closes promotion gap delivery; impact 5\",\n      \"start\": \"2026-12-02T10:57+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"Ship the synthetic billing export\"\n    }\n  ],\n  \"unplaced\": [\n    \"t003\",\n    \"t002\"\n  ]\n}"
+          },
+          "day/plan-2026-12-03.json": {
+            "sealed": true,
+            "text": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.75,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 384,\n  \"free_minutes\": 480,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": true,\n      \"end\": \"2026-12-03T09:52+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-12-03T09:00+00:00\",\n      \"task\": \"t004\",\n      \"title\": \"Review the synthetic teammate's change\"\n    },\n    {\n      \"carry_over\": true,\n      \"end\": \"2026-12-03T13:27+00:00\",\n      \"reason\": \"due 2026-12-08; closes promotion gap delivery; impact 5\",\n      \"start\": \"2026-12-03T09:57+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"Ship the synthetic billing export\"\n    }\n  ],\n  \"unplaced\": [\n    \"t003\",\n    \"t002\"\n  ]\n}"
+          },
+          "day/pm-shown-2026-12-02.json": {
+            "sealed": true,
+            "text": "{\n  \"raw\": \"Other: next: ship the synthetic billing export, write a design doc for the synthetic cache, and 1 more.\",\n  \"shown\": \"Other: next: ship the synthetic billing export, write a design doc for the synthetic cache, and 1 more.\"\n}"
+          },
+          "day/suggestions.jsonl": {
+            "sealed": true,
+            "text": "{\"at\": \"2026-12-02T10:00+00:00\", \"task\": \"t004\"}\n{\"at\": \"2026-12-03T09:00+00:00\", \"task\": \"t004\"}\n"
+          },
+          "day/watch.json": {
+            "sealed": true,
+            "text": "{\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"2026-12-02T10:00:00\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:3\",\"reloads\":0,\"state\":\"off\",\"version\":2}"
+          },
+          "day/watch.state.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/web.json": {
+            "sealed": false,
+            "text": "{\"pid\": 1, \"port\": 8799}"
+          },
+          "metrics.jsonl": {
+            "sealed": true,
+            "text": "{\"at\": \"2026-12-02T10:00:00+00:00\", \"metric\": \"estimate_ratio\", \"source\": \"agent\", \"task\": \"t006\", \"value\": 1.5}\n{\"at\": \"2026-12-02T10:00:00+00:00\", \"metric\": \"estimate_ratio\", \"source\": \"user\", \"task\": \"t007\", \"value\": 2.0}\n"
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "work_end: '17:00'\n"
+          },
+          "work/.evidence.jsonl.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.memory-sync.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.projects.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/tasks.yaml": {
+            "sealed": true,
+            "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            "rust28l-cli-today",
+            [
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "config",
+                  "set",
+                  "work_end",
+                  "17:00"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                true,
+                [
+                  "work",
+                  "task",
+                  "Ship the synthetic billing export",
+                  "--impact",
+                  "5",
+                  "--hours",
+                  "2",
+                  "--competencies",
+                  "delivery",
+                  "--due",
+                  "2026-12-08"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                true,
+                [
+                  "work",
+                  "task",
+                  "Migrate the synthetic queue",
+                  "--impact",
+                  "4",
+                  "--urgency",
+                  "4",
+                  "--hours",
+                  "3"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "task",
+                  "Write a design doc for the synthetic cache",
+                  "--impact",
+                  "4",
+                  "--urgency",
+                  "2",
+                  "--hours",
+                  "1.5",
+                  "--why",
+                  "the synthetic cache misses",
+                  "--source",
+                  "agent"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "accept",
+                  "<inbox>"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "task",
+                  "Review the synthetic teammate's change",
+                  "--hours",
+                  "0.5",
+                  "--why",
+                  "a synthetic review request",
+                  "--source",
+                  "agent"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "accept",
+                  "<inbox>"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "task",
+                  "Small synthetic fix",
+                  "--why",
+                  "a synthetic lint warning",
+                  "--source",
+                  "agent"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "task",
+                  "Tidy the synthetic notes",
+                  "--hours",
+                  "1",
+                  "--why",
+                  "a synthetic mess",
+                  "--source",
+                  "agent"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "accept",
+                  "<inbox>"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                true,
+                [
+                  "work",
+                  "task",
+                  "Finished synthetic chore",
+                  "--hours",
+                  "1"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "done",
+                  "t006",
+                  "1.5"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "done",
+                  "t007",
+                  "2"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "work",
+                  "focus"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "next"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "watch",
+                  "once"
+                ]
+              ],
+              [
+                "2026-12-02T10:00:00",
+                false,
+                [
+                  "day",
+                  "pm-grade"
+                ]
+              ],
+              [
+                "2026-12-03T09:00:00",
+                false,
+                [
+                  "day",
+                  "next"
+                ]
+              ],
+              [
+                "2026-12-03T09:00:00",
+                false,
+                [
+                  "work",
+                  "focus"
+                ]
+              ]
+            ],
+            [
+              [
+                "day/web.json",
+                "{\"pid\": 1, \"port\": 8799}"
+              ],
+              [
+                "day/notifications.json",
+                "{\"items\": []}"
+              ]
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "a9f915f9128b352e2319111957ef3167e10ed64698e77311340c930927ab4a2d"
+    },
+    "setup/a_home_used_day_after_day_is_served#108": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5012,7 +5402,7 @@
       },
       "start": "5507e03e9dd967791dcee592e9ae33e31c615c9a760cd536455ee91456f72fb1"
     },
-    "setup/a_home_used_day_after_day_is_served#113": {
+    "setup/a_home_used_day_after_day_is_served#115": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5402,7 +5792,7 @@
       },
       "start": "05f8572fdd9477e8a80062c3087545cbdf6bda7fa5b1bbe0914ed41ee6201743"
     },
-    "setup/a_home_used_day_after_day_is_served#85": {
+    "setup/a_home_used_day_after_day_is_served#87": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -5726,7 +6116,7 @@
       },
       "start": "59fe64fb8e963b4c6e169a6d7d130df467450a95e74a4eb97217ba32fa1ea029"
     },
-    "setup/a_home_used_day_after_day_is_served#92": {
+    "setup/a_home_used_day_after_day_is_served#94": {
       "answer": {
         "files": {
           ".metrics.jsonl.lock": {
@@ -6049,351 +6439,7 @@
         }
       },
       "start": "efe07e8ad313bf1da68bf94941b51ed3d8a8310ef852ebbe19e07e0375bafeea"
-    },
-    "setup/a_home_used_day_after_day_is_served#99": {
-      "answer": {
-        "files": {
-          ".metrics.jsonl.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          ".settings.yaml.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "changes/snapshot.json": {
-            "sealed": true,
-            "text": "{\n  \"companies\": {\n    \"amazon\": \"88787f2f67503903\",\n    \"datadog\": \"587b5d028c9e0064\",\n    \"gitlab\": \"dd67648908ced173\",\n    \"google\": \"eec0d86c7b86aeac\",\n    \"stripe\": \"67cf292d46cf3ad8\"\n  },\n  \"ladders\": {\n    \"generic-swe\": \"5110e837ac77a69c\"\n  },\n  \"pages\": {},\n  \"plugins\": {}\n}"
-          },
-          "day/.2026-12-02.jsonl.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/.pm-sent-2026-12-01.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/.pm-sent-2026-12-02.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/.suggestions.jsonl.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/cursors.json": {
-            "sealed": true,
-            "text": "{\"calendar\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"changes\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"evidence\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"feed\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true},\"mail\":{\"at\":\"2026-12-02T10:00:00\",\"last_good\":\"2026-12-02T10:00:00\",\"ok\":true},\"memory\":{\"at\":\"2026-12-02T10:00:00\",\"ok\":true}}"
-          },
-          "day/inbox.json": {
-            "sealed": true,
-            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"Write a design doc for the synthetic cache\",\n        \"why\": \"the synthetic cache misses\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-b1ae4c40\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t003: Write a design doc for the synthetic cache (added by agent: the synthetic cache misses)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: the synthetic cache misses\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t004\",\n        \"title\": \"Review the synthetic teammate's change\",\n        \"why\": \"a synthetic review request\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-4c7dfec3\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t004: Review the synthetic teammate's change (added by agent: a synthetic review request)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic review request\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t005\",\n        \"title\": \"Small synthetic fix\",\n        \"why\": \"a synthetic lint warning\"\n      },\n      \"id\": \"agent-task-e510a133\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t005: Small synthetic fix (added by agent: a synthetic lint warning)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic lint warning\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t006\",\n        \"title\": \"Tidy the synthetic notes\",\n        \"why\": \"a synthetic mess\"\n      },\n      \"decided_at\": \"2026-12-02T10:00:00+00:00\",\n      \"id\": \"agent-task-c85ddd5c\",\n      \"kind\": \"agent-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Plan t006: Tidy the synthetic notes (added by agent: a synthetic mess)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: a synthetic mess\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-03-02\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-03-02 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"user\",\n        \"task\": \"t002\"\n      },\n      \"id\": \"competency-a564f181\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t002 (Migrate the synthetic queue) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\"\n      },\n      \"id\": \"competency-b846ef85\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t003 (Write a design doc for the synthetic cache) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    },\n    {\n      \"created_at\": \"2026-12-02T10:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t004\"\n      },\n      \"id\": \"competency-e5321595\",\n      \"kind\": \"competency\",\n      \"status\": \"open\",\n      \"text\": \"Which promotion competency does t004 (Review the synthetic teammate's change) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\",\n      \"type\": \"question\"\n    }\n  ]\n}"
-          },
-          "day/inbox.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/log-2026-12-02.md": {
-            "sealed": true,
-            "text": "# Work log 2026-12-02\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-03\n\n- t003 Write a design doc for the synthetic cache (added by agent: the synthetic cache misses)\n\n## Open questions for me\n\n- Which promotion competency does t002 (Migrate the synthetic queue) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n- Which promotion competency does t003 (Write a design doc for the synthetic cache) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n- Which promotion competency does t004 (Review the synthetic teammate's change) show? Answer one or more of: collaboration, delivery, design, impact, leadership, ownership, quality (comma-separated)\n\n## Focus\n\n- This week: Write a design doc for the synthetic cache\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
-          },
-          "day/notifications.json": {
-            "sealed": false,
-            "text": "{\"items\": []}"
-          },
-          "day/plan-2026-12-02.json": {
-            "sealed": true,
-            "text": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.75,\n  \"day\": \"2026-12-02\",\n  \"focus_minutes\": 336,\n  \"free_minutes\": 420,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-02T10:52+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-12-02T10:00+00:00\",\n      \"task\": \"t004\",\n      \"title\": \"Review the synthetic teammate's change\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-12-02T14:27+00:00\",\n      \"reason\": \"due 2026-12-08; closes promotion gap delivery; impact 5\",\n      \"start\": \"2026-12-02T10:57+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"Ship the synthetic billing export\"\n    }\n  ],\n  \"unplaced\": [\n    \"t003\",\n    \"t002\"\n  ]\n}"
-          },
-          "day/plan-2026-12-03.json": {
-            "sealed": true,
-            "text": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.75,\n  \"day\": \"2026-12-03\",\n  \"focus_minutes\": 384,\n  \"free_minutes\": 480,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": true,\n      \"end\": \"2026-12-03T09:52+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-12-03T09:00+00:00\",\n      \"task\": \"t004\",\n      \"title\": \"Review the synthetic teammate's change\"\n    },\n    {\n      \"carry_over\": true,\n      \"end\": \"2026-12-03T13:27+00:00\",\n      \"reason\": \"due 2026-12-08; closes promotion gap delivery; impact 5\",\n      \"start\": \"2026-12-03T09:57+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"Ship the synthetic billing export\"\n    }\n  ],\n  \"unplaced\": [\n    \"t003\",\n    \"t002\"\n  ]\n}"
-          },
-          "day/pm-shown-2026-12-02.json": {
-            "sealed": true,
-            "text": "{\n  \"raw\": \"Other: next: ship the synthetic billing export, write a design doc for the synthetic cache, and 1 more.\",\n  \"shown\": \"Other: next: ship the synthetic billing export, write a design doc for the synthetic cache, and 1 more.\"\n}"
-          },
-          "day/suggestions.jsonl": {
-            "sealed": true,
-            "text": "{\"at\": \"2026-12-02T10:00+00:00\", \"task\": \"t004\"}\n{\"at\": \"2026-12-03T09:00+00:00\", \"task\": \"t004\"}\n"
-          },
-          "day/watch.json": {
-            "sealed": true,
-            "text": "{\"cpu_history\":[0],\"last_cycle\":{\"added\":0,\"at\":\"2026-12-02T10:00:00\",\"cpu_ms\":0,\"rss_mb\":0.0},\"last_inbox\":\"2:3\",\"reloads\":0,\"state\":\"off\",\"version\":2}"
-          },
-          "day/watch.state.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "day/web.json": {
-            "sealed": false,
-            "text": "{\"pid\": 1, \"port\": 8799}"
-          },
-          "metrics.jsonl": {
-            "sealed": true,
-            "text": "{\"at\": \"2026-12-02T10:00:00+00:00\", \"metric\": \"estimate_ratio\", \"source\": \"agent\", \"task\": \"t006\", \"value\": 1.5}\n{\"at\": \"2026-12-02T10:00:00+00:00\", \"metric\": \"estimate_ratio\", \"source\": \"user\", \"task\": \"t007\", \"value\": 2.0}\n"
-          },
-          "settings.yaml": {
-            "sealed": true,
-            "text": "work_end: '17:00'\n"
-          },
-          "work/.evidence.jsonl.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "work/.memory-sync.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "work/.projects.yaml.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "work/.tasks.yaml.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "work/feed/.lock": {
-            "sealed": false,
-            "text": ""
-          },
-          "work/tasks.yaml": {
-            "sealed": true,
-            "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
-          }
-        },
-        "inputs": {
-          "args": [
-            "rust28l-cli-today",
-            [
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "config",
-                  "set",
-                  "work_end",
-                  "17:00"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                true,
-                [
-                  "work",
-                  "task",
-                  "Ship the synthetic billing export",
-                  "--impact",
-                  "5",
-                  "--hours",
-                  "2",
-                  "--competencies",
-                  "delivery",
-                  "--due",
-                  "2026-12-08"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                true,
-                [
-                  "work",
-                  "task",
-                  "Migrate the synthetic queue",
-                  "--impact",
-                  "4",
-                  "--urgency",
-                  "4",
-                  "--hours",
-                  "3"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "task",
-                  "Write a design doc for the synthetic cache",
-                  "--impact",
-                  "4",
-                  "--urgency",
-                  "2",
-                  "--hours",
-                  "1.5",
-                  "--why",
-                  "the synthetic cache misses",
-                  "--source",
-                  "agent"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "accept",
-                  "<inbox>"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "task",
-                  "Review the synthetic teammate's change",
-                  "--hours",
-                  "0.5",
-                  "--why",
-                  "a synthetic review request",
-                  "--source",
-                  "agent"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "accept",
-                  "<inbox>"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "task",
-                  "Small synthetic fix",
-                  "--why",
-                  "a synthetic lint warning",
-                  "--source",
-                  "agent"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "task",
-                  "Tidy the synthetic notes",
-                  "--hours",
-                  "1",
-                  "--why",
-                  "a synthetic mess",
-                  "--source",
-                  "agent"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "accept",
-                  "<inbox>"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                true,
-                [
-                  "work",
-                  "task",
-                  "Finished synthetic chore",
-                  "--hours",
-                  "1"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "done",
-                  "t006",
-                  "1.5"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "done",
-                  "t007",
-                  "2"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "work",
-                  "focus"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "next"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "watch",
-                  "once"
-                ]
-              ],
-              [
-                "2026-12-02T10:00:00",
-                false,
-                [
-                  "day",
-                  "pm-grade"
-                ]
-              ],
-              [
-                "2026-12-03T09:00:00",
-                false,
-                [
-                  "day",
-                  "next"
-                ]
-              ],
-              [
-                "2026-12-03T09:00:00",
-                false,
-                [
-                  "work",
-                  "focus"
-                ]
-              ]
-            ],
-            [
-              [
-                "day/web.json",
-                "{\"pid\": 1, \"port\": 8799}"
-              ],
-              [
-                "day/notifications.json",
-                "{\"items\": []}"
-              ]
-            ]
-          ],
-          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-        }
-      },
-      "start": "a9f915f9128b352e2319111957ef3167e10ed64698e77311340c930927ab4a2d"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

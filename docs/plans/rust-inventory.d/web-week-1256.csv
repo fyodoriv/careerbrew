@@ -1,2 +1,2 @@
 crates/web/src/plan_views.rs,keep-native,rust-00,Answer the week plan through the day planner
-crates/web/tests/week_view.rs,keep-native,rust-00,Compare the native planner views with live Python
+crates/cbcli/tests/step_week_view.rs,keep-native,rust-00,Compare the native planner views with recorded Python answers

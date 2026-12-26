@@ -200,8 +200,9 @@ fn feedback_destination_matches_the_live_package_and_author() {
     let address = link.captures(&readme).expect("missing repository link");
     let repo = &address[1];
     let owner = repo.split_once('/').unwrap().0;
-    let project: toml::Table = toml::from_str(&text("pyproject.toml")).unwrap();
-    let author = project["project"]["authors"][0]["name"]
+    let project =
+        careerbrew_xtask::project::table(|path| fs::read_to_string(root().join(path)).ok());
+    let author = project["authors"][0]["name"]
         .as_str()
         .unwrap()
         .split_whitespace()
@@ -216,6 +217,9 @@ fn feedback_destination_matches_the_live_package_and_author() {
     );
 
     // Read the package attributes used by callers while Python ships.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let home = tempfile::tempdir().unwrap();
     let (status, stdout, _) = run(
         Command::new(root().join(".venv/bin/python"))
@@ -1189,8 +1193,10 @@ fn work_day_pages_read_the_plan_once() {
     );
 }
 
+/// The recorder uploads changed synthetic answers. `release-program.yml` hands the built program and
+/// its checksum from a read-only build job to the upload job (#2251). Nothing else uploads.
 #[test]
-fn only_manual_step_recording_can_upload() {
+fn only_step_recording_and_the_release_program_can_upload() {
     let workflows = root().join(".github/workflows");
     let uploads = fs::read_dir(&workflows)
         .unwrap()
@@ -1198,7 +1204,33 @@ fn only_manual_step_recording_can_upload() {
         .filter(|p| matches!(p.extension().and_then(|s| s.to_str()), Some("yml" | "yaml")))
         .filter(|p| fs::read_to_string(p).unwrap().contains("upload-artifact"))
         .collect::<BTreeSet<_>>();
-    assert_eq!(uploads, BTreeSet::from([workflows.join("ci.yml")]));
+    assert_eq!(
+        uploads,
+        BTreeSet::from([
+            workflows.join("ci.yml"),
+            workflows.join("release-program.yml")
+        ])
+    );
+
+    let release = fs::read_to_string(workflows.join("release-program.yml")).unwrap();
+    assert_eq!(release.matches("upload-artifact").count(), 1);
+    let docs = yaml_rust2::YamlLoader::load_from_str(&release).unwrap();
+    assert_eq!(docs[0]["on"].as_hash().unwrap().len(), 1);
+    assert!(!docs[0]["on"]["workflow_dispatch"].is_badvalue());
+    let build = &docs[0]["jobs"]["program"];
+    assert_eq!(build["permissions"].as_hash().unwrap().len(), 1);
+    assert_eq!(build["permissions"]["contents"].as_str(), Some("read"));
+    let handover = build["steps"].as_vec().unwrap().last().unwrap();
+    assert!(handover["uses"]
+        .as_str()
+        .unwrap()
+        .starts_with("actions/upload-artifact@"));
+    assert_eq!(handover["with"]["retention-days"].as_i64(), Some(1));
+    let file = "${{ runner.temp }}/program/careerbrew-${{ matrix.target }}.tar.gz";
+    assert_eq!(
+        handover["with"]["path"].as_str(),
+        Some(format!("{file}\n{file}.sha256\n").as_str())
+    );
 
     let ci = fs::read_to_string(workflows.join("ci.yml")).unwrap();
     assert_eq!(ci.matches("upload-artifact").count(), 1);

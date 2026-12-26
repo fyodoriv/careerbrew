@@ -1037,8 +1037,8 @@ fn the_rust_server_runs_with_no_python() {
         assert!(status.contains("502"), "{status}");
         assert!(body.contains("needs Python"), "{body}");
         assert!(body.contains("uv sync"), "{body}");
-        // The refused read also names its ledger row (#2148).
-        assert!(body.contains("may be none of these"), "{body}");
+        // The read names its one cause, not a list of possible ones (#2268).
+        assert!(!body.contains("may be none of these"), "{body}");
         assert!(
             body.contains("The days value is not a whole number"),
             "{body}"

@@ -1,0 +1,120 @@
+{
+  "cases": {
+    "indie_run_warns_about_a_hand_written_session_alias#0": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie-alias-null",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "added\": 0;bets\": 0;event\": \"indie.run\";questions\": 0;sessions\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 44 54f69509f61dae56"
+        ],
+        "stdout": "{\"day\": \"2026-11-20\", \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-10\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}, \"cap\": 3, \"bets\": [], \"measure_bets\": [], \"sessions\": [], \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"questions\": [], \"coverage\": {\"repos\": 0, \"with_next_action\": 0, \"with_task\": 0}, \"added\": [], \"contract\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.\", \"session_start\": {\"model\": \"opus\", \"model_id\": \"claude-opus-5-5\", \"effort\": \"low\", \"warning\": \"indie_session_model 'None' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)\"}, \"flow\": [\"careerbrew peer status --for indie --json: review what /work learned before you start\", \"ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time\", \"for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo\", \"careerbrew indie end: record hours and asks, then read careerbrew indie review --json\"]}\n"
+      },
+      "served": true,
+      "start": "f0e78aa4a472bceceb86b67fa17e0233befd2a8e872f62da19a4bc5e57a50274"
+    },
+    "indie_run_warns_about_a_hand_written_session_alias#1": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie-alias-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "added\": 0;bets\": 0;event\": \"indie.run\";questions\": 0;sessions\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 42 2839d41f5821e557"
+        ],
+        "stdout": "{\"day\": \"2026-11-20\", \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-10\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}, \"cap\": 3, \"bets\": [], \"measure_bets\": [], \"sessions\": [], \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"questions\": [], \"coverage\": {\"repos\": 0, \"with_next_action\": 0, \"with_task\": 0}, \"added\": [], \"contract\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.\", \"session_start\": {\"model\": \"opus\", \"model_id\": \"claude-opus-5-5\", \"effort\": \"low\", \"warning\": \"indie_session_model '' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)\"}, \"flow\": [\"careerbrew peer status --for indie --json: review what /work learned before you start\", \"ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time\", \"for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo\", \"careerbrew indie end: record hours and asks, then read careerbrew indie review --json\"]}\n"
+      },
+      "served": true,
+      "start": "e416b517326eb821e594873afa50d3c0f1f2f1d319a6748f9bb9ef94fdd193e3"
+    },
+    "indie_run_warns_about_a_hand_written_session_alias#2": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie-alias-blank",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "added\": 0;bets\": 0;event\": \"indie.run\";questions\": 0;sessions\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 44 695dd05539cbf5a7"
+        ],
+        "stdout": "{\"day\": \"2026-11-20\", \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-10\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}, \"cap\": 3, \"bets\": [], \"measure_bets\": [], \"sessions\": [], \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"questions\": [], \"coverage\": {\"repos\": 0, \"with_next_action\": 0, \"with_task\": 0}, \"added\": [], \"contract\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.\", \"session_start\": {\"model\": \"opus\", \"model_id\": \"claude-opus-5-5\", \"effort\": \"low\", \"warning\": \"indie_session_model '  ' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)\"}, \"flow\": [\"careerbrew peer status --for indie --json: review what /work learned before you start\", \"ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time\", \"for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo\", \"careerbrew indie end: record hours and asks, then read careerbrew indie review --json\"]}\n"
+      },
+      "served": true,
+      "start": "fbf8147ca3eaf655e0236ac9626be84febff20ab52f1cb666519a0b5aa14d004"
+    },
+    "indie_run_warns_about_a_hand_written_session_alias#3": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie-alias-padded",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "added\": 0;bets\": 0;event\": \"indie.run\";questions\": 0;sessions\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 48 0947b284f3743096"
+        ],
+        "stdout": "{\"day\": \"2026-11-20\", \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-10\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}, \"cap\": 3, \"bets\": [], \"measure_bets\": [], \"sessions\": [], \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"questions\": [], \"coverage\": {\"repos\": 0, \"with_next_action\": 0, \"with_task\": 0}, \"added\": [], \"contract\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.\", \"session_start\": {\"model\": \"opus\", \"model_id\": \"claude-opus-5-5\", \"effort\": \"low\", \"warning\": \"indie_session_model ' opus ' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)\"}, \"flow\": [\"careerbrew peer status --for indie --json: review what /work learned before you start\", \"ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time\", \"for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo\", \"careerbrew indie end: record hours and asks, then read careerbrew indie review --json\"]}\n"
+      },
+      "served": true,
+      "start": "1ae50832f53a2551d00f5736aef8baff285426ff9c172199c4089166a373151c"
+    },
+    "indie_run_warns_about_a_hand_written_session_alias#4": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie-alias-word",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "added\": 0;bets\": 0;event\": \"indie.run\";questions\": 0;sessions\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 44 4c3ad0f138ece96f"
+        ],
+        "stdout": "{\"day\": \"2026-11-20\", \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-10\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}, \"cap\": 3, \"bets\": [], \"measure_bets\": [], \"sessions\": [], \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"questions\": [], \"coverage\": {\"repos\": 0, \"with_next_action\": 0, \"with_task\": 0}, \"added\": [], \"contract\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. You are the session for one bet. Work only in its repo and deliver its next action. An outcome is a merged feat, fix or perf change; a plan is not an outcome.\", \"session_start\": {\"model\": \"opus\", \"model_id\": \"claude-opus-5-5\", \"effort\": \"low\", \"warning\": \"indie_session_model 'None' is not in session_models in config/models.yaml; using opus (fix: careerbrew config set indie_session_model <alias>)\"}, \"flow\": [\"careerbrew peer status --for indie --json: review what /work learned before you start\", \"ask the owner every item in `questions` in one batched ask; a bet with no hypothesis gets no agent time\", \"for each bet in `sessions`: start its agent session with `session_start` (model and effort), careerbrew work session open <bet> --id <id>, title the agent session with its `attention` emoji and the bet (re-title on each state change), then deliver its `next` action in its repo\", \"careerbrew indie end: record hours and asks, then read careerbrew indie review --json\"]}\n"
+      },
+      "served": true,
+      "start": "b2dc11e1a1eceb6dce9236775521e5e7950385f840b501f292a625cbecfe9f5d"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

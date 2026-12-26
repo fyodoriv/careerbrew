@@ -7,7 +7,9 @@ mod oracle;
 mod sealed_day;
 
 use common::{strict, Home, Side};
-use sealed_day::{sealed_texts, tree, QUESTIONS, STAFF_SETTINGS, URL_SOURCES, WORK};
+use sealed_day::{
+    sealed_texts, sealed_texts_but, tree, QUESTIONS, STAFF_SETTINGS, URL_SOURCES, WORK,
+};
 use std::{fs, path::Path};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -351,7 +353,7 @@ fn apply(h: &Home, change: &Change) {
 }
 
 /// The native binary exits 64 and changes nothing: no folder, no file, no
-/// event row and no key.
+/// event row and no key. A refusal that names its cause may log its error.
 fn assert_untouched(h: &Home, args: &[&str], label: &str) {
     common::restore(h);
     let mut before = Vec::new();
@@ -360,6 +362,12 @@ fn assert_untouched(h: &Home, args: &[&str], label: &str) {
     common::assert_refused(h, args, label);
     let mut after = Vec::new();
     tree(&h.data, &mut after);
+    if common::named_refusal(&common::observe(h, args, &Side::Native)) {
+        let logs = h.data.join("logs");
+        for rows in [&mut before, &mut after] {
+            rows.retain(|(name, _)| !Path::new(name).starts_with(&logs));
+        }
+    }
     assert!(before == after, "{label}: {args:?} wrote");
     assert_eq!(
         Path::new(&h.key).exists(),
@@ -391,12 +399,13 @@ fn never_reads(args: &[&str], row: usize) -> bool {
         "inbox" => matches!(row, 0 | 2 | 4 | 5 | 6 | 8),
         // The ticket source, the level, the backup folders and the zone.
         "pm-grade" | "send" => matches!(row, 2 | 4 | 5 | 6),
-        // Only the day plan reads calendars and ticket sources, so `day next`
-        // and `day plan` alone hand over there.
+        // Only the day plan reads calendars, so `day next` and `day plan`
+        // alone hand over there.
         "check" | "update" | "render" | "history" | "question" | "run" => matches!(row, 0 | 2),
         // Another ladder (3) and another level (4) are settings `day next` and
-        // `day plan` accept in a home in daily use (#2142).
-        "next" | "plan" => matches!(row, 3 | 4),
+        // `day plan` accept in a home in daily use (#2142). They look at no
+        // ticket source (2) and no day file (8).
+        "next" | "plan" => matches!(row, 2..=4 | 8),
         _ => false,
     }
 }
@@ -471,6 +480,7 @@ fn unsupported_homes_are_left_alone() {
                     // never opens a file that the key does not open.
                     h.aliases.pop();
                     let key = match changes {
+                        [Change::Cut(_)] if args.contains(&"--date") => format!("cut-{n}-{c}"),
                         [Change::Cut(_)] => format!("cut-{n}-{}", args[1]),
                         _ => format!("key-{n}-{c}"),
                     };
@@ -479,6 +489,18 @@ fn unsupported_homes_are_left_alone() {
                     });
                     let got = oracle::result(&common::observe(&h, args, &Side::Native));
                     assert_eq!(got, want, "row {n}: {args:?}");
+                    // The plan file is sealed: compare its text too.
+                    if let [Change::Cut(cut)] = changes {
+                        if matches!(args[1], "next" | "plan") {
+                            let signed = serde_json::json!([NOW, args, file]);
+                            let want = oracle::answer(&format!("{key}-text"), signed, || {
+                                common::observe(&h, args, &Side::Python);
+                                sealed_texts_but(&h, cut)
+                            });
+                            common::observe(&h, args, &Side::Native);
+                            assert_eq!(sealed_texts_but(&h, cut), want, "row {n}: {args:?}");
+                        }
+                    }
                 } else if args == ["day", "run"] {
                     assert_run_same(&h, args, &format!("run-{n}"));
                 } else {

@@ -64,26 +64,40 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
-    let result = dispatch(name, args, ctx, &terms)?;
+    // What an install's `git` and `npm` printed, already redacted.
+    let mut shown = String::new();
+    let result = dispatch(name, args, ctx, &terms, &mut shown)?;
+    let mut answer = redacted(name, args, result, &terms)?;
+    answer.stdout.insert_str(0, &shown);
+    Some(answer)
+}
+
+fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {
     // A script writes its own output; there is nothing left to redact.
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
     if result.code == 2 {
-        return super::said(result, &terms, super::Said::One);
+        return super::said(result, terms, super::Said::One);
     }
     // Mode prints the path verbatim. The ops commands use print for JSON.
     if name == "ops.mode" || args.flag("json") {
         return Some(result);
     }
-    super::said(result, &terms, super::Said::Lines)
+    super::said(result, terms, super::Said::Lines)
 }
 
-fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn dispatch(
+    name: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    shown: &mut String,
+) -> Option<Outcome> {
     if !same_repo() {
         return None;
     }
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let features = manifest["features"].as_object()?;
     if name == "ops.coverage" {
@@ -248,7 +262,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 let upstream = manifest["upstream"].as_str()?;
                 fs::create_dir_all(&home).ok()?;
                 // From this write onward no exit may send the run to Python.
-                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                if let Err(message) = fetch_checkout(&home, upstream, pin, terms, shown) {
                     return error(&message);
                 }
             }
@@ -262,7 +276,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
-                if let Err(message) = install_dependencies(&home, &data) {
+                if let Err(message) = install_dependencies(&home, &data, terms, shown) {
                     return error(&message);
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
@@ -304,7 +318,7 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const SCAN_KEEP: usize = 14;
 
 /// The watcher's desktop notice.
-type Notify = fn(&str) -> Option<()>;
+type Notify = fn(&Path, &str) -> Option<()>;
 
 /// The scan one watch turn owes: today's date and the runs kept so far.
 struct Due {
@@ -467,7 +481,7 @@ fn record_scan(
     due: Due,
     notify: Notify,
 ) -> Option<()> {
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let home = checkout(
         manifest["tag"].as_str()?,
@@ -530,9 +544,9 @@ fn record_scan(
         ],
     );
     if let Some(said) = scan_notice(added) {
-        let said = careerbrew_policy::outputs::redact(&said, &ctx.say_terms()?);
         // The record is written: a notice that fails is not a failed scan.
-        let _ = notify(&said);
+        // The pop-up path redacts it.
+        let _ = notify(&ctx.root, &said);
     }
     Some(())
 }
@@ -820,17 +834,50 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     }))
 }
 
-fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    let exit = Command::new("npm")
+/// Python puts no limit on an install. A day ends one that hangs.
+const INSTALL_LIMIT: Duration = Duration::from_secs(86_400);
+
+/// The `step` of `career_ops.install`: a terminal run shares this process's
+/// streams; a web run keeps the child's output, redacted as `say` does.
+fn install_step(
+    mut command: Command,
+    what: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let failed = || format!("could not run {what}");
+    let exit = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        let (output, exit) = run_captured(command, INSTALL_LIMIT).ok_or_else(failed)?;
+        let text = String::from_utf8_lossy(&output)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if !text.is_empty() {
+            let text = text.strip_suffix('\n').unwrap_or(&text);
+            shown.push_str(&super::say_text(text, terms));
+        }
+        exit.ok_or_else(|| format!("{what} did not end"))?
+    } else {
+        command.status().map_err(|_| failed())?
+    };
+    if exit.success() {
+        return Ok(());
+    }
+    let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+    Err(format!("{what} failed with exit {code}"))
+}
+
+fn install_dependencies(
+    home: &Path,
+    data: &Path,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut command = Command::new("npm");
+    command
         .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
-        .current_dir(home)
-        .status()
-        .map_err(|_| "could not run npm install")?;
-    if !exit.success() {
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        return Err(format!("npm install failed with exit {code}"));
-    }
+        .current_dir(home);
+    install_step(command, "npm install", terms, shown)?;
     let asks = data.join("data/.community-asks");
     let disable = || -> std::io::Result<()> {
         fs::create_dir_all(&asks)?;
@@ -844,19 +891,17 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 }
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
-fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
-    let step = |what: &str, args: &[&str]| {
-        let exit = Command::new("git")
-            .arg("-C")
-            .arg(home)
-            .args(args)
-            .status()
-            .map_err(|_| format!("could not run {what}"))?;
-        if exit.success() {
-            return Ok(());
-        }
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        Err(format!("{what} failed with exit {code}"))
+fn fetch_checkout(
+    home: &Path,
+    upstream: &str,
+    pin: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut step = |what: &str, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(home).args(args);
+        install_step(command, what, terms, shown)
     };
     if !home.join(".git").exists() {
         step("git init", &["init", "--quiet"])?;
@@ -963,8 +1008,15 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     let package: Value =
         serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
     let mut found = BTreeSet::new();
-    if let Some(scripts) = package["scripts"].as_object() {
-        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    // Python stops, or reads another list, for other shapes.
+    match package.as_object()?.get("scripts") {
+        None | Some(Value::Null) => {}
+        Some(scripts) => found.extend(
+            scripts
+                .as_object()?
+                .keys()
+                .map(|name| format!("script:{name}")),
+        ),
     }
     let modes = checkout.join("modes");
     for name in mode_files(&modes)? {
@@ -998,6 +1050,51 @@ fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
     Some(found.into_iter().collect())
 }
 
+/// `Path(dir).expanduser()`: `Path` drops `./` first, `~name` is that
+/// account's home, and `~` without HOME is this account's. None for an
+/// unknown account, where Python fails.
+fn checkout_dir(dir: &str, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let home = match home {
+        Some(home) => PathBuf::from(home),
+        None => careerbrew_vault::keyfile::current_user()?.1,
+    };
+    careerbrew_vault::keyfile::expand_user(&super::pathlib_str(dir), &home).ok()
+}
+
+/// `--write-lock`: the pinned feature list, replaced in one step. A write
+/// that fails changes nothing, so Python can answer it.
+fn write_lock(config: &Path, features: &[String]) -> Option<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let lock = config.join("career-ops-features.txt");
+    // As Python's `write_text`: through a link, keeping the mode.
+    let (target, mode) = match fs::canonicalize(&lock) {
+        Ok(target) => {
+            let mode = fs::metadata(&target).ok()?.permissions();
+            (target, Some(mode))
+        }
+        Err(_) if fs::symlink_metadata(&lock).is_err() => (lock, None),
+        // A link to no file: Python creates the file it names.
+        Err(_) => return None,
+    };
+    // Python stops on a lock it may not write, and a rename would replace it.
+    if mode.as_ref().is_some_and(|mode| mode.mode() & 0o200 == 0) {
+        return None;
+    }
+    let new = target.with_file_name(format!(".career-ops-features.{}", std::process::id()));
+    let text = format!(
+        "# Features of the pinned career-ops release (careerbrew ops coverage --checkout <dir> --write-lock).\n{}\n",
+        features.join("\n")
+    );
+    let done = fs::write(&new, text)
+        .and_then(|()| mode.map_or(Ok(()), |mode| fs::set_permissions(&new, mode)))
+        .and_then(|()| fs::rename(&new, &target));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return None;
+    }
+    Some(())
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
@@ -1006,11 +1103,12 @@ fn coverage(
     // As Python: an empty value is no checkout, and `~` is expanded.
     let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
     let listed: Vec<String> = match checkout {
-        // Writing the lock from a checkout still belongs to Python.
-        Some(_) if args.flag("write_lock") => return None,
         Some(dir) => {
-            let dir = crate::events::expand_user(dir, std::env::var("HOME").ok())?;
-            upstream_features(Path::new(&dir))?
+            let found = upstream_features(&checkout_dir(dir, std::env::var_os("HOME"))?)?;
+            if args.flag("write_lock") {
+                write_lock(config, &found)?;
+            }
+            found
         }
         None if args.flag("write_lock") => {
             return Some(out("error: --write-lock needs --checkout\n".into(), 2))
@@ -1094,8 +1192,10 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let vault = Context::from_env().ok()?;
-    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Some(Ok(data)) => data,
+    // Only a run with no company shows a file with lone surrogates: a fetch
+    // would rewrite it, so `fetch` hands that run over before any request.
+    let (data, stood_in) = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => (data, false),
         Some(Err(answer)) => return Some(answer),
         // A request has left the machine: this answer is never Python's.
         None if fetched => {
@@ -1104,27 +1204,43 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 1,
             ))
         }
-        None => return None,
+        None => (super::rust19levels::python_bands(&vault, ctx)?, true),
     };
-    Some(match show_bands(data, &wanted, json_out, terms) {
-        Some(text) => out(text, 0),
+    Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
+        Some(Ok(text)) => out(text, 0),
+        // Python says why after the lines before the one it cannot encode.
+        Some(Err((text, error))) => {
+            let class = "unicodeencodeerror";
+            let mut stop = super::rust14::cli_error(ctx, "jobs.levels", class, &error);
+            stop.stdout.insert_str(0, &text);
+            stop
+        }
         None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
     })
 }
 
-/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that stops Python too.
-fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
+/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands, or
+/// what it printed and the error of a line it cannot encode. None for a row
+/// that stops Python too.
+fn show_bands(
+    data: Canon,
+    wanted: &[Canon],
+    json_out: bool,
+    stood_in: bool,
+    terms: &[String],
+) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
-        return Some(super::say_text(
-            &json_write(&Canon::Map(pairs)).ok()?,
-            terms,
-        ));
+        let json = json_write(&Canon::Map(pairs)).ok()?;
+        let json = match stood_in {
+            true => super::rust19levels::with_surrogates(json),
+            false => json,
+        };
+        return Some(Ok(super::say_text(&json, terms)));
     }
     let str_of = super::rust19levels::py_str;
     let mut rows: Vec<(String, Canon)> = pairs
@@ -1135,15 +1251,28 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
-    let mut say = |row: &str| text.push_str(&super::say_text(row, terms));
-    say(&format!(
+    let mut failed = None;
+    // False at the line Python cannot print: it reads nothing after that one.
+    let mut say = |row: &str| {
+        let row = super::say_text(row, terms);
+        if stood_in {
+            failed = super::rust19levels::print_error(&row);
+        }
+        if failed.is_none() {
+            text.push_str(&row);
+        }
+        failed.is_none()
+    };
+    let header = say(&format!(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    for (key, row) in rows {
+    'rows: for (key, row) in rows.into_iter().take_while(|_| header) {
         let word =
             |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
-        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        if !say(&format!("{key} ({}, {})", word("location"), word("family"))) {
+            break;
+        }
         // `band.get("levels") or []`: a text or a map that holds something
         // gives keys or letters, which have no `get`.
         let levels = match from_canon_field(&row, "levels") {
@@ -1175,13 +1304,18 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
                 Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
-            say(&format!(
+            if !say(&format!(
                 "{}: {pay} USD a year (median total pay)",
                 label.trim_end()
-            ));
+            )) {
+                break 'rows;
+            }
         }
     }
-    Some(text)
+    Some(match failed {
+        Some(error) => Err((text, error)),
+        None => Ok(text),
+    })
 }
 
 fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
@@ -1211,6 +1345,21 @@ fn dollars(number: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_checkout_path_expands_as_python_expands_it() {
+        let (name, own) = careerbrew_vault::keyfile::current_user().unwrap();
+        let named = format!("~{name}/x");
+        for (dir, home, want) in [
+            ("./~/x", Some("/h"), PathBuf::from("/h/x")),
+            ("~/x", None, own.join("x")),
+            (named.as_str(), Some("/h"), own.join("x")),
+            ("plain/x", Some("/h"), PathBuf::from("plain/x")),
+        ] {
+            let got = super::checkout_dir(dir, home.map(Into::into));
+            assert_eq!(got, Some(want), "{dir}");
+        }
+    }
+
     #[test]
     fn the_scan_notice_says_what_python_says() {
         // What `watch._daily_scan` notified, recorded from Python by
@@ -1260,6 +1409,73 @@ mod tests {
             !alive
         });
         assert!(gone, "the script's own child outlived the stopped run");
+    }
+
+    #[test]
+    fn the_lock_is_written_as_python_writes_it() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        // The committed lock is Python's own output, so a checkout with
+        // exactly its features must write the same bytes.
+        // Read when run: an embedded file would be a build input.
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let committed = std::fs::read_to_string(shipped.join("career-ops-features.txt")).unwrap();
+        let checkout = tempfile::tempdir().unwrap();
+        let modes = checkout.path().join("modes");
+        std::fs::create_dir_all(&modes).unwrap();
+        let mut scripts = serde_json::Map::new();
+        for line in committed.lines().skip(1) {
+            let file = match line.split_once(':').unwrap() {
+                ("script", name) => {
+                    scripts.insert(name.to_owned(), "node x.mjs".into());
+                    continue;
+                }
+                ("lang", name) => format!("{name}/x.md"),
+                ("mode", "onboarding") => "_onboarding.md".to_owned(),
+                (_, name) => format!("{name}.md"),
+            };
+            let file = modes.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "x\n").unwrap();
+        }
+        let package = serde_json::json!({ "scripts": scripts }).to_string();
+        std::fs::write(checkout.path().join("package.json"), package).unwrap();
+
+        let config = tempfile::tempdir().unwrap();
+        let lock = config.path().join("career-ops-features.txt");
+        let registry = crate::registry::Registry::load().unwrap();
+        let dir = checkout.path().display().to_string();
+        let words = ["--checkout".to_owned(), dir, "--write-lock".to_owned()];
+        let args = crate::args::parse(&registry, "ops.coverage", &words).unwrap();
+        let write = || coverage(&args, config.path(), &serde_json::Map::new()).is_some();
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        let chmod = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+
+        assert!(write());
+        assert_eq!(read(&lock), committed);
+
+        // A link stays a link, and the file it names keeps its mode.
+        let real = config.path().join("real.txt");
+        std::fs::rename(&lock, &real).unwrap();
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o640);
+        symlink(&real, &lock).unwrap();
+        assert!(write());
+        assert!(std::fs::symlink_metadata(&lock).unwrap().is_symlink());
+        assert_eq!(read(&real), committed);
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+
+        // A read-only lock and a link to no file go to Python.
+        std::fs::write(&real, "old\n").unwrap();
+        chmod(&real, 0o400);
+        assert!(!write());
+        assert_eq!(read(&real), "old\n");
+        chmod(&real, 0o640);
+        std::fs::remove_file(&real).unwrap();
+        assert!(!write());
+        assert!(!real.exists());
     }
 
     #[test]
@@ -1319,7 +1535,7 @@ mod tests {
             assert_eq!(said, super::scan_notice(Some(3)).unwrap());
             return;
         };
-        fn say(text: &str) -> Option<()> {
+        fn say(_: &std::path::Path, text: &str) -> Option<()> {
             let dir = std::env::var_os("NOTICE_TEST_HOME")?;
             std::fs::write(std::path::Path::new(&dir).join("said"), text).ok()
         }

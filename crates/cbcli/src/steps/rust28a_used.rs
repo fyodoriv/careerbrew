@@ -6,6 +6,7 @@
 //! None before the first write on every home the work turn or the day log
 //! refuses.
 
+use super::watch_loop::daily_record;
 use super::{
     begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
     watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
@@ -70,6 +71,7 @@ pub(super) fn start(
             || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
             || results_file(rel)
+            || daily_record(root, rel)
     };
     // Python also counts the promises a project of that kind holds.
     stale(root)?;
@@ -88,8 +90,13 @@ pub(super) fn start(
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
         return None;
     }
-    let (_, now) = crate::steps::rust16::inbox_now(root)?;
-    inbox::open_items(&store, root, now).ok()?;
+    // The read leaves the clock as the cycle's steps find it: a pin it sets
+    // has a form the research step refuses.
+    let now = crate::steps::rust16::keeping_clock(|| {
+        let (_, now) = crate::steps::rust16::inbox_now(root)?;
+        inbox::open_items(&store, root, now).ok()?;
+        Some(now)
+    })?;
     let stamp = stamp(ready)?;
 
     let (mut done, watch_at) = opening_steps(ready);
@@ -111,6 +118,7 @@ pub(super) fn start(
         blockers: Vec::new(),
         next: Vec::new(),
         terms,
+        today: (String::new(), 0),
     };
     let link = match begin(ctx, vault, &store, ready, &mut run, watch_at) {
         Ok(link) => link,
@@ -124,6 +132,11 @@ pub(super) fn start(
         for item in run.done.iter_mut().filter(|item| item.id == "refresh") {
             item.evidence = format!("{} new item(s)", stats.added);
         }
+    }
+    // The research step is over: the log and the lists read the start's clock,
+    // not the machine's.
+    if crate::steps::rust16::inbox_now(root).is_none() {
+        return crash(ctx, "inbox");
     }
     let Some(day) = crate::steps::rust28c::wall_now(ctx)
         .and_then(|wall| crate::steps::rust28c::daylog::save_for_start(ctx, wall, &extra))
@@ -232,6 +245,7 @@ fn fill(
         day.blockers, day.risks
     );
     run.done.push(log_item);
+    run.today = (tomorrow.clone(), day.blockers);
     run.blockers = day
         .overdue
         .iter()

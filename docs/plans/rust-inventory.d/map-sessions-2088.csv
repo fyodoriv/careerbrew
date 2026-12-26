@@ -1,0 +1,3 @@
+crates/cbcli/tests/step_map_sessions.rs,keep-native,rust-00,Unit test map proofs about sessions notices and questions (#2088)
+crates/cbcli/tests/step_map_notify.rs,keep-native,rust-00,Unit test map proofs about notifications (#2088)
+crates/cbcli/tests/step_map_prior_session.rs,keep-native,rust-00,Unit test map proofs about prior-day session handoffs (#2088)

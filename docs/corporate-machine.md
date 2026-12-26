@@ -62,6 +62,12 @@ cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop 
 
 `scripts/install-launcher.sh` writes the `careerbrew` command to `~/.local/bin`; add that folder to your PATH.
 
+The installer downloads a released program here only after you say so. The program is not signed; its SHA-256 catches a broken download, not a changed release. To allow it on a machine without Rust, type this once:
+
+```bash
+git -C ~/apps/careerbrew config careerbrew.allowDownload true
+```
+
 No Rust yet? The install still finishes. Add Rust later and type this once:
 
 ```bash

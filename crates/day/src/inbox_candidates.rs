@@ -237,11 +237,11 @@ pub fn source_item(name: &str, found: &Value) -> R<Item> {
     )
 }
 
-/// `signals.feed_rule_proposals` for a feed with no owner rule: the owner's
-/// marks and the dismissed notices of asks count.
-pub fn feed_rules(feed: &[Value], notices: &[Value]) -> R<Vec<Item>> {
+/// `signals.feed_rule_proposals`: the owner's marks and the dismissed notices
+/// of asks count. A place an owner rule already covers is not proposed.
+pub fn feed_rules(feed: &[Value], notices: &[Value], rules: &[Value]) -> R<Vec<Item>> {
     readable(feed, notices)?;
-    careerbrew_feed::feed::rule_proposals(feed, notices, &[])
+    careerbrew_feed::feed::rule_proposals(feed, notices, rules)
         .iter()
         .map(crate::inbox::feed_rule_item)
         .collect()

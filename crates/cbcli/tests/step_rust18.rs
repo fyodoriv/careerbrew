@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control};
+use oracle::{assert_same, compare_live, control, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -310,6 +310,28 @@ fn import_args(home: &Home, name: &str) -> Vec<String> {
 fn same_owned(home: &Home, args: &[String], label: &str) {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     same(home, &args, label);
+}
+
+/// A merge key without an anchor is the map written out (#2381). Native only:
+/// the reader's table holds PyYAML's answer for this form.
+#[test]
+fn ladder_import_reads_an_inline_merge_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "import-merge",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "import/merge.yaml",
+                "<<: {id: merged-ladder}\nlevels: [one]\ncompetencies:\n  - {id: a, name: A, weight: 1, signals: {}, expect: {one: 1}}\n",
+            ),
+        ],
+    });
+    let words = import_args(&home, "merge.yaml");
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let seen = observe(&home, &words, &Side::Native);
+    assert_eq!(seen.stdout, "imported ladder merged-ladder\n");
 }
 
 #[test]
@@ -1614,4 +1636,135 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     );
     // Weight 2 divided by default effort 2, with a 1.5 goal boost.
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
+}
+
+/// A note on `/dev/stdin` that native refuses reaches Python as `-` with every
+/// byte. Python would read nothing from a shared, spent offset (#2529).
+#[test]
+fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
+    use std::io::{Read, Seek, Write};
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("work")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    std::fs::write(data.join("work/standup.json"), r#"{"rows":[]}"#).unwrap();
+    let note = dir.path().join("note.json");
+    // Stands for Python: it shows the arguments and what it can still read.
+    // The replay guard rejects a program named `python`, hence this name.
+    let python = dir.path().join("stand-in");
+    std::fs::write(&python, "#!/bin/sh\nprintf '%s\\n' \"$@\"\ncat\n").unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |args: &[&str], stdin: std::process::Stdio| {
+        std::process::Command::new(BIN)
+            .args(["work", "standup"])
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_NATIVE_PYTHON", &python)
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(stdin)
+            .output()
+            .unwrap()
+    };
+    for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
+        std::fs::write(&note, bytes).unwrap();
+        for path in ["/dev/stdin", "/dev/fd/0"] {
+            let file = std::fs::File::open(&note).unwrap();
+            let output = run(&["--extra", path], file.into());
+            let mut expected = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
+            expected.extend_from_slice(bytes);
+            assert_eq!(
+                output.stdout,
+                expected,
+                "{path}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+    // Native hands over before any read: a pipe named by a path, and two names
+    // for one redirected file.
+    // A valid and a refused note: reading the pipe would serve the first and
+    // hand the second to the stand-in, and neither exits 64.
+    for bytes in [&b"[]\n"[..], &b"{\"not\": \"a list\"}\n"[..]] {
+        let (mut reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(bytes).unwrap();
+        drop(writer);
+        let output = run(
+            &["--extra", "/dev/stdin"],
+            reader.try_clone().unwrap().into(),
+        );
+        assert_eq!(output.status.code(), Some(64), "{output:?}");
+        let mut left = Vec::new();
+        reader.read_to_end(&mut left).unwrap();
+        assert_eq!(left, bytes);
+    }
+    std::fs::write(&note, "[]\n").unwrap();
+    let mut file = std::fs::File::open(&note).unwrap();
+    let output = run(
+        &["--talk", "/dev/stdin", "--extra", "/dev/stdin"],
+        file.try_clone().unwrap().into(),
+    );
+    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    assert_eq!(file.stream_position().unwrap(), 0);
+}
+
+/// An empty title, a taken or empty label and a group that matches nothing are
+/// Python's refusals, so nothing is saved (#2492).
+#[test]
+fn standup_rows_that_python_refuses_save_nothing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-bad-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("title.json", r#"{"rows":[{"title":" "}]}"#),
+            (
+                "taken.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]},{"label":"tools","repos":["b"]}]}"#,
+            ),
+            (
+                "reserved.json",
+                r#"{"rows":[],"groups":[{"label":"OTHER work","repos":["a"]}]}"#,
+            ),
+            (
+                "unnamed.json",
+                r#"{"rows":[],"groups":[{"label":" ","repos":["a"]}]}"#,
+            ),
+            (
+                "matchless.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":[" "]}]}"#,
+            ),
+            (
+                "valid.json",
+                r#"{"rows":[],"groups":[{"label":"Tools","repos":["a"]}]}"#,
+            ),
+        ],
+    });
+    let file = |name: &str| home.data.join(name).display().to_string();
+    for name in [
+        "title.json",
+        "taken.json",
+        "reserved.json",
+        "unnamed.json",
+        "matchless.json",
+    ] {
+        let path = file(name);
+        require_refusal(&home, &["work", "standup", "--rows", &path], name);
+        assert!(!home.data.join("work/standup.json").exists(), "{name}");
+    }
+    // A valid group is saved, so the refusals above are about the bad part.
+    let path = file("valid.json");
+    same(
+        &home,
+        &["work", "standup", "--rows", &path],
+        "work.standup one valid group",
+    );
 }

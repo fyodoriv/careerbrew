@@ -149,6 +149,29 @@ fn a_plan_without_a_calendar_says_it_is_not_connected() {
     assert_eq!(plan["meetings"], json!([]), "{plan}");
 }
 
+/// The plan and the log of the day before do not stop the next one.
+#[test]
+fn a_home_with_no_task_list_plans_its_second_day() {
+    let mut day = Day::new("day-plan-second-day");
+    day.stamp("2026-10-16T09:00");
+    day.run(&["day", "plan"]);
+    day.run(&["day", "log"]);
+    day.clock("09:00");
+    let line = "plan for 2026-10-19: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n";
+    for _ in 0..2 {
+        assert_eq!(day.run(&["day", "plan"]), line);
+        assert_eq!(day.run(&["day", "next"]), nothing_fits(510));
+        // The second round meets a log of today.
+        day.run(&["day", "log"]);
+    }
+    let saved = std::fs::read_to_string(day.home.data.join("day/plan-2026-10-19.json")).unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        (&saved["schedule"], &saved["unplaced"]),
+        (&json!([]), &json!([]))
+    );
+}
+
 #[test]
 fn only_today_is_planned_from_now() {
     let mut day = Day::new("day-remaining");
@@ -465,4 +488,33 @@ fn a_meeting_the_end_of_day_a_task_and_shipped_work_come_before_an_ask() {
         let said = day.run(&["day", "next"]);
         assert!(said.starts_with(want), "{time} {setup}: {said}");
     }
+}
+
+/// An open prep gate comes before an ask that would fit.
+#[test]
+fn an_open_prep_gate_is_the_next_step_before_an_ask() {
+    let mut ask = row("priority-ask", "dm");
+    ask["at"] = "2026-10-19T08:00:00-04:00".into();
+    let mut day = feed("day-gate", &[ask]);
+    day.stamp("2026-11-03T09:00");
+    day.run(&[
+        "work",
+        "project",
+        "add",
+        "demo",
+        "--kind",
+        "prep",
+        "--event-on",
+        // On the event day a gate needs the start time.
+        "2026-11-03T16:00",
+    ]);
+    let said = day.run(&["day", "next"]);
+    assert!(
+        said.starts_with("next: Close this prep gate now ("),
+        "{said}"
+    );
+    assert!(!said.contains("ask"), "{said}");
+    let saved = day.home.data.join("day/plan-2026-11-03.json");
+    let plan: Value = serde_json::from_str(&std::fs::read_to_string(saved).unwrap()).unwrap();
+    assert_eq!(plan["schedule"][0]["task"], "gate:demo:tool", "{plan}");
 }

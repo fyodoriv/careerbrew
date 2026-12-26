@@ -1,9 +1,6 @@
-//! Saved inputs of `work focus`, `day pm-grade` and `day send` that Python
-//! stops on, or reads another way (#2121). A command that meets one hands
-//! over before its first write.
-//!
-//! Only the shape of a record is checked here. A file that cannot be read or
-//! parsed stays with the code that reads it, which has its own answer.
+//! Saved inputs that stop Python in `work focus`, `day pm-grade`, `day send`
+//! and the day commands. A command that meets one names the file and writes
+//! nothing (#2121, #2073).
 
 use careerbrew_day::loader::DayPlan;
 use careerbrew_vault::canon::Canon;
@@ -13,16 +10,135 @@ use std::path::Path;
 
 use crate::steps::rust14::{get, read_yaml};
 
-/// Every saved input has a shape both sides read alike. Only `work.focus`
-/// reads today's saved plan, so only its `today` is given.
-pub(super) fn readable(store: &Store<'_>, root: &Path, today: Option<&str>) -> bool {
-    plain_files(root)
-        && goals(root)
-        && calendars(root)
-        && projects(root)
-        && tasks(root)
-        && evidence(store, root)
-        && today.is_none_or(|today| todays_plan(store, root, today))
+/// The command that meets the saved files: Python reads other ones in each.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Page {
+    Focus,
+    Grade,
+    Send,
+}
+
+/// A saved record that these commands do not serve.
+pub(super) enum Unread {
+    /// Python stops on it: the path under the data folder and Python's code.
+    Stop(String, i32),
+    /// Python may or may not read it: it runs the command.
+    Python,
+}
+
+/// The first saved record that `work focus`, `day pm-grade` or `day send` do
+/// not serve. A named stop is only for a record that Python stops on each time.
+/// A file that cannot be read or parsed stays with the code that reads it,
+/// which has its own answer.
+pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) -> Option<Unread> {
+    let stop = |rel: &str| Some(Unread::Stop(rel.to_owned(), 1));
+    // Python opens these as files and stops on a folder in their place.
+    let record = match page {
+        Page::Focus => format!("day/plan-{today}.json"),
+        Page::Grade | Page::Send => format!("day/work-{today}.json"),
+    };
+    for rel in ["work/tasks.yaml", "metrics.jsonl", &record] {
+        if root.join(rel).is_dir() {
+            // Focus reads today's plan only at some times of the day.
+            if page == Page::Focus && rel == record {
+                return Some(Unread::Python);
+            }
+            return stop(rel);
+        }
+    }
+    // Focus reads the projects first, so their code wins.
+    if let Some(code) =
+        read_yaml(root, "work/projects.yaml").and_then(|file| projects_stop(&file, page))
+    {
+        return Some(Unread::Stop("work/projects.yaml".into(), code));
+    }
+    // Python reads the notes and `long_term` only to rate a ladder it has.
+    let rated = ladder_known(root);
+    let goal = |goal: &Canon| matches!(goal, Canon::Map(_));
+    if rated
+        && read_yaml(root, "goals.yaml")
+            .is_some_and(|goals| !when_present(&goals, "long_term", |value| items_are(value, goal)))
+    {
+        return stop("goals.yaml");
+    }
+    if let Some(file) = read_yaml(root, "day/calendars.yaml") {
+        if owner_stops(&file) {
+            return stop("day/calendars.yaml");
+        }
+        // Python fetches a calendar address before it reads the owner.
+        if remote_owner(&file) {
+            return Some(Unread::Python);
+        }
+    }
+    if let Some(file) = read_yaml(root, "work/tasks.yaml") {
+        if let Some(Canon::List(tasks)) = get(&file, "tasks") {
+            if !tasks.iter().all(links_read) {
+                return stop("work/tasks.yaml");
+            }
+            // Focus reads the links of a closed task too.
+            if !tasks.iter().all(links_are_text) {
+                return Some(Unread::Python);
+            }
+        }
+    }
+    let notes = "work/evidence.jsonl";
+    if rated && store.read_jsonl(&root.join(notes), false).is_ok() && !evidence_reads(store, root) {
+        return stop(notes);
+    }
+    if page == Page::Focus {
+        let rel = format!("day/plan-{today}.json");
+        return store
+            .read_json(&root.join(rel), Canon::Null, false)
+            .is_ok_and(|plan| !plan_reads(&plan))
+            .then_some(Unread::Python);
+    }
+    // The update takes `.get` on every row of the edit history (#2217).
+    let edits = careerbrew_day::pm_learn::HISTORY;
+    let rows = store.read_jsonl(&root.join(edits), false);
+    if rows.is_ok_and(|rows| !rows.iter().all(goal)) {
+        return stop(edits);
+    }
+    None
+}
+
+/// An open project has sources Python can walk: a list, or an empty text or
+/// mapping. The update also takes `.get` on a promise.
+fn projects_stop(file: &Canon, page: Page) -> Option<i32> {
+    let Some(Canon::Map(projects)) = get(file, "projects") else {
+        return None;
+    };
+    projects.iter().find_map(|(_, project)| {
+        if !matches!(project, Canon::Map(_)) {
+            return Some(1);
+        }
+        if page != Page::Focus
+            && get(project, "promise")
+                .is_some_and(|promise| !falsy(promise) && !matches!(promise, Canon::Map(_)))
+        {
+            return Some(1);
+        }
+        if get(project, "archived_at").is_some_and(|at| !falsy(at)) {
+            return None;
+        }
+        match get(project, "sources") {
+            // Python takes `sources` by its key.
+            None => Some(2),
+            Some(Canon::List(_)) => None,
+            Some(other) => (!items_are(other, |_| false)).then_some(1),
+        }
+    })
+}
+
+/// The focus page can read today's saved plan: no steps, or a title on each
+/// study and gate step.
+fn plan_reads(plan: &Canon) -> bool {
+    get(plan, "schedule").is_none_or(|schedule| {
+        items_are(schedule, |step| {
+            !matches!(get(step, "task"), Some(Canon::Str(task))
+                if task.starts_with("goal:") || task.starts_with("gate:"))
+                || get(step, "title").is_some()
+        })
+    })
 }
 
 fn is_text(value: &Canon) -> bool {
@@ -46,125 +162,11 @@ fn when_present(map: &Canon, key: &str, test: impl Fn(&Canon) -> bool) -> bool {
     get(map, key).is_none_or(test)
 }
 
-/// `test` holds for every item of a list; anything but a list fails.
-fn each(value: &Canon, test: impl Fn(&Canon) -> bool) -> bool {
-    matches!(value, Canon::List(items) if items.iter().all(test))
-}
-
-/// Python opens these as files and stops on a folder in their place.
-fn plain_files(root: &Path) -> bool {
-    let named = ["work/tasks.yaml", "metrics.jsonl"];
-    if named.iter().any(|rel| root.join(rel).is_dir()) {
-        return false;
-    }
-    let Ok(days) = std::fs::read_dir(root.join("day")) else {
-        return true;
-    };
-    days.flatten().all(|entry| {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let record =
-            name.ends_with(".json") && (name.starts_with("plan-") || name.starts_with("work-"));
-        !(record && entry.path().is_dir())
-    })
-}
-
-/// `long_term` is a list.
-fn goals(root: &Path) -> bool {
-    let Some(goals) = read_yaml(root, "goals.yaml") else {
-        return true;
-    };
-    when_present(&goals, "long_term", |value| matches!(value, Canon::List(_)))
-}
-
-/// A calendar's owner is empty, one address or a list of them.
-fn calendars(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "day/calendars.yaml") else {
-        return true;
-    };
-    when_present(&file, "calendars", |list| {
-        !matches!(list, Canon::List(_))
-            || each(list, |calendar| {
-                when_present(calendar, "me", |me| {
-                    falsy(me) || is_text(me) || each(me, is_text)
-                })
-            })
-    })
-}
-
-/// Each open project has a list of sources, and a promise is empty or a
-/// mapping. Python does not read the sources of an archived project.
-fn projects(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "work/projects.yaml") else {
-        return true;
-    };
-    let Some(Canon::Map(projects)) = get(&file, "projects") else {
-        return true;
-    };
-    projects.iter().all(|(_, project)| {
-        let archived = get(project, "archived_at").is_some_and(|at| !falsy(at));
-        get(project, "sources").map_or(archived, |sources| matches!(sources, Canon::List(_)))
-            && when_present(project, "promise", |promise| {
-                falsy(promise) || matches!(promise, Canon::Map(_))
-            })
-    })
-}
-
-/// A task's links are empty, or a list of texts and mappings.
-fn tasks(root: &Path) -> bool {
-    let Some(file) = read_yaml(root, "work/tasks.yaml") else {
-        return true;
-    };
-    let Some(Canon::List(tasks)) = get(&file, "tasks") else {
-        return true;
-    };
-    tasks.iter().all(|task| {
-        when_present(task, "links", |links| {
-            matches!(links, Canon::Null)
-                || each(links, |link| matches!(link, Canon::Str(_) | Canon::Map(_)))
-        })
-    })
-}
-
-/// A note's time is text that is not a time without an offset, its title is
-/// text and its tags are words. A note that counts for a competency stops
-/// Python when its time is null or a date only.
-fn evidence(store: &Store<'_>, root: &Path) -> bool {
-    let Ok(rows) = store.read_jsonl(&root.join("work/evidence.jsonl"), false) else {
-        return true;
-    };
-    rows.iter().all(|row| {
-        when_present(
-            row,
-            "at",
-            |at| matches!(at, Canon::Str(text) if !without_offset(text)),
-        ) && when_present(row, "title", is_text)
-            && when_present(row, "tags", |tags| each(tags, is_text))
-    })
-}
-
 /// Python cannot subtract such a time from the clock. Text that is no time
 /// at all counts as now.
 fn without_offset(text: &str) -> bool {
     let text = text.replace('Z', "+00:00");
     matches!(careerbrew_career::when::parse(&text), Ok((_, None)))
-}
-
-/// Every study and gate step of today's saved plan has a title. A task's
-/// title comes from the task list, and of an older plan Python reads only the
-/// task ids.
-fn todays_plan(store: &Store<'_>, root: &Path, today: &str) -> bool {
-    let path = root.join(format!("day/plan-{today}.json"));
-    let Ok(plan) = store.read_json(&path, Canon::Null, false) else {
-        return true;
-    };
-    when_present(&plan, "schedule", |steps| {
-        each(steps, |step| {
-            let own_title = matches!(get(step, "task"), Some(Canon::Str(task))
-                if task.starts_with("goal:") || task.starts_with("gate:"));
-            !own_title || get(step, "title").is_some_and(is_text)
-        })
-    })
 }
 
 /// A day command and the saved files that Python stops on there (#1995).
@@ -236,14 +238,17 @@ fn mapping(store: &Store<'_>, root: &Path, rel: &str, test: impl Fn(&Canon) -> b
 fn links_read(task: &Canon) -> bool {
     let open = get(task, "status")
         .is_none_or(|status| matches!(status, Canon::Str(text) if text == "open"));
-    !open
-        || get(task, "links").is_none_or(|links| match links {
-            Canon::Str(_) | Canon::Map(_) => true,
-            Canon::List(links) => links
-                .iter()
-                .all(|link| matches!(link, Canon::Str(_) | Canon::Map(_))),
-            other => falsy(other),
-        })
+    !open || links_are_text(task)
+}
+
+fn links_are_text(task: &Canon) -> bool {
+    get(task, "links").is_none_or(|links| match links {
+        Canon::Str(_) | Canon::Map(_) => true,
+        Canon::List(links) => links
+            .iter()
+            .all(|link| matches!(link, Canon::Str(_) | Canon::Map(_))),
+        other => falsy(other),
+    })
 }
 
 /// The first saved file that Python stops on in `command`, as a path under
@@ -321,7 +326,7 @@ pub(in crate::steps) fn python_stops_on(
     let calendars = "day/calendars.yaml";
     // Python's `day end` of an ended day reads no calendar.
     let ended = command == DayCommand::End && day_ended(store, root, day);
-    if matches!(command, DayCommand::Log | DayCommand::End)
+    if command != DayCommand::NextAfterHours
         && !ended
         && saved(store, root, calendars)
             .flatten()
@@ -358,11 +363,6 @@ fn owner_stops(file: &Canon) -> bool {
         Some(Canon::Str(text)) => Some(text.clone()),
         _ => None,
     };
-    let number = |me: &Canon| match me {
-        Canon::Int(_) | Canon::Bool(true) => !falsy(me),
-        Canon::Float(number) => *number != 0.0,
-        _ => false,
-    };
     let readable = |path: String| {
         let path = match (path.strip_prefix("~/"), std::env::var("HOME")) {
             (Some(rest), Ok(home)) => Path::new(&home).join(rest),
@@ -373,8 +373,24 @@ fn owner_stops(file: &Canon) -> bool {
     };
     matches!(get(file, "calendars"), Some(Canon::List(rows)) if rows.iter().any(|row| {
         text(row, "kind").as_deref() == Some("ics")
-            && get(row, "me").is_some_and(number)
+            && get(row, "me").is_some_and(is_number)
             && text(row, "path").is_some_and(readable)
+    }))
+}
+
+/// An `me` that Python cannot walk.
+fn is_number(me: &Canon) -> bool {
+    match me {
+        Canon::Int(_) | Canon::Bool(true) => !falsy(me),
+        Canon::Float(number) => *number != 0.0,
+        _ => false,
+    }
+}
+
+/// A calendar with an address and such an `me`.
+fn remote_owner(file: &Canon) -> bool {
+    matches!(get(file, "calendars"), Some(Canon::List(rows)) if rows.iter().any(|row| {
+        get(row, "url").is_some_and(|url| !falsy(url)) && get(row, "me").is_some_and(is_number)
     }))
 }
 

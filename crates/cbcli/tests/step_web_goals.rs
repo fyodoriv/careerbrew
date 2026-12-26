@@ -419,8 +419,20 @@ fn goal_saves_match_the_python_handler() {
     forwards(&filled, &[UP_KNOWN_COMPANY]);
     std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
 
+    // A job-hunt goal on a work machine gets Python's refusal, and no write.
+    for request in [UP_SEARCH, UP_INTERVIEW] {
+        restore(&corporate);
+        let goals = std::fs::read(corporate.data.join("goals.yaml")).ok();
+        let (status, answer) =
+            native_post(&corporate, "UTC", GOALS, request).expect("refusal handed over");
+        assert_eq!(status, 400, "{answer}");
+        assert!(
+            answer.contains("Set them on your personal machine"),
+            "{answer}"
+        );
+        assert_eq!(std::fs::read(corporate.data.join("goals.yaml")).ok(), goals);
+    }
     // Python must answer these, so the front writes nothing first.
-    forwards(&corporate, &[UP_SEARCH, UP_INTERVIEW]);
     forwards(
         &filled,
         &[
@@ -493,4 +505,19 @@ fn goal_saves_match_the_python_handler() {
     std::env::set_var("SYNTH_ICS_LINK", &link);
     same(&linked, "UTC", false, &[UP_LEARN]);
     std::env::remove_var("SYNTH_ICS_LINK");
+    // A goal save replans with an older task whose due date is no date.
+    let old_due = home(
+        "web-goals-old-due",
+        &[],
+        &[
+            PLAIN,
+            PERSONAL,
+            SETTINGS,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t1, title: Legacy words, impact: 5, urgency: 4, estimate_h: 1, status: open, due: notadate}\n",
+            ),
+        ],
+    );
+    same(&old_due, "UTC", false, &[UP_LEARN]);
 }

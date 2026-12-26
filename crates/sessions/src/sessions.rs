@@ -60,7 +60,9 @@ pub fn load(root: &Path) -> Result<Value> {
             || text(field(session, "id")).is_empty()
             || text(field(session, "project")).is_empty()
             || claim_time(&text(field(session, "started")), *now().offset()).is_none()
-            || chrono::NaiveDate::parse_from_str(&text(field(session, "day")), "%Y-%m-%d").is_err()
+            || !canonical_day(&text(field(session, "day")))
+            || (!text(field(session, "ended")).is_empty()
+                && claim_time(&text(field(session, "ended")), *now().offset()).is_none())
         {
             return Err(error(
                 "SessionError",
@@ -266,6 +268,15 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
         ));
     }
     Ok(session)
+}
+
+/// `YYYY-MM-DD` with both zeros: chrono also reads `2026-10-7`.
+fn canonical_day(day: &str) -> bool {
+    // Python has no year 0000 and no signed year.
+    day.len() == 10
+        && !day.starts_with("0000")
+        && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == day)
 }
 
 fn load_loops(root: &Path) -> Result<Value> {
@@ -568,6 +579,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                 let brief = if quiet_first {
                     latest
                         .as_ref()
+                        .filter(|row| text(field(row, "id")) != current_id)
                         .map(|row| text(field(row, "handoff")))
                         .unwrap_or_default()
                 } else {
@@ -592,6 +604,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             } else if quiet_first {
                 current["opening_brief"] = json!(latest
                     .as_ref()
+                    .filter(|row| text(field(row, "id")) != current_id)
                     .map(|row| text(field(row, "handoff")))
                     .unwrap_or_default());
             }
@@ -1030,10 +1043,6 @@ pub fn session_states(root: &Path, include_ended: bool) -> Result<Vec<Value>> {
 }
 
 #[cfg(test)]
-#[path = "../tests/support/environment.rs"]
-mod environment;
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1042,18 +1051,16 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
-        let _environment = environment::RestoreEnv::capture(&[
-            "CAREERBREW_HOME",
-            "HOME",
-            "CAREERBREW_ENCRYPT",
-            "CAREERBREW_EVENTS",
-            "CAREERBREW_NOW",
-        ]);
-        std::env::set_var("CAREERBREW_HOME", root);
-        std::env::set_var("HOME", root.join("home"));
-        std::env::set_var("CAREERBREW_ENCRYPT", "off");
-        std::env::set_var("CAREERBREW_EVENTS", "off");
-        std::env::set_var("CAREERBREW_NOW", "2026-11-03T09:00:00+00:00");
+        let home = root.join("home");
+        let _environment = crate::tests::pinned(
+            "2026-11-03T09:00:00+00:00",
+            &[
+                ("CAREERBREW_HOME", root.as_os_str()),
+                ("HOME", home.as_os_str()),
+                ("CAREERBREW_ENCRYPT", "off".as_ref()),
+                ("CAREERBREW_EVENTS", "off".as_ref()),
+            ],
+        );
         changing(root, |state| {
             state["test_edit"] = json!(true);
             Ok(())

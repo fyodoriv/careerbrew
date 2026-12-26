@@ -62,8 +62,22 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if name.starts_with("notify.") && !team_notify_settings_ok(ctx)? {
-        return None;
+    if name.starts_with("notify.") && ctx.plugins_present() {
+        let settings = read_yaml(&ctx.root, "settings.yaml")?;
+        let layers = ctx.team_layers()?;
+        if get(&settings, "notify_min_priority").is_none() {
+            if let Some((value, _)) = layers.get("notify_min_priority") {
+                int(Some(value))?;
+            }
+        }
+        if get(&settings, "project_priority").is_none() {
+            if let Some((value, _)) = layers.get("project_priority") {
+                list(Some(value))?
+                    .iter()
+                    .all(|entry| matches!(entry, Canon::Str(_)))
+                    .then_some(())?;
+            }
+        }
     }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
@@ -334,6 +348,26 @@ fn null_or_str(value: Option<&Canon>) -> bool {
 
 fn null_or_map(value: Option<&Canon>) -> bool {
     matches!(value, None | Some(Canon::Null) | Some(Canon::Map(_)))
+}
+
+/// A watcher turn's check of its pop-ups before its first write: false when
+/// `notify_events` is on and only Python reads the home's notices.
+pub(super) fn watch_notify_readable(root: &Path) -> bool {
+    !watch_notify_on(root) || (event_version_ok() && notifier_path_ok() && notify_inputs_ok(root))
+}
+
+/// `notify_events` is saved as true.
+pub(super) fn watch_notify_on(root: &Path) -> bool {
+    read_yaml(root, "settings.yaml")
+        .is_some_and(|settings| matches!(get(&settings, "notify_events"), Some(Canon::Bool(true))))
+}
+
+/// `watch._notify_events`: `notify.run`, which records its own row.
+pub(super) fn watch_notify(ctx: &Ctx) -> careerbrew_live::Result<()> {
+    careerbrew_live::notify::run_with_browser(&ctx.root, false, None, &|view| {
+        super::rust28a::open_notification_view(ctx, view)
+    })
+    .map(|_| ())
 }
 
 /// The settings `notify.settings`, `notify.backend` and
@@ -1957,48 +1991,6 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
-}
-
-/// The team layers of an installed plugin give the notify settings in types
-/// the crate reads as Python does.
-fn team_notify_settings_ok(ctx: &Ctx) -> Option<bool> {
-    if !ctx.plugins_present() {
-        return Some(true);
-    }
-    let settings = read_yaml(&ctx.root, "settings.yaml")?;
-    let layers = ctx.team_layers()?;
-    if get(&settings, "notify_min_priority").is_none() {
-        if let Some((value, _)) = layers.get("notify_min_priority") {
-            int(Some(value))?;
-        }
-    }
-    if get(&settings, "project_priority").is_none() {
-        if let Some((value, _)) = layers.get("project_priority") {
-            list(Some(value))?
-                .iter()
-                .all(|entry| matches!(entry, Canon::Str(_)))
-                .then_some(())?;
-        }
-    }
-    Some(true)
-}
-
-/// Whether a watcher turn sends pop-ups about single events, as
-/// `notify.run` does. None: Python runs the turn. It writes nothing.
-pub(super) fn notify_turn(ctx: &Ctx) -> Option<bool> {
-    let root = &ctx.root;
-    let shown = careerbrew_live::notify::settings(root).ok()?;
-    if shown["enabled"].as_bool() != Some(true) {
-        return Some(false);
-    }
-    let ready = context_ok(ctx)
-        && event_version_ok()
-        && notifier_path_ok()
-        && team_notify_settings_ok(ctx)?
-        && notify_inputs_ok(root);
-    let (kind, _, _) = careerbrew_live::notify::backend(root).ok()?;
-    let known = ["none", "osascript", "alerter", "terminal-notifier"].contains(&kind.as_str());
-    (ready && known).then_some(true)
 }
 
 /// Disabled checks skip the feed. Idle checks may save an empty queue.

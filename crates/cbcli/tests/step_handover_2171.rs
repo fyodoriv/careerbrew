@@ -344,3 +344,105 @@ fn day_send_names_an_impact_record_python_stops_on() {
         }
     }
 }
+
+/// A number field a person can type by hand: `float()` reads some, and
+/// scores the default for the others (work/priorities.py, `_num`).
+const ODD_NUMBERS: [(&str, &str, &str); 11] = [
+    ("underscore", "impact", "'1_0'"),
+    ("other-digit", "impact", "'١'"),
+    ("control", "impact", "\"2\\x01\""),
+    ("separator", "impact", "\"5\\x1c\""),
+    ("infinity", "impact", ".inf"),
+    ("nan", "impact", ".nan"),
+    ("timestamp", "impact", "2026-11-20 10:00:00"),
+    ("urgency-word", "urgency", "high"),
+    ("urgency-text", "urgency", "'1_0'"),
+    ("urgency-nan", "urgency", ".nan"),
+    ("estimate-text", "estimate_h", "'1_0'"),
+];
+
+/// The order of the two tasks and the saved day follow each score.
+#[test]
+fn focus_reads_odd_task_numbers_as_python_does() {
+    strict(NOW);
+    for (name, field, value) in ODD_NUMBERS {
+        let task = |id: &str, odd: Option<(&str, &str)>| {
+            let given = |key: &str, usual: &str| match odd {
+                Some((named, value)) if named == key => value.to_owned(),
+                _ => usual.to_owned(),
+            };
+            format!(
+                "- {{id: {id}, title: Ship the synthetic report {id}, status: open, impact: {}, \
+                 urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, why: '', \
+                 added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
+                given("impact", "3"),
+                given("urgency", "3"),
+                given("estimate_h", "1.0"),
+            )
+        };
+        // Equal scores keep the file order, so a second task that reads as 3
+        // stays second.
+        let second = matches!(name, "separator" | "urgency-text");
+        let odd = Some((field, value));
+        let tasks = format!(
+            "tasks:\n{}{}",
+            task("t001", odd.filter(|_| !second)),
+            task("t002", odd.filter(|_| second)),
+        );
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+        let id = Box::leak(format!("h2171-number-{name}").into_boxed_str());
+        let h = home(id, &[], files);
+        assert_same(&h, &["work", "focus"], true, name);
+    }
+}
+
+/// `float()` reads a bool as 1 or 0 and refuses a list or a mapping, which
+/// then counts as the default (work/priorities.py, `_num` and `estimate`).
+#[test]
+fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
+    strict(NOW);
+    let values = [
+        ("true", "true"),
+        ("false", "false"),
+        ("list", "[5, 2026-12-01]"),
+        ("map", "{a: 5, b: 2026-12-01 08:30:00}"),
+    ];
+    for field in ["urgency", "estimate_h"] {
+        for (name, value) in values {
+            // The short PM draft takes a title of plain words only.
+            let task = |id: &str, title: &str, urgency: &str, odd: bool| {
+                let given = |key: &str, usual: &str| {
+                    if odd && key == field {
+                        value.to_owned()
+                    } else {
+                        usual.to_owned()
+                    }
+                };
+                format!(
+                    "- {{id: {id}, title: {title}, status: open, impact: 3, \
+                     urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, \
+                     why: '', added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
+                    given("urgency", urgency),
+                    given("estimate_h", "2.0"),
+                )
+            };
+            // The titles earn the same ladder bonus, so the values alone give
+            // the order: each urgency answer of `float()` gives its own.
+            let tasks = format!(
+                "tasks:\n{}{}{}",
+                task("t001", "Ship the synthetic report", "3", true),
+                task("t002", "Ship the synthetic summary", "0.5", false),
+                task("t003", "Ship the synthetic note", "2", false)
+            );
+            let files: &'static [(&'static str, &'static str)] =
+                Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
+            let id = Box::leak(format!("h2171-{field}-{name}").into_boxed_str());
+            let h = home(id, &[], files);
+            assert_same(&h, &["work", "focus"], true, value);
+            assert_same(&h, &["day", "send"], true, value);
+            assert_same(&h, &["day", "pm-grade"], true, value);
+            assert_same(&h, &["day", "plan"], true, value);
+        }
+    }
+}

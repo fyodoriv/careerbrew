@@ -43,9 +43,11 @@ instead: it gets the code and blocks pushes first.
 
 Tell the person, in your own short words:
 
-- what they need: git, [uv](https://docs.astral.sh/uv/), and Node.js for the
-  web app (optional), a few minutes, and network for the first install,
-- what will change: a `.venv` in the clone, the built web app in `web/dist`,
+- what they need: git, a few minutes, network for the first install, and
+  Node.js for the web app (optional). [uv](https://docs.astral.sh/uv/) is
+  needed only for the Python install ([Without uv](#without-uv-and-rust)),
+- what will change: a `.venv` in the clone (not when a released program is
+  used), the built web app in `web/dist`,
   the built native program in `target/` (when Rust is installed),
   and their data root (`<DIR>/private`, or `$CAREERBREW_HOME`). Data records
   are encrypted at rest (`docs/privacy.md` lists the plaintext exceptions). Outside the clone, the install writes the data key
@@ -60,7 +62,7 @@ Tell the person, in your own short words:
   setup if you added it. The data key stays in `~/.config/careerbrew/`: keep
   it while any data or backup it sealed remains, and delete it last.
 
-If `git` or `uv` is missing, help install it first (`scripts/install.sh`
+If `git` is missing, help install it first (`scripts/install.sh`
 names the command), then show the plan again.
 
 ## 3. Ask for preferences
@@ -103,12 +105,40 @@ waits. Exit 0 means installed, 1 a missing tool or a failed step (the line
 before it names the fix), 2 a bad option. On a failure, tell the person what
 failed and the fix line, and offer the report in step 8.
 
-New features live only in the native program. The install builds it when the
-Rust release in `rust-toolchain.toml` is installed, with Cargo, rustfmt and
-Clippy. A first build takes a few minutes. Without that Rust the install still
-finishes, and its last lines say what is missing. Then add Rust through the
-approved package manager and run `scripts/build-native.sh`. The daily refresh
-(`careerbrew day start --update-only`) rebuilds the program after a pull.
+New features live only in the native program. The install gets it with
+`scripts/native-program.sh`. That builds it when the Rust release in
+`rust-toolchain.toml` is installed, with Cargo, rustfmt and Clippy. A first
+build takes a few minutes. Without that Rust it downloads the released program.
+With `uv` and no program at all, the install still finishes, and its last lines
+say what is missing. A rebuild replaces a downloaded program, or any program on
+a machine without `uv`, only when the new one is ready. The daily refresh (`careerbrew day start --update-only`)
+builds or downloads the program again after a pull.
+
+#### Without uv and Rust
+
+On a machine with no `uv`, the install needs no Python and no Rust:
+
+- It downloads the program of the newest release that the clone holds, for
+  macOS on Apple silicon or Linux on x86-64.
+- It checks the SHA-256. A wrong checksum installs nothing from that download. A first install without `uv` then stops; otherwise the install goes on with what you already have.
+- A release that is older than a program you built yourself never replaces it.
+  A program built from a commit that is not on `main` gives way to a release
+  made after the build.
+  The release's commit time is compared with the time the local program file was written.
+- With `git config careerbrew.allowDownload true`, a machine downloads even when its role is corporate or cannot be read.
+- A sealed `private/machine.yaml` with no program to read it downloads nothing.
+  On a personal machine run `scripts/install.sh --role personal`.
+- On a corporate machine it downloads only after
+  `git -C <DIR> config careerbrew.allowDownload true`
+  ([docs/corporate-machine.md](docs/corporate-machine.md)).
+- It writes the `careerbrew` command in `~/.local/bin`, which starts the program.
+- `target/release/careerbrew-native.release` names the downloaded release.
+- The way back to Python: install `uv`, then run
+  `scripts/install-launcher.sh --python`.
+
+The program reads its data files (`knowledge/`, `config/`) from the clone, so
+keep the clone. Each downloaded archive lists the licences of the
+crates in the program in `LICENCES.txt`.
 
 The install and the daily refresh also build the web app's pages, when Node.js
 is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
@@ -257,7 +287,8 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-`~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+Only an install without `uv` writes the native command, because some inputs still need Python.
 To start the built native program instead:
 
 1. Build it: `scripts/build-native.sh`.
@@ -265,6 +296,7 @@ To start the built native program instead:
 3. The way back, in one command: `scripts/install-launcher.sh --python`.
 
 A run with no flag, as the daily refresh does it, keeps the mode.
+The launcher also records whether you chose the mode (`chosen=yes`), so a later default does not move a chosen one.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
 An input that still needs Python ends with `native: unsupported`: switch back and report it.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.

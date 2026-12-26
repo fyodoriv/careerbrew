@@ -61,7 +61,9 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fix::fix(args, ctx);
     }
     if !args.flag("fix") && !args.flag("update_only") {
-        return day::day_start(args, ctx);
+        return ctx
+            .refused_plugin("day.start")
+            .or_else(|| day::day_start(args, ctx));
     }
     Some(Outcome {
         stdout: "error: run source updates and connector repair separately (breaks US-102)\n"

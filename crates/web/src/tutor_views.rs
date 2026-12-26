@@ -366,10 +366,7 @@ pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
             }
         }
     }
-    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .ok()?;
+    let built = careerbrew_vault::checkout::root().canonicalize().ok()?;
     built.join("knowledge").is_dir().then_some(built)
 }
 

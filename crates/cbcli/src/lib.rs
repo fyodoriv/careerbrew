@@ -317,16 +317,9 @@ pub(crate) fn checkout() -> Option<String> {
             }
             path.canonicalize().ok()?
         }
-        None => {
-            let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
-            let target = binary.parent()?.parent()?;
-            if target.file_name()? != "target" {
-                return None;
-            }
-            target.parent()?.to_owned()
-        }
+        None => careerbrew_vault::checkout::around_program()?,
     };
-    if !root.join("Cargo.toml").is_file() || !root.join("config/native-routes.txt").is_file() {
+    if !careerbrew_vault::checkout::is_checkout(&root) {
         return None;
     }
     root.into_os_string().into_string().ok()
@@ -382,6 +375,10 @@ fn serve(args: &[String], env: &Env) -> Outcome {
         Ok(reg) => reg,
         Err(_) => return handover::refuse("registry", "registry"),
     };
+    // Python's parser gives `config` the action `show`.
+    if args == ["config"] {
+        return serve(&["config".into(), "show".into()], env);
+    }
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }

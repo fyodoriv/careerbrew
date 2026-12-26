@@ -220,7 +220,7 @@ pub enum Request<'a> {
 }
 
 fn locations() -> (PathBuf, PathBuf) {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = careerbrew_vault::checkout::root();
     let public_dir = std::env::var_os("CAREERBREW_PUBLIC_CARDS")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)

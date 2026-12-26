@@ -344,10 +344,10 @@ fn pagerduty_pages_you_handled() {
     assert_same(&h, &COLLECT, true, "pagerduty entry with no time");
 }
 
-/// Python keeps the runs this port does not read the same way: an Outlook
-/// device sign-in, and Slack or PagerDuty with the owner's feed rules.
+/// Both once stayed with Python and now run natively: an Outlook device
+/// sign-in, and Slack or PagerDuty with the owner's feed rules.
 #[test]
-fn device_sign_in_and_feed_rules_stay_with_python() {
+fn device_sign_in_and_feed_rules_run_natively() {
     strict(NOW);
     const DEVICE: (&str, &str) = (
         "work/connectors.yaml",
@@ -364,7 +364,7 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
         &[("api.pagerduty.com/users_me.json", r#"{"user": null}"#)],
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert_same(&h, &COLLECT, false, "feed rules");
+    assert_same(&h, &COLLECT, true, "feed rules");
 }
 
 #[test]
@@ -642,8 +642,8 @@ fn network_pagerduty_sends_its_accept_header() {
 }
 
 /// Python keeps what this client does not answer the same way: a redirect
-/// (urllib follows it), a proxy variable (urllib uses it), and a 200 that
-/// is not JSON (Python records its own parse error).
+/// (urllib follows it) and a proxy variable (urllib uses it). A 200 that is
+/// not JSON is recorded with Python's own parse error.
 #[test]
 fn network_redirect_proxy_and_non_json_stay_with_python() {
     strict(NOW);
@@ -667,7 +667,7 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
     assert_same(&h, &COLLECT, false, "network proxy variable");
 
     let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
-    assert_same(&h, &COLLECT, false, "network non-json");
+    assert_same(&h, &COLLECT, true, "network non-json");
 }
 
 const LOCK: (&str, &str) = (

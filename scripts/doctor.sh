@@ -10,6 +10,18 @@ ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
+# `native` is the built or downloaded program; a downloaded one needs no Rust (#2251). The uv and
+# Python checks are skipped only when that program is what runs: there is no uv, or the launcher
+# starts it. With a python launcher or CAREERBREW_NATIVE=off, Python still answers.
+native=target/release/careerbrew-native
+native_only=0 downloaded=0
+if [ -x "$native" ]; then
+  if [ -f "$native.release" ]; then downloaded=1; fi
+  kill_switch="$(printf %s "${CAREERBREW_NATIVE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  if ! command -v uv >/dev/null 2>&1; then native_only=1
+  elif [ "$kill_switch" != off ] && grep -qx 'mode=native' "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew" 2>/dev/null; then native_only=1; fi
+fi
+
 need git "install git"
 if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 # The pinned career-ops release's Node range, as `ops status` checks it (crates/cbcli/src/steps/rust19ops.rs).
@@ -42,14 +54,16 @@ if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq mi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
 [ -f pnpm-lock.yaml ] && need pnpm "corepack enable"
-if [ -f pyproject.toml ] && ! command -v uv >/dev/null 2>&1; then
+if [ "$native_only" = 0 ] && [ -f pyproject.toml ] && ! command -v uv >/dev/null 2>&1; then
   echo "note  uv missing: the Python checks are skipped (fix: curl -LsSf https://astral.sh/uv/install.sh | sh)"
 fi
 # This doctor invocation owns the readiness decision.
 rust_ready=0
 if [ -f Cargo.toml ]; then
   source scripts/rust-readiness.sh
-  if rust_readiness; then rust_ready=1; else fails=$((fails + 1)); fi
+  if [ "$downloaded" = 1 ] && ! rust_readiness >/dev/null 2>&1; then
+    echo "note  Rust not installed: the program is downloaded (scripts/native-program.sh)"
+  elif rust_readiness; then rust_ready=1; else fails=$((fails + 1)); fi
 fi
 
 # Direct native dependencies are checked offline by offline-doctor. Cargo compiles it on the first run.
@@ -73,7 +87,7 @@ fi
 if [ -f Cargo.toml ] && [ -f scripts/build-native.sh ]; then
   if bash scripts/build-native.sh --check; then ok "native program built and as new as the source"
   elif [ "${SETUP_SKIP_DEPS:-0}" = 1 ] || [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "note  native program not built (setup skipped the build)"
-  else fail "native program missing or older than the source" "scripts/build-native.sh"; fi
+  else fail "native program missing or older than the source" "scripts/native-program.sh"; fi
 fi
 
 if [ -f .env.example ]; then
@@ -89,30 +103,29 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
-if [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
+if [ "$native_only" = 0 ] && [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
   uv run --quiet python -c "import careerbrew, fsrs, cryptography, yaml" 2>/dev/null && ok "python deps import" || fail "python deps missing" "uv sync"
   uv run --quiet python -c "import xdist" 2>/dev/null && ok "pytest-xdist installed (the gate runs unit tests in parallel)" || fail "pytest-xdist missing (the gate's unit step needs it)" "uv sync"
 fi
-if [ -f .venv/bin/pytest ]; then
+if [ "$native_only" = 0 ] && [ -f .venv/bin/pytest ]; then
   shebang="$(head -1 .venv/bin/pytest | sed 's/^#!//')"
   # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
   bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
   if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else fail "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
 fi
-if [ -x .venv/bin/python ]; then
+if [ "$native_only" = 0 ] && [ -x .venv/bin/python ]; then
   hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"
   va="$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)"
   [ "$va" = "$hw" ] && ok "venv architecture $va matches hardware" || fail "venv is ${va:-broken} on $hw hardware" "rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync"
 fi
 # The personal facts come from the built program, never from uv.
-native=target/release/careerbrew-native
 cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }
 role=""
 if [ -x "$native" ] && shown="$(cb machine show 2>/dev/null)"; then
   role="$(sed -nE 's/^role: *([a-z]+).*/\1/p' <<< "$shown")"  # machine.yaml is encrypted at rest
   ok "machine role: ${role:-personal (default)}"
 else
-  echo "note  machine role unknown: no native program answers -> fix: scripts/build-native.sh"
+  echo "note  machine role unknown: no native program answers -> fix: scripts/native-program.sh"
 fi
 if [ "$role" = personal ]; then
   if command -v pdftotext >/dev/null 2>&1; then ok "pdftotext installed"
@@ -155,6 +168,8 @@ if [ ! -e "$agent_dir/manifest.json" ] && [ ! -e "$agent_dir/state.yaml" ] && [ 
       ok "$binary CLI not installed (optional; agent not configured)"
     fi
   done
+elif [ "$rust_ready" = 0 ] && [ "$downloaded" = 1 ]; then
+  echo "note  deployed commands not checked: the check needs Rust"
 elif [ "$rust_ready" = 1 ]; then
   out="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check "$agent_dir/state.yaml" "$agent_dir/manifest.json" . 2>/dev/null)"
   code=$?
