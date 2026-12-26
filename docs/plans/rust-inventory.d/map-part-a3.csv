@@ -2,3 +2,4 @@ crates/cbcli/tests/map_389_promises.rs,keep-native,rust-00,native proofs for uni
 crates/cbcli/tests/map_native_build.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
 crates/cbcli/tests/step_map_260.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
 crates/vault/tests/map_component.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)
+crates/cbcli/tests/step_map_647.rs,keep-native,rust-00,native proofs for unit test map Part A (#2088)

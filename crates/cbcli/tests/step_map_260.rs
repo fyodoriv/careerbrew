@@ -272,11 +272,12 @@ fn each_step_names_its_source_and_a_pipe_sees_labels() {
     step(&h, &["day", "start"]);
 }
 
-/// A saved start record with rows of an older form stays in the plan.
+/// A saved start record with rows of an older form stays in the plan. The
+/// writers save sorted keys.
 #[test]
 fn saved_warning_and_older_rows_stay_in_the_plan() {
     strict(NOW);
-    let day = r#"{"day": "2026-10-28", "rows": [], "handled": {}, "start": {"at": "2026-10-28T08:00:00+00:00", "preflight": [{"check": "shell", "value": "zsh", "ok": true, "status": "warn", "safe": "use an array"}, {"check": "legacy", "value": "old", "ok": false, "safe": "legacy guidance"}, {"check": "mcp synthetic", "value": "failed", "ok": false, "safe": "repair"}, {"check": "normal", "value": "ok", "ok": true, "safe": "none"}], "refresh": [], "signin": {"status": "none needed", "steps": [], "why": ""}, "handoff": {"from": "", "items": []}}}"#;
+    let day = r#"{"day": "2026-10-28", "handled": {}, "rows": [], "start": {"at": "2026-10-28T08:00:00+00:00", "handoff": {"from": "", "items": []}, "preflight": [{"check": "shell", "ok": true, "safe": "use an array", "status": "warn", "value": "zsh"}, {"check": "legacy", "ok": false, "safe": "legacy guidance", "value": "old"}, {"check": "mcp synthetic", "ok": false, "safe": "repair", "value": "failed"}, {"check": "normal", "ok": true, "safe": "none", "value": "ok"}], "refresh": [], "signin": {"status": "none needed", "steps": [], "why": ""}}}"#;
     const SETTINGS: &str = "timezone: Etc/UTC\nwork_checkouts: []\n";
     let h = recorded("map-old-rows", &[PLAIN, ("settings.yaml", SETTINGS)]);
     put(&h, "data/day/work-2026-10-28.json", day);
