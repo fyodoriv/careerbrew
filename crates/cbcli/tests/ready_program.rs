@@ -265,26 +265,21 @@ fn a_wrong_checksum_installs_nothing() {
 }
 
 #[test]
-fn the_way_back_starts_python_again() {
+fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
     if triple().is_none() {
         return;
     }
     let machine = machine();
     machine.install();
+    assert!(std::fs::read_to_string(machine.launcher())
+        .unwrap()
+        .contains("\nmode=native\n"));
     ok(machine
         .command("bash")
         .args(["scripts/install-launcher.sh", "--python"]));
-    script(&machine.fake.join("uv"), "printf 'uv %s\\n' \"$*\"");
-    let done = machine
-        .command(machine.launcher())
-        .args(["day", "next"])
-        .output()
-        .unwrap();
-    assert!(
-        String::from_utf8_lossy(&done.stdout).contains("careerbrew day next"),
-        "{}",
-        text(&done)
-    );
+    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    let launcher = std::fs::read_to_string(machine.launcher()).unwrap();
+    assert!(launcher.contains("\nmode=python\nchosen=yes\n"));
 }
 
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
@@ -597,42 +592,27 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     machine.works_without_python();
 }
 
-/// A downloaded program does not hide a broken Python install that still
-/// answers. It does when the launcher starts the program.
+/// A native install skips the checks for Python dependencies even when uv is present.
 #[test]
-fn doctor_checks_python_while_python_answers() {
+fn doctor_skips_python_checks_for_the_installed_program() {
     if triple().is_none() {
         return;
     }
     let machine = machine();
     machine.install();
-    script(&machine.fake.join("uv"), "exit 1");
-    let doctor = || {
-        text(
-            &machine
-                .command("bash")
-                .arg("scripts/doctor.sh")
-                .output()
-                .unwrap(),
-        )
-    };
-    let native = doctor();
-    assert!(!native.contains("python deps"), "{native}");
-    // The kill switch makes Python answer through a native launcher too.
-    let off = text(
-        &machine
-            .command("bash")
-            .arg("scripts/doctor.sh")
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap(),
+    script(
+        &machine.fake.join("uv"),
+        r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,
     );
-    assert!(off.contains("FAIL  python deps missing"), "{off}");
-    ok(machine
+    let doctor = machine
         .command("bash")
-        .args(["scripts/install-launcher.sh", "--python"]));
-    let python = doctor();
-    assert!(python.contains("FAIL  python deps missing"), "{python}");
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let out = text(&doctor);
+    assert!(out.contains("ok    git installed"), "{out}");
+    assert!(!out.contains("python deps"), "{out}");
+    assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
 }
 
 /// The count for "no command needs Python" (#1236): a normal install and the
@@ -795,4 +775,27 @@ fn a_start_on_a_clean_home_runs_no_python() {
         "{}",
         std::fs::read_to_string(&calls).unwrap_or_default()
     );
+}
+
+/// With no `.venv` the install cannot check its CPU. A later `uv run` may
+/// make one for another CPU: the doctor names it and prints the fix (#2482).
+#[test]
+fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    script(&machine.fake.join("uv"), "exit 0");
+    machine.install();
+    let bin = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    script(&bin.join("python"), "echo synthetic-cpu");
+    let done = machine
+        .command("bash")
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let said = text(&done);
+    assert!(said.contains("venv is synthetic-cpu on "), "{said}");
+    assert!(said.contains("rm -rf .venv && uv venv"), "{said}");
 }

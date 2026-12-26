@@ -47,13 +47,15 @@ pub fn fill(h: &mut Home) {
         .env_clear()
         .current_dir(&repo)
         .envs(h.env.iter().map(|(name, value)| (name, value)))
-        .env("PYTHONPATH", common::model_guard())
         .env(common::MODEL_SERVERS, "")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", format!("{}:/usr/bin:/bin", h.path))
         .env("HOME", &h.home)
         .env("CAREERBREW_HOME", &h.data)
-        // Python writes this home, so the census sees the files a Python home holds.
-        .env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_WEB_SEED_TEST_BIN", common::BIN)
+        .env(
+            "CAREERBREW_NATIVE_PYTHON",
+            std::path::Path::new(&h.path).join("python"),
+        )
         .env("CAREERBREW_KEY_FILE", &h.key)
         .env("CAREERBREW_NOW", "2026-10-19T09:00")
         .env("CAREERBREW_POSTHOG_KEY", "")
@@ -66,6 +68,10 @@ pub fn fill(h: &mut Home) {
         out.status.success(),
         "the browser seed failed:\n{}",
         String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !std::path::Path::new(&h.path).join("attempt").exists(),
+        "the browser seed tried to run Python or uv"
     );
     fs::write(h.home.join("sample"), ASK).unwrap();
     let snap = live.with_file_name("snap");

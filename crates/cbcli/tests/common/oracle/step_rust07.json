@@ -1291,7 +1291,7 @@
         ],
         "stdout": "refreshed 0 plugin(s): none installed\n"
       },
-      "served": false,
+      "served": true,
       "start": "c0ec0e0095fb6518605650a4da05da1aa580dd44bd4b24535e59b574cfca65c6"
     },
     "plugin_refresh_and_split_refuse_what_python_must_run#1": {
@@ -1333,7 +1333,7 @@
         ],
         "stdout": "error: command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh\n"
       },
-      "served": false,
+      "served": true,
       "start": "7c497918360415081b8bfb27efba4b98c5dfe9eb550a17b61dc1f5ae3a4050b7"
     },
     "plugin_refresh_keeps_a_sealed_lock_and_default_permissions#0": {
@@ -2340,15 +2340,12 @@
         "replay",
         "measure",
         "--repo",
-        "<root>/live/home"
+        "<home>"
       ],
       "label": "signed plugin replay",
       "python": {
         "code": 0,
         "events": [
-          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
-          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
           "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
@@ -2366,7 +2363,7 @@
         "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
       },
       "served": true,
-      "start": "dbfe4460facd5a766110d215e4c6efb80056bb96eb07706ae05e81065c1abb1a"
+      "start": "7989c9465cd736f595b6a58649700787ac74526cf6173ba1d3e4dbc673c62ec0"
     },
     "signed_terms_only_plugin_allows_replay_and_evidence_counts#1": {
       "args": [
@@ -2377,9 +2374,6 @@
       "python": {
         "code": 0,
         "events": [
-          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
-          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"none\";v\": \"0.1.0\";",
           "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
@@ -2397,7 +2391,7 @@
         "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\n"
       },
       "served": true,
-      "start": "6dd9d2545338b9a568a07fb2a4ec1fda22fe92287a89002875bb13709981ae77"
+      "start": "bf95f95cddc0370d244f4e4ea457d2f2fe3072a527c428a0b40b56328896f018"
     },
     "signed_terms_only_plugin_allows_replay_and_evidence_counts#2": {
       "args": [
@@ -2409,9 +2403,6 @@
       "python": {
         "code": 0,
         "events": [
-          "command\": \"init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
-          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
           "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
           "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
@@ -2429,7 +2420,7 @@
         "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 0 -> 0 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 0 -> 0\ndry run: nothing written; rerun without --dry-run to move them\n"
       },
       "served": true,
-      "start": "7ea314be3bcf24ab2208768082f421f5c78097835c4ac92416805650cd4c801f"
+      "start": "4d3fb451977e97ecc0678428b19eb88259131168467904b81e341aea73eeca89"
     },
     "split_after_a_source_edit_matches_python#0": {
       "args": [

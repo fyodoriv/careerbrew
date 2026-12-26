@@ -250,6 +250,42 @@ fn a_collect_judges_by_the_owner_rules() {
     assert!(evidence.contains("1792591200.000100"), "{evidence}");
 }
 
+/// A `<<` merge key in the rules file means what it means to PyYAML (#2088).
+#[test]
+fn a_rules_file_with_a_merge_key_is_served() {
+    // Both values come only through the merge: the resolved search incident
+    // becomes a personal row, and no evidence.
+    let rules = "base: &b {personal: true, evidence: false}\nrules:\n  - {<<: *b, name: search, when: {source: pagerduty, title: '*search*', status: resolved}}\n";
+    for (case, args) in [
+        ("pull", &["work", "feed", "pull"][..]),
+        ("collect", &["work", "collect"][..]),
+    ] {
+        // One connector: Python reads two in parallel, so their events come
+        // in no fixed order.
+        let h = connected(
+            &format!("2088-merge-{case}"),
+            &[
+                ("work/connectors.yaml", PAGERDUTY),
+                ("work/feed-rules.yaml", rules),
+            ],
+        );
+        assert_same(&h, args, true, case);
+        if case == "pull" {
+            let events = text(&h, "work/feed/events.jsonl");
+            let row = events
+                .lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                .find(|row| row["id"] == "pagerduty:R2RES")
+                .expect("the resolved incident");
+            assert_eq!(row["personal"], true, "{row}");
+        } else {
+            let evidence = text(&h, "work/evidence.jsonl");
+            assert!(evidence.contains("pagerduty:R1ACK"), "{evidence}");
+            assert!(!evidence.contains("pagerduty:R2RES"), "{evidence}");
+        }
+    }
+}
+
 #[test]
 fn a_bad_rules_file_is_named_with_the_fix() {
     let cases: &[(&str, &'static str)] = &[

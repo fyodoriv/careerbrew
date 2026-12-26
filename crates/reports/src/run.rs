@@ -1,7 +1,9 @@
 //! `review.run()`: measure, label and record. None means Python has to answer.
 
 use crate::funnel::{application_rows, practice_pass_rate, score_separation};
-use crate::review::{goals, learning, status, upkeep, Clock, Metrics, Num, Pairs, Reader};
+use crate::review::{
+    goals, learning, status, untimed_evidence, upkeep, Clock, Metrics, Num, Pairs, Reader,
+};
 use crate::stories::story_metrics;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -39,6 +41,18 @@ pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Optio
     // Node runs last: an input Rust cannot read forwards before it starts.
     out.insert(0, ("score_separation", score_separation(&r.root, repo)?));
     Some(out)
+}
+
+/// Whether `measure` ends on an evidence log with no time: each value before
+/// it is served, so Python raises `ValueError` there.
+pub fn stops_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> bool {
+    let before = || {
+        goals(r, repo)?;
+        learning(r, vault, clock, repo)?;
+        practice_pass_rate(&application_rows(r)?)?;
+        untimed_evidence(r, clock)
+    };
+    before() == Some(true)
 }
 
 /// `review.run()` up to its writes: every read and every refusal.
