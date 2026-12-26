@@ -2122,3 +2122,15 @@ def test_the_team_routes_are_every_ported_get_route() -> None:
     prefixes = set(re.findall(r'\bget_prefix\("(/api/[^"]+)", Ported', source))
     assert exact <= set(TEAM_GETS)
     assert all(any(path.startswith(prefix) for path in TEAM_GETS) for prefix in prefixes)
+
+
+def test_the_launcher_keeps_a_piped_proof_list() -> None:
+    """A native hand-over of `work proofs save --file -` needs the text again (US-129)."""
+    from careerbrew import console
+
+    save = ["work", "proofs", "save", "--verdict", "pass"]
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--file", "-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--file=-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fil", "-"])
+    assert console._uses_native_stdin("work.proofs.save", [*save, "--fi=-"])
+    assert not console._uses_native_stdin("work.proofs.save", [*save, "--file", "proofs.json"])
