@@ -72,8 +72,12 @@ fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {
 fn same_as_python(h: &Home, label: &str, want: &Value) {
     let file = h.data.join(EVENTS.0);
     let args = ["work", "feed", "add", file.to_str().unwrap()];
+    same_as_python_for(h, &args, label, want);
+}
+
+fn same_as_python_for(h: &Home, args: &[&str], label: &str, want: &Value) {
     // Replay has no Python, which the Python terminal helper needs.
-    let got = result(&common::native_terminal(h, &args));
+    let got = result(&common::native_terminal(h, args));
     for key in ["code", "files", "events"] {
         assert_eq!(got[key], want[key], "{label}: {key}");
     }
@@ -84,6 +88,68 @@ fn same_as_python(h: &Home, label: &str, want: &Value) {
         .unwrap_or_else(|| panic!("{label}: {shown}"));
     let lines = usize::from(want["code"] == 1);
     assert_eq!(rest.lines().count(), lines, "{label}: {rest}");
+}
+
+const NOTED: (&str, &str) = (
+    "in/noted.jsonl",
+    concat!(
+        r#"{"id":"gh:7","source":"github","at":"2026-11-19T08:00:00Z","title":"synthetic review","#,
+        r#""actor":"other","url":"https://github.com/example/synthetic/pull/7"}"#,
+        "\n",
+    ),
+);
+const PERSONAL: (&str, &str) = (
+    "in/personal.jsonl",
+    concat!(
+        r#"{"id":"gh:7","source":"github","at":"2026-11-19T08:00:00Z","title":"synthetic review","#,
+        r#""actor":"other","url":"https://github.com/example/synthetic/pull/7","personal":true}"#,
+        "\n",
+    ),
+);
+const TRACKED: (&str, &str) = (
+    PROJECTS,
+    "projects:\n  alpha:\n    memory: notes/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
+);
+
+/// Python drops the note of an event that became personal, and logs it,
+/// before it reads the project file.
+#[test]
+fn a_stopped_import_still_forgets_a_personal_note() {
+    strict(NOW);
+    let h = home(
+        "projects-list-personal",
+        &[TRACKED, ("notes/alpha.md", "# alpha\n"), NOTED, PERSONAL],
+    );
+    // The first import writes the note. It runs on the side that records
+    // or replays, and the home after it is the start of the second one.
+    let file = h.data.join(NOTED.0);
+    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    let first = if oracle::recording() {
+        common::observe_tty(&h, &args, &Side::Python)
+    } else {
+        common::native_terminal(&h, &args)
+    };
+    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    std::fs::write(h.data.join(PROJECTS), "- a list\n").unwrap();
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    common::copy_tree(live, &snap);
+    let file = h.data.join(PERSONAL.0);
+    let args = ["work", "feed", "add", file.to_str().unwrap()];
+    let label = "projects-list-personal";
+    let inputs = json!([portable_args(&h, &args), label]);
+    let want = answer(
+        label,
+        json!([start(&h, &args), inputs]),
+        || json!({"python": cut(&common::observe_tty(&h, &args, &Side::Python))}),
+    )["python"]
+        .take();
+    assert!(
+        want["events"].to_string().contains("work.memory.forget"),
+        "{want}"
+    );
+    same_as_python_for(&h, &args, label, &want);
 }
 
 #[test]

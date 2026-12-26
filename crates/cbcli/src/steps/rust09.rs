@@ -1407,13 +1407,26 @@ pub(super) mod populated {
             return None;
         }
         let path = ctx.root.join("work/projects.yaml");
-        if path.is_dir() {
-            return Some("isadirectoryerror");
+        let class = if path.is_dir() {
+            "isadirectoryerror"
+        } else {
+            let context = careerbrew_feed::context().ok()?;
+            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
+            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
+                return None;
+            }
+            "attributeerror"
+        };
+        // Python forgets the personal notes before it reads the file.
+        let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);
+        if removed > 0 {
+            work::emit(
+                ctx,
+                "work.memory.forget",
+                &[("dropped", removed.to_string()), ("status", quote("ok"))],
+            );
         }
-        let context = careerbrew_feed::context().ok()?;
-        let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
-        (!matches!(value, Canon::Map(_)) && careerbrew_day::inbox::truthy(&value))
-            .then_some("attributeerror")
+        Some(class)
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {

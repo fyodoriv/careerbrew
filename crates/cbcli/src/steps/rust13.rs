@@ -2592,11 +2592,9 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
     if let Some(class) = memory_stop(ctx, allowed) {
-        // Python forgets the personal notes before it reads the file.
-        let _ = careerbrew_memory::memory_sync::sync_out(&ctx.root, allowed);
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        stopped.stderr = "error: work/projects.yaml holds no list of projects, so the project memory was not updated; fix that file.\n".into();
+        stopped.stderr = "error: work/projects.yaml is a list, a bare value or a folder, so the project memory was not updated; fix it.\n".into();
         stopped.code = 1;
         return Some(stopped);
     }

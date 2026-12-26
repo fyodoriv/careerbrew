@@ -14832,6 +14832,7 @@ The `python_need` census still seeds with Python, so its homes do not change.
 On a terminal, `work feed add` handed over to Python when `work/projects.yaml` held a list or a bare value, or could not be opened.
 Python prints the `added` line, and its project memory sync then stops on the file, with exit code 1.
 Native now does the same, with one sentence in the place of the traceback.
+Both first forget the notes of events that became personal, and log `work.memory.forget`.
 With `project_memory_sync` off, or with a false value such as `[]`, neither stops.
 A file that cannot be opened and is no folder, such as one with no read permission, still uses Python.
 
