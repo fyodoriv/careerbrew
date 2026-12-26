@@ -304,7 +304,7 @@ fn a_plan_reads_every_number_python_reads_and_ties_go_by_id() {
         task("t006", "'3'", "1"),
         task("t005", "'²'", "1"),
         task("t004", "'４'", "1"),
-        task("t003", "\"\\x1c5\"", "1"),
+        task("t003", "\"\\u30005\"", "1"),
         task("t002", "'1e16'", "1"),
         task("t001", "5", "' 4 '"),
     );
