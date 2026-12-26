@@ -14250,3 +14250,15 @@ An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
+
+### A proposed task with a hand-written ID (#2088)
+
+`day inbox` handed over when an agent's proposed task had an ID other than `t` plus ASCII digits.
+It now serves any text ID, as Python does.
+Without a business-read grant the list prints no such ID.
+
+- Hypothesis: the ID form needs no Python.
+- Measurement: the hosted `step_ledger_2249_ids` suite.
+- Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
+- Pivot: 1 difference remains: keep the hand-over for that ID form.
+- Anchor: McKeeman, "Differential Testing for Software", 1998.
