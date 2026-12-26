@@ -15521,3 +15521,11 @@ surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
 In a snapshot object or list, a lone surrogate stays a JSON escape such as
 `\ud800`. Literal backslashes remain doubled in the saved JSON text.
+
+## Connector, import and mail retirement (#2276)
+
+- **Hypothesis**: The native suites catch lost review history, incorrect connector writes and misclassified mail after three Python suites retire.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites="connect_prompts gains_connect_proofs step_map_a6 step_map_b2_remaining"` and compare the removed functions against the proof table.
+- **Success**: 26 functions accounted for, 3 files retired and 0 failed focused tests.
+- **Pivot**: Keep a suite if 1 observable behavior lacks proof or 1 focused test fails.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
