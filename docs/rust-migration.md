@@ -14141,7 +14141,7 @@ The calendar loader reads the two own files too, and hands over on a file it can
 
 `peer_inputs`, `sealing_boundary`, `machine_readiness` and `day_end` compare with recorded Python answers, so their replay starts no Python command.
 `day_end` still reads `fixtures/day_end.json` for its first case; the two other comparisons with live Python are now recorded.
-`day_end` after `day plan` plans the day with Python while recording and natively on replay.
+`day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
 `exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
 Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
