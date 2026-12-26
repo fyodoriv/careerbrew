@@ -21,7 +21,7 @@ expect "$(cb work project gate demo tool)" "1 of 4 gates pass" "mark the tool ga
 expect "$(cb work project gate demo questions)" "2 of 4 gates pass" "mark the questions gate"
 # The event day's plan starts with the open gates.
 CAREERBREW_NOW=2026-11-03T08:00+00:00 cb day plan >/dev/null
-python3 -c 'import json,sys; t=[s["task"] for s in json.load(sys.stdin)["schedule"]]; assert t[:2]==["gate:demo:links","gate:demo:quiz"], t' <<<"$(data_cat day/plan-2026-11-03.json)" || fail "the event day starts with the open gates"
+jq -e '[.schedule[].task][:2] == ["gate:demo:links", "gate:demo:quiz"]' >/dev/null <<<"$(data_cat day/plan-2026-11-03.json)" || fail "the event day starts with the open gates"
 expect "$(CAREERBREW_NOW=2026-11-03T08:00+00:00 cb day next)" "Close this prep gate now" "on the event day the next step is an open gate"
 refute "$(CAREERBREW_NOW=2026-11-03T12:00 cb day next)" "Close this prep gate now" "the event has started even if the saved plan still has gates"
 # A quiz with misses keeps the gate open; a re-quiz must ask every miss again.
@@ -33,7 +33,7 @@ expect "$(cb work project archive demo 2>&1 || true)" "demo is not ready: 2 of 4
 expect "$(cb work project quiz demo --asked 2 --missed 0)" "3 of 4 gates pass" "a clean re-quiz passes the quiz gate"
 expect "$(cb work project gate demo links https://example.com/rubric)" "READY: 4 of 4 gates pass" "reading every link makes it ready"
 expect "$(cb work project list)" "prep ready 4/4" "the list shows readiness"
-python3 -c 'import json,sys; d=json.load(sys.stdin); q=d[0]["prep"]["quiz"]; assert q=={"at":"2026-11-02T09:00:00+00:00","asked":2,"missed":0,"score":1.0}, q' <<<"$(cb work project list --json)" || fail "the JSON list holds a content-free quiz result"
+jq -e '.[0].prep.quiz == {"at": "2026-11-02T09:00:00+00:00", "asked": 2, "missed": 0, "score": 1.0}' >/dev/null <<<"$(cb work project list --json)" || fail "the JSON list holds a content-free quiz result"
 expect "$(cb work project archive demo)" "demo archived" "a ready prep project is archived"
 cb work project add cancelled --kind prep >/dev/null
 expect "$(cb work project archive cancelled --force)" "cancelled archived" "--force archives a cancelled event"

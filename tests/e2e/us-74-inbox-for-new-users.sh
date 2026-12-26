@@ -24,7 +24,17 @@ expect "$each" "from: careerbrew: research on project syn-onboarding" "each row 
 expect "$each" "link: PROJ-101 https://jira.example.com/browse/PROJ-101" "each row links its ticket"
 expect "$each" "accept: Adds PROJ-101 to the sources of project syn-onboarding" "each row says what Accept will do"
 expect "$each" "dismiss: Nothing changes" "each row says what Dismiss will do"
-web="$("$ROOT/.venv/bin/python" -c 'from careerbrew import server; print("\n".join(i.get("what", "") for i in server.inbox_view()["inbox"] if i["kind"] == "source"))')"
+# The web app's own answer: a served program, a pinned token, one request.
+native_build || fail "careerbrew-native did not build"
+port="$(story_data port)"
+HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_SERVE_TOKEN=story-token "$NATIVE" serve --port "$port" >"$SCRATCH/serve.log" 2>&1 &
+served=$!
+trap 'kill "$served" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
+inbox="$(curl -sS --retry 100 --retry-delay 0 --retry-connrefused --retry-max-time 30 -H "X-Careerbrew-Token: story-token" "http://127.0.0.1:$port/api/inbox")" ||
+  { cat "$SCRATCH/serve.log" >&2; fail "the served program answers /api/inbox"; }
+kill "$served" 2>/dev/null || true
+trap 'rm -rf "$SCRATCH"' EXIT
+web="$(jq -r '.inbox[] | select(.kind == "source") | .what // ""' <<<"$inbox")"
 expect "$web" "Add tracker PROJ-101 to project syn-onboarding: Fix flaky payment retries" "the web app's What line: the ticket's own title"
 # 2. Error case: Accept all without --yes changes nothing.
 set +e; out="$(cb day accept-all "$gid")"; rc=$?; set -e
@@ -40,7 +50,7 @@ shown="$(cb work project show syn-onboarding)"
 for k in PROJ-101 PROJ-102 PROJ-103; do expect "$shown" "tracker  $k" "accepted tracker $k is a source"; done
 refute "$shown" "proposed:" "none left proposed"
 # 3. An agent's review ask; then a review the owner gave on that PR arrives in the work feed: the ask expires (kept).
-proposal="$(env -u CAREERBREW_TEST_OWNER "$ROOT/.venv/bin/careerbrew" work task "Review acme/shop#12 before the release" --source agent --why "a synthetic review request" --link https://github.com/acme/shop/pull/12)"
+proposal="$(unset CAREERBREW_TEST_OWNER; cb work task "Review acme/shop#12 before the release" --source agent --why "a synthetic review request" --link https://github.com/acme/shop/pull/12)"
 item="$(grep -oE 'agent-task-[0-9a-f]{8}' <<<"$proposal" | head -1)"
 [ -n "$item" ] || fail "the agent's ask is not in the inbox"
 expect "$proposal" "careerbrew day accept $item" "the proposal names its exact inbox acceptance command"
@@ -63,7 +73,7 @@ event_seen day.inbox.group
 event_seen day.inbox.expire
 # 5. Dismiss all: an agent proposes three tasks for one reason, one group; without --yes nothing changes.
 for t in "Draft the drill page" "Record the drill demo" "Write the drill quiz"; do
-  env -u CAREERBREW_TEST_OWNER "$ROOT/.venv/bin/careerbrew" work task "$t" --source agent --why "the synthetic drill sprint needs them" >/dev/null
+  (unset CAREERBREW_TEST_OWNER; cb work task "$t" --source agent --why "the synthetic drill sprint needs them" >/dev/null)
 done
 out="$(cb day inbox)"
 expect "$out" "why: an agent added them: the synthetic drill sprint needs them" "the agent's three tasks are one group"
