@@ -3768,6 +3768,41 @@ fn the_day_end_refuses_a_lock_it_cannot_open() {
     }
 }
 
+/// The lock refusal goes through `say`, which redacts a sensitive word in the
+/// file name, and it is logged as one `cli.error` row.
+#[test]
+fn the_day_end_redacts_and_logs_a_closed_lock() {
+    strict("2026-12-03T10:00:00");
+    for (terms, said) in [
+        ("", "cannot open work/.sessions.json.lock"),
+        ("sessions\n", "cannot open work/.[REDACTED].json.lock"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "said-lock",
+            cli: &[&["init"]],
+            files: &[],
+        });
+        used::fill(&home);
+        std::fs::write(home.data.join("sensitive-terms.txt"), terms).unwrap();
+        let lock = home.data.join("work/.sessions.json.lock");
+        let _ = std::fs::remove_file(&lock);
+        std::fs::create_dir_all(&lock).unwrap();
+        keep(&home);
+        restore(&home);
+        let got = observe_current(&home, &["day", "end"], &Side::Native);
+        assert_eq!(got.code, Some(2), "{}", got.stdout);
+        assert!(got.stdout.contains(said), "{}", got.stdout);
+        let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        let errors: Vec<&str> = events
+            .lines()
+            .filter(|row| row.contains("cli.error"))
+            .collect();
+        assert_eq!(errors.len(), 1, "{events}");
+        assert!(errors[0].contains("day.end"), "{events}");
+        assert!(errors[0].contains("isadirectoryerror"), "{events}");
+    }
+}
+
 /// A folder in the place of today's plan stops Python, so the plan commands
 /// leave it to Python (#1995).
 #[test]
