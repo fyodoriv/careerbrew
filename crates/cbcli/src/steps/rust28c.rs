@@ -1403,8 +1403,8 @@ pub(super) fn day_inputs_ok(root: &Path, day: &str) -> Option<()> {
     // None: no such file. Some(None): Python cannot read it.
     let text = |rel: &str| {
         let path = root.join(rel);
-        std::fs::symlink_metadata(&path)
-            .is_ok()
+        // Python reads a link to a file not there yet as no file.
+        (std::fs::symlink_metadata(&path).is_ok() && !super::rust25::links_to_new_file(&path))
             .then(|| store.read_text(&path, None, false).ok().flatten())
     };
     let json = |rel: &str| {

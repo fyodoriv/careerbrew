@@ -3082,15 +3082,9 @@ fn dated(value: &Canon) -> bool {
 
 /// Python's `str` of a ladder value. None where only Python may print it: a
 /// mapping of two or more keys with one that is no text, which it sorts its own
-/// way, and an empty list or mapping or `0.0`, which its `or` passes over.
+/// way.
 fn printed(value: &Canon) -> Option<String> {
-    let empty = match value {
-        Canon::List(items) => items.is_empty(),
-        Canon::Map(pairs) => pairs.is_empty(),
-        Canon::Float(number) => *number == 0.0,
-        _ => false,
-    };
-    (!empty && sorted_alike(value)).then(|| super::rust19levels::py_str(value))
+    sorted_alike(value).then(|| super::rust19levels::py_str(value))
 }
 
 fn sorted_alike(value: &Canon) -> bool {

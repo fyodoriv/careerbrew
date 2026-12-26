@@ -480,7 +480,7 @@ fn changes_replan_with_empty_ladder_forms_matches_python() {
     ] {
         let mut home = ladder_home(files);
         offline(&mut home);
-        assert_same(&home, &["changes"], false, "empty ladder forms");
+        assert_same(&home, &["changes"], true, "empty ladder forms");
     }
 }
 
