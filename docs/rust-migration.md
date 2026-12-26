@@ -4659,6 +4659,7 @@ A dismissed notice with an event name that is not text still hands over.
 It writes no run page and no `report.write` event.
 It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
 It hands over before any write when it cannot read one of these lists.
+With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instead stops it where Python stops.
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
