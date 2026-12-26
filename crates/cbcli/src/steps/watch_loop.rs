@@ -492,7 +492,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let there = |rel: &str| root.join(rel).exists();
     let text = |value: Option<&Canon>| matches!(value, Some(Canon::Str(_)));
     let map = |value: &Canon| matches!(value, Canon::Map(_));
-    let mut events = Vec::new();
     let mut notices = Vec::new();
     if there("work/evidence.jsonl") {
         let rows = store
@@ -530,7 +529,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         rows.iter()
             .all(|row| text(field(row, "id")) && reviewed(row) && markable(row))
             .then_some(())?;
-        events = rows;
     }
     if there("work/feed-rules.yaml") {
         let saved = store
@@ -571,18 +569,14 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             .then_some(())?;
         notices.clone_from(items);
     }
-    feed_shapes(&events, &notices)
+    feed_shapes(&notices)
 }
 
-/// The inbox proposes feed rules from these fields; Python takes each as text.
-fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
+/// A dismissed notice names the events that count for a feed rule; each name
+/// must be text. A place of any type prints as Python prints it.
+fn feed_shapes(notices: &[Canon]) -> Option<()> {
     let field = crate::steps::rust14::get;
     let text = |value: Option<&Canon>| matches!(value, None | Some(Canon::Null | Canon::Str(_)));
-    let marks = events.iter().all(|row| {
-        ["source", "channel", "from"]
-            .iter()
-            .all(|name| text(field(row, name)))
-    });
     let refs = notices.iter().all(|notice| {
         text(field(notice, "ref"))
             && match field(notice, "refs") {
@@ -590,7 +584,7 @@ fn feed_shapes(events: &[Canon], notices: &[Canon]) -> Option<()> {
                 other => text(other),
             }
     });
-    (marks && refs).then_some(())
+    refs.then_some(())
 }
 
 /// `watch.turn` in a home with planned tasks, goals or results (#1665).

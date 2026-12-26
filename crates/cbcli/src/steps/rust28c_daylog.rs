@@ -184,7 +184,7 @@ fn stale_sources(
 
 /// No installed plugin limits the hosts: there is none, or each one only
 /// adds redaction terms.
-pub(super) fn open_hosts(ctx: &Ctx) -> bool {
+pub(in crate::steps) fn open_hosts(ctx: &Ctx) -> bool {
     use careerbrew_setup::redaction::{installed, terms_only};
     !ctx.plugins_present() || installed().is_some_and(|all| all.iter().all(terms_only))
 }
@@ -208,7 +208,7 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>, open_hosts: bool) -> O
     )
 }
 
-pub(super) fn stale_warnings(
+pub(in crate::steps) fn stale_warnings(
     file: Option<&Canon>,
     now: DateTime<FixedOffset>,
     open_hosts: bool,
