@@ -820,6 +820,31 @@ mod tests {
     }
 
     #[test]
+    fn replacing_a_note_link_seals_the_new_entry() {
+        let base = scratch("note-link");
+        let root = base.join("data");
+        std::fs::create_dir_all(root.join("notes")).unwrap();
+        let keys = |_: bool| Ok(KEY.to_owned());
+        let store = Store::new(&root, true, &keys);
+        let outside = base.join("missing.md");
+        let note = root.join("notes/link.md");
+        for paired in [false, true] {
+            std::os::unix::fs::symlink(&outside, &note).unwrap();
+            if paired {
+                store.write_text_pair((&root.join("other.md"), "other"), (&note, "sample")).unwrap();
+            } else {
+                store.write_text(&note, "sample").unwrap();
+            }
+            assert!(!outside.exists());
+            assert!(!note.is_symlink());
+            assert!(std::fs::read(&note).unwrap().starts_with(crate::MAGIC));
+            assert_eq!(store.read_text_nofollow(&note, false).unwrap(), "sample");
+            std::fs::remove_file(&note).unwrap();
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn a_missing_file_behind_a_link_or_dots_is_sealable() {
         let base = scratch("missing");
         let root = base.join("data");
