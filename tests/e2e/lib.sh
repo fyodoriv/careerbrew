@@ -119,6 +119,15 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 expect() { # expect <haystack> <needle> <message>
   grep -qF -- "$2" <<<"$1" || { printf '%s\n' "$1" >&2; fail "$3 (missing: $2)"; }
 }
+# expect_tests <cargo test output> <test name>...: each named test ran and passed.
+# A filter that matches nothing also prints "test result: ok".
+expect_tests() {
+  local out="$1" name
+  shift
+  for name in "$@"; do
+    grep -qE "^test ([a-z0-9_]+::)*$name \.\.\. ok\$" <<<"$out" || { printf '%s\n' "$out" >&2; fail "test $name did not pass"; }
+  done
+}
 refute() {
   if grep -qF -- "$2" <<<"$1"; then printf '%s\n' "$1" >&2; fail "$3 (found: $2)"; fi
 }

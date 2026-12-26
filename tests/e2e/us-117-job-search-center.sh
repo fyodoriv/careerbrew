@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# e2e: weight: 40  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: weight: 120  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # US-117: the job-search command center. One read-only page from the data careerbrew already keeps: the target and
 # its timeline, the openings by source, the job news page, the pipeline, hours, and the next 3 actions.
 source "$(dirname "$0")/lib.sh"
@@ -11,7 +11,8 @@ out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/uni
 expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 actions, read-only, corporate refusal"
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test port_jobs_center --test step_map_d_jobs 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
-expect "$out" "test result: ok" "a new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested"
+# A new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested.
+expect_tests "$out" the_command_center_cases closed_postings_and_link_keys
 # 1c. Issue #1331: the skill's three filters name plan gaps, employer asks and job-search words in work text.
 switch_report() { (cd "$ROOT" && cargo run --locked --quiet -p careerbrew-reports --bin switch-report -- "$@"); }
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-reports --lib plan_checks 2>&1)" || { echo "$out"; fail "job-switch plan gaps"; }
