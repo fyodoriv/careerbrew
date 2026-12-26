@@ -19,7 +19,7 @@ use careerbrew_vault::{
     atomic::StoreError,
     canon::Canon,
     helpers,
-    json_yaml::{is_python_json, json_read},
+    json_yaml::{is_python_json, json_read, json_write},
     transfer::Context,
 };
 use serde_json::{json, Value};
@@ -121,6 +121,128 @@ pub(super) fn read_bands(
         Err(Saved::Broken) => Err(refusal(BANDS_BROKEN, terms)),
         Err(Saved::Unreadable) => Err(refusal(&named(true, "jobs/pay-bands.json"), terms)),
     })
+}
+
+/// A lone surrogate of a saved band file stands here as one private-use
+/// character, from `STAND_IN` for U+D800.
+const STAND_IN: u32 = 0x10F000;
+
+/// A pay-band file with a lone surrogate, which Python reads and `json_read`
+/// refuses, with each one as its stand-in. None for every other file, for one
+/// that also has a character from U+E000 up (a real stand-in character, or one
+/// that would sort differently), and for a surrogate inside a list or a map,
+/// which Python prints with `repr`.
+pub(super) fn python_bands(vault: &Context, ctx: &Ctx) -> Option<Canon> {
+    let text = vault
+        .store()
+        .read_text(&bands_path(ctx), None, false)
+        .ok()??;
+    let bands = json_read(&held_text(&text)?).ok()?;
+    (!in_a_list_or_map(&bands)).then_some(bands)
+}
+
+/// True when the JSON of `value` holds a stand-in.
+fn holds_stand_in(value: &Canon) -> bool {
+    json_write(value).is_ok_and(|json| json.contains("\\udbfc") || json.contains("\\udbfd"))
+}
+
+/// True when a field that the text answer prints is a list or a map that
+/// holds a stand-in.
+fn in_a_list_or_map(bands: &Canon) -> bool {
+    let fields = |value: &Canon| match value {
+        Canon::Map(fields) => fields.clone(),
+        _ => vec![],
+    };
+    let nested =
+        |value: &Canon| matches!(value, Canon::List(_) | Canon::Map(_)) && holds_stand_in(value);
+    fields(bands).iter().any(|(_, row)| {
+        fields(row).iter().any(|(name, value)| match value {
+            Canon::List(levels) if matches!(name, Canon::Str(name) if name == "levels") => levels
+                .iter()
+                .any(|level| fields(level).iter().any(|(_, value)| nested(value))),
+            _ => nested(value),
+        })
+    })
+}
+
+/// `text` with each lone surrogate escape as its stand-in. None when there is
+/// none, or when the text also has a character from U+E000 up.
+fn held_text(text: &str) -> Option<String> {
+    let unit = |rest: &str| {
+        let hex = rest.strip_prefix("\\u")?.get(..4)?;
+        u32::from_str_radix(hex, 16).ok()
+    };
+    let mut held = String::with_capacity(text.len());
+    let (mut quoted, mut stood_in, mut high) = (false, false, false);
+    let mut rest = text;
+    while let Some(next) = rest.chars().next() {
+        let mut taken = next.len_utf8();
+        high |= next >= '\u{e000}';
+        if quoted && next == '\\' {
+            let pair = matches!(unit(rest), Some(0xd800..=0xdbff))
+                && matches!(rest.get(6..).and_then(unit), Some(0xdc00..=0xdfff));
+            match unit(rest) {
+                _ if pair => {
+                    high = true;
+                    taken = 12;
+                    held.push_str(rest.get(..taken)?);
+                }
+                Some(lone @ 0xd800..=0xdfff) => {
+                    stood_in = true;
+                    taken = 6;
+                    held.push(char::from_u32(STAND_IN + lone - 0xd800)?);
+                }
+                other => {
+                    high |= other.is_some_and(|code| code >= 0xe000);
+                    taken += rest.get(1..)?.chars().next()?.len_utf8();
+                    held.push_str(rest.get(..taken)?);
+                }
+            }
+        } else {
+            quoted ^= next == '"';
+            held.push(next);
+        }
+        rest = rest.get(taken..)?;
+    }
+    (stood_in && !high).then_some(held)
+}
+
+/// JSON written from held bands, with each stand-in back as Python's escape.
+pub(super) fn with_surrogates(mut json: String) -> String {
+    for lone in 0xd800..=0xdfff_u32 {
+        let code = STAND_IN + lone - 0xd800 - 0x10000;
+        let stand_in = format!(
+            "\\u{:04x}\\u{:04x}",
+            0xd800 + (code >> 10),
+            0xdc00 + (code & 0x3ff)
+        );
+        if json.contains(&stand_in) {
+            json = json.replace(&stand_in, &format!("\\u{lone:04x}"));
+        }
+    }
+    json
+}
+
+/// The error Python's `print` raises for a line that holds a lone surrogate.
+pub(super) fn print_error(line: &str) -> Option<String> {
+    let lone = |c: char| {
+        let code = u32::from(c).checked_sub(STAND_IN)?;
+        (code < 0x800).then_some(code + 0xd800)
+    };
+    let (at, first) = line.chars().enumerate().find(|(_, c)| lone(*c).is_some())?;
+    let run = line
+        .chars()
+        .skip(at)
+        .take_while(|c| lone(*c).is_some())
+        .count();
+    let what = if run == 1 {
+        format!("character '\\u{:04x}' in position {at}", lone(first)?)
+    } else {
+        format!("characters in position {at}-{}", at + run - 1)
+    };
+    Some(format!(
+        "'utf-8' codec can't encode {what}: surrogates not allowed"
+    ))
 }
 
 fn bands_path(ctx: &Ctx) -> std::path::PathBuf {

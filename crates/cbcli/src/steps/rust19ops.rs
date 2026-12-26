@@ -1102,8 +1102,10 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let vault = Context::from_env().ok()?;
-    let data = match super::rust19levels::read_bands(&vault, ctx, terms) {
-        Some(Ok(data)) => data,
+    // Only a run with no company shows a file with lone surrogates: a fetch
+    // would rewrite it, so `fetch` hands that run over before any request.
+    let (data, stood_in) = match super::rust19levels::read_bands(&vault, ctx, terms) {
+        Some(Ok(data)) => (data, false),
         Some(Err(answer)) => return Some(answer),
         // A request has left the machine: this answer is never Python's.
         None if fetched => {
@@ -1112,27 +1114,43 @@ fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 1,
             ))
         }
-        None => return None,
+        None => (super::rust19levels::python_bands(&vault, ctx)?, true),
     };
-    Some(match show_bands(data, &wanted, json_out, terms) {
-        Some(text) => out(text, 0),
+    Some(match show_bands(data, &wanted, json_out, stood_in, terms) {
+        Some(Ok(text)) => out(text, 0),
+        // Python says why after the lines before the one it cannot encode.
+        Some(Err((text, error))) => {
+            let class = "unicodeencodeerror";
+            let mut stop = super::rust14::cli_error(ctx, "jobs.levels", class, &error);
+            stop.stdout.insert_str(0, &text);
+            stop
+        }
         None => super::rust19levels::refusal(super::rust19levels::BAND_ODD, terms),
     })
 }
 
-/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands.
-/// None for a row that stops Python too.
-fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -> Option<String> {
+/// `cmd_jobs_levels` after the lookup: what it prints for the saved bands, or
+/// what it printed and the error of a line it cannot encode. None for a row
+/// that stops Python too.
+fn show_bands(
+    data: Canon,
+    wanted: &[Canon],
+    json_out: bool,
+    stood_in: bool,
+    terms: &[String],
+) -> Option<Result<String, (String, String)>> {
     let mut pairs = match data {
         Canon::Map(items) => items,
         _ => vec![],
     };
     pairs.retain(|(k, v)| matches!(v, Canon::Map(_)) && (wanted.is_empty() || wanted.contains(k)));
     if json_out {
-        return Some(super::say_text(
-            &json_write(&Canon::Map(pairs)).ok()?,
-            terms,
-        ));
+        let json = json_write(&Canon::Map(pairs)).ok()?;
+        let json = match stood_in {
+            true => super::rust19levels::with_surrogates(json),
+            false => json,
+        };
+        return Some(Ok(super::say_text(&json, terms)));
     }
     let str_of = super::rust19levels::py_str;
     let mut rows: Vec<(String, Canon)> = pairs
@@ -1143,15 +1161,28 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
     let count = rows.len();
     // cmd_jobs_levels calls say once per row, even with a newline inside a field.
     let mut text = String::new();
-    let mut say = |row: &str| text.push_str(&super::say_text(row, terms));
-    say(&format!(
+    let mut failed = None;
+    // False at the line Python cannot print: it reads nothing after that one.
+    let mut say = |row: &str| {
+        let row = super::say_text(row, terms);
+        if stood_in {
+            failed = super::rust19levels::print_error(&row);
+        }
+        if failed.is_none() {
+            text.push_str(&row);
+        }
+        failed.is_none()
+    };
+    let header = say(&format!(
         "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
     ));
-    for (key, row) in rows {
+    'rows: for (key, row) in rows.into_iter().take_while(|_| header) {
         let word =
             |name: &str| from_canon_field(&row, name).map_or_else(|| "None".to_owned(), str_of);
-        say(&format!("{key} ({}, {})", word("location"), word("family")));
+        if !say(&format!("{key} ({}, {})", word("location"), word("family"))) {
+            break;
+        }
         // `band.get("levels") or []`: a text or a map that holds something
         // gives keys or letters, which have no `get`.
         let levels = match from_canon_field(&row, "levels") {
@@ -1183,13 +1214,18 @@ fn show_bands(data: Canon, wanted: &[Canon], json_out: bool, terms: &[String]) -
                 Some(name) => str_of(name),
             };
             let label = format!("  {level} {name}");
-            say(&format!(
+            if !say(&format!(
                 "{}: {pay} USD a year (median total pay)",
                 label.trim_end()
-            ));
+            )) {
+                break 'rows;
+            }
         }
     }
-    Some(text)
+    Some(match failed {
+        Some(error) => Err((text, error)),
+        None => Ok(text),
+    })
 }
 
 fn from_canon_field<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
