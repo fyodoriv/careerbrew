@@ -55,6 +55,8 @@ fn python_answer(h: &Home, label: &str) -> Value {
 }
 
 const SYNC_OFF: (&str, &str) = ("settings.yaml", "project_memory_sync: false\n");
+const SYNC_ZERO: (&str, &str) = ("settings.yaml", "project_memory_sync: 0\n");
+const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n");
 
 /// `folder`: a folder stands where the file belongs, so nothing opens it.
 fn home(id: &'static str, files: &[(&'static str, &'static str)]) -> Home {
@@ -193,6 +195,8 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
     for (id, files, sync) in [
         ("projects-closed", &[][..], true),
         ("projects-closed-sync-off", &[SYNC_OFF][..], false),
+        ("projects-closed-sync-zero", &[SYNC_ZERO][..], false),
+        ("projects-closed-sync-null", &[SYNC_NULL][..], false),
     ] {
         let h = home(id, files);
         let projects = h.data.join(PROJECTS);
