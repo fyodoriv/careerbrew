@@ -111,6 +111,8 @@ Unknown results and measured ratios below 4.5:1 fail the proof. Captures and
 temporary styles have browser-page scope. The original DOM and synthetic data
 are restored before assertions. US-59 runs these checks
 (`web/playwright.pm-layout.config.ts`) on the crowded day of `pm-cut-seed`, served by the native program.
+The seeded day has saved PM edits.
+The native day log accepts `day/pm-edits.jsonl` and `day/pm-resets.json`, so no Python is needed for them.
 The geometry check admits the same-origin, query-free source-health GET.
 Its boundary test rejects writes, other origins, queries and neighboring paths.
 Each check also breaks one button on purpose and requires a failure.
