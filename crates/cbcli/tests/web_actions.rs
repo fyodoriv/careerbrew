@@ -5,7 +5,7 @@ mod common;
 #[path = "common/web.rs"]
 mod web;
 
-use common::{repo, Home};
+use common::{repo, with_env, Home};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use web::*;
@@ -14,18 +14,14 @@ use web::*;
 /// token must not age out.
 const FRESH: &str = "web_token_max_days: 36500\n";
 
-/// A home whose checkout holds the files actions read, linked from the
-/// repository, beside the built web app. No private or local folder is linked.
+/// A home whose checkout is this repository, where actions read their files.
+/// The web page comes from the fake build folder.
 fn action_home(extra: &str) -> Home {
-    let home = home(&format!("{FRESH}{extra}"));
-    for entry in std::fs::read_dir(repo()).unwrap() {
-        let name = entry.unwrap().file_name();
-        let skip = ["web", "private", "target", ".git", ".env", ".venv"];
-        if !skip.iter().any(|left| name == *left) {
-            let link = home.home.join("checkout").join(&name);
-            std::os::unix::fs::symlink(repo().join(&name), link).unwrap();
-        }
-    }
+    let mut home = home(&format!("{FRESH}{extra}"));
+    let dist = home.home.join("checkout/web/dist");
+    with_env(&mut home, "CAREERBREW_WEB_DIST", dist.to_str().unwrap());
+    let repo = repo();
+    with_env(&mut home, "CAREERBREW_NATIVE_REPO", repo.to_str().unwrap());
     home
 }
 
@@ -362,7 +358,14 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
     assert!(free.len() >= 116, "{}", free.len());
     let mut failed = Vec::new();
     for name in free {
-        let reply = run(&server, name, json!({"values": {}}));
+        // A read past its time limit panics; the other actions still run.
+        let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run(&server, name, json!({"values": {}}))
+        }));
+        let Ok(reply) = asked else {
+            failed.push(format!("{name}: no answer"));
+            continue;
+        };
         let done: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
         let ended = reply.status == 200
             && done["exit"].is_i64()
