@@ -374,7 +374,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     // Asked before either draft is built, so a hand-over writes nothing.
     let impact = sender && holds_impact(&store, &ctx.root)?;
-    let Some(home) = home else {
+    // Only the focus page needs no questions. Decided before the planner, which
+    // may fetch a calendar.
+    let Some(home) = home.filter(|home| focus || home.questions.is_some()) else {
         if sender {
             return send_saved_day(args, ctx, cfg, &terms, started);
         }
@@ -3174,6 +3176,7 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     let cfg = settings(&store, &ctx.root, false)?;
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(&ctx.root, day_plan.day, true, false, extra, true)?;
+    home.questions.as_ref()?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, home.questions.as_deref()?);

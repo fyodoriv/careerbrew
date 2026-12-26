@@ -499,6 +499,13 @@ fn save<T>(
         )
     };
     let log_home = load_home(report_clock.day)?;
+    // Both hand-overs come before the plan, which may fetch a calendar.
+    let questions = log_home.questions.as_deref()?;
+    let today_home = if historical.is_some() {
+        Some(load_home(today.day)?)
+    } else {
+        None
+    };
     let now = careerbrew_teacher::now_local(root);
     let load_plan = |clock: &DayPlan, files, inputs| {
         careerbrew_day::loader::planner_with_sources(
@@ -524,8 +531,7 @@ fn save<T>(
     let due = careerbrew_projects::checks::due(root, checked).unwrap_or_default();
     notes.extend(due.iter().map(careerbrew_projects::checks::due_line));
     let other_focus;
-    let (focus_planner, focus_home) = if historical.is_some() {
-        let today_home = load_home(today.day)?;
+    let (focus_planner, focus_home) = if let Some(today_home) = today_home {
         let (today_plan, _) = load_plan(&today, today_home.files, read_cfg()?.inputs)?;
         other_focus = (today_plan, today_home);
         (&other_focus.0, &other_focus.1)
@@ -604,7 +610,7 @@ fn save<T>(
         linked: &linked,
         of: &of,
         housekeeping: &notes,
-        questions: log_home.questions.as_deref()?,
+        questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
     })

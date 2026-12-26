@@ -1,5 +1,7 @@
 //! rust-15 native handler against Python: `work session handoff`, in
 //! synthetic homes (`common`) with one live project session.
+#[path = "common/collector.rs"]
+mod collector;
 mod common;
 #[path = "python_need/used.rs"]
 mod used;
@@ -3255,6 +3257,50 @@ fn the_day_end_serves_hand_written_files() {
         });
         plant(&home, rel, text);
         assert_same(&home, &["day", "end"], true, rel);
+    }
+}
+
+/// The focus page and the PM commands over the same hand-written files.
+#[test]
+fn focus_and_the_pm_commands_serve_hand_written_files() {
+    strict(NOW);
+    for (rel, text) in [
+        ("goals.yaml", ""),
+        ("day/plan-2026-11-20.json", "{}"),
+        ("day/inbox.json", "null"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "hand-written-pm",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, rel, text);
+        for args in [&["work", "focus"], &["day", "pm-grade"], &["day", "send"]] {
+            assert_same(&home, args, true, rel);
+        }
+    }
+}
+
+/// An inbox that the log cannot list hands over before a calendar is fetched.
+#[test]
+fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
+    strict(NOW);
+    let (url, requests) = collector::collector();
+    let calendar = format!("calendars:\n- {{kind: ics, url: '{url}/sample.ics'}}\n");
+    for (status, served) in [("open", true), ("snoozed", false)] {
+        let home = prepare_setup(&Setup {
+            id: "unread-inbox",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(&home, "day/calendars.yaml", &calendar);
+        let item = format!(
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
+        );
+        plant(&home, "day/inbox.json", &item);
+        let got = observe(&home, &["day", "log"], &Side::Native);
+        assert_eq!(got.code != Some(64), served, "{status}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{status}");
     }
 }
 
