@@ -196,6 +196,21 @@ fn a_direct_action_reaches_the_results_and_the_today_view() {
     assert!(done.contains("Resolved synthetic outage"), "{log}");
 }
 
+/// A feed cycle writes `work/live/state.json`. The day log rebuild still lists
+/// the finished action under done.
+#[test]
+fn a_direct_action_reaches_the_done_list_of_the_day_log() {
+    let fx = setup(PAGES);
+    fx.ingest(&[page("pagerduty:resolved-1", "Resolved synthetic outage")]);
+    fx.cycle();
+    assert!(fx.root().join("work/live/state.json").is_file());
+    let (code, out, err) = fx.run(&["__web-daylog"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let body: Value = serde_json::from_str(&out).unwrap();
+    let done = body["log"]["done"].to_string();
+    assert!(done.contains("Resolved synthetic outage"), "{out}");
+}
+
 #[test]
 fn an_unknown_batch_certifies_no_setup() {
     let fx = setup(&[]);
@@ -754,6 +769,39 @@ fn the_cycle_verdict_and_the_collected_evidence_agree() {
         .map(|line| serde_json::from_str::<Value>(line).unwrap()["id"].clone())
         .collect();
     assert_eq!(collected, [json!("tickets:PROJ-7")]);
+}
+
+/// `tests/unit/test_issue_267.py`: the program itself decides that a pipe
+/// sees the class of a failed connector read and not its text.
+#[test]
+fn a_piped_live_cycle_hides_the_text_of_a_failed_connector_read() {
+    let fx = setup(&[]);
+    fx.home.write(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n",
+    );
+    let replies = fx.home.base.join("http/slack.com");
+    std::fs::create_dir_all(&replies).unwrap();
+    std::fs::write(replies.join("api_auth.test.json"), r#"{"__status": 503}"#).unwrap();
+    live::start(
+        fx.root(),
+        "sources: [{name: chat, kind: chat, required: true, adapter: connector, connector: slack}]",
+    )
+    .unwrap();
+    let fixtures = fx.home.base.join("http");
+    let (code, out, err) = fx.home.run_with(
+        &now(),
+        &[
+            ("CAREERBREW_NOTIFY", "off"),
+            ("CB_TEST_TOKEN", "synthetic"),
+            ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
+        ],
+        &["work", "live", "cycle"],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("HTTPError (details hidden"), "{out}{err}");
+    assert!(!out.contains("HTTP status 503"), "{out}");
+    assert!(!err.contains("HTTP status 503"), "{err}");
 }
 
 /// `tests/unit/test_issue_408.py`, the running-loop case: a watcher pass on an

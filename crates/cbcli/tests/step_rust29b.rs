@@ -347,7 +347,7 @@ fn pagerduty_pages_you_handled() {
 /// Both once stayed with Python and now run natively: an Outlook device
 /// sign-in, and Slack or PagerDuty with the owner's feed rules.
 #[test]
-fn device_sign_in_and_feed_rules_stay_with_python() {
+fn device_sign_in_and_feed_rules_run_natively() {
     strict(NOW);
     const DEVICE: (&str, &str) = (
         "work/connectors.yaml",
