@@ -5,6 +5,14 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+## Block B retirement (#2276)
+
+- Hypothesis: 17 native checks keep the last user-visible protection in each of 11 audited files.
+- Measurement: Run `careerbrew-xtask check-unit-test-map` and the draft checks. Compare `git ls-tree -r --name-only HEAD | grep -c '\.py$'` with the train.
+- Success: 11 fewer Python files and 0 failed checks.
+- Pivot: If more than 3 rows need major product changes, keep the affected Python files.
+- Anchor: [Audit #2276](https://github.com/fyodoriv/careerbrew/issues/2276).
+
 ## Follow-up audit of native tests (#2276)
 
 - Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
