@@ -48,8 +48,9 @@ fn files(home: &Home, folder: &str) -> BTreeMap<String, Vec<u8>> {
         return BTreeMap::new();
     };
     entries
-        .map(|entry| {
-            let path = entry.unwrap().path();
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             (name, std::fs::read(&path).unwrap_or_default())
         })
@@ -287,8 +288,7 @@ fn serve_names_its_address_and_never_prints_a_pinned_token() {
     let token = "synthetic-pinned-token-never-printed";
     let home = Home::new(&[]);
     let mut child = Command::new(BIN)
-        .args(["serve", "--port", "0", "--dist"])
-        .arg(home.base.join("dist"))
+        .args(["serve", "--port", "0"])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
