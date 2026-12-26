@@ -342,6 +342,14 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
         let (status, body) = home.get(NOW, path).expect(path);
         assert_eq!(status, 200, "{path}: {body}");
         for file in &skipped {
+            // The Day Log compares the draft it showed before it writes it
+            // again (`pm_learn::remember`): a writer's own file is no input,
+            // as in the Python test.
+            let name = file.file_name().unwrap().to_string_lossy();
+            if path == "/api/daylog" && name.starts_with("pm-shown-") {
+                unread(file);
+                continue;
+            }
             assert!(!was_read(file), "{path} reads {}", file.display());
         }
     }
