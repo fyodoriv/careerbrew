@@ -6262,7 +6262,7 @@
       },
       "start": "fd9a155c0da56c5dad9b761edd4e0920e60018ae70151854e3f6b370c8da5389"
     },
-    "setup/work_task_matches_python#7": {
+    "setup/work_task_matches_python#10": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -8251,7 +8251,63 @@
       "served": true,
       "start": "35452977386b094e5dd76a4ac9662c8343b39ff904dd9480dd14645e0d0bc08a"
     },
-    "work_task_matches_python#10": {
+    "work_task_matches_python#11": {
+      "args": [
+        "work",
+        "task",
+        "Second",
+        "--why",
+        "y"
+      ],
+      "label": "work.task second",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 838 5072b41f3c2610dd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 420 30467c967800b0a5"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      },
+      "served": true,
+      "start": "5faf95d6841608c250ab47433538d71cce52e75c5e725a85d79badfed6d8cd81"
+    },
+    "work_task_matches_python#12": {
+      "args": [
+        "work",
+        "task",
+        "Again",
+        "--why",
+        "z"
+      ],
+      "label": "work.task offer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"updated\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 405 d522456b28e77c66",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 203 0e643c91c765596d"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
+    },
+    "work_task_matches_python#13": {
       "args": [
         "work",
         "task",
@@ -8279,7 +8335,7 @@
       "served": true,
       "start": "0a8b348b262810af098aa67c901251c8a4706f31bdba1d710ef4520cedb06859"
     },
-    "work_task_matches_python#11": {
+    "work_task_matches_python#14": {
       "args": [
         "work",
         "task",
@@ -8399,6 +8455,90 @@
       "args": [
         "work",
         "task",
+        "Short date",
+        "--why",
+        "x",
+        "--due",
+        "20261201"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 415 ee6b9d8c9c7826d9",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 214 33bf95e6a76558d2"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "7ed52dda263d2b1280b5d4ea29f796aa791d20e97c3120f81fd89c3e544b76be"
+    },
+    "work_task_matches_python#7": {
+      "args": [
+        "work",
+        "task",
+        "Week date",
+        "--why",
+        "x",
+        "--due",
+        "2026-W49-2"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 413 9045438f8afde1a3",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 213 2804c82497023eae"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "8a368e802171aba898fb65e0007967523c4d9a58ed19d4e601fe140a8c0dcaee"
+    },
+    "work_task_matches_python#8": {
+      "args": [
+        "work",
+        "task",
+        "No date",
+        "--why",
+        "x",
+        "--due",
+        "tomorrow"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
+      },
+      "served": true,
+      "start": "382cc59d7b539ad5e8a858914b7283079088dd9d430b08f557c442941e788797"
+    },
+    "work_task_matches_python#9": {
+      "args": [
+        "work",
+        "task",
         "Many links",
         "--why",
         "x",
@@ -8440,62 +8580,6 @@
       },
       "served": true,
       "start": "2c057f80d17cce5d24e0673dc4d9803c0c834c8c3a2b11188f86b032489700c8"
-    },
-    "work_task_matches_python#8": {
-      "args": [
-        "work",
-        "task",
-        "Second",
-        "--why",
-        "y"
-      ],
-      "label": "work.task second",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 838 5072b41f3c2610dd",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 420 30467c967800b0a5"
-        ],
-        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
-      },
-      "served": true,
-      "start": "5faf95d6841608c250ab47433538d71cce52e75c5e725a85d79badfed6d8cd81"
-    },
-    "work_task_matches_python#9": {
-      "args": [
-        "work",
-        "task",
-        "Again",
-        "--why",
-        "z"
-      ],
-      "label": "work.task offer",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"updated\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 405 d522456b28e77c66",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 203 0e643c91c765596d"
-        ],
-        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
-      },
-      "served": true,
-      "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
     },
     "work_task_reads_every_link_as_python_does#0": {
       "args": [
@@ -9284,60 +9368,6 @@
         "T",
         "--why",
         "x",
-        "--due",
-        "20261201"
-      ],
-      "label": "work.task refused",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 397 30e3d7fa450945c7",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 205 d2183e1ab6352dd8"
-        ],
-        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
-      },
-      "served": false,
-      "start": "008422ab07e71eaeec821e5cff04b51a62de17fbc73db7b1524d815d4a35696e"
-    },
-    "work_task_refuses_what_it_cannot_repeat#2": {
-      "args": [
-        "work",
-        "task",
-        "T",
-        "--why",
-        "x",
-        "--due",
-        "tomorrow"
-      ],
-      "label": "work.task refused",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325"
-        ],
-        "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
-      },
-      "served": false,
-      "start": "58bfe51f9807a4e40655b65e1436933b4ac3b46554e90ca4d7c084fd47cb7373"
-    },
-    "work_task_refuses_what_it_cannot_repeat#3": {
-      "args": [
-        "work",
-        "task",
-        "T",
-        "--why",
-        "x",
         "--link",
         "javascript:alert"
       ],
@@ -9361,7 +9391,7 @@
       "served": true,
       "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
-    "work_task_refuses_what_it_cannot_repeat#4": {
+    "work_task_refuses_what_it_cannot_repeat#2": {
       "args": [
         "work",
         "task",
@@ -9385,7 +9415,7 @@
       "served": false,
       "start": "907c100a6e1cc8fbd9d7e60b6cedb4cbb891eda61e2ff50d05325c896e3e7f19"
     },
-    "work_task_refuses_what_it_cannot_repeat#5": {
+    "work_task_refuses_what_it_cannot_repeat#3": {
       "args": [
         "work",
         "task",
@@ -9413,7 +9443,7 @@
       "served": false,
       "start": "837f00730286f8ccd901b25521eb30129000c9a8dfdeba12931350acc706f3bb"
     },
-    "work_task_refuses_what_it_cannot_repeat#6": {
+    "work_task_refuses_what_it_cannot_repeat#4": {
       "args": [
         "work",
         "task",
@@ -9442,7 +9472,7 @@
       "served": false,
       "start": "a8545fb2d408505aa8c67a54b6b52a0c1029fd2d4bc7972d822242b8d5ec88c4"
     },
-    "work_task_refuses_what_it_cannot_repeat#7": {
+    "work_task_refuses_what_it_cannot_repeat#5": {
       "args": [
         "work",
         "task",
