@@ -1429,17 +1429,17 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
 
 /// Feed rows with marks and places of other types.
 const ODD_MARKS: &str = concat!(
-    r#"{"id": "e0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 0", "title": "Please check item 0", "triage": "act", "ask_mark": false}"#,
+    r#"{"id": "e0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 0", "title": "Please check item 0", "triage": "act", "ask_mark": false, "agent_analysis": {"needs_user": true, "summary": "Please check item 0", "project": ""}}"#,
     "\n",
-    r#"{"id": "e1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 1", "title": "Please check item 1", "triage": "act", "ask_mark": 0}"#,
+    r#"{"id": "e1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 1", "title": "Please check item 1", "triage": "act", "ask_mark": 0, "agent_analysis": {"needs_user": true, "summary": "Please check item 1", "project": ""}}"#,
     "\n",
-    r#"{"id": "e2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 2", "title": "Please check item 2", "triage": "act", "ask_mark": ""}"#,
+    r#"{"id": "e2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 2", "title": "Please check item 2", "triage": "act", "ask_mark": "", "agent_analysis": {"needs_user": true, "summary": "Please check item 2", "project": ""}}"#,
     "\n",
-    r#"{"id": "e3", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 3", "title": "Please check item 3", "triage": "act", "ask_mark": []}"#,
+    r#"{"id": "e3", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 3", "title": "Please check item 3", "triage": "act", "ask_mark": [], "agent_analysis": {"needs_user": true, "summary": "Please check item 3", "project": ""}}"#,
     "\n",
-    r#"{"id": "e4", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 4", "title": "Please check item 4", "triage": "act", "ask_mark": {}}"#,
+    r#"{"id": "e4", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 4", "title": "Please check item 4", "triage": "act", "ask_mark": {}, "agent_analysis": {"needs_user": true, "summary": "Please check item 4", "project": ""}}"#,
     "\n",
-    r#"{"id": "e5", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 5", "title": "Please check item 5", "triage": "act", "ask_mark": "done"}"#,
+    r#"{"id": "e5", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 5", "title": "Please check item 5", "triage": "act", "ask_mark": "done", "agent_analysis": {"needs_user": true, "summary": "Please check item 5", "project": ""}}"#,
     "\n",
     r#"{"id": "c0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
     "\n",
@@ -1504,7 +1504,7 @@ fn day_inbox_reads_summaries_impacts_and_marks() {
             "inbox-note-odd-impacts",
             vec![
                 PLAIN,
-                ("day/2026-11-20.jsonl", "{\"kind\": \"task-done\", \"id\": \"t1\", \"title\": \"Synthetic None\"}\n{\"kind\": \"task-done\", \"id\": \"t2\", \"title\": \"Other [True, 2.5]\"}\n{\"kind\": \"task-done\", \"id\": \"t3\", \"title\": \"Third {'b': 1, 'a': False}\"}\n"),
+                ("day/2026-11-20.jsonl", "{\"kind\": \"pr\", \"id\": \"r1\", \"title\": \"Synthetic None\"}\n{\"kind\": \"pr\", \"id\": \"r2\", \"title\": \"Other [True, 2.5]\"}\n{\"kind\": \"pr\", \"id\": \"r3\", \"title\": \"Third {'b': 1, 'a': False}\"}\n{\"kind\": \"pr\", \"id\": \"r4\", \"title\": \"Unanswered control\"}\n"),
                 ("work/evidence.jsonl", "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:3\", \"kind\": \"note\", \"title\": \"Third\", \"impact\": {\"b\": 1, \"a\": false}, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n"),
             ],
         ),

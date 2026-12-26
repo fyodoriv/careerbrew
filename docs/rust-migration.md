@@ -4529,6 +4529,7 @@ Before, Rust handed these over, and with a Jira source Python then asked Jira a 
 
 A Jira summary or a note impact of any type now reads as Python writes it, with object keys in their saved order.
 A feed value such as `false` or `0` reads as empty, so an empty ask mark leaves the ask open.
+A dismissed notice that names an event with `channel: 0`, or another value that is not text or `false`, still hands over.
 A feed with marked events or ask marks no longer hands over, and three marks from one place propose a feed rule.
 
 - Hypothesis: these saved values need no Python.
