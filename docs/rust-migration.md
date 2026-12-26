@@ -15259,6 +15259,10 @@ Other forms that the new reader refuses still go to Python.
 
 ## Promise review in US-110 (#2246)
 
+Playwright starts the release binary on the story's port with Python forwarding disabled for that server.
+It reuses the corrected receipt in the story's synthetic home. A fresh seed would lose the decision the owner needs to review.
+The browser still checks confirmation, reopens the promise and reads both due dates from the signed-in API.
+
 - **Hypothesis**: Starting the Rust server directly will let US-110 reopen a corrected promise without Python. The browser currently starts one Python console script.
 - **Measurement**: `gh workflow run ci.yml -R fyodoriv/careerbrew --ref test/2246-promise-server -f part=e2e -f no_python=true -f suites=us-110-pm-promise-outcomes`
 - **Success**: Both runs pass (2 of 2), with 0 Python starts and both expected due dates present.
