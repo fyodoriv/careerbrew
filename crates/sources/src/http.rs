@@ -76,11 +76,16 @@ pub fn parse_url(url: &str) -> Result<Url> {
 pub fn policy_host(host: &str) -> &str {
     host.strip_prefix('[')
         .and_then(|rest| rest.split_once(']'))
-        .filter(|(_, port)| {
-            port.is_empty()
-                || port
-                    .strip_prefix(':')
-                    .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+        .filter(|(literal, port)| {
+            // Python refuses brackets around anything but an IPv6 address.
+            let address = literal
+                .split_once('%')
+                .map_or(*literal, |(address, _)| address);
+            address.parse::<std::net::Ipv6Addr>().is_ok()
+                && (port.is_empty()
+                    || port
+                        .strip_prefix(':')
+                        .is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit())))
         })
         .map_or(host, |(literal, _)| literal)
 }
@@ -107,7 +112,8 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
         Ok(())
     } else {
         Err(SourceError::connector(format!(
-            "host {host} is not in the plugin policy allowed_hosts"
+            "host {} is not in the plugin policy allowed_hosts",
+            policy_host(&host)
         )))
     }
 }
@@ -126,7 +132,7 @@ pub fn redirect(
     if old.scheme == "https" && new.scheme != "https" {
         return Err(SourceError::connector(format!(
             "redirect from HTTPS to plain HTTP refused ({})",
-            new.host
+            policy_host(&new.host)
         )));
     }
     let another_origin = (&old.scheme, &old.host, old.port) != (&new.scheme, &new.host, new.port);
@@ -137,7 +143,7 @@ pub fn redirect(
     {
         return Err(SourceError::connector(format!(
             "redirect to another address refused for a request that carries a token ({})",
-            new.host
+            policy_host(&new.host)
         )));
     }
     Ok(target.to_owned())

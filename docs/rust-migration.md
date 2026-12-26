@@ -14300,6 +14300,7 @@ The telemetry preview said it would send to `http://[::1]:<port>`, and the send 
 The policy now reads the host of a bracketed address without its brackets and port, as Python does.
 A machine with no readable time zone already runs `review` natively, on UTC, and names the `timezone` setting once; a test now proves it.
 `map_2088_339.rs` proves the cases of `test_issue_339.py` that the row lacked, apart from the Python action runner.
+The send also posts to its collector over plain HTTP, as Python does, once the host policy allows the host.
 
 - Hypothesis: each open case of the three rows has a native proof or a named reason.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_map_b2_inputs step_map_2088_unowned_b map_2088_339"`.

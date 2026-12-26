@@ -7044,9 +7044,10 @@ fn send_of(
             Some(why) => return stop(why),
             None => return fail("OSError"),
         }
-        let posted = transport
-            .within(wait)
-            .post_text(&endpoint, &agent, &body, hosts.as_deref());
+        let posted =
+            transport
+                .within(wait)
+                .post_collector(&endpoint, &agent, &body, hosts.as_deref());
         if let Err(error) = posted {
             return fail(if error.status.is_some() {
                 "HTTPError"

@@ -63,8 +63,44 @@ fn telemetry_send_stops_at_the_first_collector() {
 /// #2375: the preview and the send agree for an IPv6 collector.
 #[test]
 fn telemetry_send_reaches_an_ipv6_loopback_collector() {
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::{fs, process::Command};
+    reaches("[::1]:0", "[::1]");
+}
+
+/// Python has no plain-HTTP rule for its collector: an IPv4 address written as
+/// IPv6 is sent to.
+#[test]
+fn telemetry_send_reaches_a_mapped_ipv4_collector_over_plain_http() {
+    reaches("127.0.0.1:0", "[::ffff:127.0.0.1]");
+}
+
+/// No machine answers here, so the send fails, and not because of plain HTTP.
+#[test]
+fn telemetry_send_tries_a_private_ipv6_collector_over_plain_http() {
+    use careerbrew_sources::transport::Transport;
+
+    let url = "http://[fd00::1]:9/batch/";
+    let home = telemetry_home();
+    let preview = native(
+        home.path(),
+        "http://[fd00::1]:9",
+        &["telemetry", "send", "--dry-run", "--json"],
+    );
+    assert!(preview.contains("\"would_send\": true"), "{preview}");
+    let transport = Transport::from_env().within(std::time::Duration::from_secs(2));
+    let tried = transport.post_collector(url, &[], "{}", None).unwrap_err();
+    assert!(!tried.message.contains("plain HTTP"), "{tried:?}");
+    let refused = transport.post_text(url, &[], "{}", None).unwrap_err();
+    assert!(
+        refused
+            .message
+            .contains("plain HTTP is refused, so fd00::1 "),
+        "{refused:?}"
+    );
+}
+
+/// A consenting home with 1 event to send.
+fn telemetry_home() -> tempfile::TempDir {
+    use std::fs;
 
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
@@ -81,9 +117,34 @@ fn telemetry_send_reaches_an_ipv6_loopback_collector() {
         "event": "cli.run", "command": "review", "status": "ok",
     });
     fs::write(root.join("logs/events.jsonl"), format!("{event}\n")).unwrap();
+    home
+}
 
-    let listener = std::net::TcpListener::bind("[::1]:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
+fn native(root: &std::path::Path, url: &str, args: &[&str]) -> String {
+    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", root)
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_NOW", "2026-10-25T12:00:00Z")
+        .env("DO_NOT_TRACK", "0")
+        .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
+        .env("CAREERBREW_TELEMETRY_URL", url)
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
+}
+
+/// The preview says send, and exactly 1 batch reaches the listener at `bind`
+/// through the address `named`.
+fn reaches(bind: &str, named: &str) {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+    let home = telemetry_home();
+    let listener = std::net::TcpListener::bind(bind).unwrap();
+    let url = format!("http://{named}:{}", listener.local_addr().unwrap().port());
     let (sent, received) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
@@ -106,22 +167,7 @@ fn telemetry_send_reaches_an_ipv6_loopback_collector() {
             reader.get_mut().write_all(answer).unwrap();
         }
     });
-    let run = |args: &[&str]| {
-        let ran = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .args(args)
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", root)
-            .env("CAREERBREW_HOME", root)
-            .env("CAREERBREW_NOW", "2026-10-25T12:00:00Z")
-            .env("DO_NOT_TRACK", "0")
-            .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic0000")
-            .env("CAREERBREW_TELEMETRY_URL", &url)
-            .output()
-            .unwrap();
-        assert_eq!(ran.status.code(), Some(0), "{ran:?}");
-        String::from_utf8(ran.stdout).unwrap()
-    };
+    let run = |args: &[&str]| native(home.path(), &url, args);
     let preview = run(&["telemetry", "send", "--dry-run", "--json"]);
     assert!(preview.contains("\"would_send\": true"), "{preview}");
     assert_eq!(received.try_iter().count(), 0);
@@ -140,6 +186,16 @@ fn a_bracketed_host_meets_the_allowlist() {
     assert!(allowed("http://[::1]:8000/batch/"));
     assert!(!allowed("https://[fd00::2]:8443/batch/"));
     assert!(!allowed("https://[::1]evil.example/batch/"));
+    // Brackets come off an IPv6 address only.
+    let names = ["example.com".to_owned()];
+    assert!(http::check_host("https://[example.com]/", Some(&names)).is_err());
+    assert!(http::check_host("http://[127.0.0.1]/", Some(&[])).is_err());
+    assert!(http::check_host("http://[localhost]/", Some(&[])).is_err());
+    let refused = http::check_host("https://[fd00::2]:8443/", Some(&[])).unwrap_err();
+    assert_eq!(
+        refused.message,
+        "host fd00::2 is not in the plugin policy allowed_hosts"
+    );
 }
 
 #[test]

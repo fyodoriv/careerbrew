@@ -100,7 +100,6 @@ fn a_held_wrap_never_ends_by_clock_and_the_owner_still_ends_the_day() {
         (&tick["phase"], &tick["ended"]),
         (&json!("held"), &json!(false))
     );
-    assert!(!end::claim_clock_end(root, now()).unwrap());
     assert!(home.day().get("end").is_none());
     let (code, said) = home.run(&["day", "end", "--json"]);
     assert_eq!(code, Some(0), "{said}");
@@ -139,12 +138,36 @@ fn a_moved_wrap_does_not_run_at_the_old_time() {
     end::control(root, "18:15", false).unwrap();
     clock("17:30:00");
     assert_eq!(end::tick(root, now(), true).unwrap()["phase"], "work");
-    assert!(!end::claim_clock_end(root, now()).unwrap());
-    assert!(home.day().get("end").is_none());
+    assert!(home.day().get("wrapup").is_none());
     clock("18:15:00");
+    let (code, said) = home.run(&["day", "loop", "pass", "--json"]);
+    assert_eq!(code, Some(0), "{said}");
+    let pass: Value = serde_json::Deserializer::from_str(&said)
+        .into_iter()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(pass["wrap_up"]["started"], true, "{said}");
+    assert!(home.day().get("wrapup").is_some());
+}
+
+#[test]
+fn a_saved_wrap_ends_by_clock_only_at_the_work_end_and_not_under_a_hold() {
+    let home = Home::new();
+    let root = home.root();
+    clock("17:00:00");
     let start = end::times(root, now()).unwrap().0;
     assert!(end::save_wrap(root, now(), start, None).unwrap());
-    assert!(home.day().get("wrapup").is_some());
+    clock("17:15:00");
+    assert!(!end::claim_clock_end(root, now()).unwrap());
+    end::control(root, "", true).unwrap();
+    clock("17:30:00");
+    assert!(!end::claim_clock_end(root, now()).unwrap());
+    assert!(home.day().get("end").is_none());
+    // A new time clears the hold, and the same saved wrap now ends the day.
+    end::control(root, "17:00", false).unwrap();
+    assert!(end::claim_clock_end(root, now()).unwrap());
+    assert_eq!(home.day()["end"]["by"], "clock");
 }
 
 #[test]
@@ -164,6 +187,9 @@ fn a_move_made_before_a_clock_claim_wins() {
     clock("17:30:00");
     assert!(!end::claim_clock_end(root, now()).unwrap());
     assert!(home.day().get("end").is_none());
+    // Without the move the same claim ends the day.
+    end::control(root, "17:00", false).unwrap();
+    assert!(end::claim_clock_end(root, now()).unwrap());
 }
 
 #[test]
