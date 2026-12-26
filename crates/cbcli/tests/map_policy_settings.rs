@@ -708,15 +708,12 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     assert!(code != 0 && out.contains("cloud-synced"), "{code} {out}");
     assert!(!cloud.exists());
 
-    // A destination that is not empty gets nothing.
+    // A link inside a folder that holds files gets nothing.
     let trap = from.base.join("trap");
     std::fs::create_dir(&trap).unwrap();
     std::os::unix::fs::symlink(".", trap.join("work")).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &trap);
-    assert!(
-        code != 0 && out.contains("choose an empty folder"),
-        "{code} {out}"
-    );
+    assert!(code != 0 && out.contains("link"), "{code} {out}");
     assert_eq!(std::fs::read_dir(&trap).unwrap().count(), 1);
 
     // A linked destination means its real folder.
@@ -730,6 +727,55 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     assert!(out.contains(&typed), "{out}");
     assert!(real.join("work/note.md").is_file());
     assert!(via.is_symlink());
+}
+
+#[test]
+fn a_restore_into_a_folder_with_files_keeps_its_own_role_and_its_other_files() {
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    let corporate = Home::new(&[CORPORATE]);
+    // A folder that holds its own role and files.
+    let kept = from.base.join("kept");
+    std::fs::create_dir_all(kept.join("work")).unwrap();
+    let own = "role: corporate\nlabel: its own\n";
+    std::fs::write(kept.join("machine.yaml"), own).unwrap();
+    std::fs::write(kept.join("other.md"), "stays\n").unwrap();
+    std::fs::write(kept.join("work/note.md"), "a longer older note\n").unwrap();
+    // A hard link to a file outside the folder keeps its own text.
+    let outside = from.base.join("outside.md");
+    std::fs::write(&outside, "outside\n").unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &kept);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&kept.join("machine.yaml")), own);
+    assert_eq!(text(&kept.join("other.md")), "stays\n");
+    assert_eq!(text(&kept.join("work/note.md")), "made-up\n");
+
+    std::fs::remove_file(kept.join("work/note.md")).unwrap();
+    std::fs::hard_link(&outside, kept.join("work/note.md")).unwrap();
+    std::fs::remove_file(kept.join("machine.yaml")).unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &from, &archive, &kept);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&outside), "outside\n");
+    assert_eq!(text(&kept.join("work/note.md")), "made-up\n");
+    // With no role of its own, the folder is marked corporate.
+    assert!(text(&kept.join("machine.yaml")).contains("role: corporate"));
+
+    // A personal machine writes no role.
+    let used = from.base.join("used");
+    std::fs::create_dir(&used).unwrap();
+    std::fs::write(used.join("other.md"), "stays\n").unwrap();
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &used);
+    assert_eq!(code, 0, "{out}");
+    assert!(used.join("work/note.md").is_file());
+    assert!(!used.join("machine.yaml").exists());
+
+    // A refused restore writes nothing into such a folder.
+    let (hunting, job) = backup(&[("jobs/seen.yaml", "made: up\n")]);
+    let full = hunting.base.join("full");
+    std::fs::create_dir(&full).unwrap();
+    std::fs::write(full.join("other.md"), "stays\n").unwrap();
+    let (code, out) = restore_on_corporate(&corporate, &hunting, &job, &full);
+    assert!(code != 0 && out.contains("job-hunt"), "{code} {out}");
+    assert_eq!(std::fs::read_dir(&full).unwrap().count(), 1);
 }
 
 #[test]

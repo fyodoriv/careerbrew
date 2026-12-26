@@ -5,7 +5,7 @@ use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -469,6 +469,12 @@ fn restore_archive(
             std::fs::create_dir_all(parent).map_err(denied)?;
         }
         let mode = filter_mode(member.mode);
+        // A hard link in a used folder would pass the data into the other file.
+        let shared = std::fs::symlink_metadata(&path)
+            .is_ok_and(|metadata| metadata.is_file() && metadata.nlink() > 1);
+        if shared {
+            std::fs::remove_file(&path).map_err(denied)?;
+        }
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true).mode(mode);
         let mut file = options.open(path).map_err(denied)?;

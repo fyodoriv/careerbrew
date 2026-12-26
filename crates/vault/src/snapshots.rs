@@ -413,12 +413,15 @@ impl Backups<'_> {
                 }
             }
         }
-        let replace_empty = match fs::symlink_metadata(&destination) {
-            Ok(meta) if meta.is_dir() => {
-                check_unused_destination(&destination)?;
-                true
-            }
-            Err(failure) if failure.kind() == io::ErrorKind::NotFound => false,
+        // A `.cbk` file restores into a folder that holds files, as in Python.
+        // A restic snapshot needs an empty one: its tree replaces the folder.
+        let (replace_empty, used) = match fs::symlink_metadata(&destination) {
+            Ok(meta) if meta.is_dir() => match check_unused_destination(&destination) {
+                Ok(_) => (true, false),
+                Err(_) if reference.is_none() => (false, true),
+                Err(refusal) => return Err(refusal),
+            },
+            Err(failure) if failure.kind() == io::ErrorKind::NotFound => (false, false),
             _ => return Err(restore_destination_error()),
         };
         let name = destination
@@ -441,6 +444,15 @@ impl Backups<'_> {
             if !cloud.is_empty() {
                 return Err(error(format!("restore destination is in a cloud-synced folder ({cloud}); choose a local folder on a corporate machine")));
             }
+        }
+        if used {
+            // Every refusal comes before the first write. The folder keeps its own role marker.
+            let count = backup::restore_legacy(&file, &dest, &ctx.key_file, &ctx.root, role)
+                .map_err(|failure| legacy_error(failure, &file))?;
+            if corporate && fs::symlink_metadata(dest.join("machine.yaml")).is_err() {
+                self.mark_corporate(&dest)?;
+            }
+            return self.restored(count, typed);
         }
         let repo = reference
             .map(|(path, id)| {
@@ -468,14 +480,7 @@ impl Backups<'_> {
         };
         snapshot_stage::private_dir(&publication).map_err(|_| restore_destination_error())?;
         if corporate {
-            let store = ctx.store();
-            let info = store.read_yaml(&ctx.root.join("machine.yaml"), Canon::Null, true)?;
-            if !matches!(map_get(&info, "role"), Some(Canon::Str(role)) if role == "corporate") {
-                return Err(error("the machine role changed during the restore"));
-            }
-            store
-                .write_yaml(&publication.join("machine.yaml"), &info)
-                .map_err(|_| restore_destination_error())?;
+            self.mark_corporate(&publication)?;
         }
         let count = if let Some((repo, id)) = repo {
             repo.restore(id, &scratch)
@@ -493,17 +498,7 @@ impl Backups<'_> {
             count
         } else {
             backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, role)
-                .map_err(|failure| {
-                    use backup::BackupError;
-                    let message = match failure {
-                        BackupError::Io => UNREADABLE_ARCHIVE.into(),
-                        BackupError::ReadArchive | BackupError::InvalidNames =>
-                            "could not read the backup archive; verify it and choose a readable backup file".into(),
-                        BackupError::RestoreDestination => UNREADABLE_DESTINATION.into(),
-                        _ => failure.message(&file),
-                    };
-                    TransferError::new(failure.python_kind(), message)
-                })?
+                .map_err(|failure| legacy_error(failure, &file))?
         };
         fs::set_permissions(&publication, fs::Permissions::from_mode(0o700))
             .map_err(|_| restore_destination_error())?;
@@ -513,8 +508,24 @@ impl Backups<'_> {
             return Err(error("restore parent changed during the restore"));
         }
         publish(&publication, &dest, replace_empty)?;
+        self.restored(count, typed)
+    }
+
+    fn restored(&self, count: usize, typed: &Path) -> Result<String, TransferError> {
         self.emit("backup.restore", "files", count)?;
         Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", typed.display()))
+    }
+
+    fn mark_corporate(&self, folder: &Path) -> Result<(), TransferError> {
+        let store = self.context.store();
+        let marker = self.context.root.join("machine.yaml");
+        let info = store.read_yaml(&marker, Canon::Null, true)?;
+        if !matches!(map_get(&info, "role"), Some(Canon::Str(role)) if role == "corporate") {
+            return Err(error("the machine role changed during the restore"));
+        }
+        store
+            .write_yaml(&folder.join("machine.yaml"), &info)
+            .map_err(|_| restore_destination_error())
     }
 
     fn check_tree(&self, root: &Path, dir: &Path, corporate: bool) -> Result<usize, TransferError> {
@@ -574,6 +585,19 @@ impl Backups<'_> {
             ]),
         )
     }
+}
+
+fn legacy_error(failure: backup::BackupError, file: &Path) -> TransferError {
+    use backup::BackupError;
+    let message = match failure {
+        BackupError::Io => UNREADABLE_ARCHIVE.into(),
+        BackupError::ReadArchive | BackupError::InvalidNames => {
+            "could not read the backup archive; verify it and choose a readable backup file".into()
+        }
+        BackupError::RestoreDestination => UNREADABLE_DESTINATION.into(),
+        _ => failure.message(file),
+    };
+    TransferError::new(failure.python_kind(), message)
 }
 
 fn mismatch() -> TransferError {
