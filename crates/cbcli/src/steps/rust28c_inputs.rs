@@ -30,12 +30,7 @@ pub(super) enum Unread {
 /// not serve. A named stop is only for a record that Python stops on each time.
 /// A file that cannot be read or parsed stays with the code that reads it,
 /// which has its own answer.
-pub(super) fn stops_on(
-    store: &Store<'_>,
-    root: &Path,
-    today: &str,
-    page: Page,
-) -> Option<Unread> {
+pub(super) fn stops_on(store: &Store<'_>, root: &Path, today: &str, page: Page) -> Option<Unread> {
     let stop = |rel: &str| Some(Unread::Stop(rel.to_owned(), 1));
     // Python opens these as files and stops on a folder in their place.
     let record = match page {

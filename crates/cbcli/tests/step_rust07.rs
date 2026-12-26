@@ -2,14 +2,19 @@
 //! `"machine.set"`, `"plugin.refresh"`,
 //! `"machine.split-plugin-evidence"`, `"plugin.add"` and `"plugin.remove"`.
 //!
-//! Each case builds a synthetic home with the Python CLI, then compares the
-//! native binary and the console script with Python (stdout, exit code,
-//! data-root files with content digests, event rows).
+//! Each case builds a synthetic home and compares the native binary with a
+//! recorded Python answer (stdout, exit code, data-root files with content
+//! digests, event rows). The recording also holds the console script to the
+//! signed release answers.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 #[path = "python_need/home.rs"]
 mod signed_home;
 
 use common::*;
+use oracle::{assert_same, compare_live, control, prepare_setup};
+use serde_json::{json, Value};
 use std::fs;
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
@@ -160,11 +165,18 @@ fn init_negative_controls() {
         files: &[],
     });
     let personal = observe(&empty, &["init"], &Side::Native);
-    let python = observe(&corporate, &["init"], &Side::Python);
+    let python = control(&corporate, &["init"]);
     assert_ne!(personal.stdout, python.stdout);
     assert_ne!(personal.files, python.files);
     assert!(personal.stdout.contains("careerbrew ops install"));
     assert!(!python.stdout.contains("careerbrew ops install"));
+}
+
+/// A case with more than one output: Python's is recorded, native must match.
+fn as_python(home: &Home, args: &[&str], run: impl Fn(&Side) -> Value) {
+    let key = oracle::next_case();
+    let want = oracle::answer(&key, oracle::start(home, args), || run(&Side::Python));
+    assert_eq!(run(&Side::Native), want, "{key}");
 }
 
 fn machine_set(home: &Home, args: &[&str], must_serve: bool) -> bool {
@@ -438,11 +450,7 @@ fn machine_set_negative_controls() {
         &["machine", "set", "personal", "--label", "desk-1"],
         &Side::Native,
     );
-    let b = observe(
-        &home,
-        &["machine", "set", "personal", "--label", "desk-2"],
-        &Side::Python,
-    );
+    let b = control(&home, &["machine", "set", "personal", "--label", "desk-2"]);
     assert_eq!(a.stdout, "role set: personal\n");
     assert_ne!(a.files, b.files);
     let wrong = observe(&home, &["machine", "set", "lab"], &Side::Native);
@@ -552,6 +560,9 @@ fn split_plugin_evidence_counts_private_sources_and_connectors() {
 #[test]
 fn signed_terms_only_plugin_allows_replay_and_evidence_counts() {
     strict(NOW);
+    // The recording has the zone that `oracle::prepare_setup` sets. This home
+    // does not come from it, so a test run alone must set the zone itself.
+    std::env::set_var("CAREERBREW_TEST_ZONE", "UTC");
     let mut h = signed_home::snapshot(true);
     fake_tools(&mut h, &[("git", "test \"$3\" = log")]);
     let repo = h.home.to_str().unwrap();
@@ -632,7 +643,7 @@ fn split_moves_local_plugin_evidence_into_the_private_store() {
     assert_eq!(std::fs::read(&source).unwrap(), before);
     assert!(!h.data.join("work/sources.yaml").exists());
     let args = ["machine", "split-plugin-evidence"];
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&h, &args, side);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(!got.stdout.contains("~/example"), "{got:?}");
@@ -640,9 +651,9 @@ fn split_moves_local_plugin_evidence_into_the_private_store() {
         assert!(shared.contains("sources: []"), "{shared}");
         let private = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
         assert!(private.contains("~/example"), "{private}");
-        (got, shared)
+        json!([oracle::result(&got), shared])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    as_python(&h, &args, run);
 }
 
 #[test]
@@ -668,7 +679,7 @@ fn split_moves_several_local_evidence_files_in_one_install() {
         ],
     });
     assert!(split(&h, true, true));
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&h, &["machine", "split-plugin-evidence"], side);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(got
@@ -676,9 +687,9 @@ fn split_moves_several_local_evidence_files_in_one_install() {
             .contains("evidence sources work collect reads: 3 -> 2"));
         let edited = ["sources.yaml", "tools.yaml"]
             .map(|file| fs::read(h.home.join("src").join(file)).unwrap());
-        (got, edited)
+        json!([oracle::result(&got), edited])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    as_python(&h, &["machine", "split-plugin-evidence"], run);
 
     // Python moves the source's records and reinstalls over the edited copy.
     let saved = h._dir.path().join("snap").join("data");
@@ -719,14 +730,14 @@ fn split_moves_evidence_from_two_local_plugins() {
         ],
     });
     assert!(split(&home, true, true));
-    let run = |side| {
+    let run = |side: &Side| {
         let got = observe(&home, &["machine", "split-plugin-evidence"], side);
         assert_eq!(got.code, Some(0), "{got:?}");
         let edited = ["first-source", "second-source"]
             .map(|folder| fs::read(home.home.join(folder).join("source.yaml")).unwrap());
-        (got, edited)
+        json!([oracle::result(&got), edited])
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    as_python(&home, &["machine", "split-plugin-evidence"], run);
 }
 
 #[test]
@@ -833,23 +844,27 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
             files,
         });
         let args = ["machine", "split-plugin-evidence"];
-        let python = observe(&home, &args, &Side::Python);
+        // Python crashes on these malformed shapes and leaves the files.
+        let key = format!("crash/{id}");
+        let python = oracle::answer(&key, oracle::start(&home, &args), || {
+            let got = observe(&home, &args, &Side::Python);
+            assert_eq!(got.code, Some(1), "{id}: {got:?}");
+            assert!(got.stdout.is_empty(), "{id}: {got:?}");
+            assert!(
+                got.events.iter().any(|row| row.contains("cli.error")),
+                "{id}"
+            );
+            json!(got.files)
+        });
+        // Rust reports a recovery error and preserves the same files.
         let rust = observe(&home, &args, &Side::Native);
-        // Python crashes on these malformed shapes. Rust reports a recovery
-        // error and preserves the same files.
-        assert_eq!(python.code, Some(1), "{id}: {python:?}");
-        assert!(python.stdout.is_empty(), "{id}: {python:?}");
-        assert!(
-            python.events.iter().any(|row| row.contains("cli.error")),
-            "{id}"
-        );
         assert_eq!(rust.code, Some(2), "{id}: {rust:?}");
         assert!(rust.stdout.contains("check work/sources.yaml"), "{id}");
         assert!(
             rust.events.iter().any(|row| row.contains("oserror")),
             "{id}"
         );
-        assert_eq!(rust.files, python.files, "{id}");
+        assert_eq!(json!(rust.files), python, "{id}");
     }
 }
 
@@ -898,7 +913,7 @@ fn split_plugin_evidence_negative_controls() {
         files: &[(".plaintext", ""), ("work/sources.yaml", SOURCES)],
     });
     let a = observe(&empty, &["machine", "split-plugin-evidence"], &Side::Native);
-    let b = observe(&full, &["machine", "split-plugin-evidence"], &Side::Python);
+    let b = control(&full, &["machine", "split-plugin-evidence"]);
     assert_eq!(a.code, Some(0));
     assert_ne!(a.stdout, b.stdout);
     let dry = observe(
@@ -960,7 +975,7 @@ fn refresh_home() -> Home {
 #[test]
 fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     use std::os::unix::fs::PermissionsExt;
-    let home = refresh_home();
+    let mut home = refresh_home();
     let snap = home._dir.path().join("snap");
     let source = snap.join("home/src");
     let lock = snap.join("data/plugins.lock.json");
@@ -975,6 +990,12 @@ fn plugin_refresh_replaces_the_copy_and_keeps_first_install_and_permission() {
     std::fs::write(source.join("terms.txt"), "synth-plugin\n").unwrap();
     std::fs::remove_file(source.join(".hidden")).unwrap();
     std::fs::set_permissions(source.join("notes"), std::fs::Permissions::from_mode(0o750)).unwrap();
+    // The source is outside the data folder: sign what changed.
+    for name in ["careerbrew-plugin.yaml", "terms.txt"] {
+        let text = std::fs::read_to_string(source.join(name)).unwrap();
+        home.fixture.push_str(&text);
+    }
+    home.fixture.push_str("no .hidden, notes 0750");
     let args = ["plugin", "refresh"];
     assert!(assert_same(&home, &args, true, "plugin.refresh"));
     let result = observe(&home, &args, &Side::Native);
@@ -1033,7 +1054,7 @@ fn plugin_refresh_keeps_a_sealed_lock_and_default_permissions() {
 fn plugin_refresh_refuses_before_writes() {
     // An edited installed copy is replaced; `step_plugin_init` compares it.
     for case in ["missing", "renamed", "commands", "link", "managed"] {
-        let home = refresh_home();
+        let mut home = refresh_home();
         let snap = home._dir.path().join("snap");
         let source = snap.join("home/src");
         let manifest = source.join("careerbrew-plugin.yaml");
@@ -1053,6 +1074,10 @@ fn plugin_refresh_refuses_before_writes() {
             }
             _ => unreachable!(),
         }
+        // The case changes the source outside the data folder: sign it.
+        let manifest = std::fs::read_to_string(snap.join("home/src/careerbrew-plugin.yaml"));
+        home.fixture
+            .push_str(&format!("{case}: {:?}", manifest.ok()));
         // A moved source, a link and a missing command get Python's line,
         // and a renamed manifest installs a second plugin.
         if matches!(case, "missing" | "link" | "commands" | "renamed") {
@@ -1061,7 +1086,7 @@ fn plugin_refresh_refuses_before_writes() {
         }
         let mut before = Vec::new();
         let baseline = snap.join("data");
-        walk(&baseline, &baseline, &mut before);
+        walk_with(&baseline, &baseline, &mut before, &home.aliases);
         before.sort();
         let result = observe(&home, &["plugin", "refresh"], &Side::Native);
         assert_eq!(result.code, Some(64), "{case}");
@@ -1350,11 +1375,7 @@ fn plugin_add_negative_controls() {
         files: PLUGIN_SRC,
     });
     let without = observe(&plain, &["plugin", "add", "~/src"], &Side::Native);
-    let with = observe(
-        &plain,
-        &["plugin", "add", "~/src", "--allow-exec"],
-        &Side::Python,
-    );
+    let with = control(&plain, &["plugin", "add", "~/src", "--allow-exec"]);
     assert_ne!(without.stdout, with.stdout);
     assert_ne!(without.files, with.files);
 }
@@ -1555,6 +1576,116 @@ fn a_pairing_path_collision_does_not_replace_the_directory() {
     );
 }
 
+/// The signed fixture makes a new key and commit on each run. These are the
+/// parts of its release that differ, each with its own placeholder, so a value
+/// in the wrong field is seen. The longest of two nested values comes first.
+type Masks = Vec<(String, &'static str)>;
+
+fn release_masks(signed: &Home) -> Masks {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &signed.data,
+            std::path::Path::new(&signed.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&signed.data, true, &keys);
+    let lock = store
+        .read_text(&signed.data.join("plugins.lock.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&lock).unwrap();
+    let entry = &lock["plugins"]["demo"];
+    let text = |name: &str| entry[name].as_str().unwrap().to_owned();
+    let dir = signed._dir.path().canonicalize().unwrap();
+    let oid = text("tag_oid");
+    vec![
+        (text("signer"), "<signer>"),
+        (text("signer_fingerprint"), "<fingerprint>"),
+        (oid.clone(), "<tag-oid>"),
+        (oid[..12].to_owned(), "<short-oid>"),
+        (dir.display().to_string(), "<release-dir>"),
+        (signed._dir.path().display().to_string(), "<release-tmp>"),
+    ]
+}
+
+fn masked(home: &Home, masks: &Masks, text: &str) -> String {
+    let text = masks.iter().fold(text.to_owned(), |text, (value, label)| {
+        text.replace(value, label)
+    });
+    [(&home.home, "<home>"), (&home.data, "<data>")]
+        .iter()
+        .fold(text, |text, (path, label)| {
+            text.replace(&path.display().to_string(), label)
+        })
+}
+
+/// Every data file under `root`, unsealed and masked, without the event log:
+/// its rows carry times.
+fn release_files(home: &Home, root: &std::path::Path, key: &str, masks: &Masks) -> Value {
+    let mut files = oracle::snapshot(
+        root,
+        std::path::Path::new(key),
+        |text| masked(home, masks, text),
+        |_, text| text,
+    );
+    files.as_object_mut().unwrap().remove("logs/events.jsonl");
+    files
+}
+
+/// The exit code, output, events and every data file, with the random parts of
+/// the release and of the home replaced.
+fn release_view(home: &Home, got: &Observed, masks: &Masks) -> Value {
+    let events: Vec<_> = got
+        .events
+        .iter()
+        .map(|row| masked(home, masks, row))
+        .collect();
+    let files = release_files(home, &home.data, &home.key, masks);
+    json!([got.code, masked(home, masks, &got.stdout), events, files])
+}
+
+/// What a release case starts from: the saved data of `home` and the files of
+/// the signed plugin source. A change to either makes the recording stale.
+fn release_inputs(home: &Home, signed: &Home, masks: &Masks) -> Value {
+    let snap = home._dir.path().join("snap");
+    let live = home._dir.path().canonicalize().unwrap().join("live");
+    let key = home
+        .key
+        .replace(&live.display().to_string(), &snap.display().to_string());
+    let data = snap.join(home.data.file_name().unwrap());
+    let source = signed._dir.path().join("plugin");
+    let mut names: Vec<_> = fs::read_dir(&source)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .collect();
+    names.sort();
+    let source: Vec<_> = names
+        .iter()
+        .map(|path| {
+            json!([
+                path.file_name().unwrap().to_str().unwrap(),
+                masked(signed, masks, &fs::read_to_string(path).unwrap()),
+            ])
+        })
+        .collect();
+    json!([release_files(home, &data, &key, masks), source])
+}
+
+fn same_release(label: &str, home: &Home, signed: &Home, args: &[&str], masks: &Masks) {
+    let run = |side: &Side| release_view(home, &observe(home, args, side), masks);
+    let shown: Vec<_> = args.iter().map(|arg| masked(home, masks, arg)).collect();
+    let key = format!("{}/{label}", oracle::next_case());
+    let inputs = json!([label, shown, release_inputs(home, signed, masks)]);
+    let want = oracle::answer(&key, inputs, || {
+        let python = run(&Side::Python);
+        assert_eq!(run(&Side::Console), python, "{key}: console");
+        python
+    });
+    assert_eq!(run(&Side::Native), want, "{key}");
+}
+
 #[test]
 fn signed_plugin_release_add_refresh_and_update_match_python() {
     strict(NOW);
@@ -1576,23 +1707,26 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
     let entry = &release["plugins"]["demo"];
     let source = format!("{}@v1", entry["source"].as_str().unwrap());
     let signer = entry["signer"].as_str().unwrap();
-    let fresh = prepare_setup(&Setup {
+    let mut fresh = prepare_setup(&Setup {
         id: "signed-release-add",
         cli: &[],
         files: &[(".plaintext", "")],
     });
-    assert!(assert_same(
+    fresh.path.push_str(":/usr/bin:/bin");
+    let masks = release_masks(&signed);
+    same_release(
+        "add",
         &fresh,
+        &signed,
         &["plugin", "add", &source, "--signer", signer],
-        true,
-        "signed release add"
-    ));
+        &masks,
+    );
     for args in [
         &["plugin", "refresh"][..],
         &["plugin", "update", "demo", "v1"],
         &["plugin", "update", "demo", "no-release"],
     ] {
-        assert!(assert_same(&signed, args, true, "signed release install"));
+        same_release("install", &signed, &signed, args, &masks);
     }
     // A Finder file makes the installed copy differ; the release replaces it.
     let copy = signed._dir.path().join("snap/records/plugins/demo");
@@ -1601,7 +1735,7 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         &["plugin", "refresh"][..],
         &["plugin", "update", "demo", "v1"],
     ] {
-        assert!(assert_same(&signed, args, true, "edited release copy"));
+        same_release("edited copy", &signed, &signed, args, &masks);
     }
 }
 
@@ -1623,23 +1757,29 @@ fn signed_update_preserves_another_installed_plugin() {
     )
     .unwrap();
     let source = home.home.join("other-source");
-    let run = |side| {
+    let masks = release_masks(&home);
+    let run = |side: &Side| {
         restore(&home);
-        let add = observe_current(
-            &home,
-            &["plugin", "add", source.to_str().unwrap()],
-            &Side::Python,
-        );
-        assert_eq!(add.code, Some(0), "{add:?}");
+        let args = ["plugin", "add", source.to_str().unwrap()];
+        let add = oracle::setup_command(&home, &args).output().unwrap();
+        assert!(add.status.success(), "{add:?}");
         let got = observe_current(&home, &["plugin", "update", "demo", "v1"], side);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(home
             .data
             .join("plugins/other-demo/careerbrew-plugin.yaml")
             .is_file());
-        got
+        release_view(&home, &got, &masks)
     };
-    assert_eq!(run(&Side::Native), run(&Side::Python));
+    let inputs = json!([
+        "update",
+        "demo",
+        "v1",
+        "name: other-demo\nversion: '1'\n",
+        release_inputs(&home, &home, &masks),
+    ]);
+    let want = oracle::answer("update/other-plugin", inputs, || run(&Side::Python));
+    assert_eq!(run(&Side::Native), want);
 }
 
 #[test]
@@ -1652,6 +1792,7 @@ fn update_refuses_a_valid_signature_on_a_moved_installed_tag() {
         let out = std::process::Command::new("/usr/bin/git")
             .current_dir(&repo)
             .env("HOME", signed._dir.path())
+            .env("PATH", "/usr/bin:/bin")
             .args(args)
             .output()
             .unwrap();
@@ -1776,55 +1917,82 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
     );
 }
 
+macro_rules! shared_plugin {
+    ($provides:literal) => {
+        &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/shared/careerbrew-plugin.yaml"),
+                concat!(
+                    "name: shared\nversion: '1'\nprovides: {evidence_sources: ",
+                    $provides,
+                    "}\n"
+                ),
+            ),
+            (concat!("../ho", "me/shared/evidence.yaml"), SOURCES),
+        ]
+    };
+}
+
 /// One local plugin whose source or installed copy changed after the install.
-fn split_after(id: &'static str, provides: &str, change: fn(&std::path::Path, &std::path::Path)) {
+fn split_after(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    change: fn(&std::path::Path, &std::path::Path),
+) {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id,
-        cli: &[],
-        files: &[(".plaintext", "")],
+        cli: &[&["plugin", "add", "~/shared"]],
+        files,
     });
     let saved = home._dir.path().join("snap");
     let source = saved.join("home/shared");
-    std::fs::create_dir_all(&source).unwrap();
-    std::fs::write(
-        source.join("careerbrew-plugin.yaml"),
-        format!("name: shared\nversion: '1'\nprovides: {{evidence_sources: {provides}}}\n"),
-    )
-    .unwrap();
-    std::fs::write(source.join("evidence.yaml"), SOURCES).unwrap();
-    let folder = home.home.join("shared");
-    common::restore(&home);
-    let args = ["plugin", "add", folder.to_str().unwrap()];
-    let done = common::observe_current(&home, &args, &common::Side::Python);
-    assert_eq!(done.code, Some(0), "{done:?}");
-    // Keep the installed state as the home every comparison starts from.
-    let live = home.home.parent().unwrap();
-    std::fs::remove_dir_all(&saved).unwrap();
-    common::copy_tree(live, &saved);
     change(&source, &saved.join("data/plugins/shared"));
+    // The source is outside the data folder: sign what the change left.
+    let mut names: Vec<_> = std::fs::read_dir(&source)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    names.sort();
+    for path in names {
+        let text = std::fs::read_to_string(&path).unwrap();
+        home.fixture.push_str(&text);
+    }
     assert!(split(&home, true, true));
     assert!(split(&home, false, true));
 }
 
 #[test]
 fn split_after_a_source_edit_matches_python() {
-    split_after("split-source-edit", "evidence.yaml", |source, _| {
-        let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
-        std::fs::write(source.join("evidence.yaml"), text).unwrap();
-    });
+    split_after(
+        "split-source-edit",
+        shared_plugin!("evidence.yaml"),
+        |source, _| {
+            let text = format!("{SOURCES}- kind: gh\n  repo: example/second\n");
+            std::fs::write(source.join("evidence.yaml"), text).unwrap();
+        },
+    );
 }
 
 #[test]
 fn split_over_a_finder_file_matches_python() {
-    split_after("split-finder-file", "evidence.yaml", |_, copy| {
-        std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
-    });
+    split_after(
+        "split-finder-file",
+        shared_plugin!("evidence.yaml"),
+        |_, copy| {
+            std::fs::write(copy.join(".DS_Store"), "synthetic finder file\n").unwrap();
+        },
+    );
 }
 
 #[test]
 fn split_counts_a_new_evidence_file_in_the_source_like_python() {
-    split_after("split-new-file", "'evidence*.yaml'", |source, _| {
-        std::fs::write(source.join("evidence-extra.yaml"), SOURCES).unwrap();
-    });
+    split_after(
+        "split-new-file",
+        shared_plugin!("'evidence*.yaml'"),
+        |source, _| {
+            std::fs::write(source.join("evidence-extra.yaml"), SOURCES).unwrap();
+        },
+    );
 }

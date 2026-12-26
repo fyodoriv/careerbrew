@@ -69,6 +69,87 @@ const TEXT_IMPACT: (&str, &str) = (
   estimate_h: 5
 ",
 );
+/// An impact that is a list, a mapping, a bool or a decimal number: `float`
+/// reads the last two, and each reason prints the value as Python does. The
+/// mapping keeps its order and its number key.
+const ODD_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: [2, \"it's one\", 4.5]
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: {b: 1, a: true, 2: null, c: []}
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  impact: true
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  impact: 4.5
+  estimate_h: 1
+- id: t005
+  title: Read the synthetic runbook
+  impact: false
+  estimate_h: 1
+",
+);
+/// One hour each, so every reason is printed: both bools, a nested mapping,
+/// decimals in a list and text that is not ASCII.
+const PRINTED_IMPACT: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: true
+  estimate_h: 1
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: false
+  estimate_h: 1
+- id: t003
+  title: Review the synthetic change
+  impact: {outer: {inner: [1.5, \"naïve café\"], 3: {}}}
+  estimate_h: 1
+- id: t004
+  title: Migrate the synthetic queue
+  impact: [0.1, 2.0, \"日本\", [true, null]]
+  estimate_h: 1
+",
+);
+/// Python joins these mapping keys, so the whole home stays with it.
+#[test]
+fn an_impact_mapping_with_joined_keys_is_handed_over() {
+    strict("2026-11-30T10:00:00");
+    for (id, value) in [
+        ("focus-key-bool-int", "{1: a, true: b}"),
+        ("focus-key-int-float", "{1: a, 1.0: b}"),
+        ("focus-key-nan", "{.nan: a, .nan: b}"),
+        ("focus-key-nested", "[{x: {0: a, false: b}}]"),
+    ] {
+        let tasks = format!(
+            "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: {value}\n"
+        );
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            PLAIN,
+            SETTINGS,
+            ("work/tasks.yaml", &*tasks.leak()),
+        ]));
+        for args in [&["work", "focus"][..], &["day", "plan"]] {
+            let home = common::prepare_setup(&Setup {
+                id,
+                cli: &[],
+                files,
+            });
+            common::assert_refused_unwritten(&home, args, id);
+        }
+    }
+}
+
 const RATIOS: (&str, &str) = (
     "metrics.jsonl",
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
@@ -278,6 +359,17 @@ fn the_focus_build_matches_python() {
         FOCUS,
     );
     serve("text-impact", &[PLAIN, SETTINGS, TEXT_IMPACT], ALL);
+    serve("odd-impact", &[PLAIN, SETTINGS, ODD_IMPACT], ALL);
+    serve(
+        "printed-impact",
+        &[PLAIN, SETTINGS, PRINTED_IMPACT],
+        &[&["day", "plan"], &["day", "next"]],
+    );
+    serve(
+        "odd-impact-plan",
+        &[PLAIN, SETTINGS, ODD_IMPACT],
+        &[&["day", "plan"], &["day", "next"]],
+    );
 }
 
 /// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`

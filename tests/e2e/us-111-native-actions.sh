@@ -6,7 +6,7 @@ export COLUMNS=80 LINES=24  # the native help and registry are pinned at 80 colu
 unset CAREERBREW_NATIVE CAREERBREW_NATIVE_BIN CAREERBREW_ROUTE_ACTIONS
 
 command -v cargo >/dev/null || fail "cargo is needed to build careerbrew-native (scripts/setup.sh installs the Rust toolchain)"
-(cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+native_build || fail "careerbrew-native did not build"
 native="$ROOT/target/release/careerbrew-native"
 [ -x "$native" ] || fail "no $native after the build"
 # A wrapper that marks each native run, then runs the real binary with the same argv.

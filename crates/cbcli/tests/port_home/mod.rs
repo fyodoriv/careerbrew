@@ -40,7 +40,7 @@ impl Home {
     pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.data.join(name)).unwrap()
     }
-    pub fn run_with(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Ran {
+    fn command(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Command {
         // An empty `now` leaves the clock unset.
         let mut command = Command::new(BIN);
         command
@@ -59,12 +59,48 @@ impl Home {
         if now.is_empty() {
             command.env_remove("CAREERBREW_NOW");
         }
+        command
+    }
+    pub fn run_with(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> Ran {
+        let mut command = self.command(now, envs, args);
         let out = command.output().unwrap();
         (
             out.status.code().unwrap_or(-1),
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
+    }
+    /// `run_with` with all three streams on a terminal: the owner's view.
+    pub fn tty(&self, now: &str, envs: &[(&str, &str)], args: &[&str]) -> (i32, String) {
+        use std::io::Read;
+        use std::os::fd::FromRawFd;
+        let (mut master, mut slave) = (-1, -1);
+        use std::ptr::null_mut;
+        // SAFETY: both descriptors are writable, with default terminal settings.
+        let opened =
+            unsafe { libc::openpty(&mut master, &mut slave, null_mut(), null_mut(), null_mut()) };
+        assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+        // SAFETY: openpty returned two fresh descriptors; each moves once.
+        let (mut reader, end) = unsafe {
+            (
+                std::fs::File::from_raw_fd(master),
+                std::fs::File::from_raw_fd(slave),
+            )
+        };
+        let mut command = self.command(now, envs, args);
+        command
+            .stdin(end.try_clone().unwrap())
+            .stdout(end.try_clone().unwrap())
+            .stderr(end);
+        let mut child = command.spawn().unwrap();
+        drop(command);
+        let mut bytes = Vec::new();
+        if let Err(error) = reader.read_to_end(&mut bytes) {
+            // Linux reports EIO after the last terminal handle closes.
+            assert_eq!(error.raw_os_error(), Some(libc::EIO));
+        }
+        let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
+        (child.wait().unwrap().code().unwrap_or(-1), text)
     }
     pub fn run(&self, now: &str, args: &[&str]) -> Ran {
         self.run_with(now, &[], args)

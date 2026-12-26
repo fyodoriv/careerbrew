@@ -123,6 +123,16 @@ impl Conn {
         })
     }
 
+    /// True when a request of this client would hand the run over for a
+    /// proxy, which `urllib` uses and this client does not.
+    pub(super) fn refuses_proxy(&mut self) -> bool {
+        self.fixtures.is_none()
+            && (PROXY_VARS
+                .iter()
+                .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
+                || *self.system_proxy.get_or_insert_with(system_proxy))
+    }
+
     /// `connectors.run` for one source (`origin` is "user").
     pub(super) fn run(&mut self, cfg: &Canon, kind: &str, refreshed: &mut bool) -> R<Vec<Canon>> {
         // `if "token" in cfg: secrets.backend_of(cfg["token"])`.

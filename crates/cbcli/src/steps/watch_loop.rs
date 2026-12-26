@@ -60,15 +60,73 @@ fn turn_settings(store: &Store<'_>) -> Option<bool> {
             "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
             | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
-            "telemetry_consent" => matches!(value, Canon::Str(v) if v == "yes" || v == "no"),
+            "telemetry_consent" => {
+                matches!(value, Canon::Str(v) if matches!(v.as_str(), "unset" | "yes" | "no"))
+            }
             "pm_send_via" => matches!(value, Canon::Str(v) if v == "slack" || v == "email"),
             "pm_email" => matches!(value, Canon::Str(_)),
             "run_pages" => matches!(value, Canon::Bool(_)),
-            "work_steps" | "feed_tool_sources" => text_list(value),
-            _ => true,
+            "work_steps" => matches!(value, Canon::List(items) if items
+                .iter()
+                .all(|i| matches!(i, Canon::Str(_) | Canon::Map(_)))),
+            "feed_tool_sources" => text_list(value),
+            other => daily_setting(other, value),
         };
         typed && refresh::GAP_KEYS.contains(&name.as_str())
     }))
+}
+
+/// A setting of daily use that no turn reads, or that the native turn
+/// honors, holds the type `config set` writes. Any other name passes here and
+/// `GAP_KEYS` decides.
+fn daily_setting(name: &str, value: &Canon) -> bool {
+    let list =
+        |item: fn(&Canon) -> bool| matches!(value, Canon::List(items) if items.iter().all(item));
+    let number = matches!(value, Canon::Int(n) if n.to_string().parse::<u32>().is_ok());
+    match name {
+        "work_wrap_minutes"
+        | "live_source_max_age_minutes"
+        | "feed_keep_days"
+        | "feed_ask_overdue_hours"
+        | "inbox_group_min"
+        | "standup_minutes"
+        | "standup_proof_minutes"
+        | "agent_quiet_minutes"
+        | "work_session_cap"
+        | "growth_share_max"
+        | "work_claim_minutes"
+        | "agent_keep_days"
+        | "work_step_timeout"
+        | "work_slow_percent"
+        | "notify_min_priority"
+        | "notify_daily_cap"
+        | "notify_batch_minutes"
+        | "notify_snooze_minutes"
+        | "questions_per_day" => number,
+        name if name.starts_with("time_baseline_") => number,
+        "pm_report_title"
+        | "checkup_artifact_url"
+        | "pro_data_url"
+        | "standup_time"
+        | "standup_tz"
+        | "standup_window"
+        | "outlook_client_id"
+        | "outlook_tenant"
+        | "notify_quiet_hours"
+        | "work_signin_probe" => {
+            matches!(value, Canon::Str(_))
+        }
+        "inbox_expire_done" | "project_memory_sync" => matches!(value, Canon::Bool(_)),
+        "standup_me" | "work_checkouts" | "project_priority" => {
+            list(|i| matches!(i, Canon::Str(_)))
+        }
+        "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
+        // Pop-ups about single events are Python's to send.
+        "notify_events" => matches!(value, Canon::Bool(false)),
+        "notify_backend" => matches!(value, Canon::Str(v)
+            if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
+        _ => true,
+    }
 }
 
 /// A list of texts, as `config set` writes a list setting. A list with
@@ -654,6 +712,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
     crate::steps::rust28c::output_terms_file(rel)
         || served_extra(root, examples, rel)
         || results_file(rel)
+        // The git source keeps one entry for each repository head.
+        || (rel.starts_with("cache/") && rel.ends_with(".json"))
         // The projects and the record of their memory files.
         || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
         || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
@@ -676,6 +736,7 @@ fn results_file(rel: &str) -> bool {
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
+/// A home with a project file takes the work turn's plan, as the loop does.
 fn prepare_cycle(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -690,8 +751,15 @@ fn prepare_cycle(
     // for what it writes. Any other edited file may change the turn.
     unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
+    if keeps_projects(&ctx.root) {
+        return refresh::plan_work(ctx, &store, vault, false, extra);
+    }
     crate::steps::rust28c::prepare_save(ctx, extra)?;
     refresh::plan(ctx, &store, vault, false)
+}
+
+fn keeps_projects(root: &Path) -> bool {
+    root.join("work/projects.yaml").exists()
 }
 
 /// `day watch once` runs the cycle outside work hours and does not send
@@ -700,7 +768,13 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let examples = super::examples()?;
-    let extra = |rel: &str| watch_extra(&ctx.root, &examples, rel);
+    // The work turn also serves the kept records `read_as_python` checked.
+    let work = keeps_projects(&ctx.root);
+    let extra = |rel: &str| {
+        watch_extra(&ctx.root, &examples, rel)
+            || (work
+                && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
+    };
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (

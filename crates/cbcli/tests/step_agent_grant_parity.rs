@@ -1,6 +1,9 @@
-//! Live parity for piped activity and claim JSON under plugin read policy.
+//! Recorded parity for piped activity and claim JSON under plugin read policy.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
 
 #[test]
 fn the_business_grant_controls_piped_agent_and_claim_details() {

@@ -17,14 +17,17 @@ pub fn open_ids(root: &Path, now: DateTime<FixedOffset>) -> Option<Vec<String>> 
             ladder_grade::dims_of(title, Some(&ladder))
                 .unwrap_or_default()
                 .iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
+                .filter_map(|v| {
+                    let number = || v.as_i64().map(promo::number_key);
+                    v.as_str().map(str::to_owned).or_else(number)
+                })
                 .collect()
         } else {
             tags.to_vec()
         };
         let best = dims
             .iter()
-            .filter_map(|d| gaps.iter().find(|g| g.id == *d).map(|g| g.priority))
+            .filter_map(|d| gaps.iter().find(|g| g.tag_key() == *d).map(|g| g.priority))
             .fold(0.0_f64, f64::max);
         3.0 * best / top
     };

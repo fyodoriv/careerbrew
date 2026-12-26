@@ -896,6 +896,7 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         assert_eq!(lines[3], "stale: 1 more (careerbrew work project list)");
         assert!(!want.stdout.contains("fresh.md"));
     }
+    a_term_split_by_a_line_break_stays_hidden();
     let permitted = prepare_setup(&Setup {
         id: "rust28c-business-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
@@ -1116,13 +1117,6 @@ fn a_home_with_tasks_is_served_for_work_focus() {
 
     // Values this port could read differently go to Python.
     const REFUSED: &[(&str, &[(&str, &str)])] = &[
-        (
-            "rust28c-tasks-float-impact",
-            &[(
-                "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Synthetic\n  impact: 3.5\n",
-            )],
-        ),
         (
             "rust28c-tasks-datetime-due",
             &[(
@@ -1387,6 +1381,36 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
         });
         for args in DAY_FORMS {
             assert_refused(&home, args, id);
+        }
+    }
+}
+
+/// A ref can hold a line break inside a private term, and inside the host of
+/// a sign-in link, which Python then reads as a reference.
+fn a_term_split_by_a_line_break_stays_hidden() {
+    let home = common::prepare_setup(&Setup {
+        id: "focus-stale-split-term",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("profile.yaml", "sensitive: [zorblequix]\n"),
+            ("work/tasks.yaml", TASKS),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    tasks: []\n    sources:\n    - {kind: memory, ref: \"notes/zorble\\nquix.md\"}\n    - {kind: url, ref: \"https://sla\\nck.com/x\"}\n",
+            ),
+        ],
+    });
+    for args in [&["day", "next"][..], &["work", "focus"][..]] {
+        let (want, _) = common::compare_live(&home, args, true, "a split term in a stale note");
+        assert!(
+            want.stdout.contains("stale: alpha memory"),
+            "{}",
+            want.stdout
+        );
+        for part in ["zorble", "quix", "ck.com"] {
+            assert!(!want.stdout.contains(part), "{}", want.stdout);
         }
     }
 }

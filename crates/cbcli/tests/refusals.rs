@@ -186,7 +186,8 @@ const CASES: &[Case] = &[
                 "data/work/projects.yaml",
                 "projects:\n  alpha:\n    sources: []\n    memory: ~/memory.md\n",
             ),
-            ("memory.md", "a\r\nb\r\n"),
+            // Windows line breaks are read as Python reads them; this separator is not.
+            ("memory.md", "a\u{2028}b\n"),
         ],
         &["work", "project", "sync"],
         "unusual line breaks",
@@ -282,6 +283,79 @@ const CASES: &[Case] = &[
         ],
         "uses a bracketed IPv6 address",
     ),
+    (
+        &[],
+        &["privacy", "scan", "--file", "{long}"],
+        "draft file cannot be opened",
+    ),
+    (
+        &[],
+        &["work", "live", "start", "--sources", "~nobody-x/sources.yaml"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["work", "feed", "research", "a", "~nobody-x/research.json"],
+        "names another user's home directory",
+    ),
+    (
+        &[],
+        &["day", "pm-sent", "~nobody-x/sent.txt"],
+        "uses another account’s home shorthand",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "20261120"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[(
+            "data/work/feed/events.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n{\"id\":\"a\",\"at\":\"2026-01-05T11:00\"}\n",
+        ), ("research.json", "[{}]")],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    tasks: 5\n",
+            ),
+            ("data/work/tasks.yaml", "tasks:\n- id: t\n  title: t\n"),
+        ],
+        &["work", "project", "next", "alpha", "t"],
+        "has a non-list tasks field",
+    ),
+    (
+        &[("data/work/live/state.json", "[1]")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
+    (
+        &[
+            ("data/work/feed/events.jsonl", "{\"at\":\"2026-01-05T10:00\"}\n"),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
 ];
 
 /// Refused inputs near a named cause that have another cause, with the part
@@ -313,6 +387,107 @@ const OTHER_CAUSES: &[Case] = &[
         &["work", "project", "sync"],
         "compact or week-form time",
     ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":5,\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":null,\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "a", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "nextWeek"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "last-Week"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "2026-W47-12"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "2026W4712"],
+        "result date uses a compact or ISO week form",
+    ),
+];
+
+/// Good inputs near a named cause, with the part that must not print.
+const GOOD: &[Case] = &[
+    (
+        &[],
+        &["day", "results", "--date", "2026-01-05"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["work", "task", "t", "--hours", "1"],
+        "hours are outside 0.05 to 200",
+    ),
+    (
+        &[],
+        &["work", "task", "t", "--hours", "1", "--due", "2026-12-01"],
+        "due date is not a real date",
+    ),
+    (
+        &[("data/work/live/state.json", "{\"cycles\": 2}")],
+        &["work", "live", "stop"],
+        "live worker record cannot be read",
+    ),
+    (
+        &[
+            (
+                "data/work/feed/events.jsonl",
+                "{\"id\":\"a\",\"at\":\"2026-01-05T10:00\"}\n",
+            ),
+            ("research.json", "[{}]"),
+        ],
+        &["work", "feed", "research", "zz", "{home}/research.json"],
+        "rows have missing IDs or duplicate IDs",
+    ),
+    (
+        &[(
+            "data/work/tasks.yaml",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: 3\n  urgency: 3\n",
+        )],
+        &["work", "plan"],
+        "impact or urgency needs a number",
+    ),
+    (
+        &[
+            (
+                "data/work/projects.yaml",
+                "projects:\n  alpha:\n    sources: []\n    tasks: []\n",
+            ),
+            ("data/work/tasks.yaml", "tasks:\n- id: t\n  title: t\n"),
+        ],
+        &["work", "project", "next", "alpha", "t"],
+        "has a non-list tasks field",
+    ),
+    (
+        &[("draft.txt", "synthetic\n")],
+        &["privacy", "scan", "--file", "{home}/draft.txt"],
+        "draft file cannot be opened",
+    ),
 ];
 
 /// The exit code and stderr of one case on its own home.
@@ -332,8 +507,13 @@ fn run_case(files: &[(&str, &str)], args: &[&str]) -> (Option<i32>, String) {
         std::fs::write(path, body).unwrap();
     }
     let at = home.to_str().unwrap();
+    // A file name longer than any file system takes.
+    let long = "x".repeat(300);
     let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-        .args(args.iter().map(|arg| arg.replace("{home}", at)))
+        .args(
+            args.iter()
+                .map(|arg| arg.replace("{home}", at).replace("{long}", &long)),
+        )
         .current_dir(&home)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -377,6 +557,39 @@ fn another_cause_does_not_print_as_the_named_one() {
         assert_eq!(code, Some(64), "{args:?}: {stderr}");
         let alone = stderr.lines().count() == 3 && stderr.contains(part);
         assert!(!alone, "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn a_good_input_does_not_print_a_named_cause() {
+    for (files, args, part) in GOOD {
+        let (_, stderr) = run_case(files, args);
+        assert!(!stderr.contains(part), "{args:?}: {stderr}");
+    }
+}
+
+/// Python expands `~<own name>`, so it is not another user's home.
+#[test]
+fn the_own_account_shorthand_is_not_another_users_home() {
+    let (own, _) = careerbrew_vault::keyfile::current_user().unwrap();
+    let file = format!("~{own}/synthetic-missing.json");
+    for (args, part) in [
+        (
+            &["work", "live", "start", "--sources", &file][..],
+            "names another user's home directory",
+        ),
+        (
+            &["work", "feed", "research", "a", &file],
+            "names another user's home directory",
+        ),
+        (
+            &["day", "pm-sent", &file],
+            "uses another account’s home shorthand",
+        ),
+    ] {
+        let (code, stderr) = run_case(&[], args);
+        let alone = stderr.lines().count() == 3 && stderr.contains(part);
+        assert!(!alone, "{code:?} {args:?}: {stderr}");
     }
 }
 

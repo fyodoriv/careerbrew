@@ -227,6 +227,12 @@ pub fn why(label: &str, tasks: &[Option<&Value>], rank: &BTreeMap<String, i64>) 
             None => seen.push((id, task)),
         }
     }
+    // `t.get("expected_impact") or {}` has no `get` unless it is a map.
+    if seen.iter().any(|(_, task)| {
+        field(task, "expected_impact").is_some_and(|plan| truthy(Some(plan)) && !plan.is_object())
+    }) {
+        return Err(crate::pm_report::impact_raises());
+    }
     let planned = |key: &'static str| {
         seen.iter().filter_map(move |(_, task)| {
             let value = field(task, "expected_impact").and_then(|plan| field(plan, key));
@@ -245,13 +251,19 @@ pub fn why(label: &str, tasks: &[Option<&Value>], rank: &BTreeMap<String, i64>) 
         if !truthy(result) || !truthy(evidence) || py_str(result).starts_with("Not sure:") {
             return None;
         }
+        // `len(...)`: None stops Python, for the first checked result only.
         let links = match evidence? {
-            Value::Array(links) => links.len(),
-            Value::Object(links) => links.len(),
-            other => py_str(Some(other)).chars().count(),
+            Value::Array(links) => Some(links.len()),
+            Value::Object(links) => Some(links.len()),
+            Value::String(text) => Some(text.chars().count()),
+            _ => None,
         };
-        Some((py_str(result), links as i64))
+        Some((py_str(result), links))
     });
+    let checked = match checked {
+        Some((_, None)) => return Err(crate::pm_report::impact_raises()),
+        other => other.map(|(result, links)| (result, links.unwrap_or(0) as i64)),
+    };
     let mut parts = Vec::new();
     if !who.is_empty() {
         who.truncate(2);

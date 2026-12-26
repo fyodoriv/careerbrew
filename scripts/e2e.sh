@@ -108,6 +108,7 @@ jobs="${E2E_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 E2E_LOGS="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-e2e-logs.XXXXXX")"
 trap 'rm -rf "$E2E_LOGS"' EXIT
 export E2E_LOGS
+export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
 
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
   local log start r
@@ -142,6 +143,14 @@ if [ -z "${E2E_SHARD:-}${E2E_STORIES:-}" ] && [ -n "$key" ] && [ "$(scripts/inpu
     printf '\n}}\n'
   } > "$saved"
   mv "$saved" .metrics/e2e-results.json
+fi
+
+# How often the stories still start Python through `cb` (#2246), the most frequent stories first.
+if [ -s "$E2E_PYTHON_STARTS" ]; then
+  echo "e2e: $(wc -l < "$E2E_PYTHON_STARTS" | tr -d ' ') Python start(s) from cb"
+  cut -f1 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
+  echo "e2e: commands that started Python"
+  cut -f2 "$E2E_PYTHON_STARTS" | sort | uniq -c | sort -rn
 fi
 
 failed=()
