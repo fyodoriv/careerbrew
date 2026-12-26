@@ -2,6 +2,7 @@
 # plan in the project journal, which is not part of the public tree). One path per line.
 # scripts/public-readiness.sh counts every other file that holds them (surface S3).
 pyproject.toml
+Cargo.toml
 README.md
 .github/FUNDING.yml
 CONTRIBUTING.md
