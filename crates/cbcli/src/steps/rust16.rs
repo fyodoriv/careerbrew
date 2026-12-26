@@ -4175,12 +4175,6 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// the others: a home with no task list, but with an earlier plan or day log.
 fn short_home(ctx: &Ctx, day: &str) -> Option<bool> {
     let root = ctx.root.as_path();
-    // A data folder that is not there is the empty home: Python makes it.
-    if std::fs::symlink_metadata(root)
-        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-    {
-        return Some(true);
-    }
     let plan = format!("day/plan-{day}.json");
     let plugins = planner_plugins(ctx)?;
     let extra = |rel: &str| plugins && plugin_file(rel);
