@@ -14734,6 +14734,7 @@ A hand-over writes nothing (#2262):
 `day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
 `day run` and `day update` do the same for today's and yesterday's file (#2413); `day question add` still hands those two over.
 On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
+The planner checks the machine role before parsing that file. The regression test checks that its access time stays unchanged (#2276).
 `day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
 Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
 
