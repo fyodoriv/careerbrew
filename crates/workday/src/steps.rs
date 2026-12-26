@@ -772,3 +772,30 @@ pub fn declared(
     let _ = root;
     Ok(out)
 }
+
+#[test]
+fn a_selected_resource_that_moves_out_of_scope_returns_no_path() {
+    let scratch = tempfile::tempdir().unwrap();
+    let repo = scratch.path().canonicalize().unwrap();
+    for (folder, file) in [
+        ("commands", "team/review.md"),
+        ("skills", "team/review/SKILL.md"),
+    ] {
+        let scope = repo.join(folder);
+        let path = scope.join(file);
+        let other = repo.join("unselected").join(file);
+        for target in [&path, &other] {
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, "---\ndescription: Example.\n---\n").unwrap();
+        }
+        let resolve = || read_owned_resolution(&path, &repo, Some(&scope)).unwrap();
+        assert!(resolve()["path"].is_string());
+        std::fs::rename(scope.join("team"), scope.join("kept")).unwrap();
+        std::os::unix::fs::symlink(repo.join("unselected/team"), scope.join("team")).unwrap();
+        assert_eq!(path.canonicalize().unwrap(), other);
+        let changed = resolve();
+        assert!(changed["path"].is_null());
+        assert_eq!(changed["description"], "");
+        assert!(changed["source_error"].is_string());
+    }
+}

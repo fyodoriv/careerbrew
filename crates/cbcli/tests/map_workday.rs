@@ -217,9 +217,17 @@ fn update_writes_one_row_and_refuses_bad_input() {
     assert_eq!(saved["ended"], json!(NOW), "{saved}");
     assert_eq!(row(&got, "/careerbrew")["status"], json!("waiting"));
     let state = home.read("day/work-2026-10-28.json");
-    for kept in ["made-up summary", "pick one", "https://example.com/pr/1"] {
-        assert!(state.contains(kept), "{kept}: {state}");
-    }
+    let document: Value = serde_json::from_str(&state).unwrap();
+    let rows = document["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let mut expected = careerbrew_workday::status::blank("/standup");
+    expected["status"] = json!("done");
+    expected["at"] = json!(NOW);
+    expected["ended"] = json!(NOW);
+    expected["summary"] = json!("made-up summary");
+    expected["needs_you"] = json!("pick one");
+    expected["link"] = json!("https://example.com/pr/1");
+    assert_eq!(rows[0], expected);
 
     let long = "x".repeat(201);
     for (args, want) in [

@@ -1,4 +1,4 @@
-//! Recorded scenarios for `tests/unit/test_issue_259.py`: verify, timeouts
+//! Recorded scenarios for issue 259: verify, timeouts
 //! and the blocked and failed rows of `day update`, `check`, `run`, `render`.
 mod common;
 #[path = "common/day_home.rs"]
@@ -56,6 +56,13 @@ fn verify_proves_done() {
     update(&h, "/noshell", "done", &[]);
     update(&h, "/word", "done", &[]);
     update(&h, "/good", "done", &["--error-class", "env"]);
+    let marker = h.home.join("no-shell");
+    let (passed, detail) = careerbrew_workexec::gate::run_verify(&format!(
+        "/bin/echo ok; /usr/bin/touch {}",
+        marker.display()
+    ));
+    assert!(passed, "{detail}");
+    assert!(!marker.exists());
 }
 
 #[test]
@@ -135,6 +142,23 @@ fn a_check_leaves_a_step_that_restarted_since_it_read_the_rows() {
         careerbrew_workday::status::timed_out(&h.data, "/slow", &names, started, day).unwrap()
     };
     assert_eq!(check("2026-10-28T09:00:00+00:00"), None);
+    use careerbrew_workday::status;
+    let saved = || status::stored(&h.data, day).unwrap()["/slow"].clone();
+    let before = saved();
+    assert_eq!(before["status"], "running");
+    for (state, class, reason) in [
+        ("failed", "cosmic", "unknown error class"),
+        ("done", "env", "only with --status failed"),
+    ] {
+        let change = status::Update {
+            status: Some(state.into()),
+            error_class: Some(class.into()),
+            ..Default::default()
+        };
+        let error = status::update(&h.data, "/slow", &names, &change, day).unwrap_err();
+        assert!(error.message.contains(reason), "{error:?}");
+        assert_eq!(saved(), before);
+    }
     let row = check("2026-10-28T09:03:00+00:00").expect("the row of this start");
     assert_eq!(row["retry"], true);
 }
