@@ -115,6 +115,125 @@ fn a_start_after_a_company_change_keeps_stale_marks() {
     assert_eq!(prep_marks(&h), marks);
 }
 
+#[test]
+fn a_failed_prep_write_leaves_the_change_for_the_next_check() {
+    use std::os::unix::fs::PermissionsExt;
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-retry-prep",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = &["changes"];
+    assert_eq!(run(&h, args, &Side::Native, false).code, Some(0));
+    edit_snapshot(&h, move_companies);
+    let snapshot = h.data.join("changes/snapshot.json");
+    let before = std::fs::read(&snapshot).unwrap();
+    let dir = h.data.join("prep");
+    std::fs::create_dir_all(&dir).unwrap();
+    let permissions = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
+    permissions(0o500).unwrap();
+    let failed = run(&h, args, &Side::Native, false);
+    permissions(0o700).unwrap();
+    assert_eq!(failed.code, Some(2), "{failed:?}");
+    assert!(failed
+        .stdout
+        .contains("could not save changes and prep marks"));
+    assert_eq!(std::fs::read(&snapshot).unwrap(), before);
+
+    let retry = run(&h, args, &Side::Native, false);
+    assert_eq!(retry.code, Some(0), "{retry:?}");
+    assert!(retry.stdout.contains("prep marked stale"));
+    assert_eq!(prep_marks(&h).as_object().unwrap().len(), 2);
+    assert_ne!(std::fs::read(snapshot).unwrap(), before);
+}
+
+#[test]
+fn overlapping_watch_and_fetch_keep_the_snapshot_and_both_marks() {
+    use serde_json::{json, Value};
+    use std::{
+        fs,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+
+    strict(NOW);
+    let h = started(Setup {
+        id: "changes-overlap",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let init = run(&h, ARGS, &Side::Native, false);
+    assert_eq!(init.code, Some(0), "{init:?}");
+    age_cursors(&h);
+    let source = fs::read_dir(repo().join("knowledge/companies"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter_map(|text| careerbrew_setup::value::yaml_read(&text).ok())
+        .find_map(|record| {
+            let company = record["id"].as_str()?;
+            let source = record["remote_policy"]["sources"][0].as_str()?;
+            Some((company.to_owned(), source.to_owned()))
+        })
+        .unwrap();
+    edit_snapshot(&h, |snapshot| {
+        let companies = snapshot["companies"].as_object_mut().unwrap();
+        let (_, hash) = companies
+            .iter_mut()
+            .find(|(id, _)| **id != source.0)
+            .unwrap();
+        *hash = "old".into();
+        snapshot["pages"] = json!({source.1: "old"});
+    });
+
+    let lock = fs::File::open(&h.data).unwrap();
+    lock.lock().unwrap();
+    let launch = |args: &[&str]| {
+        let mut command = Command::new(BIN);
+        base(&mut command, &h);
+        command
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let mut watch = launch(&["day", "watch", "once"]);
+    let mut fetch = launch(&["changes", "--fetch"]);
+    std::thread::sleep(Duration::from_millis(500));
+    let watch_waited = watch.try_wait().unwrap().is_none();
+    let fetch_waited = fetch.try_wait().unwrap().is_none();
+    drop(lock);
+    for child in [watch, fetch] {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert!(
+        watch_waited && fetch_waited,
+        "both commands must wait for the same lock"
+    );
+
+    let after: Value =
+        serde_json::from_str(&fs::read_to_string(h.data.join("changes/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(after["pages"], json!({}), "{after}");
+    let marks = prep_marks(&h);
+    for reason in ["company changed", "page removed"] {
+        assert!(
+            marks
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|mark| mark["reason"] == reason),
+            "{marks}"
+        );
+    }
+    let events = fs::read_to_string(h.data.join("changes/events.jsonl")).unwrap();
+    assert_eq!(events.lines().count(), 2, "{events}");
+}
+
 /// The row id holds no time, so a second change of one company on the same
 /// day adds no result: `day watch once` counts 0 and keeps the log.
 #[test]
