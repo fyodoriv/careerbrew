@@ -460,12 +460,12 @@
           "out/reports/latest.json 2037 e18f0747de917b32",
           "settings.yaml 51 baa310d9d618b91f",
           "work/.evidence.jsonl.lock 0 cbf29ce484222325",
-          "work/evidence.jsonl 256 9349913ac0ec99e6",
+          "work/evidence.jsonl 254 af1810f4b156c02c",
           "work/sources.yaml 68 f1cf859ac9bd334e"
         ],
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
-      "start": "e912c6b553683b626d0d1cac375f0befd0f7a3bb4194af3eee41ca9469649652"
+      "start": "10b2dc9c3010d7e0970e21dd0d9e50cf3108cff97395f7cbb26647e609e458e5"
     },
     "checkup_online_with_a_git_source_matches_python#0": {
       "args": [
@@ -829,7 +829,7 @@
         [
           [
             "log-2026-11-30.md",
-            "# Work log #-#-#\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for #-#-#\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
+            "# Work log 2026-11-30\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-01\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n"
           ]
         ]
       ],
