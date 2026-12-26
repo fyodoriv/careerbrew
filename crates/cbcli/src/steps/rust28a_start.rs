@@ -476,7 +476,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let (missing, own_terms) = unedited(&store, &root, &examples, false, |text| {
-        start_settings(&store, text)
+        served_settings(&store, text)
     })?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
@@ -1178,6 +1178,12 @@ const START_KEYS: &[&str] = &[
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
+
+/// A start serves the settings a start wrote, and every file a watcher turn
+/// serves: there a missing key reads as its default (#2631).
+fn served_settings(store: &Store<'_>, example: &str) -> Option<bool> {
+    Some(start_settings(store, example)? || watch_loop::turn_settings(store)?)
+}
 
 /// `settings.yaml` holds the example's settings, each with the example's
 /// value, plus only `START_KEYS` (as `careerbrew config set` writes them).
