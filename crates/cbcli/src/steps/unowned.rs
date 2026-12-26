@@ -106,6 +106,8 @@ fn plain_path(path: &str) -> bool {
         || path == ".")
 }
 
+pub(super) use careerbrew_teacher::interview::extra_knowledge_named as knowledge_changed;
+
 /// True when Python's stdout encodes UTF-8: no `PYTHONIOENCODING`, and a
 /// UTF-8 or C/POSIX (coerced to UTF-8) locale, or UTF-8 mode on.
 pub(super) fn utf8_stdout() -> bool {
@@ -668,6 +670,15 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The vault resolves the target before checking its visibility.
     let context = vault_context(ctx)?;
+    // Python reads a YAML file with a second byte-order mark.
+    let yaml = [".yaml", ".yml"].iter().any(|end| name.ends_with(end));
+    let saved = yaml.then(|| context.store().read_text(&ctx.root.join(name), None, false));
+    if saved
+        .and_then(|read| read.ok().flatten())
+        .is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text))
+    {
+        return None;
+    }
     match careerbrew_vault::cli::cmd_data_show(
         &context.store(),
         file,
@@ -699,44 +710,6 @@ pub(super) fn repo_root() -> Option<PathBuf> {
             .ok(),
         Err(_) => None,
     }
-}
-
-/// `Path.resolve()`: each link is followed as it is met, so a later `..`
-/// leaves the link's target. None after a link loop.
-fn realpath(path: &Path) -> Option<PathBuf> {
-    let parts = |path: &Path| -> Vec<std::ffi::OsString> {
-        path.components()
-            .map(|part| part.as_os_str().to_owned())
-            .collect()
-    };
-    let mut done = std::env::current_dir().ok()?;
-    let mut todo: std::collections::VecDeque<_> = parts(path).into();
-    let mut links = 0;
-    while let Some(part) = todo.pop_front() {
-        match part.to_str() {
-            Some("/") => done = PathBuf::from("/"),
-            Some(".") => {}
-            Some("..") => {
-                done.pop();
-            }
-            _ => {
-                let next = done.join(&part);
-                match std::fs::read_link(&next) {
-                    Ok(target) => {
-                        links += 1;
-                        if links > 40 {
-                            return None;
-                        }
-                        for part in parts(&target).into_iter().rev() {
-                            todo.push_front(part);
-                        }
-                    }
-                    Err(_) => done = next,
-                }
-            }
-        }
-    }
-    Some(done)
 }
 
 /// True when a `.metrics` file reads the same in Python's `json.loads`
@@ -909,10 +882,10 @@ fn out_plan(out: &str, ctx: &Ctx, repo_root: &Path, repo: &Path) -> Option<OutPl
         .ok()
         .filter(|home| home.starts_with('/'));
     let expanded = crate::events::expand_user(out, home)?;
-    let target = realpath(Path::new(&expanded))?;
+    let target = careerbrew_live::resolve(Path::new(&expanded))?;
     target.to_str()?;
     for private in [&ctx.root, &repo_root.join("private"), &repo.join("private")] {
-        let private = realpath(private)?;
+        let private = careerbrew_live::resolve(private)?;
         if target.starts_with(&private) {
             return Some(OutPlan::Inside(private.to_str()?.to_owned()));
         }

@@ -32,6 +32,23 @@ use crate::steps::Ctx;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
+
+#[path = "rust29f_evidence.rs"]
+mod evidence;
+
+/// The evidence source of one turn, with `between` run after its plan.
+pub(in crate::steps) fn evidence_source(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    between: &dyn Fn(),
+) -> Option<usize> {
+    let source = evidence::plan(ctx, store, day)?;
+    between();
+    let new = source.collect(ctx, store)?;
+    source.append(ctx, store, &day.to_string())?;
+    Some(new)
+}
 use std::time::Duration;
 
 /// `watch.SOURCES` in order, each with its `MIN_GAP_S` (0: no throttle).
@@ -73,6 +90,15 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "first_run_checklist",
     "jobs_last_funnel",
     "jobs_weakest_first",
+    // Read by `/work`, the PM send, the run pages or the transcript hook,
+    // not by a turn.
+    "work_steps",
+    "pm_send_via",
+    "pm_email",
+    "run_pages",
+    "feed_tool_sources",
+    // Where the PM update goes: the cycle finds the sent one in the feed.
+    "pm_slack",
     "indie_roots",
     "indie_repos",
     "indie_agent_time_command",
@@ -118,7 +144,10 @@ struct Work {
 /// One planned cycle, checked before any write.
 pub(super) struct Refresh {
     day: String,
-    yesterday: String,
+    /// The evidence source of a work turn.
+    evidence: evidence::Evidence,
+    /// The days the cycle learns sent updates of.
+    sent: Vec<String>,
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     snapshot: Option<String>,
@@ -132,6 +161,8 @@ pub(super) struct Refresh {
     notice: Option<String>,
     rebuild: Option<Inbox>,
     work: Option<Work>,
+    /// The home has `work/projects.yaml`.
+    projects: bool,
     backend: &'static str,
     /// The goal proposal the page lists after the cycle.
     pub(super) goal: Option<Item>,
@@ -412,10 +443,6 @@ fn regenerate(
     Some((Inbox { lock, path, fresh }, items))
 }
 
-/// The files the work rebuild does not read: each one sends the turn to
-/// Python.
-const WORK_ABSENT: [&str; 1] = ["work/projects.yaml"];
-
 /// The kept work records a watcher turn serves: each one absent, or in the
 /// shape Python writes. `watch_loop::records_read` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
@@ -436,12 +463,10 @@ pub(super) fn plan_work(
     ctx: &Ctx,
     store: &Store<'_>,
     vault: &careerbrew_vault::transfer::Context,
+    watch_on: bool,
     also: &dyn Fn(&str) -> bool,
 ) -> Option<Refresh> {
-    if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
-        return None;
-    }
-    let mut cycle = plan_as(ctx, store, vault, false, false)?;
+    let mut cycle = plan_as(ctx, store, vault, watch_on, false)?;
     let day = &cycle.day;
     // As `_rebuild`: a missing log, or a row the cycle adds.
     if cycle.added > 0 || absent(&ctx.root.join(format!("day/log-{day}.md"))) {
@@ -463,6 +488,166 @@ pub(super) fn plan_work(
     Some(cycle)
 }
 
+/// The `memory` source with no plugin, so no note goes out.
+/// Err names the class Python records on the `memory` cursor.
+fn sync_memory(root: &Path) -> Result<(), &'static str> {
+    let found = careerbrew_memory::memory_sync::run(root, false)
+        .map_err(|error| damaged_record(root).unwrap_or(error.class))?;
+    let count = |name: &str| found["in"][name].as_u64().unwrap_or(0) as usize;
+    let errors = count("errors");
+    if count("files") > 0 || errors > 0 {
+        let status = if errors == 0 { "ok" } else { "error" };
+        emit_fields(
+            root,
+            "work.memory.in",
+            &[
+                ("status", key(status)),
+                ("files", canon_int(count("files"))),
+                ("sources", canon_int(count("sources"))),
+                ("proposed", canon_int(count("proposed"))),
+                ("links", canon_int(count("links"))),
+                ("count", canon_int(count("status"))),
+                ("errors", canon_int(errors)),
+            ],
+        );
+    }
+    let dropped = found["out"]["removed"].as_u64().unwrap_or(0) as usize;
+    if dropped > 0 {
+        emit_fields(
+            root,
+            "work.memory.forget",
+            &[("status", key("ok")), ("dropped", canon_int(dropped))],
+        );
+    }
+    Ok(())
+}
+
+/// Python's class for a notes record that is not JSON: the storage error
+/// keeps none.
+fn damaged_record(root: &Path) -> Option<&'static str> {
+    let text = careerbrew_memory::read_text(&root.join("work/memory-sync.json")).ok()??;
+    serde_json::from_str::<serde_json::Value>(&text)
+        .err()
+        .map(|_| "JSONDecodeError")
+}
+
+/// Some(true) for a projects file every step of a turn can read.
+fn projects_ready(ctx: &Ctx, store: &Store<'_>, root: &Path) -> Option<bool> {
+    if absent(&root.join("work/projects.yaml")) {
+        return Some(false);
+    }
+    crate::steps::rust13::project_names(store, root)?;
+    crate::steps::rust28a::refresh_unread(ctx, false)?;
+    notes_served(ctx, root)?;
+    Some(true)
+}
+
+/// The later steps of a turn read what the notes import saves, and by then
+/// the turn has written. So the import is previewed here: a new source or
+/// proposal outside printable ASCII, with a plugin a new link, and a record
+/// the refresh cannot read leave the whole turn to Python.
+fn notes_served(ctx: &Ctx, root: &Path) -> Option<()> {
+    let now = careerbrew_projects::projects::load(root).ok()?;
+    let next = careerbrew_memory::memory_sync::preview_in(root).ok()?;
+    let served = |reference: &str| {
+        crate::steps::rust24::printable(reference)
+            && !(ctx.plugins_present() && reference.contains("://"))
+    };
+    for (name, project) in next.as_object().into_iter().flatten() {
+        for list in ["sources", "proposed"] {
+            let saved = now[name.as_str()][list].as_array();
+            let known = |item: &serde_json::Value| {
+                saved.is_some_and(|saved| {
+                    saved
+                        .iter()
+                        .any(|old| old["kind"] == item["kind"] && old["ref"] == item["ref"])
+                })
+            };
+            for item in project[list].as_array().into_iter().flatten() {
+                if !known(item) && !item["ref"].as_str().is_some_and(served) {
+                    return None;
+                }
+            }
+        }
+    }
+    if next == now {
+        return Some(());
+    }
+    // The refresh after the import reads every record again, so it says
+    // here which of them it cannot read.
+    let records = next
+        .as_object()?
+        .iter()
+        .map(|(name, project)| (name.clone(), careerbrew_setup::value::to_canon(project)))
+        .collect();
+    crate::steps::rust28a::refresh_serves(ctx, records)
+}
+
+/// The days `watch._learn_sent` reads: yesterday, today and the days of
+/// retained own Slack originals. None for a record Python cannot read, or
+/// reads another way: it then words the error.
+fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<Vec<String>> {
+    use careerbrew_day::pm_learn;
+    let mut days = pm_learn::retained_sent_days(root).ok()?;
+    days.insert(day.pred_opt()?.to_string());
+    days.insert(day.to_string());
+    days.retain(|d| *d <= day.to_string());
+    let settings = careerbrew_vault::settings::read_settings(store).ok()?;
+    let target = match crate::steps::rust28a::field(&settings, "pm_slack") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Str(to)) => !to.trim().is_empty(),
+        Some(_) => return None,
+    };
+    // Only a day with a saved text, or with a shown draft an own message
+    // can match, reads the records below.
+    let mut read = false;
+    for d in &days {
+        let sent = root.join(pm_learn::sent_relative(d));
+        let shown = root.join(pm_learn::shown_relative(d));
+        if absent(&sent) && (!target || absent(&shown)) {
+            continue;
+        }
+        read = true;
+        store.read_text(&sent, None, false).ok()?;
+        let seen = store.read_json(&shown, Canon::Null, false).ok()?;
+        text_fields(&seen, &["raw", "shown"])?;
+    }
+    if read {
+        for row in store
+            .read_jsonl(&root.join(pm_learn::HISTORY), false)
+            .ok()?
+        {
+            text_fields(&row, &["day", "from", "draft", "shown", "body", "saved"])?;
+        }
+        let resets = store
+            .read_json(&root.join(pm_learn::RESETS), Canon::Null, false)
+            .ok()?;
+        match &resets {
+            Canon::Null => {}
+            Canon::Map(pairs) if pairs.iter().all(|(_, at)| matches!(at, Canon::Str(_))) => {}
+            _ => return None,
+        }
+    }
+    Some(days.into_iter().collect())
+}
+
+/// An absent file, or a map whose `names` are text where set.
+fn text_fields(value: &Canon, names: &[&str]) -> Option<()> {
+    match value {
+        Canon::Null => Some(()),
+        Canon::Map(_) => names
+            .iter()
+            .all(|name| {
+                matches!(
+                    crate::steps::rust28a::field(value, name),
+                    None | Some(Canon::Null | Canon::Str(_))
+                )
+            })
+            .then_some(()),
+        _ => None,
+    }
+}
+
 /// `watch._weekly_metrics`: a failed step is named and the cycle goes on.
 fn weekly_metrics(ctx: &Ctx) {
     if crate::steps::rust28e3::watch_weekly(ctx).is_none() {
@@ -482,11 +667,6 @@ pub(super) fn plan(
     vault: &careerbrew_vault::transfer::Context,
     watch_on: bool,
 ) -> Option<Refresh> {
-    // Only the first turn of a day rebuilds the inbox, which refuses these
-    // files. A later turn would skip them and say it ran.
-    if WORK_ABSENT.iter().any(|rel| !absent(&ctx.root.join(rel))) {
-        return None;
-    }
     plan_as(ctx, store, vault, watch_on, true)
 }
 
@@ -514,18 +694,7 @@ fn plan_as(
     }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
-    let yesterday = day.pred_opt()?;
-    // A sent update or its receipt makes `pm_learn` learn from it.
-    for d in [yesterday, day] {
-        for rel in [
-            format!("day/pm-sent-{d}.md"),
-            format!("day/pm-sent-receipt-{d}.json"),
-        ] {
-            if !absent(&root.join(rel)) {
-                return None;
-            }
-        }
-    }
+    let sent = sent_days(store, root, day)?;
     let state = read_state(store, root)?;
     let paused = !watch_on && get_pair(&state, "state") == Some(&key("paused"));
     match get_pair(&state, "cpu_history") {
@@ -581,8 +750,14 @@ fn plan_as(
     } else {
         (None, None)
     };
+    // A home with no work and saved evidence or a feed hands over.
+    let evidence = if !quiet && runs.contains(&"evidence") {
+        evidence::plan(ctx, store, day)?
+    } else {
+        evidence::Evidence::default()
+    };
     let mut notice = None;
-    let mut added = 0;
+    let mut added = evidence.added;
     if let Some(pivots) = &pivots {
         // The rows are appended to these two logs: both must be readable.
         let events = root.join("changes/events.jsonl");
@@ -636,7 +811,8 @@ fn plan_as(
     };
     Some(Refresh {
         day: day.to_string(),
-        yesterday: yesterday.to_string(),
+        evidence,
+        sent,
         runs,
         cursors,
         snapshot,
@@ -645,6 +821,7 @@ fn plan_as(
         notice,
         rebuild,
         work: None,
+        projects: projects_ready(ctx, store, root)?,
         backend: backend(),
         goal,
     })
@@ -762,6 +939,21 @@ impl Refresh {
             .map(Ok)
     }
 
+    /// `watch._learn_sent`: a failed day is named and ends the learning.
+    fn learn_sent(&self, ctx: &Ctx) {
+        let writer = careerbrew_day::promises::WithWriter(crate::steps::rust17::save_pm_projects);
+        for day in &self.sent {
+            if careerbrew_day::pm_learn::learn_sent(&ctx.root, day, &writer).is_err() {
+                emit_fields(
+                    &ctx.root,
+                    "day.source.error",
+                    &[("source_kind", key("pm-sent")), ("error", key("OSError"))],
+                );
+                return;
+            }
+        }
+    }
+
     /// The cycle's writes, in Python's order. `extra`: the files the
     /// start's `daylog.save` accepts. Err names the step that failed.
     pub(super) fn run(
@@ -795,27 +987,34 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    touch(&root.join("work/.evidence.jsonl.lock")).ok_or("refresh")?;
+                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
                     emit_fields(
                         root,
                         "work.collect",
                         &[
                             ("errors", canon_int(0)),
-                            ("new", canon_int(0)),
+                            ("new", canon_int(new)),
                             ("status", key("ok")),
                         ],
                     );
+                    added += self
+                        .evidence
+                        .append(ctx, store, &self.day)
+                        .ok_or("refresh")?;
                 }
                 "memory" => {
                     touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
                     touch(&root.join("work/.memory-sync.lock")).ok_or("refresh")?;
+                    if self.projects {
+                        failed = sync_memory(root).err().map(str::to_owned);
+                    }
                 }
                 "changes" => {
                     if let Some(snapshot) = &self.snapshot {
                         std::fs::create_dir_all(root.join("changes")).map_err(|_| "refresh")?;
                         if let Some(pivots) = &self.pivots {
                             match self.record(ctx, pivots, snapshot).ok_or("refresh")? {
-                                Ok(rows) => added = rows,
+                                Ok(rows) => added += rows,
                                 Err(class) => failed = Some(class),
                             }
                         } else {
@@ -856,12 +1055,6 @@ impl Refresh {
                 .write_json(&root.join("day/cursors.json"), &Canon::Map(cursors.clone()))
                 .map_err(|_| "refresh")?;
         }
-        let sent_locks = || -> Result<(), &'static str> {
-            for d in [&self.yesterday, &self.day] {
-                touch(&root.join(format!("day/.pm-sent-{d}.lock"))).ok_or("refresh")?;
-            }
-            Ok(())
-        };
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {
             let wanted = format!("{p}:{q}");
@@ -878,6 +1071,11 @@ impl Refresh {
         };
         let refreshed = || {
             touch(&root.join("work/.projects.yaml.lock")).ok_or("refresh")?;
+            // The refresh logs its own row.
+            if self.projects {
+                crate::steps::rust28a::refresh_unread(ctx, true).ok_or("research")?;
+                return Ok(());
+            }
             emit_fields(
                 root,
                 "work.project",
@@ -892,15 +1090,33 @@ impl Refresh {
         // `_rebuild` runs for an added row or a missing log. A failed source
         // adds none, so a saved log stays as it is.
         let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
-        if let Some(work) = self.work.as_ref().filter(|_| rebuilds) {
+        // A row saved while the turn planned: the plan made no rebuild.
+        let late = self.work.is_none() && added > 0 && self.evidence.runs;
+        let wall = match &self.work {
+            Some(work) => Some(work.wall),
+            None if late => Some(crate::steps::rust28c::wall_now(ctx).ok_or("day-log")?),
+            None => None,
+        };
+        // Such a row is a kept work record, which a start's list leaves out.
+        let also = |rel: &str| extra(rel) || (late && WORK_RECORDS.contains(&rel));
+        if let Some(wall) = wall.filter(|_| rebuilds) {
             refreshed()?;
-            let (p, q) = work.inbox.write(ctx, store).ok_or("inbox")?;
-            if crate::steps::rust28c::daylog::save_for_watch(ctx, work.wall, extra, true)
-                != Some(true)
-            {
+            // New result rows can change what the inbox proposes, and Python
+            // reads the projects the two steps above may rewrite.
+            let fresh;
+            let inbox = match &self.work {
+                Some(work) if added == 0 && !self.projects => &work.inbox,
+                _ => {
+                    fresh =
+                        crate::steps::rust13::watch::plan(ctx, store, GAP_KEYS).ok_or("inbox")?;
+                    &fresh
+                }
+            };
+            let (p, q) = inbox.write(ctx, store).ok_or("inbox")?;
+            if crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &also, true) != Some(true) {
                 return Err("day-log");
             }
-            sent_locks()?;
+            self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;
         } else if let Some(inbox) = self.rebuild.as_ref().filter(|_| rebuilds) {
@@ -931,11 +1147,11 @@ impl Refresh {
             crate::steps::rust28c::prepare_save(ctx, extra)
                 .and_then(|saved| saved.write(ctx))
                 .ok_or("day-log")?;
-            sent_locks()?;
+            self.learn_sent(ctx);
             weekly_metrics(ctx);
             notice(p, q)?;
         } else {
-            sent_locks()?;
+            self.learn_sent(ctx);
         }
         emit_fields(
             root,

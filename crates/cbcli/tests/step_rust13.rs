@@ -2953,8 +2953,6 @@ fn feed_transcript_hands_over_damaged_files() {
     for (label, text) in [
         ("team number", "team: 5\n"),
         ("team true", "team: true\n"),
-        ("file number", "5\n"),
-        ("file list", "- one\n"),
         ("name number", "team: [{name: 5}]\n"),
         ("broken YAML", "team: [\n"),
     ] {
@@ -2989,6 +2987,14 @@ fn feed_transcript_hands_over_damaged_files() {
         assert_hands_over_damaged(&home, &args, label, || {
             std::fs::write(file, format!("{CALL}{line}")).unwrap();
         });
+    }
+    // Python stops on a file that is no mapping: it is named (#1995).
+    for (label, text) in [("file number", "5\n"), ("file list", "- one\n")] {
+        std::fs::create_dir_all(team.parent().unwrap()).unwrap();
+        std::fs::write(&team, text).unwrap();
+        let got = observe_current(&home, &args, &Side::Native);
+        assert_eq!(got.code, Some(1), "{label}");
+        assert!(got.stdout.is_empty(), "{label}");
     }
 }
 
@@ -3068,4 +3074,127 @@ fn feed_transcript_reads_good_files_as_python_does() {
         true,
         "work.feed.transcript good",
     );
+}
+
+/// A plugin suggestion whose `what` is a number hands over before the Jira
+/// request, so Python does not ask Jira a second time (#2208).
+#[test]
+fn day_inbox_checks_suggestions_before_jira() {
+    strict(NOW);
+    let jira = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    jira.set_nonblocking(true).unwrap();
+    let source: &'static str = Box::leak(
+        format!(
+            "sources:\n- {{kind: jira, base_url: 'http://127.0.0.1:{}', token: 'env:SYNTH_JIRA'}}\n",
+            jira.local_addr().unwrap().port()
+        )
+        .into_boxed_str(),
+    );
+    const NUMBER: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": 5, \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\"}\n";
+    let files = vec![
+        PLAIN,
+        PLUGIN_LOCK,
+        PLUGIN_MANIFEST,
+        ("day/suggestions.jsonl", NUMBER),
+        ("work/sources.yaml", source),
+    ];
+    let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-numeric-what",
+        cli: &[],
+        files,
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    assert_refused_unwritten(&home, &["day", "inbox"], "inbox-numeric-what");
+    let asked = jira.accept();
+    assert!(
+        matches!(&asked, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "Jira was asked: {asked:?}"
+    );
+}
+
+/// A review of yours with no time counts as after the ask, as in Python.
+#[test]
+fn day_inbox_expires_on_a_review_with_no_time() {
+    strict(NOW);
+    const ASK: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": \"Review sample/demo#7\", \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\", \"at\": \"2026-11-19T09:00:00+00:00\"}\n";
+    const REVIEW: &str = "{\"id\": \"e1\", \"thread\": \"one\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\"}\n";
+    let home = prepare_setup(&Setup {
+        id: "inbox-review-no-time",
+        cli: &[],
+        files: &[
+            PLAIN,
+            PLUGIN_LOCK,
+            PLUGIN_MANIFEST,
+            ("day/suggestions.jsonl", ASK),
+            ("work/feed/events.jsonl", REVIEW),
+        ],
+    });
+    assert_same(&home, &["day", "inbox"], true, "inbox-review-no-time");
+}
+
+/// Times that are not text with a zone are read as Python reads them: bad
+/// text and a number count as after the ask, and a time with no zone is local.
+#[test]
+fn day_inbox_reads_other_signal_times_as_python_does() {
+    strict(NOW);
+    const ASK: &str = "{\"origin\": \"plugin:demo\", \"plugin\": \"demo\", \"ref\": \"one\", \"what\": \"Review sample/demo#7\", \"why\": \"sample\", \"accept\": \"sample\", \"task\": \"\", \"link\": \"\", \"at\": \"2026-11-19T09:00:00+00:00\"}\n";
+    const ZONE: (&str, &str) = ("settings.yaml", "timezone: America/Toronto\n");
+    for (id, at) in [
+        ("inbox-review-bad-time", r#""soon""#),
+        ("inbox-review-number-time", "5"),
+        ("inbox-review-local-time", r#""2099-01-01T00:00:00""#),
+        ("inbox-review-old-local-time", r#""2000-01-01T00:00:00""#),
+    ] {
+        let review = format!("{{\"id\": \"e1\", \"thread\": \"one\", \"source\": \"chat\", \"kind\": \"review\", \"actor\": \"me\", \"title\": \"Synthetic review\", \"at\": {at}}}\n");
+        let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+            ZONE,
+            PLUGIN_LOCK,
+            PLUGIN_MANIFEST,
+            ("day/suggestions.jsonl", ASK),
+            ("work/feed/events.jsonl", Box::leak(review.into_boxed_str())),
+        ]));
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
+}
+
+/// An item the owner brought back stays open although it is done elsewhere,
+/// and a "maybe done" mark goes away when no signal supports it.
+#[test]
+fn day_inbox_keeps_brought_back_items_and_drops_old_marks() {
+    strict(NOW);
+    const KEPT: &str = r#"{"items": [{"id": "agent-task-24ae61cd", "type": "proposal", "kind": "agent-task", "status": "open", "created_at": "2026-11-18T09:00:00+00:00", "keep": true, "text": "Plan t1: Merge sample/demo#7 (added by agent: sample)", "why": "an agent added it: sample", "data": {"source": "agent", "task": "t1", "title": "Merge sample/demo#7", "why": "sample"}}]}"#;
+    const MARKED: &str = r#"{"items": [{"id": "agent-task-24ae61cd", "type": "proposal", "kind": "agent-task", "status": "open", "created_at": "2026-11-18T09:00:00+00:00", "maybe_done": {"what": "synthetic", "url": "", "at": "2026-11-19T09:00:00+00:00"}, "text": "Plan t1: Merge sample/demo#7 (added by agent: sample)", "why": "an agent added it: sample", "data": {"source": "agent", "task": "t1", "title": "Merge sample/demo#7", "why": "sample"}}]}"#;
+    for (id, files) in [
+        (
+            "inbox-kept",
+            vec![
+                PLAIN,
+                ("work/tasks.yaml", AGENT_ASK),
+                ("work/evidence.jsonl", MERGED),
+                ("day/inbox.json", KEPT),
+            ],
+        ),
+        (
+            "inbox-mark-gone",
+            vec![
+                PLAIN,
+                ("work/tasks.yaml", AGENT_ASK),
+                ("day/inbox.json", MARKED),
+            ],
+        ),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, &["day", "inbox"], true, id);
+    }
 }

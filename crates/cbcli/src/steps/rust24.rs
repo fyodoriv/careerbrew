@@ -1799,13 +1799,7 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let reason = match get(row, "reference") {
             Some(Canon::Bool(true)) => "marked as a reference".to_owned(),
             Some(Canon::Bool(false)) => String::new(),
-            None | Some(Canon::Null) => {
-                // A bare URL has separate source rules for pages and signed-in tools.
-                if reference.contains("://") && !ctx.plugins_present() {
-                    return None;
-                }
-                reading.unreadable_reason(reference, kind)?
-            }
+            None | Some(Canon::Null) => reading.unreadable_reason(reference, kind)?,
             _ => return None,
         };
         let checked = get(row, "checked_at").filter(|value| truthy(value));

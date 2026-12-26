@@ -1677,7 +1677,7 @@ fn project_since_reports_only_what_the_saved_rows_can_answer() {
         &["work", "project", "check", "tracked", "--since"],
         "explicitly tracked URL",
     );
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "check", "auto", "--since"],
         "host policy",

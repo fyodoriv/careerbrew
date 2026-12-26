@@ -110,7 +110,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "work.live.status" if json => return live_status(args, ctx),
         "work.live.status" => {
-            let shown = super::said(live_status(args, ctx)?, &terms, Said::Unknown)?;
+            let out = live_status(args, ctx)?;
+            if out.code != 0 {
+                return super::said(out, &terms, Said::One);
+            }
+            let shown = super::said(out, &terms, Said::Unknown)?;
             std::fs::create_dir_all(ctx.root.join("work/live")).ok()?;
             return Some(shown);
         }
@@ -1060,7 +1064,9 @@ fn source_yaml(config: &Canon) -> Option<String> {
             };
             let normalized = careerbrew_setup::value::to_canon(value);
             let field = match (key, get(row, key)) {
-                ("pull", Some(original)) => original.clone(),
+                ("pull", Some(original @ Canon::Map(_))) => original.clone(),
+                // Python saves an empty `pull` of any type as `{}`.
+                ("pull", Some(_)) => normalized,
                 ("required", Some(Canon::Bool(_)))
                 | ("max_age_minutes", Some(Canon::Int(_)))
                 | (_, None) => normalized,
@@ -1499,15 +1505,27 @@ fn unread_tools(root: &Path) -> Option<bool> {
     )
 }
 
+/// What a saved direct cycle can hold that only damage or a hand edit puts
+/// there. Each one ends the command with a sentence.
+const KIND: &str = "a field of the wrong type";
+const LINE: &str = "content that cannot be read";
+const FORM: &str = "a time that is not YYYY-MM-DDTHH:MM:SS with Z or an offset";
+const YEAR: &str = "a time before 2000 or after 2099";
+
+type Check = Result<(), &'static str>;
+
 /// A time in the one form that `datetime.fromisoformat` and the native reader
 /// read the same way: `YYYY-MM-DDTHH:MM:SS[.ffffff](Z|+HH:MM|-HH:MM)`.
-fn stamp(value: &Canon) -> bool {
-    let Canon::Str(text) = value else {
-        return false;
+/// The app writes only that form; `null` is no time.
+fn stamp(value: &Canon) -> Check {
+    let text = match value {
+        Canon::Null => return Ok(()),
+        Canon::Str(text) => text,
+        _ => return Err(KIND),
     };
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
     let Some((clock, rest)) = text.split_at_checked(19) else {
-        return false;
+        return Err(FORM);
     };
     let zone = rest.strip_prefix('.').map_or(Some(rest), |fraction| {
         let end = fraction.find(|c: char| !c.is_ascii_digit())?;
@@ -1521,29 +1539,51 @@ fn stamp(value: &Canon) -> bool {
                 && zone.get(3..4) == Some(":")
                 && zone.get(4..6).is_some_and(|m| digits(m) && m < "60"))
     };
-    // A year near the edge overflows in Python; a second of 60 is chrono's.
-    clock.starts_with("20")
-        && clock.get(10..11) == Some("T")
-        && clock.get(17..19).is_some_and(|second| second < "60")
-        && zone.is_some_and(offset)
-        && careerbrew_live::parse_utc(text).is_some()
+    // A second of 60 is chrono's.
+    if clock.get(10..11) != Some("T")
+        || !clock.get(17..19).is_some_and(|second| second < "60")
+        || !zone.is_some_and(offset)
+        || careerbrew_live::parse_utc(text).is_none()
+    {
+        return Err(FORM);
+    }
+    // A year near the edge overflows in Python.
+    clock.starts_with("20").then_some(()).ok_or(YEAR)
 }
 
 /// A saved value that is absent or passes `check`.
-fn optional(map: &Canon, key: &str, check: impl Fn(&Canon) -> bool) -> bool {
-    get(map, key).is_none_or(check)
+fn optional(map: &Canon, key: &str, check: impl Fn(&Canon) -> Check) -> Check {
+    get(map, key).map_or(Ok(()), check)
 }
 
-fn text_value(value: &Canon) -> bool {
-    matches!(value, Canon::Str(_))
+fn kind(right: bool) -> Check {
+    right.then_some(()).ok_or(KIND)
 }
 
-fn texts(value: &Canon) -> bool {
-    matches!(value, Canon::List(items) if items.iter().all(text_value))
+fn flag(value: &Canon) -> Check {
+    kind(matches!(value, Canon::Bool(_)))
 }
 
-fn map_of(value: &Canon, check: impl Fn(&Canon) -> bool) -> bool {
-    matches!(value, Canon::Map(pairs) if pairs.iter().all(|(_, value)| check(value)))
+fn number(value: &Canon) -> Check {
+    kind(int(Some(value)).is_some())
+}
+
+fn text_value(value: &Canon) -> Check {
+    kind(matches!(value, Canon::Str(_)))
+}
+
+fn texts(value: &Canon) -> Check {
+    let Canon::List(items) = value else {
+        return Err(KIND);
+    };
+    items.iter().try_for_each(text_value)
+}
+
+fn map_of(value: &Canon, check: impl Fn(&Canon) -> Check) -> Check {
+    let Canon::Map(pairs) = value else {
+        return Err(KIND);
+    };
+    pairs.iter().try_for_each(|(_, value)| check(value))
 }
 
 /// A saved JSON record: a mapping, `null`, or no file.
@@ -1552,10 +1592,189 @@ fn record(root: &Path, rel: &str) -> Option<Canon> {
     matches!(value, Canon::Null | Canon::Map(_)).then_some(value)
 }
 
+fn direct_record(direct: &Canon) -> Check {
+    optional(direct, "identity", text_value)?;
+    optional(direct, "status", text_value)?;
+    for key in ["required", "stored", "failed_sources"] {
+        optional(direct, key, texts)?;
+    }
+    optional(direct, "errors", flag)?;
+    optional(direct, "acquired", |rows| match rows {
+        Canon::Null => Ok(()),
+        rows => map_of(rows, stamp),
+    })?;
+    optional(direct, "checked_at", stamp)
+}
+
+/// The last cycle as the status prints it.
+fn last_cycle(last: &Canon) -> Check {
+    if matches!(last, Canon::Map(pairs) if pairs.is_empty()) {
+        return Ok(());
+    }
+    kind(
+        plain(last)
+            && ["n", "status", "at"]
+                .iter()
+                .all(|key| get(last, key).is_some()),
+    )?;
+    optional(last, "n", number)?;
+    optional(last, "status", text_value)?;
+    // Python prints a null time as `None`.
+    optional(last, "at", |at| {
+        text_value(at)?;
+        stamp(at)
+    })?;
+    optional(last, "not_stored", texts)
+}
+
+fn state_record(state: &Canon) -> Check {
+    optional(state, "running", flag)?;
+    optional(state, "cycles", number)?;
+    optional(state, "started_at", text_value)?;
+    optional(state, "last", last_cycle)?;
+    optional(state, "checked_at", stamp)?;
+    optional(state, "cursors", |rows| map_of(rows, text_value))?;
+    optional(state, "validated", |rows| {
+        map_of(rows, |receipt| {
+            kind(matches!(receipt, Canon::Map(_)))?;
+            optional(receipt, "identity", text_value)?;
+            // The app copies an inbox file's own time, so any year is good.
+            optional(receipt, "acquired_at", |at| match stamp(at) {
+                Err(YEAR) => Ok(()),
+                checked => checked,
+            })
+        })
+    })
+}
+
+/// The newest saved cycle row. Python parses every line before it takes it.
+fn cycle_rows(root: &Path) -> Check {
+    let rows = careerbrew_live::read_jsonl(root, "work/live/cycles.jsonl").map_err(|_| LINE)?;
+    let Some(last) = rows.last() else {
+        return Ok(());
+    };
+    let last = careerbrew_setup::value::to_canon(last);
+    kind(matches!(last, Canon::Map(_)))?;
+    optional(&last, "at", stamp)?;
+    optional(&last, "actions", texts)?;
+    optional(&last, "sources", |rows| {
+        map_of(rows, |row| {
+            kind(matches!(row, Canon::Map(_)))?;
+            optional(row, "source_identity", text_value)?;
+            optional(row, "health", text_value)?;
+            optional(row, "stored", flag)
+        })
+    })
+}
+
+/// A `pull` that the source identity can hold as Python writes it: plain
+/// values, whole numbers of any size and finite decimal numbers.
+fn encodable(value: &Canon) -> bool {
+    match value {
+        Canon::Int(_) => true,
+        Canon::Float(number) => number.is_finite(),
+        Canon::List(items) => items.iter().all(encodable),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(key, value)| matches!(key, Canon::Str(_)) && encodable(value)),
+        _ => plain(value),
+    }
+}
+
+/// Python's source identity is `json.dumps` of the source, which stops on a
+/// date.
+fn holds_date(value: &Canon) -> bool {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => true,
+        Canon::List(items) => items.iter().any(holds_date),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .any(|(key, value)| holds_date(key) || holds_date(value)),
+        _ => false,
+    }
+}
+
+/// `json.dumps(sort_keys=True)` stops on a mapping with keys of kinds it
+/// cannot compare, such as a text and a number.
+fn mixed_keys(value: &Canon) -> bool {
+    let kind = |key: &Canon| match key {
+        Canon::Str(_) => 0,
+        Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => 1,
+        _ => 2,
+    };
+    match value {
+        Canon::List(items) => items.iter().any(mixed_keys),
+        Canon::Map(pairs) => {
+            pairs
+                .windows(2)
+                .any(|two| kind(&two[0].0) != kind(&two[1].0))
+                || pairs.iter().any(|(_, value)| mixed_keys(value))
+        }
+        _ => false,
+    }
+}
+
+/// The live sources as the status reads them. None hands over; an error is the
+/// sentence where Python stops too.
+fn status_sources(config: &Canon) -> Option<Result<(), String>> {
+    let mut checked = config.clone();
+    careerbrew_live::live::keep_non_finite_pulls(&mut checked);
+    let value = careerbrew_setup::value::from_canon(&checked);
+    if let Err(error) = careerbrew_live::live::read_sources(&value, "work/live-sources.yaml") {
+        // Python stops with this sentence; other faults stay with Python.
+        return error
+            .message
+            .contains(": pull is a mapping")
+            .then_some(Err(error.message));
+    }
+    // The other fields are checked without the pulls, which may hold numbers.
+    let mut rest = config.clone();
+    if let Canon::Map(pairs) = &mut rest {
+        for (_, sources) in pairs
+            .iter_mut()
+            .filter(|(key, _)| matches!(key, Canon::Str(name) if name == "sources"))
+        {
+            let Canon::List(sources) = sources else {
+                continue;
+            };
+            for source in sources {
+                let Canon::Map(fields) = source else {
+                    continue;
+                };
+                let is_pull = |key: &Canon| matches!(key, Canon::Str(name) if name == "pull");
+                if let Some((_, pull)) = fields.iter().find(|(key, _)| is_pull(key)) {
+                    if holds_date(pull) {
+                        return Some(Err("a pull in work/live-sources.yaml holds a date (fix: write the date in quotes)".into()));
+                    }
+                    if mixed_keys(pull) {
+                        return Some(Err("a pull in work/live-sources.yaml mixes kinds of key (fix: write every key as text)".into()));
+                    }
+                    if !encodable(pull) {
+                        return None;
+                    }
+                }
+                fields.retain(|(key, _)| !is_pull(key));
+            }
+        }
+    }
+    source_yaml(&rest)?;
+    Some(Ok(()))
+}
+
+fn damaged(rel: &str, fault: &str) -> String {
+    // Only the direct receipt is rebuilt whole by the next cycle.
+    let fix = if rel == "work/feed/direct-cycle.json" {
+        "move it away and run careerbrew work feed cycle"
+    } else {
+        "restore the file from a backup"
+    };
+    format!("{rel} holds {fault} (fix: {fix})")
+}
+
 /// Every file that the status of a home with a saved direct cycle reads, in
-/// the shapes that both readers judge alike. None hands over.
-fn direct_status_inputs(root: &Path) -> Option<()> {
-    let stamp_or_null = |value: &Canon| matches!(value, Canon::Null) || stamp(value);
+/// the shapes that both readers judge alike. None hands over; an error is the
+/// sentence for a value that only damage or a hand edit puts there.
+fn direct_status_inputs(root: &Path) -> Option<Result<(), String>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     for rel in ["settings.yaml", "work/live-sources.yaml"] {
         let text = context
@@ -1567,91 +1786,79 @@ fn direct_status_inputs(root: &Path) -> Option<()> {
         }
     }
     let settings = read_yaml(root, "settings.yaml")?;
-    let tools_ok = optional(&settings, "feed_tool_sources", |tools| {
+    let tools_ok = get(&settings, "feed_tool_sources").is_none_or(|tools| {
         matches!(tools, Canon::List(items) if items
             .iter()
             .all(|tool| matches!(tool, Canon::Str(text) if text.contains('='))))
     });
-    let limit_ok = optional(&settings, "live_source_max_age_minutes", |limit| {
-        int(Some(limit)).is_some_and(|limit| (1..=10_080).contains(&limit))
+    if !tools_ok {
+        return None;
+    }
+    // Python takes any whole number. Past a thousand million minutes its
+    // expiry time overflows.
+    let limit_ok = get(&settings, "live_source_max_age_minutes").is_none_or(|limit| {
+        int(Some(limit)).is_some_and(|limit| limit.unsigned_abs() <= 1_000_000_000)
     });
-    let direct = record(root, "work/feed/direct-cycle.json")?;
-    let direct_ok = plain(&direct)
-        && optional(&direct, "identity", text_value)
-        && optional(&direct, "status", text_value)
-        && ["required", "stored", "failed_sources"]
-            .iter()
-            .all(|key| optional(&direct, key, texts))
-        && optional(&direct, "errors", |v| matches!(v, Canon::Bool(_)))
-        && optional(&direct, "acquired", |rows| {
-            matches!(rows, Canon::Null) || map_of(rows, stamp_or_null)
-        })
-        && optional(&direct, "checked_at", stamp_or_null);
-    let standup = record(root, "work/standup.json")?;
-    let state = record(root, "work/live/state.json")?;
-    let state_ok = plain(&state)
-        && optional(&state, "running", |v| matches!(v, Canon::Bool(_)))
-        && optional(&state, "cycles", |v| int(Some(v)).is_some())
-        && optional(&state, "started_at", text_value)
-        && optional(
-            &state,
-            "last",
-            |v| matches!(v, Canon::Map(pairs) if pairs.is_empty()),
-        )
-        && optional(&state, "checked_at", stamp_or_null)
-        && optional(&state, "cursors", |rows| map_of(rows, text_value))
-        && optional(&state, "validated", |rows| {
-            map_of(rows, |receipt| {
-                matches!(receipt, Canon::Map(_))
-                    && optional(receipt, "identity", text_value)
-                    && optional(receipt, "acquired_at", stamp_or_null)
-            })
-        });
+    if !limit_ok {
+        return Some(Err(
+            "live_source_max_age_minutes in settings.yaml is not a usable number of minutes (fix: careerbrew config set live_source_max_age_minutes 15)".into(),
+        ));
+    }
     if !no_live_sources(root) {
         let config = read_yaml(root, "work/live-sources.yaml")?;
-        source_yaml(&config)?;
-        saved_as_read(root, &config)?;
+        if let Err(sentence) = status_sources(&config)? {
+            return Some(Err(sentence));
+        }
+        if !inboxes_resolve(root)? {
+            return Some(Err(
+                "an inbox in work/live-sources.yaml cannot be resolved (fix: write its full path)"
+                    .into(),
+            ));
+        }
     }
-    (tools_ok
-        && limit_ok
-        && direct_ok
-        && optional(&standup, "saved_at", stamp_or_null)
-        && state_ok
-        && absent(root, "work/live/cycles.jsonl"))
-    .then_some(())
+    let direct = record(root, "work/feed/direct-cycle.json")?;
+    let standup = record(root, "work/standup.json")?;
+    let state = record(root, "work/live/state.json")?;
+    let checks = [
+        ("work/feed/direct-cycle.json", direct_record(&direct)),
+        ("work/standup.json", optional(&standup, "saved_at", stamp)),
+        ("work/live/state.json", state_record(&state)),
+        ("work/live/cycles.jsonl", cycle_rows(root)),
+    ];
+    Some(
+        checks
+            .into_iter()
+            .try_for_each(|(rel, check)| check.map_err(|fault| damaged(rel, fault))),
+    )
 }
 
-/// The source identity is a digest of the saved values. Serve only a `pull`
-/// of lists of text, and an inbox that both readers resolve to the same path:
-/// an absolute path to a present file, with no link.
-fn saved_as_read(root: &Path, config: &Canon) -> Option<()> {
-    for row in list(get(config, "sources"))? {
-        optional(row, "pull", |pull| {
-            matches!(pull, Canon::Null) || map_of(pull, texts)
-        })
-        .then_some(())?;
+/// The source identity is a digest that holds the resolved inbox. False is a
+/// loop of links or an unknown `~name`, where Python stops.
+fn inboxes_resolve(root: &Path) -> Option<bool> {
+    for source in careerbrew_live::live::sources(root).ok()? {
+        if source["adapter"] != "file" {
+            continue;
+        }
+        let inbox = source["inbox"].as_str().unwrap_or_default();
+        // Only `~` needs a home.
+        let home = std::env::var_os("HOME")
+            .or_else(|| (!inbox.starts_with('~')).then(Default::default))?;
+        let Ok(path) = careerbrew_vault::keyfile::expand_user(inbox, Path::new(&home)) else {
+            return Some(false);
+        };
+        if careerbrew_live::resolve(&path).is_none() {
+            return Some(false);
+        }
     }
-    careerbrew_live::live::sources(root)
-        .ok()?
-        .iter()
-        .filter(|source| source["adapter"] == "file")
-        .all(|source| {
-            let inbox = source["inbox"].as_str().unwrap_or_default();
-            let Some(path) = crate::events::expand_user(inbox, std::env::var("HOME").ok()) else {
-                return false;
-            };
-            let path = std::path::Path::new(&path);
-            path.is_absolute()
-                && !path.is_dir()
-                && path.canonicalize().is_ok_and(|real| real == path)
-        })
-        .then_some(())
+    Some(true)
 }
 
 /// The status over a saved direct cycle (#1995).
 fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    direct_status_inputs(root)?;
+    if let Err(sentence) = direct_status_inputs(root)? {
+        return Some(cli_error(ctx, "work.live", "liveerror", &sentence));
+    }
     domain_status(args, root)
 }
 
@@ -1715,10 +1922,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // A saved standup dates the row review, so the crate builds the answer.
     if !absent(root, "work/standup.json") {
         let standup = record(root, "work/standup.json")?;
-        optional(&standup, "saved_at", |v| {
-            matches!(v, Canon::Null) || stamp(v)
-        })
-        .then_some(())?;
+        optional(&standup, "saved_at", stamp).ok()?;
         return domain_status(args, root);
     }
     let stdout = if args.flag("json") {
@@ -2298,7 +2502,7 @@ mod tests {
         assert!(!super::version_ok(set("0.1.0"), "0.2.0"));
     }
 
-    /// A release changes the version in `pyproject.toml` only. A crate that
+    /// A release changes the version at each release. A crate that
     /// falls back to a written number would then stamp the old one.
     #[test]
     fn no_crate_falls_back_to_a_written_version() {

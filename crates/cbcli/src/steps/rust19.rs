@@ -382,6 +382,11 @@ fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             emit_event: false,
         })
     };
+    // Python reads a file with a second byte-order mark, so it answers.
+    let saved = io.store().read_text(&path, None, true).ok().flatten();
+    if saved.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {
+        return None;
+    }
     // `(read_yaml(path, {}) or {}).get("stories", [])`.
     let Ok(bank) = io.store().read_yaml(&path, Canon::Null, true) else {
         return damaged();

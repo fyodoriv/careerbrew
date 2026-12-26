@@ -1751,6 +1751,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    if let Some(stop) = run::goals_stop(root)? {
+        return Some(stop);
+    }
     let growth = careerbrew_projects::growth::grow_goal(root).ok()?.is_some();
     // A home in daily use also holds the records of other features (#1995).
     let opts = Opts {

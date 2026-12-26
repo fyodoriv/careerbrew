@@ -1,0 +1,470 @@
+{
+  "cases": {
+    "pm_commands_match_python_with_sealed_records#0": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "staff target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 9998f1be33313d53",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "ladder generic-swe, next level staff (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "8652187a93d93144eeb51a90eac67235d6fe9b8b088eae260acc846fa6a7f13d"
+    },
+    "pm_commands_match_python_with_sealed_records#10": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "saved sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 169"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "d9eb0b77c1d4f9ce35b969e7c3449600102a754685c60f5e935891fa2812ff48"
+    },
+    "pm_commands_match_python_with_sealed_records#12": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "saved sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 169"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "fd709b02b48168573e4407e854480a2cc20025f20d46243b9173373a1c67f1ee"
+    },
+    "pm_commands_match_python_with_sealed_records#14": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--record"
+      ],
+      "label": "saved sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 169"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
+      },
+      "served": true,
+      "start": "29a965d898278df92f72f7e9af927d29b2e821de9ac7ac7468f37d952bb7c3cb"
+    },
+    "pm_commands_match_python_with_sealed_records#16": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "saved sources",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 169"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "043895c92e0b3ae2adf768397014e66cd9524370d7db552a1a7bc2e605c41029"
+    },
+    "pm_commands_match_python_with_sealed_records#18": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "saved sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 169"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "3008200c7e0dedde728aaa8b05574ea3e9f181eed8a16f8b8530e902bf6d32d2"
+    },
+    "pm_commands_match_python_with_sealed_records#2": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "staff target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 9998f1be33313d53",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"staff\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "a5ccff4df471334ec00135ddc168eceef855310f074876b14598f58d76cfb358"
+    },
+    "pm_commands_match_python_with_sealed_records#4": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--record"
+      ],
+      "label": "staff target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 9998f1be33313d53",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "ladder generic-swe, next level staff (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
+      },
+      "served": true,
+      "start": "959b670c8b879564fca52bb7674e9660d35412117ee2f254074c3cb7fac26219"
+    },
+    "pm_commands_match_python_with_sealed_records#6": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "staff target",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 9998f1be33313d53",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "87656551594f14d039f05d0d91dcac9d4e9dd17b614a11f490380a501305fd42"
+    },
+    "pm_commands_match_python_with_sealed_records#8": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "staff target",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 9998f1be33313d53",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true,
+      "start": "f6981baf3c312a0c0c37a3842055fe9161e366fe3e0309ac80b6c73da8f2c6ca"
+    },
+    "repeating_a_sealed_ask_keeps_the_original_record#0": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "is the page up?",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "repeat sealed ask",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 337",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "question q1 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
+      },
+      "served": true,
+      "start": "e1663daf6b400f07650ee7af6c264a4c649372199d5dfb03e02322856ea39c10"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#1": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "5b45942a83d9bd56d2295c3e923abba126d2df3018ee2862c977255f2b0d03b6"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#11": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources:\n- kind: url\n  ref: https://example.com/s\n"
+      },
+      "start": "2be0400e50c1a98a2844b89ba18cac176cda7739977058d0fccd078a81fccb68"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#13": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources:\n- kind: url\n  ref: https://example.com/s\n"
+      },
+      "start": "3875f64877f5e47d4d6c40b9c796d621e4967ec17a26f3d03598f69507d843e2"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#15": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources:\n- kind: url\n  ref: https://example.com/s\n"
+      },
+      "start": "5ec3a37dc87c5defca924f62c861d0fa73d17e76343cfe6c3ce5163cc016ee27"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#17": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources:\n- kind: url\n  ref: https://example.com/s\n"
+      },
+      "start": "7e5ce4c1f241dfce605ff56c318a871ba54e349a187c1c642569f41c353e3a33"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#19": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources:\n- kind: url\n  ref: https://example.com/s\n"
+      },
+      "start": "32f9121afe7db6ea7d3c4a2c3df01538ff38539a251244ec4823f2809fd889a2"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#3": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "b865e633c8977e93596a3bfab7affa7fb68957cb09637f4b4cea5fe50171540f"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#5": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "62766bf281c802e65de822bc2a6152e7978d0a8eb12f51d726e8d03b9ecc2b04"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#7": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "0d3e1b2751cb28f134606a4888c01ae4f9554bdb2d1d462c35998a5cc8ccf748"
+    },
+    "sealed/pm_commands_match_python_with_sealed_records#9": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "841bcf9f640165f6dc79d59475358d595f1d2b80ef1fae3fb15bf44e9d4c11b8"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

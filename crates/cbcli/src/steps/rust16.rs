@@ -409,8 +409,14 @@ pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {
         let at = careerbrew_teacher::now_local(root);
+        // Microseconds at most, as `stamp_form` reads a pin back.
+        let parts = if at.timestamp_subsec_nanos() == 0 {
+            chrono::SecondsFormat::Secs
+        } else {
+            chrono::SecondsFormat::Micros
+        };
         (
-            at.to_rfc3339(),
+            at.to_rfc3339_opts(parts, false),
             at.date_naive().to_string(),
             at.offset().local_minus_utc(),
         )
@@ -479,6 +485,17 @@ fn restore_now(pinned: Option<&str>) {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
         None => std::env::remove_var("CAREERBREW_NOW"),
     }
+}
+
+/// `pin_clock`'s refusals, with `CAREERBREW_NOW` left as it was.
+pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
+    let pinned = std::env::var_os("CAREERBREW_NOW");
+    let found = check();
+    match pinned {
+        Some(text) => std::env::set_var("CAREERBREW_NOW", text),
+        None => std::env::remove_var("CAREERBREW_NOW"),
+    }
+    found
 }
 
 /// Pins the components' clock to `calendar.now()`, and returns the
@@ -3250,7 +3267,7 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
 /// earlier day. None (refuse) for a file name `date.fromisoformat` could
 /// read another way (or fail on), or a file `handoff_load` refuses.
-fn handoff_latest_before(
+pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
     today: &str,
@@ -3778,19 +3795,44 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// day before, so it places nothing and its calibration is 1.0; and
 /// `next_step` finds no meeting, stale source, result or open ask. Python
 /// reads the profile and the terms file only to redact (`say`).
-fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> bool) -> Option<()> {
+/// A file or folder that a promotion replan writes. Python reads and writes
+/// through a link there (#2274).
+fn linked_output(rel: &str) -> bool {
+    matches!(
+        rel,
+        "out"
+            | "logs"
+            | "logs/events.jsonl"
+            | "metrics.jsonl"
+            | ".metrics.jsonl.lock"
+            | "goals.yaml"
+            | "work/evidence.jsonl"
+    ) || rel.starts_with("out/promo-")
+        || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
+}
+
+fn planner_home(
+    root: &Path,
+    dir: &Path,
+    plan: &str,
+    links: bool,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
-        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        let mut kind = std::fs::symlink_metadata(&path).ok()?.file_type();
         let rel = path.strip_prefix(root).ok()?.to_str()?.to_owned();
         if kind.is_symlink() {
-            return None;
+            if !(links && linked_output(&rel)) {
+                return None;
+            }
+            kind = std::fs::metadata(&path).ok()?.file_type();
         }
         if kind.is_dir() {
             if super::rust15::day_input(&rel) && super::rust28c::folder_as_record(&path) {
                 return None;
             }
-            planner_home(root, &path, plan, extra)?;
+            planner_home(root, &path, plan, links, extra)?;
             continue;
         }
         let known = rel.starts_with("logs/")
@@ -3799,6 +3841,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
+            // No plan reads the saved standup.
+            || rel == "work/standup.json"
             // Due checks are added to the plan after it is built.
             || rel == careerbrew_projects::checks::FILE
             || rel == plan
@@ -3987,14 +4031,12 @@ pub(super) fn prepare_promotion_plan(
     let rel = format!("day/plan-{}.json", plan.today);
     let root = &ctx.root;
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| {
+    planner_home(root, root, &rel, true, &|rel| {
         extra(rel) || (plugins && plugin_file(rel))
     })?;
     let path = root.join(rel);
-    match path.symlink_metadata() {
-        Ok(meta) if meta.is_file() => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    if !super::rust25::output_ok(&path, false) {
+        return None;
     }
     let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
     Some((path, with_waiting(ctx, &plan.today, text)?))
@@ -4067,6 +4109,8 @@ fn has_outlook(ctx: &Ctx) -> bool {
 /// Study blocks can fill today's plan before the owner adds a first task.
 pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
+        // The full planner reads the connector list and checks it (#2165).
+        || ctx.root.join("work/connectors.yaml").exists()
         || has_outlook(ctx)
         || ctx.root.join("work/feed/events.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
@@ -4099,6 +4143,22 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let today = super::rust18::py_now(ctx)?.date_naive();
+    let command = match super::rust28c::after_work_hours(ctx) {
+        Some(true) => super::rust28c::DayCommand::NextAfterHours,
+        _ => super::rust28c::DayCommand::Next,
+    };
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &today.to_string(), command)? {
+        return Some(stop);
+    }
+    if command == super::rust28c::DayCommand::NextAfterHours
+        && super::rust28c::only_the_hours_line(ctx, &today.to_string())
+    {
+        return Some(out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
+                .to_owned(),
+            0,
+        ));
+    }
     if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
         return super::rust28c::task_next(ctx);
     }
@@ -4106,7 +4166,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
+    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -4146,6 +4206,14 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         },
         _ => None,
     };
+    let day = match &requested {
+        Some(date) => date.clone(),
+        None => super::rust18::py_now(ctx)?.date_naive().to_string(),
+    };
+    let command = super::rust28c::DayCommand::Plan;
+    if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
+        return Some(stop);
+    }
     if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,
@@ -4243,7 +4311,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
     let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, &|rel| plugins && plugin_file(rel))?;
+    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;

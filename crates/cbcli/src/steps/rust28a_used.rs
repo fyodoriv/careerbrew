@@ -7,8 +7,8 @@
 //! refuses.
 
 use super::{
-    begin, crash, opening_steps, paused, publish, refresh, served_extra, stamp, stdout_line, Ctx,
-    Item, Outcome, Ready, Run,
+    begin, crash, opening_steps, publish, refresh, served_extra, stamp, stdout_line,
+    watch_loop::read_as_python, Ctx, Item, Outcome, Ready, Run,
 };
 use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
@@ -65,29 +65,24 @@ pub(super) fn start(
     let store = vault.store();
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
-        crate::steps::rust28c::output_terms_file(rel)
+        (!no_refresh && refresh::WORK_RECORDS.contains(&rel))
+            || rel == "work/feed/originals.jsonl"
+            || crate::steps::rust28c::output_terms_file(rel)
             || served_extra(root, examples, rel)
             || results_file(rel)
     };
-    // A project adds stale sources to the page, which stay Python's.
-    if std::fs::symlink_metadata(root.join("work/projects.yaml")).is_ok() {
-        return None;
-    }
+    // Python also counts the promises a project of that kind holds.
+    stale(root)?;
     let terms = ctx.say_terms()?;
     let cycle = if no_refresh {
         None
     } else {
-        // The plan reads a stored pause as the state after this start, so a
-        // paused watcher that the start turns on stays Python's.
-        if ready.watch_plan.is_some() && paused(&store, root)? {
-            return None;
-        }
-        // The watcher checks the kept work records before its turn; this
-        // start does not, so a configured connector would be skipped.
-        if refresh::keeps_work_records(root) {
-            return None;
-        }
-        Some(refresh::plan_work(ctx, &store, vault, &extra)?)
+        // As the watcher's turn: a saved record Python reads another way
+        // hands over before any write.
+        read_as_python(ctx, &store)?;
+        // A start that turns the watcher on ends a stored pause first.
+        let watch_on = ready.watch_plan.is_some();
+        Some(refresh::plan_work(ctx, &store, vault, watch_on, &extra)?)
     };
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     if !crate::steps::rust28c::daylog::save_for_watch(ctx, wall, &extra, false)? {
@@ -139,7 +134,10 @@ pub(super) fn start(
     let Ok(items) = inbox::open_items(&store, root, now) else {
         return crash(ctx, "inbox");
     };
-    if fill(&mut run, &day, &items).is_none() {
+    let Some(stale) = stale(root) else {
+        return crash(ctx, "report");
+    };
+    if fill(&mut run, &day, &items, &stale).is_none() {
         return crash(ctx, "report");
     }
     let Some(stdout) = stdout_line(&run, &stamp.page_path) else {
@@ -159,8 +157,29 @@ fn field(item: &Canon, name: &str) -> String {
     inbox::cstr(item, name).unwrap_or_default().to_owned()
 }
 
+/// The stale sources the page lists and counts, as (project, kind, ref).
+/// None for a project that is a promise, which adds a step to the start.
+fn stale(root: &std::path::Path) -> Option<Vec<(String, String, String)>> {
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    let mut records = every.as_object().into_iter().flat_map(|rows| rows.values());
+    if records.any(|record| record["kind"] == "promise") {
+        return None;
+    }
+    let text = |row: &serde_json::Value, key: &str| Some(row[key].as_str()?.to_owned());
+    careerbrew_projects::projects::stale_sources(root)
+        .ok()?
+        .iter()
+        .map(|row| Some((text(row, "project")?, text(row, "kind")?, text(row, "ref")?)))
+        .collect()
+}
+
 /// `runs.start` after the first steps.
-fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
+fn fill(
+    run: &mut Run,
+    day: &Day,
+    items: &[Canon],
+    stale: &[(String, String, String)],
+) -> Option<()> {
     let Day {
         done,
         planned,
@@ -228,6 +247,13 @@ fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
         .join(" ");
         run.next.push(next);
     }
+    for (project, kind, reference) in stale.iter().take(3) {
+        run.next.push(Item::new(
+            &format!("stale-{project}"),
+            &format!("Re-read project {project}'s {kind} source"),
+            &format!("careerbrew work project check {project} {reference}"),
+        ));
+    }
     run.next.push(Item::new(
         "day-next",
         "See what to work on right now, and why",
@@ -248,7 +274,7 @@ fn fill(run: &mut Run, day: &Day, items: &[Canon]) -> Option<()> {
         ("overdue", run.blockers.len()),
         ("proposals", proposals.len()),
         ("questions", questions.len()),
-        ("stale_sources", 0),
+        ("stale_sources", stale.len()),
     ];
     let head = format!(
         "for you: {} proposal(s), {} question(s); {done} task(s) done today, {planned} planned for ",

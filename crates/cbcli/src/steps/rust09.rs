@@ -273,7 +273,11 @@ pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
     let vault = work::vault()?;
     let path = ctx.root.join("work/tasks.yaml");
     let damaged = match vault.store().read_text(&path, None, false) {
-        Ok(Some(text)) => careerbrew_vault::json_yaml::yaml_read(&text).is_err(),
+        // A second byte-order mark is not damage: Python reads such a file.
+        Ok(Some(text)) => {
+            !careerbrew_vault::json_yaml::stray_mark(&text)
+                && careerbrew_vault::json_yaml::yaml_read(&text).is_err()
+        }
         Ok(None) => false,
         Err(_) => true,
     };

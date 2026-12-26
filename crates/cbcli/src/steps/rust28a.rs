@@ -46,6 +46,7 @@ use std::time::Duration;
 
 #[path = "rust28a_start.rs"]
 mod start;
+pub(in crate::steps) use start::evidence_source;
 pub use start::run_watcher;
 pub(super) use start::{watch_on, watch_once};
 
@@ -53,6 +54,39 @@ pub(super) use start::{watch_on, watch_once};
 mod checkup;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
+
+/// `research.refresh(read_allowed=False)` for the watcher's turn: every read
+/// is refused, so each stale source is marked unread and no request is made.
+/// With `write` off it only checks. None when only Python can do it.
+pub(super) fn refresh_unread(ctx: &super::Ctx, write: bool) -> Option<()> {
+    let vault = super::rust24::vault_context()?;
+    let every = super::rust24::load_projects(&vault.store(), &ctx.root)?;
+    refresh_records(ctx, &vault, every, write)
+}
+
+/// The checks of that refresh on records not saved yet; it writes nothing.
+pub(super) fn refresh_serves(
+    ctx: &super::Ctx,
+    every: Vec<(String, careerbrew_vault::canon::Canon)>,
+) -> Option<()> {
+    refresh_records(ctx, &super::rust24::vault_context()?, every, false)
+}
+
+fn refresh_records(
+    ctx: &super::Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    every: Vec<(String, careerbrew_vault::canon::Canon)>,
+    write: bool,
+) -> Option<()> {
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let reading = super::rust24::project_reading(ctx, &policy)?;
+    let now = super::rust18::py_now_utc(ctx)?;
+    let planned = refresh::plan(ctx, vault, &reading, now, false, every)?;
+    if write {
+        planned.apply(ctx)?;
+    }
+    Some(())
+}
 pub(super) use checkup::decode_error;
 
 /// The route keys this module serves. Each one must be routed `native` in

@@ -72,6 +72,11 @@ const RESET_GOALS: (&str, &str) = (
 );
 const PAUSED: (&str, &str) = ("day/watch.json", "{\"state\": \"paused\"}");
 
+const SAVED_NOTICES: (&str, &str) = (
+    "day/notifications.json",
+    "{\"items\": [{\"id\": \"n1\", \"key\": \"synthetic:1\", \"status\": \"dismissed\"}]}",
+);
+
 /// The pinned Python runs from another checkout than the built program.
 fn used(
     id: &'static str,
@@ -132,8 +137,8 @@ fn a_start_in_a_used_home_weighs_signal_resets_like_python() {
     assert!(goal < impact, "{inbox}");
 }
 
-/// Only the watcher checks the kept work records. A start with a refresh
-/// goes to Python with any of them, so no configured source is skipped.
+/// A connector or a saved notification file still needs Python, so no
+/// configured source is skipped.
 #[test]
 fn a_start_with_a_kept_work_record_goes_to_python() {
     strict(NOW);
@@ -149,6 +154,21 @@ fn a_start_with_a_kept_work_record_goes_to_python() {
                 ),
             ][..],
         ),
+        (
+            "rust29f-used-notices",
+            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        assert_refused_unwritten(&h, ARGS, id);
+    }
+}
+
+/// The refresh checks the other kept work records as a watcher turn does.
+#[test]
+fn a_start_with_a_kept_work_record_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
         (
             "rust29f-used-evidence",
             &[
@@ -173,12 +193,12 @@ fn a_start_with_a_kept_work_record_goes_to_python() {
             &[PLAIN, USED_TASKS, ("work/feed-rules.yaml", "rules: []\n")][..],
         ),
         (
-            "rust29f-used-notices",
-            &[PLAIN, USED_TASKS, ("day/notifications.json", "{}")][..],
+            "rust29f-used-saved-notices",
+            &[PLAIN, USED_TASKS, SAVED_NOTICES][..],
         ),
     ] {
         let h = used(id, &[&["init"]], files);
-        assert_refused_unwritten(&h, ARGS, id);
+        same(&h, ARGS, false, id);
     }
 }
 
@@ -193,34 +213,51 @@ fn a_later_start_with_a_kept_work_record_goes_to_python() {
     restore(&plain);
     let served = observe(&plain, ARGS, &Side::Native);
     assert_eq!(served.code, Some(0), "a later plain start");
-    for (id, files) in [
+    let files = &[
+        PLAIN,
+        LOG,
         (
-            "rust29f-later-connector",
-            &[
-                PLAIN,
-                LOG,
-                (
-                    "work/connectors.yaml",
-                    "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
-                ),
-            ][..],
+            "work/connectors.yaml",
+            "connectors:\n- {name: synthetic, kind: jira, base_url: 'https://jira.example.com'}\n",
         ),
-        (
-            "rust29f-later-events",
-            &[PLAIN, LOG, ("work/feed/events.jsonl", "{\"id\": \"synthetic:1\"}\n")][..],
-        ),
-        (
-            "rust29f-later-project",
-            &[PLAIN, LOG, ("work/projects.yaml", "projects: {}\n")][..],
-        ),
-    ] {
-        let h = used(id, &[&["init"]], files);
-        assert_refused_unwritten(&h, ARGS, id);
-        // The watcher reads a kept event itself.
-        if id != "rust29f-later-events" {
-            assert_refused_unwritten(&h, &["day", "watch", "once"], id);
-        }
-    }
+    ];
+    let id = "rust29f-later-connector";
+    let h = used(id, &[&["init"]], files);
+    assert_refused_unwritten(&h, ARGS, id);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
+}
+
+/// Stale sources in two projects: the page lists three and counts all.
+/// The order is never checked first, then oldest, then the file's order.
+const STALE_PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  parser:\n    sources:\n    - {kind: tracker, ref: PAR-1, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-2, checked_at: null, status: ''}\n    - {kind: tracker, ref: PAR-3, checked_at: '2026-11-01T09:00:00+00:00', status: ''}\n    - {kind: tracker, ref: PAR-4, checked_at: null, status: ''}\n    tasks: [t1]\n  alpha:\n    sources:\n    - {kind: tracker, ref: ALP-1, checked_at: null, status: ''}\n    tasks: []\n",
+);
+
+/// A project file next to tasks, on the first start of a day.
+#[test]
+fn a_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-projects",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, STALE_PROJECTS],
+    );
+    same(&h, ARGS, false, "used projects");
+    let summary = report(&h, "latest.json");
+    assert!(summary.contains("stale-parser"), "{summary}");
+}
+
+/// A later start of a day beside a project file. `day watch once` with a
+/// stale source still goes to Python, before any write.
+#[test]
+fn a_later_start_beside_a_project_file_is_like_python() {
+    strict(NOW);
+    const LOG: (&str, &str) = ("day/log-2026-11-30.md", "# Synthetic log\n");
+    let id = "rust29f-later-projects";
+    let h = used(id, &[&["init"]], &[PLAIN, LOG, STALE_PROJECTS]);
+    same(&h, ARGS, false, id);
+    assert_refused_unwritten(&h, &["day", "watch", "once"], id);
 }
 
 /// Without the refresh the page lists the same items, with no Python.
@@ -234,6 +271,40 @@ fn a_start_in_a_used_home_with_no_refresh_is_like_python() {
     );
     let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
     oracle::assert_same(&h, args, true, "used no refresh");
+}
+
+const HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-27.json",
+    "{\"day\": \"2026-11-27\", \"items\": [{\"id\": \"h-1\", \"section\": \"waiting\", \"text\": \"Synthetic review\"}, {\"id\": \"h-2\", \"section\": \"gotchas\", \"text\": \"Synthetic gotcha\"}]}",
+);
+/// Newer and empty, so the older one is named.
+const EMPTY_HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-29.json",
+    "{\"day\": \"2026-11-29\", \"items\": []}",
+);
+/// Today's own handoff is not an earlier one.
+const TODAYS_HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-30.json",
+    "{\"day\": \"2026-11-30\", \"items\": [{\"id\": \"h-3\", \"section\": \"waiting\", \"text\": \"Synthetic today\"}]}",
+);
+
+/// The start names the newest non-empty handoff of an earlier day first
+/// (#2232), in a home just set up and in a home in daily use.
+#[test]
+fn a_start_with_an_earlier_handoff_is_like_python() {
+    strict(NOW);
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    for (id, files) in [
+        ("rust29f-handoff", &[PLAIN, HANDOFF][..]),
+        (
+            "rust29f-handoff-used",
+            &[PLAIN, USED_TASKS, HANDOFF, EMPTY_HANDOFF, TODAYS_HANDOFF][..],
+        ),
+        ("rust29f-handoff-today", &[PLAIN, TODAYS_HANDOFF][..]),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        oracle::assert_same(&h, args, true, id);
+    }
 }
 
 fn report(h: &Home, name: &str) -> String {
@@ -292,10 +363,34 @@ fn a_full_page_is_like_python() {
     assert!(page.contains("1 task(s) done today"), "{page}");
 }
 
-/// A paused watcher stays paused with `--no-watch`. A start that would turn
-/// it on goes to Python before any write.
+/// A title as long as careerbrew writes it, with a profile term, two spaces
+/// and a letter outside ASCII. The refresh serves it.
+const LONG_WRITTEN_TASK: (&str, &str) = (
+    "work/tasks.yaml",
+    r#"tasks:
+- id: t1
+  title: Ship  the Globexum parser, then write the café note word word word word word
+    word word word word word word word word word word word word word word
+  status: open
+  due: '2026-11-27'
+  source: user
+"#,
+);
+
 #[test]
-fn a_paused_watcher_is_like_python_or_goes_to_it() {
+fn a_start_with_a_long_title_and_a_profile_term_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-long",
+        &[&["init"]],
+        &[PLAIN, PROFILE, LONG_WRITTEN_TASK],
+    );
+    same(&h, ARGS, false, "used long");
+}
+
+/// A paused watcher stays paused with `--no-watch`.
+#[test]
+fn a_paused_watcher_stays_paused_like_python() {
     strict(NOW);
     let h = used(
         "rust29f-used-paused",
@@ -303,5 +398,103 @@ fn a_paused_watcher_is_like_python_or_goes_to_it() {
         &[PLAIN, USED_TASKS, PAUSED],
     );
     same(&h, ARGS, false, "used paused");
-    assert_refused_unwritten(&h, &["start", "--no-web"], "paused watcher turned on");
+}
+
+/// A start that turns a paused watcher on ends the pause, then refreshes.
+/// The held lock stands for the running watcher, so the test starts none.
+#[test]
+fn a_start_that_turns_a_paused_watcher_on_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-resumed",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, PAUSED],
+    );
+    same(&h, &["start", "--no-web"], true, "used resumed");
+}
+
+/// Python reads an empty `day/watch.json` value as off, and starts.
+#[test]
+fn a_start_with_an_empty_watch_value_is_like_python() {
+    strict(NOW);
+    for (id, value) in [
+        ("rust29f-watch-list", "[]"),
+        ("rust29f-watch-zero", "0"),
+        ("rust29f-watch-false", "false"),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        same(&h, &["start", "--no-web"], true, id);
+    }
+}
+
+/// Python starts with these, and this port does not read them.
+#[test]
+fn a_start_with_an_odd_watch_state_goes_to_python() {
+    strict(NOW);
+    for (id, value) in [
+        (
+            "rust29f-watch-version-text",
+            r#"{"state":"on","version":"2"}"#,
+        ),
+        ("rust29f-watch-pid-text", r#"{"state":"off","pid":"123"}"#),
+        ("rust29f-watch-pid-zero", r#"{"state":"off","pid":0}"#),
+    ] {
+        let files = vec![PLAIN, USED_TASKS, ("day/watch.json", value)];
+        let h = used(id, &[&["init"]], Box::leak(files.into_boxed_slice()));
+        assert_refused_unwritten(&h, &["start", "--no-web"], id);
+    }
+}
+
+/// The browser-test home sets `CAREERBREW_EXTRA_KNOWLEDGE=0` (#2167). Python
+/// reads it only for company files, so the planner serves such a home.
+#[test]
+fn a_start_with_extra_knowledge_off_is_like_python() {
+    strict(NOW);
+    let off = |id| {
+        let mut h = used(id, &[&["init"]], &[PLAIN, USED_TASKS]);
+        with_env(&mut h, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
+        h
+    };
+    let id = "rust29f-used-no-extra-knowledge";
+    same(&off(id), ARGS, false, id);
+    for (id, args) in [
+        ("rust29f-next-no-extra-knowledge", &["day", "next"]),
+        ("rust29f-plan-no-extra-knowledge", &["day", "plan"]),
+        ("rust29f-log-no-extra-knowledge", &["day", "log"]),
+    ] {
+        oracle::assert_same(&off(id), args, true, id);
+    }
+}
+
+/// Settings that daily use saves and that neither a turn nor a start reads.
+const DAILY_SETTINGS: &[&[&str]] = &[
+    &["init"],
+    &["config", "set", "pm_send_via", "email"],
+    &["config", "set", "pm_email", "pm@example.invalid"],
+    &["config", "set", "work_steps", "/sample-step"],
+    &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+];
+
+#[test]
+fn a_start_with_daily_settings_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-settings",
+        DAILY_SETTINGS,
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "used settings");
+}
+
+/// An active job search saves `jobs/search.json`, which a start reads none of.
+#[test]
+fn a_start_with_an_active_job_search_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-search",
+        &[&["init"], &["jobs", "search-start", "--date", "2026-11-02"]],
+        &[PLAIN, USED_TASKS],
+    );
+    same(&h, ARGS, false, "used job search");
 }
