@@ -11029,6 +11029,14 @@ source must all fail.
 **Pivot.** Keep the affected comparison live if one fault passes.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Recorded web and promotion inputs (#2247)
+
+The renamed web input suites record server responses and saved settings.
+Promotion tests replay output from synthetic ladder and local model cases.
+The three Python refresh tests have the same assertions as their
+`native_refresh_*` counterparts in `web_build.rs`. Those native tests remain.
+`storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -13997,7 +14005,7 @@ It names these on the page and does not read them: a job-switch file past its li
 These still hand over: a `target.yaml` that is not valid YAML or has duplicate or non-text keys, a study week that starts after 1 December 9999 and a job-switch file that cannot be read.
 
 - Hypothesis: these 4 inputs need no Python and get the same answers.
-- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 web_config_inputs"`.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust14 step_web_config_inputs"`.
 - Success: 0 differences from Python in the recorded cases.
 - Pivot: 1 difference after 2 fix rounds; then that row stays `port`.
 - Anchor: [Strangler Fig, Fowler (2024)](https://martinfowler.com/bliki/StranglerFigApplication.html).

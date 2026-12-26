@@ -2,9 +2,12 @@
 //! home `init` made (issue #1279). With the model off, Python and Rust write
 //! the fixed summary. With it on, a fake local model answers.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 #[path = "common/model.rs"]
 mod model;
-use common::{assert_same, observe, strict, Home, Scenario, Side};
+use common::{observe, strict, Home, Setup, Side};
 use std::sync::atomic::Ordering;
 
 const NOW: &str = "2026-12-03T10:00:00+00:00";
@@ -21,15 +24,13 @@ const GOALS: (&str, &str) = (
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
     strict(NOW);
-    let mut h = common::prepare(&Scenario {
+    let mut h = prepare_setup(&Setup {
         id,
         cli: &[&["init"]],
         files,
-        serves: &[],
-        must_refuse: false,
-        odd_key_path: false,
     });
-    h.env.push(("CAREERBREW_LLM".into(), "off".into()));
+    common::native_checkout(&mut h);
+    common::with_env(&mut h, "CAREERBREW_LLM", "off");
     h
 }
 
@@ -112,7 +113,16 @@ fn odd_inputs_are_left_to_python() {
 fn model_home(id: &'static str, port: u16) -> Home {
     let mut h = home(id, &[EVIDENCE, GOALS]);
     h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
-    model::model_repo(&mut h, port, true);
+    model::model_repo(&mut h, port, oracle::recording());
+    if oracle::recording() {
+        let checkout = h._dir.path().join("repo");
+        let knowledge = checkout.join("knowledge");
+        let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge");
+        std::fs::remove_file(&knowledge).unwrap();
+        std::os::unix::fs::symlink(built.canonicalize().unwrap(), knowledge).unwrap();
+        // The frozen console must launch Rust with the local model route.
+        common::with_env(&mut h, "BUILD_ROOT", checkout.to_str().unwrap());
+    }
     h
 }
 
@@ -155,16 +165,26 @@ fn an_unusable_reply_fails_as_python_does_and_asks_once() {
         ),
     ];
     for (id, reply) in cases {
-        let (port, asked) = model::fake_reply(reply);
+        let (port, asked) = model::fake_reply(reply.clone());
         let h = model_home(id, port);
-        let python = observe(&h, &["work", "promo"], &Side::Python);
-        assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+        let args = ["work", "promo"];
+        let expected = oracle::answer(
+            id,
+            serde_json::json!([oracle::start(&h, &args), reply]),
+            || {
+                let python = observe(&h, &args, &Side::Python);
+                assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+                serde_json::json!([python.code, python.stdout, python.events])
+            },
+        );
         let native = observe(&h, &["work", "promo"], &Side::Native);
         assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
         assert_eq!(native.code, Some(1), "{id}: {}", native.stdout);
-        assert_eq!(python.code, native.code, "{id}");
-        assert_eq!(python.stdout, native.stdout, "{id}");
-        assert_eq!(python.events, native.events, "{id}");
+        assert_eq!(
+            serde_json::json!([native.code, native.stdout, native.events]),
+            expected,
+            "{id}"
+        );
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
 }
