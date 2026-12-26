@@ -341,3 +341,17 @@ fn next_steps_are_known_task_ids_and_focus_lists_the_stale_source() {
     let focus: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(focus["stale"][0]["ref"], "PROJ-1", "{text}");
 }
+
+/// #2396: a pinned clock accepts each day of the calendar, and no other.
+#[test]
+fn a_pinned_day_after_the_28th_adds_a_project() {
+    for day in ["29", "30", "31"] {
+        let temp = home();
+        let now = format!("2026-10-{day}T09:00:00+00:00");
+        ok_at(temp.path(), &now, &["work", "project", "add", "demo"]);
+    }
+    let temp = home();
+    let args = ["work", "project", "add", "demo"];
+    let (code, said) = run(temp.path(), "2026-02-30T09:00:00+00:00", "off", &args);
+    assert_ne!(code, Some(0), "{said}");
+}

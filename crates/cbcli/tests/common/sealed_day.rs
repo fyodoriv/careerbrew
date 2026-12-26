@@ -45,14 +45,21 @@ pub fn home(prepare: impl FnOnce(&Setup) -> Home, day_file: bool) -> Home {
 }
 
 pub fn sealed_texts(h: &Home) -> serde_json::Value {
+    sealed_texts_but(h, "")
+}
+
+/// As `sealed_texts`, with no look at `skip`, a file no key opens.
+#[allow(dead_code)]
+pub fn sealed_texts_but(h: &Home, skip: &str) -> serde_json::Value {
     let key = fs::read_to_string(&h.key).unwrap();
     let mut files = Vec::new();
     tree(&h.data, &mut files);
     let root = h._dir.path().to_str().unwrap();
     files
         .into_iter()
-        .filter(|(_, bytes)| {
-            bytes.starts_with(careerbrew_vault::MAGIC) || bytes.starts_with(b"gAAAAA")
+        .filter(|(path, bytes)| {
+            (skip.is_empty() || Path::new(path) != h.data.join(skip))
+                && (bytes.starts_with(careerbrew_vault::MAGIC) || bytes.starts_with(b"gAAAAA"))
         })
         .map(|(path, bytes)| {
             let text = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
