@@ -203,8 +203,8 @@ pub(super) fn load(
         return Ok(Some(value));
     }
     let line = serde_json::from_str::<serde_json::Value>(&text).map_or_else(|e| e.line(), |_| 0);
-    if file.starts_with("learn/") && !text.trim().is_empty() {
-        let place = if text.lines().count() > 1 {
+    if file.starts_with("learn/") {
+        let place = if !store.encryption_enabled() && text.lines().count() > 1 {
             format!("line {line}")
         } else {
             "item 1".into()
@@ -220,8 +220,7 @@ pub(super) fn load(
     rejected(&text).and_then(|()| damaged(file, problem))
 }
 
-/// `yaml.safe_load`. A form that this app does not read as PyYAML does is
-/// Python's.
+/// Parse project and team YAML before ingest. Other callers keep their own error policy.
 fn yaml(file: &str, text: &str) -> Result<Canon, Stop> {
     use careerbrew_vault::pyyaml_read::{read, NoValue};
     match read(text) {
@@ -287,7 +286,7 @@ pub(super) fn rows(
                     continue;
                 }
                 Some(_) => {}
-                None if file.starts_with("learn/") && rejected(piece).is_err() => {
+                None if file.starts_with("learn/") => {
                     return Err(Stop::Repair(careerbrew_vault::damaged::message(
                         file,
                         &format!("line {}", number + 1),
@@ -534,11 +533,15 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
                 return damaged(&file, format!("key cards[{n}].id is missing"));
             };
             if id.is_array() || id.is_object() {
-                let line = careerbrew_vault::damaged::line_of(
-                    &text,
-                    "yaml",
-                    &["cards", &n.to_string(), "id"],
-                );
+                let line = if store.encryption_enabled() {
+                    None
+                } else {
+                    careerbrew_vault::damaged::line_of(
+                        &text,
+                        "yaml",
+                        &["cards", &n.to_string(), "id"],
+                    )
+                };
                 let place =
                     line.map_or_else(|| format!("item {}", n + 1), |line| format!("line {line}"));
                 return Err(Stop::Repair(careerbrew_vault::damaged::message(

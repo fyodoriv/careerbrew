@@ -943,7 +943,10 @@ fn named_where_python_stops(
     want: &str,
     damage: &dyn Fn(),
 ) {
-    if key == "yaml-broken" {
+    if key == "yaml-broken"
+        || want.contains("is not valid JSON")
+        || want.contains("line 1 is not a JSON object")
+    {
         common::assert_repairs(home, args, key, damage);
     } else {
         assert_one_sentence(home, args, want, damage);
@@ -1355,18 +1358,29 @@ fn a_damaged_learn_or_feed_file_is_named() {
         cmd.current_dir(&home.data);
         let got = cmd.output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{id}");
-        assert!(got.stderr.is_empty(), "{id}");
-        let line = String::from_utf8_lossy(&got.stdout);
         if code == 1 {
-            assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
-            let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
-            let command = if args == list {
-                "learn.list"
+            if matches!(id, "cut-manifest" | "cut-log") {
+                assert!(got.stdout.is_empty());
+                let err = String::from_utf8_lossy(&got.stderr);
+                assert!(
+                    err.starts_with(&format!("error: {file}, "))
+                        && err.ends_with("). Nothing was changed.\n"),
+                    "{id}: {err}"
+                );
+                assert!(!home.data.join("logs/events.jsonl").exists());
             } else {
-                "work.feed"
-            };
-            let row = format!("\"command\": \"{command}\"");
-            assert!(events.contains(&row), "{id} {events}");
+                assert!(got.stderr.is_empty(), "{id}");
+                let line = String::from_utf8_lossy(&got.stdout);
+                assert!(line.starts_with(&format!("error: {file} ")), "{id} {line}");
+                let events = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+                let command = if args == list {
+                    "learn.list"
+                } else {
+                    "work.feed"
+                };
+                let row = format!("\"command\": \"{command}\"");
+                assert!(events.contains(&row), "{id} {events}");
+            }
             // Python stops on the same home. Its exit code alone does not
             // say so: a transcript with a gap also exits 1, with no error.
             let stops = oracle::answer(&format!("damaged/{id}"), start, || {

@@ -3766,7 +3766,7 @@ fn named_where_python_stops(
     want: &str,
     damage: &dyn Fn(),
 ) {
-    if want == "error: work/team.yaml is not valid YAML" {
+    if key == "named/reply-type" || want == "error: work/team.yaml is not valid YAML" {
         common::assert_repairs(home, args, key, damage);
     } else {
         assert_one_sentence(home, args, want, damage);

@@ -2074,11 +2074,15 @@ fn team_stop(store: &Store, root: &Path) -> Result<(), Stop> {
                 for key in TEAM_KEYS {
                     if unhashable(&row[key]) {
                         let text = super::rust12::file_text(store, root, file)?.unwrap_or_default();
-                        let line = careerbrew_vault::damaged::line_of(
-                            &text,
-                            "yaml",
-                            &["team", &i.to_string(), key],
-                        );
+                        let line = if store.encryption_enabled() {
+                            None
+                        } else {
+                            careerbrew_vault::damaged::line_of(
+                                &text,
+                                "yaml",
+                                &["team", &i.to_string(), key],
+                            )
+                        };
                         let place =
                             line.map_or_else(|| format!("item {}", i + 1), |n| format!("line {n}"));
                         return Err(Stop::Repair(careerbrew_vault::damaged::message(
@@ -2324,8 +2328,7 @@ fn transcript_stop(
     let pairs = transcript::tool_map(root).map_err(|_| Stop::HandOver)?;
     let odd = transcript::unhashable_reply(session, &pairs, since).map_err(|_| Stop::HandOver)?;
     if let Some(line) = odd {
-        let problem = format!("line {line} holds a value the app cannot read");
-        return damaged(name, problem);
+        return Err(invalid(line, "type"));
     }
     let replies = transcript::reply_texts(session, &pairs).map_err(|_| Stop::HandOver)?;
     for (line, reply) in replies {
@@ -2477,7 +2480,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .ok()
             .flatten()
             .unwrap_or_default();
-        let place = if text.lines().count() > 1 {
+        let place = if !store.encryption_enabled() && text.lines().count() > 1 {
             let line = serde_json::from_str::<serde_json::Value>(&text)
                 .err()
                 .map_or(1, |e| e.line());
@@ -2691,7 +2694,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         // no object. `add_lines` names the line; Python reads no later line.
         let lacks = !row.is_object()
             || ["id", "at", "title"].iter().any(|key| {
-                !careerbrew_feed::truthy(row.get(key))
+                (!unhashable(&row[key]) && !careerbrew_feed::truthy(row.get(key)))
                     || row[key].as_str().is_some_and(|said| said.trim().is_empty())
             });
         if lacks {
@@ -2703,6 +2706,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             match row.get(key)? {
                 Value::String(_) => {}
                 Value::Number(number) if printed_alike(&number.to_string()) => {}
+                _ if key == "at" => {
+                    return refuse(
+                        "key at is not an ISO time",
+                        "write at as 2026-10-21T14:03:00Z",
+                    )
+                }
                 _ => {
                     return refuse(
                         &format!("key {key} needs text"),
