@@ -1596,10 +1596,14 @@ fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
 #[test]
 fn a_work_turn_serves_list_and_step_settings() {
     let home = Home::new();
-    home.write(
-        "work/tasks.yaml",
-        "- id: t1\n  title: Sample\n  status: open\n",
-    );
+    // The home of a turn that is known to need no Python.
+    for input in record()["work_turns"]["shipped"]["inputs"]
+        .as_array()
+        .unwrap()
+    {
+        let text = |name: &str| input[name].as_str().unwrap().to_owned();
+        home.write(&text("path"), &text("text"));
+    }
     let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
     home.write(
         "settings.yaml",
