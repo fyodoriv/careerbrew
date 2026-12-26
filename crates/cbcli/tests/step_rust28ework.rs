@@ -966,6 +966,77 @@ fn import_control(
     )
 }
 
+fn sheet_redirect(
+    h: &Home,
+    cmd: &mut std::process::Command,
+    listener: std::net::TcpListener,
+) -> std::thread::JoinHandle<()> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    let dir = h._dir.path();
+    let made = std::process::Command::new("openssl")
+        .current_dir(dir)
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=docs.google.com",
+            "-addext",
+            "subjectAltName=DNS:docs.google.com",
+            "-addext",
+            "basicConstraints=critical,CA:FALSE",
+            "-keyout",
+            "server.key",
+            "-out",
+            "server.pem",
+        ])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    cmd.env("SSL_CERT_FILE", dir.join("server.pem"));
+    let tls = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from_pem_file(dir.join("server.pem")).unwrap()],
+            PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap(),
+        )
+        .unwrap();
+
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        fn headers(input: &mut impl BufRead) -> String {
+            let mut line = String::new();
+            input.read_line(&mut line).unwrap();
+            loop {
+                let mut next = String::new();
+                assert!(input.read_line(&mut next).unwrap() > 0);
+                if next == "\r\n" {
+                    return line;
+                }
+            }
+        }
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        assert!(
+            headers(&mut BufReader::new(&mut stream)).starts_with("CONNECT docs.google.com:443 ")
+        );
+        stream
+            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .unwrap();
+        let mut link =
+            rustls::StreamOwned::new(rustls::ServerConnection::new(tls.into()).unwrap(), stream);
+        assert!(headers(&mut BufReader::new(&mut link)).starts_with("GET /spreadsheets/"));
+        link.write_all(b"HTTP/1.1 302 Found\r\nLocation: https://blocked.invalid/private\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+        link.flush().unwrap();
+    })
+}
+
 #[test]
 fn refused_sheet_names_the_host_and_csv_recovery() {
     strict(NOW);
@@ -998,40 +1069,7 @@ fn refused_sheet_names_the_host_and_csv_recovery() {
             "HTTPS_PROXY",
             format!("http://{}", proxy.local_addr().unwrap()),
         );
-        let server = redirect.then(|| {
-        use rustls::pki_types::{pem::PemObject,CertificateDer,PrivateKeyDer};
-        let dir = h._dir.path();
-        let made = std::process::Command::new("openssl").current_dir(dir)
-            .args(["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=docs.google.com",
-              "-addext","subjectAltName=DNS:docs.google.com","-addext","basicConstraints=critical,CA:FALSE",
-              "-keyout","server.key","-out","server.pem"]).output().unwrap();
-        assert!(made.status.success(),"{made:?}");
-        cmd.env("SSL_CERT_FILE",dir.join("server.pem"));
-        let tls = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(
-          vec![CertificateDer::from_pem_file(dir.join("server.pem")).unwrap()],
-          PrivateKeyDer::from_pem_file(dir.join("server.key")).unwrap()).unwrap();
-        let listener=proxy.try_clone().unwrap();
-        std::thread::spawn(move || {
-            use std::io::{BufRead,BufReader,Write};
-            fn headers(input:&mut impl BufRead)->String {
-                let mut line=String::new();
-                input.read_line(&mut line).unwrap();
-                loop {
-                    let mut next=String::new();
-                    assert!(input.read_line(&mut next).unwrap()>0);
-                    if next=="\r\n" {return line;}
-                }
-            }
-            let (mut stream,_)=listener.accept().unwrap();
-            stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
-            assert!(headers(&mut BufReader::new(&mut stream)).starts_with("CONNECT docs.google.com:443 "));
-            stream.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").unwrap();
-            let mut link=rustls::StreamOwned::new(rustls::ServerConnection::new(tls.into()).unwrap(),stream);
-            assert!(headers(&mut BufReader::new(&mut link)).starts_with("GET /spreadsheets/"));
-            link.write_all(b"HTTP/1.1 302 Found\r\nLocation: https://blocked.invalid/private\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
-            link.flush().unwrap();
-        })
-    });
+        let server = redirect.then(|| sheet_redirect(&h, &mut cmd, proxy.try_clone().unwrap()));
         let got = cmd
             .args([
                 "work",

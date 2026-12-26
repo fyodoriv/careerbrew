@@ -15175,3 +15175,6 @@ keeps the Python error on stdout and adds a recovery step on stderr.
 Download the sheet as CSV and import the local file.
 A fetch failure without an HTTP status reports the error class and the same
 recovery step. Neither message includes the sheet link.
+
+A blocked redirect names the refused host and records `connectorerror`.
+The importer stops before connecting to that host and does not repeat the fetch.
