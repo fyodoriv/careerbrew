@@ -15521,3 +15521,11 @@ surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
 In a snapshot object or list, a lone surrogate stays a JSON escape such as
 `\ud800`. Literal backslashes remain doubled in the saved JSON text.
+
+## Sign-in, live cycle and profession tests (#2276)
+
+- **Hypothesis**: Rust catches early sign-in retries, draft replacement, incorrect saved updates and private values crossing the profession reader boundary.
+- **Measurement**: `gh workflow run ci.yml -f part=native` and `gh workflow run ci.yml -f part=native-cli -f suites="step_map_device_sign_in step_map_live_listen rows_2088_profession"`. Compare each removed function with a native check.
+- **Success**: 88 functions accounted for, 0 lost writes and 0 failing focused checks.
+- **Pivot**: Keep a suite when 1 user-facing assertion lacks proof or 1 private value leaves the process.
+- **Anchor**: Feathers, Working Effectively with Legacy Code (2004).
