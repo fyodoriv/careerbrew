@@ -15181,3 +15181,5 @@ document as a double-quoted escape. On a JSON line, a valid pair
 of surrogate escapes still decodes together if another field has a lone
 surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
+In a snapshot object or list, a lone surrogate stays a JSON escape such as
+`\ud800`. Literal backslashes remain doubled in the saved JSON text.

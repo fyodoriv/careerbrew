@@ -319,7 +319,13 @@ fn mark_surrogates(text: &str, json_pairs: bool) -> String {
             // Any other escape passes whole, so `\\\\ud800` stays text.
             _ => (1 + rest[1..].chars().next().map_or(0, char::len_utf8), true),
         };
-        out.push_str(if kept { &rest[..taken] } else { SURROGATE });
+        if kept {
+            out.push_str(&rest[..taken]);
+        } else {
+            // Keep the code unit for snapshots that Python serializes as JSON.
+            out.push_str(SURROGATE);
+            out.push_str(&rest[2..6].to_ascii_lowercase());
+        }
         rest = &rest[taken..];
     }
     out.push_str(rest);
@@ -362,7 +368,14 @@ fn plain(data: &Canon) -> Option<Value> {
             // Serialize structured snapshots before conversion to JSON Value,
             // where Infinity and NaN would turn into null.
             Canon::List(_) | Canon::Map(_) | Canon::Float(_) if TEXT_FIELDS.contains(&key) => {
-                Canon::Str(careerbrew_vault::json_yaml::json_compact_python(data).ok()?)
+                use careerbrew_vault::json_yaml::json_compact_python;
+                let mut json = json_compact_python(data).ok()?;
+                // Restore escapes after quoting so literal backslashes stay doubled.
+                if json.contains("surrogate") {
+                    let marker = json_compact_python(&Canon::Str(SURROGATE.into())).ok()?;
+                    json = json.replace(marker.trim_matches('"'), r"\u");
+                }
+                Canon::Str(json)
             }
             // A boolean also fails the whole-number check, unlike null.
             Canon::Float(n) if !n.is_finite() && key == "round" => Canon::Bool(true),
