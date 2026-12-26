@@ -230,6 +230,8 @@ fn open_replaces_a_server_with_another_token() {
 #[test]
 fn two_opens_at_once_leave_one_tracked_server() {
     let web = web(free_port());
+    let path = web.home.data.join("day/web-token.json");
+    fs::remove_file(&path).unwrap();
 
     let codes = std::thread::scope(|scope| {
         let starts = [(); 2].map(|()| {
@@ -250,9 +252,13 @@ fn two_opens_at_once_leave_one_tracked_server() {
     });
 
     assert_eq!(codes, [Some(0), Some(0)]);
-    assert_eq!(web.links(), [web.link(), web.link()]);
+    let record: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let token = record["token"].as_str().unwrap();
+    assert!(!token.is_empty());
+    let link = format!("http://127.0.0.1:{}/#/today&token={token}", web.port);
+    assert_eq!(web.links(), [link.clone(), link]);
     assert_eq!(web.listeners(), [web.tracked().expect("a tracked server")]);
-    assert_eq!(web.status(TOKEN), "200");
+    assert_eq!(web.status(token), "200");
 }
 
 #[test]
@@ -278,6 +284,11 @@ fn open_never_stops_a_program_that_is_not_careerbrew() {
     assert!(said.contains("serve_port"), "{said}");
     assert!(said.contains(&format!("pid {}", holder.0.id())), "{said}");
     assert!(holder.0.try_wait().unwrap().is_none(), "it was stopped");
-    assert_eq!(web.tracked(), None);
+    let state = match fs::read(web.home.data.join("day/web.json")) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Value::Null,
+        Err(error) => panic!("{error}"),
+    };
+    assert!(state.is_null() || state == json!({}), "{state}");
     assert_eq!(web.links(), Vec::<String>::new());
 }
