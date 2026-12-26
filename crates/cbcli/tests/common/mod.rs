@@ -84,6 +84,8 @@ pub struct Home {
     pub env: Vec<(String, String)>,
     /// Names of variables that are no input of a recorded case.
     pub unrecorded: Vec<&'static str>,
+    /// Generated files outside the data snapshot that a recorded case reads.
+    pub oracle_inputs: Vec<PathBuf>,
 }
 
 /// Puts stub tools (`git`, `gh`) first on `PATH` for the Python, console and
@@ -554,6 +556,7 @@ fn prepare_with(
         aliases: Vec::new(),
         env: Vec::new(),
         unrecorded: Vec::new(),
+        oracle_inputs: Vec::new(),
         _dir: dir,
     };
     std::fs::create_dir_all(&home.home).unwrap();
