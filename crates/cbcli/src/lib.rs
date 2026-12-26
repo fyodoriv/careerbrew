@@ -317,16 +317,9 @@ pub(crate) fn checkout() -> Option<String> {
             }
             path.canonicalize().ok()?
         }
-        None => {
-            let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
-            let target = binary.parent()?.parent()?;
-            if target.file_name()? != "target" {
-                return None;
-            }
-            target.parent()?.to_owned()
-        }
+        None => careerbrew_vault::checkout::around_program()?,
     };
-    if !root.join("Cargo.toml").is_file() || !root.join("config/native-routes.txt").is_file() {
+    if !careerbrew_vault::checkout::is_checkout(&root) {
         return None;
     }
     root.into_os_string().into_string().ok()

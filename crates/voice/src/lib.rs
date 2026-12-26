@@ -316,7 +316,7 @@ pub fn sha_full(bytes: &[u8]) -> String {
 pub fn repo_root() -> PathBuf {
     let raw = std::env::var_os("CAREERBREW_RUST23_REPO")
         .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        .unwrap_or_else(careerbrew_vault::checkout::root);
     raw.canonicalize().unwrap_or(raw)
 }
 
