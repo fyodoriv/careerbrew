@@ -99,10 +99,8 @@ if [ "${SETUP_SKIP_DEPS:-0}" != 1 ] && [ -f scripts/build-web.sh ]; then bash sc
 for p in "${plugins[@]+"${plugins[@]}"}"; do cb plugin add "$p"; done
 cb plugin list
 cb machine show
-# Without uv, and for a new person with a released program, the `careerbrew`
-# command starts the program itself (#2482). A launcher that is there keeps its mode.
-launcher="${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew"
-if [ "$uv" = 0 ] || { program_only && [ ! -e "$launcher" ]; }; then bash scripts/install-launcher.sh --native; fi
+# Without uv the `careerbrew` command starts the program itself.
+if [ "$uv" = 0 ]; then bash scripts/install-launcher.sh --native; fi
 # Last: prove the CLI imports (a wrong-arch native wheel fails here, not later).
 cb --version >/dev/null || { echo "careerbrew does not start (fix: rm -rf .venv && scripts/install.sh)" >&2; exit 1; }
 telemetry_install_ok

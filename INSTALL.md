@@ -246,8 +246,7 @@ From now on, extend careerbrew instead of building local copies.
 
 ## 7. Start careerbrew for the first time
 
-Run `/careerbrew` (or `careerbrew`; `uv run careerbrew` in the clone when there
-is no such command). It starts the
+Run `/careerbrew` (or `uv run careerbrew` in the clone). It starts the
 watcher and the web app, refreshes, and prints what needs the person:
 questions, proposals, and the next action. Walk the person through that
 first screen, one item at a time: answer the questions with them, show the
@@ -259,11 +258,11 @@ work tool, or `careerbrew init` and `careerbrew data edit profile.yaml`).
 Tell the person:
 
 - the next step the install printed (connect a work tool, then open the web
-  app); `careerbrew` starts everything and prints what needs them; on a
+  app); `uv run careerbrew` starts everything and prints what needs them; on a
   corporate machine, follow
   [docs/corporate-machine.md](docs/corporate-machine.md) until
-  `careerbrew machine ready` says `corporate readiness: N/N`,
-- `careerbrew actions` lists every action, and the web app runs each
+  `uv run careerbrew machine ready` says `corporate readiness: N/N`,
+- `uv run careerbrew actions` lists every action, and the web app runs each
   one too,
 - list anything in the install or the doctor that could work better, and
   offer an issue or a PR for each one,
@@ -288,8 +287,8 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 ### Start with no Python (#2245)
 
-A new install with `uv` and a released program writes the native `careerbrew` command.
-In Python mode, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+With `uv`, `~/.local/bin/careerbrew` starts careerbrew through `uv run`, so each start needs Python.
+Only an install without `uv` writes the native command, because some inputs still need Python.
 To start the built native program instead:
 
 1. Build it: `scripts/build-native.sh`.

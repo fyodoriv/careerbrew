@@ -651,23 +651,75 @@ fn a_normal_install_and_its_refresh_run_nothing_through_uv() {
     machine.install();
     let calls = || std::fs::read_to_string(&log).unwrap_or_default();
     assert_eq!(calls(), "");
-    // A new person gets the program's own launcher, so the routes that the
-    // install names need no uv either.
-    machine
-        .command("bash")
-        .arg("scripts/doctor.sh")
+    // A person with uv gets no native launcher while some inputs need Python.
+    assert!(!machine.launcher().exists());
+    let said = refresh(&machine);
+    assert!(!said.contains("\"dependencies\""), "{said}");
+    assert_eq!(calls(), "");
+}
+
+/// `day start --update-only --json` by the installed program; it must pass.
+fn refresh(machine: &Machine) -> String {
+    let done = machine
+        .command(machine.checkout.join("target/release/careerbrew-native"))
+        .args(["day", "start", "--update-only", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
         .output()
         .unwrap();
-    assert!(std::fs::read_to_string(machine.launcher())
-        .unwrap()
-        .contains("\nmode=native\n"));
-    let said = machine.careerbrew(&["day", "start", "--update-only", "--json"]);
+    let said = text(&done);
+    assert!(done.status.success(), "{said}");
     assert!(
         said.contains("\"check\": \"plugins\", \"ok\": true"),
         "{said}"
     );
-    assert!(!said.contains("\"dependencies\""), "{said}");
-    assert_eq!(calls(), "");
+    said
+}
+
+/// The new release hands its plugin refresh to Python (exit 64): the refresh
+/// then runs it through uv (#2482).
+#[test]
+fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let log = machine.fake.join("uv-calls");
+    script(
+        &machine.fake.join("uv"),
+        &format!("echo \"$*\" >>'{}'", log.display()),
+    );
+    machine.install();
+    // A newer release whose program answers only `--version`.
+    let newer = "v9.9.10";
+    for args in [&["tag", newer][..], &["push", "-q", "origin", newer]] {
+        ok(machine
+            .command("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args));
+    }
+    machine.publish(newer);
+    let files = machine.releases.join("files");
+    script(
+        &files.join("careerbrew-native"),
+        "[ \"$1\" = --version ] && exit 0\nexit 64",
+    );
+    let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
+    let out = machine.releases.join(newer);
+    ok(Command::new("tar")
+        .arg("-czf")
+        .arg(out.join(&file))
+        .arg("-C")
+        .arg(&files)
+        .arg("."));
+    let sum = ok(Command::new("shasum")
+        .args(["-a", "256", &file])
+        .current_dir(&out));
+    std::fs::write(out.join(format!("{file}.sha256")), sum).unwrap();
+    refresh(&machine);
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "run careerbrew plugin refresh\n"
+    );
 }
 
 /// A run that stops after the program is in place and before its release is

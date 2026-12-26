@@ -9025,9 +9025,10 @@ stamp is under 30 minutes old and every checkout is still clean and at the
 recorded head (`--force` refreshes anyway; `--force` without `--update-only`
 is refused with exit 2). Since #2482 the launcher runs `--update-only` and
 `--force` natively: both programs use the same stamp and the same `.update.lock`.
-With a released program and no `.venv`, the install and this refresh run nothing through `uv`, and a new person gets the native launcher.
+With a released program and no `.venv`, the install and this refresh run nothing through `uv`.
+A person with `uv` keeps the Python launcher until 11 January 2027, while the ledger has `port` rows; only an install without `uv` writes the native one.
 `uv` still runs `sync` and `plugin refresh` on a checkout with a `.venv` or a program built there, and any step the program hands over.
-On the native launcher, a `careerbrew` input that still needs Python ends with `native: unsupported`. Adding
+On the native launcher, an input that still needs Python ends with `native: unsupported`. Adding
 `--force` to `day.start` makes `actions-reference-refresh-v21.json` and
 `http-reference-refresh-v21.json` the successor to merge-train-v20 (276 actions).
 
