@@ -221,14 +221,14 @@ fn probe_at(now: &str, args: &[&str], chunk: usize) {
         let python = observe_current(&h, args, &Side::Python);
         let log = h.data.join("day/log-2026-12-03.md");
         if name.starts_with("unknown ") {
-            eprintln!("PYTHON LOG {name}: {:?}", std::fs::read_to_string(&log));
+            eprintln!("PYTHON LOG {name}: {:?}", opened(&h, &log));
         }
         put(&h, rel, text.as_deref());
         let before = data(&h);
         let native = observe_current(&h, args, &Side::Native);
         let said = format!("{args:?} {name}: {:?} {}", native.code, native.stdout);
         if name.starts_with("unknown ") {
-            eprintln!("NATIVE LOG {name}: {:?}", std::fs::read_to_string(&log));
+            eprintln!("NATIVE LOG {name}: {:?}", opened(&h, &log));
         }
         if native.code == Some(64) {
             assert_eq!(data(&h), before, "{said}: a hand-over wrote");
@@ -378,4 +378,14 @@ fn a_linked_day_log_is_graded_as_python_grades_it() {
         native.stdout
     );
     assert!(!native.stdout.contains("cannot read "), "{}", native.stdout);
+}
+
+/// Temporary, for #2391: the text of a sealed log.
+fn opened(h: &Home, path: &std::path::Path) -> Option<String> {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    careerbrew_vault::store::Store::new(&h.data, true, &keys)
+        .read_text(path, None, false)
+        .ok()?
 }
