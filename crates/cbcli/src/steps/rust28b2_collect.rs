@@ -2484,3 +2484,17 @@ fn new_id(kept: &[Summary], folder: &Path, at: &str, seq: i64) -> Option<String>
         base
     })
 }
+
+#[cfg(test)]
+mod memory_tests {
+    use super::memory_parts;
+
+    #[test]
+    fn the_report_names_written_and_removed_memory_notes() {
+        let want = [
+            "3 note(s) written to 2 project(s)",
+            "1 note(s) of events now personal removed",
+        ];
+        assert_eq!(memory_parts(3, 2, 1), want);
+    }
+}
