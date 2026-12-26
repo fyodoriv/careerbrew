@@ -96,7 +96,9 @@ fn a_clean_or_missing_worktree_cannot_hide_a_staged_term() {
     fs::write(&doc, TERM).unwrap();
     assert!(result(scan(&home, &repo, true), 0).contains("0 finding(s)"));
     let working = result(scan(&home, &repo, false), 1);
-    assert!(working.contains("document.txt:1:") && working.contains("working:"));
+    assert!(working
+        .lines()
+        .any(|row| row.contains("document.txt:1:") && row.contains("working:")));
     git(&repo, &["add", "--", "document.txt"]);
     fs::write(&doc, "clean\n").unwrap();
     for missing in [false, true] {
@@ -105,7 +107,9 @@ fn a_clean_or_missing_worktree_cannot_hide_a_staged_term() {
         }
         for staged in [true, false] {
             let text = result(scan(&home, &repo, staged), 1);
-            assert!(text.contains("document.txt:1:") && text.contains("staged:"));
+            assert!(text
+                .lines()
+                .any(|row| row.contains("document.txt:1:") && row.contains("staged:")));
         }
     }
 }
@@ -360,6 +364,7 @@ fn staged_pngs_need_the_snapshot_path_bounded_shape_and_clean_pixels() {
         b"not an image",
         TERM.as_bytes(),
         &utf16,
+        b"\x89PNG\r\n\x1a\nnot a PNG",
         &clean[..9],
         &clean[..clean.len() - 1],
         &bad_crc,

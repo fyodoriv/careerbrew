@@ -406,8 +406,6 @@ tests/unit/test_action_parity.py,port,rust-27,Port each assertion/helper with it
 tests/unit/test_api_cache.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_checkup.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_connect_wizard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_corporate_exits.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_corporate_ready.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_day.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -424,7 +422,6 @@ tests/unit/test_issue_199.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_238.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_239.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_258.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_259.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_260.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_261.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -649,7 +646,6 @@ tests/unit/test_issue_423_metrics_output.py,port,rust-27,Port metrics output bou
 tests/unit/test_issue_423_plugin_source.py,port,rust-27,Port plugin source boundary controls
 web/e2e/health-setup.spec.ts,keep-ui,,Keep health setup browser controls in TypeScript
 web/e2e/health-setup.ts,keep-ui,,Keep health setup browser fixture in TypeScript
-tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
 tests/e2e/us-110-pm-promise-outcomes.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-111-native-actions.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

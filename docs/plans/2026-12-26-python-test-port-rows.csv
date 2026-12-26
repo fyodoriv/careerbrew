@@ -20,8 +20,6 @@ tests/unit/test_memory_sync.py,partly,172 439 864 865 866 867 868 869 900 907,re
 tests/unit/test_notion_import.py,covered,,refuse rows: import.notion; refused bundle/store runs Python count check,medium
 tests/unit/test_proof_store.py,partly,,refuse rows: work.proofs.save work.proofs.import; proof gap; non-JSON save file and unreadable index handover,medium
 tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
-tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import pair.init plugin.new machine.set checkup; CLI refusals only;  checkup cloud step in Python checkup,low
-tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
 tests/unit/test_day_sessions_page.py,partly,,refuse rows: day.sessions-page; proof gap; direct Python page builder tests,medium
 tests/unit/test_grader_findings.py,partly,896 844,refuse rows: goals.set jobs.strategy sync.import work.collect plugin.add plugin.remove machine.set; proof gap; legacy writer used as oracle,low
 tests/unit/test_issue_141.py,partly,339 705 784 853 855 871 561,"refuse rows: serve start; proof gap; Python serve (auth, cookie, restart)",medium
@@ -43,7 +41,6 @@ tests/unit/test_mail_linkedin.py,partly,172 178,refuse rows: mail.scan machine.s
 tests/unit/test_metrics_share.py,partly,172,refuse rows: metrics.weekly plugin.add; proof gap; Python-only validate helper,medium
 tests/unit/test_outlook_connector.py,partly,172 856 871 691,refuse rows: connect mail.scan day.plan; proof gap,low
 tests/unit/test_plugins_privacy.py,partly,,refuse rows: plugin.add plugin.remove plugin.update work.promo privacy.scan; proof gap; models egress and redaction used by all Python,medium
-tests/unit/test_privacy_index.py,partly,,refuse rows: privacy.scan; Python-only _staged_entries helper;  Python privacy module,medium
 tests/unit/test_profession.py,partly,,refuse rows: GET /api/jobs/profession POST /api/jobs/profession; proof gap; native web runs Python public reader (server.rs:1223); web actions in-process,high
 tests/unit/test_redirect_host_policy.py,partly,908,refuse rows: telemetry.send connect; proof gap; checks Python urllib imports in all callers,medium
 tests/unit/test_run_pages.py,partly,864 865 866 867 868 869 900 853,refuse rows: report.latest report.list checkup open machine.set; proof gap; Python checkup and serve report pages; scripts python -m careerbrew.report fallback,high
@@ -56,7 +53,6 @@ tests/unit/test_indie.py,partly,,refuse rows: indie.run indie.bet indie.decide i
 tests/unit/test_issue_118.py,covered,339 705 784 853 855 871,refuse rows: serve start; test_issue_141.py imports its helpers,medium
 tests/unit/test_issue_180_threads.py,covered,172 868,refuse rows: work.collect work.feed.pull; connector reads shared with watcher and py web asks,low
 tests/unit/test_issue_185_feed.py,partly,700 875 907,refuse rows: day.inbox work.feed; proof gap,medium
-tests/unit/test_issue_258.py,partly,895 899,refuse rows: day.run day.update work.project; proof gap; checkup refresh overlap bug,low
 tests/unit/test_issue_274.py,partly,,refuse rows: work.agent.event work.claim.take day.loop draft.replace work.session.handoff; proof gap; py web agent grouping,medium
 tests/unit/test_issue_338.py,partly,439,refuse rows: work.project.sync work.project.absorb; proof gap; Python-only mark_unreadable,medium
 tests/unit/test_issue_355_owner_steps.py,partly,,refuse rows: day.update day.run config.set; proof gap; broken/deep step list handed over,medium
