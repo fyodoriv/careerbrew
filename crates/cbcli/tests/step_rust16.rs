@@ -1439,7 +1439,8 @@ fn assert_clock_end(fixture: ClockEndHome) {
         if let Some(looping) = looping {
             assert_signalled(looping);
         }
-        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        let output: serde_json::Value =
+            serde_json::from_str(&got.stdout).unwrap_or_else(|e| panic!("{e}: {got:?}"));
         // A running feed reports what its cycle found; a stopped one is failed.
         if fixture != ClockEndHome::RunningFeed {
             assert_eq!(got.code, Some(1), "{got:?}");

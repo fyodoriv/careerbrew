@@ -1,7 +1,8 @@
 //! Plugin command cases that no recording can hold, so they still compare
 //! with live Python (#2247): a signed release has a new signing key and
 //! commit id on each run, a Git source has commit times, the token prompt
-//! needs a terminal, and a refused clone prints a random folder name.
+//! needs a terminal, and a refused clone prints a random folder name, or a
+//! line that is cut at a length which that name changes.
 mod common;
 #[path = "python_need/home.rs"]
 mod signed_home;
@@ -342,4 +343,32 @@ fn a_renamed_git_source_is_refreshed_like_python() {
     let native = outcome(&Side::Native);
     assert_eq!(native.code, Some(0), "{native:?}");
     assert_eq!(native, outcome(&Side::Python));
+}
+
+#[test]
+fn a_file_as_a_source_gets_the_clone_error() {
+    let h = home();
+    std::fs::write(
+        h._dir.path().join("snap/home").join("notes.txt"),
+        "synthetic\n",
+    )
+    .unwrap();
+    let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
+    let args = ["plugin", "add", &file];
+    // Git's later lines name the clone's own temporary folder, cut at 200
+    // characters, so compare the first line.
+    let outcome = |side: &Side| {
+        restore(&h);
+        let done = observe_current(&h, &args, side);
+        let first = done
+            .stdout
+            .lines()
+            .find(|line| !line.contains("Cloning into"))
+            .unwrap()
+            .to_owned();
+        (first, (done.code, done.files))
+    };
+    let (native, python) = (outcome(&Side::Native), outcome(&Side::Python));
+    assert_eq!(native.1, python.1);
+    assert_same_until_the_cut(&native.0, &python.0, "error: '");
 }

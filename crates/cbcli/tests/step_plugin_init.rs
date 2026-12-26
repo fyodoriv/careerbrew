@@ -1369,25 +1369,6 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
     ));
 }
 
-/// Compares two git messages up to the cut. careerbrew keeps 200 characters of
-/// git's output, and that output starts with the clone's own temporary folder.
-/// The folder names differ in length, so on a Mac, with its long temporary
-/// path, one side loses more of the last line. Linux paths are short: nothing
-/// is cut there, so the whole messages must match.
-fn assert_same_until_the_cut(native: &str, python: &str, both: &str) {
-    assert!(native.contains(both), "{native}");
-    assert!(python.contains(both), "{python}");
-    // Answers come from Linux. A run-time check: the recorded cases are the
-    // same on every system, and only a Linux run can ask for the whole text.
-    if std::env::consts::OS == "linux" {
-        assert_eq!(native, python);
-    }
-    assert!(
-        native.starts_with(python) || python.starts_with(native),
-        "native: {native}\npython: {python}"
-    );
-}
-
 #[test]
 fn a_renamed_manifest_is_refreshed_like_python() {
     for others in [false, true] {
@@ -1406,39 +1387,4 @@ fn a_renamed_manifest_is_refreshed_like_python() {
         std::fs::write(saved, "name: renamed\nversion: '2'\n").unwrap();
         assert!(assert_same(&h, &["plugin", "refresh"], true, "renamed"));
     }
-}
-
-#[test]
-fn a_file_as_a_source_gets_the_clone_error() {
-    let h = home();
-    std::fs::write(
-        h._dir.path().join("snap/home").join("notes.txt"),
-        "synthetic\n",
-    )
-    .unwrap();
-    let file = h.home.join("notes.txt").to_str().unwrap().to_owned();
-    let args = ["plugin", "add", &file];
-    // Git's later lines name the clone's own temporary folder, cut at 200
-    // characters, so compare the first line.
-    let outcome = |side: &Side| {
-        restore(&h);
-        let done = observe_current(&h, &args, side);
-        let first = done
-            .stdout
-            .lines()
-            .find(|line| !line.contains("Cloning into"))
-            .unwrap()
-            .to_owned();
-        (first, json!([done.code, done.files]))
-    };
-    sign_home(&h);
-    let key = oracle::next_case();
-    let python = oracle::answer(&key, oracle::start(&h, &args), || {
-        let (first, rest) = outcome(&Side::Python);
-        json!([common::portable(first, &h.aliases), rest])
-    });
-    let native = outcome(&Side::Native);
-    assert_eq!(native.1, python[1]);
-    let first = common::portable(native.0, &h.aliases);
-    assert_same_until_the_cut(&first, python[0].as_str().unwrap(), "error: '");
 }
