@@ -263,6 +263,8 @@ mod tests {
         let one = json!({"verdict": {"kind": "flat"}, "bands": [{"interviewRate": 1}]});
         assert_eq!(separation(&one), Some(None));
         assert_eq!(separation(&json!({})), Some(None));
+        let inverted = json!({"verdict": {"kind": "inverted"}, "bands": [{"interviewRate": 40}, {"interviewRate": 20}]});
+        assert_eq!(separation(&inverted), Some(Some(Num::Float(-20.0))));
     }
 
     // The values below were recorded from `career_ops` and `strategy`.
@@ -345,5 +347,41 @@ mod tests {
         write(&script, "console.log('{}');\n");
         std::fs::remove_dir(root.join("career-ops")).unwrap();
         assert_eq!(run(), Some(None), "no career-ops data");
+    }
+
+    #[test]
+    fn a_calibrate_run_gets_the_data_root_and_stops_after_thirty_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, repo) = (dir.path().join("home"), dir.path().join("repo"));
+        std::fs::create_dir_all(root.join("career-ops")).unwrap();
+        write(
+            &repo.join("config/career-ops.yaml"),
+            "tag: v1\ncommit: abc\nfeatures:\n  scan: kept\n",
+        );
+        let script = dir
+            .path()
+            .join("careerbrew/career-ops/v1-abc/calibrate.mjs");
+        let var = |name: &str| {
+            ["HOME", "XDG_DATA_HOME"]
+                .contains(&name)
+                .then(|| dir.path().as_os_str().to_owned())
+        };
+        write(
+            &script,
+            "console.log(JSON.stringify({root: process.env.CAREER_OPS_ROOT}));\n",
+        );
+        let data = root.join("career-ops");
+        assert_eq!(
+            calibrate(&root, &repo, &var),
+            Some(Some(json!({"root": data.to_str().unwrap()})))
+        );
+        write(
+            &script,
+            "console.log('{}');\nsetTimeout(() => {}, 120000);\n",
+        );
+        let started = Instant::now();
+        assert_eq!(calibrate(&root, &repo, &var), Some(None));
+        let waited = started.elapsed().as_secs();
+        assert!((30..90).contains(&waited), "{waited} s");
     }
 }

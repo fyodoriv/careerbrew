@@ -4409,7 +4409,11 @@ pub(super) fn replace_plan(
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
-    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    // Python rebuilds a plan that it cannot read.
+    let saved = match store.read_json(path, Canon::Null, false) {
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
+        read => read.ok()?,
+    };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {
         Ok(())

@@ -177,22 +177,27 @@ type OpenQuestion = (String, (String, String));
 fn open_question(fields: &[(Canon, Canon)], wide: bool) -> Option<Option<OpenQuestion>> {
     match field(fields, "type")? {
         Canon::Str(kind) if kind == "question" => {
-            let Canon::Str(text) = field(fields, "text")? else {
-                return None;
+            let text = match field(fields, "text")? {
+                Canon::Str(text) => text.clone(),
+                other if wide => careerbrew_day::py_str_ordered(other)?,
+                _ => return None,
             };
             let key = if wide {
                 key(fields)?
             } else {
                 Default::default()
             };
-            Some(Some((text.clone(), key)))
+            Some(Some((text, key)))
         }
         Canon::Str(kind) if kind == "proposal" => match field(fields, "kind") {
             Some(Canon::Str(kind)) if wide || matches!(kind.as_str(), "agent-task" | "goal") => {
                 Some(None)
             }
+            None if wide => Some(None),
             _ => None,
         },
+        // The log lists questions only.
+        Canon::Str(_) if wide => Some(None),
         _ => None,
     }
 }
@@ -206,6 +211,10 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         .ok()?
     {
         Canon::Map(top) => top,
+        // `inbox.load`: an empty value holds no items.
+        other if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&other))) => {
+            return Some(Vec::new())
+        }
         _ => return None,
     };
     let items = match field(&top, "items") {
@@ -229,8 +238,11 @@ pub(super) fn questions_in(
         let Canon::Map(fields) = item else {
             return None;
         };
-        let Some(Canon::Str(status)) = field(fields, "status") else {
-            return None;
+        let status = match field(fields, "status") {
+            Some(Canon::Str(status)) => status,
+            // Not `open`, so `open_items` skips it.
+            Some(_) if wide => continue,
+            _ => return None,
         };
         if !matches!(field(fields, "type"), Some(Canon::Str(_))) {
             return None;
@@ -248,6 +260,8 @@ pub(super) fn questions_in(
                 }
                 continue;
             }
+            // `open_items` lists only the open ones.
+            _ if wide => continue,
             _ => return None,
         }
         open.extend(open_question(fields, wide)?);
