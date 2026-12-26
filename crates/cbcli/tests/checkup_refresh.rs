@@ -845,7 +845,7 @@ fn a_proxy_shape_only_python_sends_hands_over_before_any_request() {
     for (reference, setting) in [
         ("http://someone@pages.example.net/plan", "http://{}"),
         ("http://pages.example.net/plan", "https://{}"),
-        ("http://pages.example.net/plan", "http://[nope]:8080"),
+        ("http://pages.example.net/plan", "http://[no:pe]:8080"),
     ] {
         let (address, asked) = proxy(|_| PAGE);
         let home = with_saved("url", "http://pages.example.net/added", reference);

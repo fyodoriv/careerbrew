@@ -848,7 +848,7 @@ work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05
 serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995
 checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,"The refresh or the collect reads an http address through an https:// proxy, which needs TLS to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
-checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name in brackets that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
+checkup,"The refresh or the collect meets a proxy setting the native client cannot read, such as a name with a colon that is no address.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
 checkup,"The refresh or the collect reads an address with a user name through a proxy, which Python sends to the proxy.",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
 checkup,"The refresh meets an address with text outside ASCII, a user name, a # in an api, or another query character",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,done,#2327
 checkup,The refresh meets a memory file inside the data folder with CRLF or another extra line break,crates/cbcli/src/steps/rust24.rs::sync_ready,state,done,#2327
