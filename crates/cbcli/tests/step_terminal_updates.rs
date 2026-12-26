@@ -178,7 +178,7 @@ fn day_results_keep_gap_wall_time_and_windows_line_endings() {
 #[test]
 fn day_pm_sent_expands_a_home_relative_file() {
     strict(NOW);
-    let home = prepare_setup(&EMPTY);
+    let mut home = prepare_setup(&EMPTY);
     let snapshot_home = home
         .home
         .parent()
@@ -190,6 +190,7 @@ fn day_pm_sent_expands_a_home_relative_file() {
         "Tomorrow\n- Synthetic follow-up\n",
     )
     .unwrap();
+    home.oracle_inputs.push(snapshot_home.join("sent.txt"));
     oracle::assert_same(
         &home,
         &["day", "pm-sent", "~/sent.txt"],

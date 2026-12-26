@@ -1218,7 +1218,11 @@ pub(super) fn slug(company: &str) -> Option<String> {
 
 /// True when `path` (absolute, not existing) is surely outside `root`.
 pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
-    let root = root.canonicalize().ok()?;
+    Some(!resolved(path)?.starts_with(root.canonicalize().ok()?))
+}
+
+/// The real path of `path`: the part that exists resolved, the rest kept.
+pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
     let mut base = path.to_path_buf();
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
     while !base.exists() {
@@ -1229,7 +1233,7 @@ pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
     for part in rest.iter().rev() {
         full.push(part);
     }
-    Some(!full.starts_with(&root))
+    Some(full)
 }
 
 fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {

@@ -82,7 +82,8 @@ for i in "${!prs[@]}"; do
     summary "refused: could not read PR #$n with gh ($(head -1 "$logdir/pr-$n.err"))"; exit 2
   fi
   # Lines: state, isDraft, base, head sha, HOST/OWNER/REPO (from the PR url; gh -R takes it on any host).
-  info="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"]); print(str(d["isDraft"]).lower()); print(d["baseRefName"]); print(d["headRefOid"]); print("/".join(d["url"].split("/")[2:5]))' "$logdir/pr-$n.json")" \
+  info="$(jq -r 'if [.state, .isDraft, .baseRefName, .headRefOid, .url] | any(. == null) then error("a field is missing")
+      else .state, (.isDraft | tostring), .baseRefName, .headRefOid, (.url | split("/")[2:5] | join("/")) end' "$logdir/pr-$n.json")" \
     || { summary "refused: could not parse PR #$n"; exit 2; }
   state="$(sed -n 1p <<< "$info")"; draft="$(sed -n 2p <<< "$info")"; base="$(sed -n 3p <<< "$info")"
   shas[i]="$(sed -n 4p <<< "$info")"; slug="$(sed -n 5p <<< "$info")"
@@ -240,7 +241,7 @@ for i in "${!prs[@]}"; do
   # gh can exit nonzero after a merge, so read the state; a failed read is "unknown", never "not merged".
   state=""
   for try in 1 2 3; do
-    state="$(gh pr view "$n" -R "$slug" --json state 2>> "$logdir/merge-$n.log" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])' 2>/dev/null)" && [ -n "$state" ] && break
+    state="$(gh pr view "$n" -R "$slug" --json state 2>> "$logdir/merge-$n.log" | jq -r '.state // empty' 2>/dev/null)" && [ -n "$state" ] && break
     [ "$try" = 3 ] || sleep "${BATCH_GATE_RETRY_SECONDS:-3}"
   done
   if [ "$state" != MERGED ]; then

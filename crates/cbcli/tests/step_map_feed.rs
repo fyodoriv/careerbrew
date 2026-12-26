@@ -198,7 +198,6 @@ fn a_source_name_that_is_not_short_and_lowercase_writes_nothing() {
     let tickets = input(&h, "in/jira.json", TICKETS);
     restore(&h);
     let cycle = ["work", "feed", "cycle", "--require", "Not A Source"];
-    assert_refused_unwritten(&h, &cycle, "a bad required source");
     let add = [
         "work",
         "feed",
@@ -207,5 +206,17 @@ fn a_source_name_that_is_not_short_and_lowercase_writes_nothing() {
         "--source",
         "Bad Source",
     ];
-    assert_refused_unwritten(&h, &add, "a bad source of a reply");
+    for (args, source) in [(&cycle[..], "not a source"), (&add[..], "bad source")] {
+        let (got, served) = oracle::compare_live(&h, args, true, source);
+        assert!(served);
+        assert_eq!(got.code, Some(2), "{args:?}");
+        assert_eq!(
+            got.stdout,
+            format!(
+                "error: source '{source}' must be a short lowercase name such as slack or jira\n"
+            )
+        );
+        assert!(!h.data.join("work/feed/feed-cycle.json").exists());
+        assert!(!h.data.join("work/feed/events.jsonl").exists());
+    }
 }

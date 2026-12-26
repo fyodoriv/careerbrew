@@ -1427,15 +1427,57 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     }
 }
 
-/// Each shape hands over: a null summary, a note impact that is not text on
-/// a day with results, and a marked feed event.
+/// Feed rows with marks and places of other types.
+const ODD_MARKS: &str = concat!(
+    r#"{"id": "e0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 0", "title": "Please check item 0", "triage": "act", "ask_mark": false, "agent_analysis": {"needs_user": true, "summary": "Please check item 0", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 1", "title": "Please check item 1", "triage": "act", "ask_mark": 0, "agent_analysis": {"needs_user": true, "summary": "Please check item 1", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 2", "title": "Please check item 2", "triage": "act", "ask_mark": "", "agent_analysis": {"needs_user": true, "summary": "Please check item 2", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e3", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 3", "title": "Please check item 3", "triage": "act", "ask_mark": [], "agent_analysis": {"needs_user": true, "summary": "Please check item 3", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e4", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 4", "title": "Please check item 4", "triage": "act", "ask_mark": {}, "agent_analysis": {"needs_user": true, "summary": "Please check item 4", "project": ""}}"#,
+    "\n",
+    r#"{"id": "e5", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample 5", "title": "Please check item 5", "triage": "act", "ask_mark": "done", "agent_analysis": {"needs_user": true, "summary": "Please check item 5", "project": ""}}"#,
+    "\n",
+    r#"{"id": "c0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "c2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Sender", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": 0, "from": "Sample Other", "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "d2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": false, "from": "Sample Other"}"#,
+    "\n",
+    r#"{"id": "o0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "o2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "channel": {"b": true, "a": 1}, "ask_mark": "not-ask"}"#,
+    "\n",
+    r#"{"id": "p0", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p1", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+    r#"{"id": "p2", "at": "2026-11-19T09:00:00+00:00", "source": "chat", "from": "Sample Number", "marked": 1}"#,
+    "\n",
+);
+const ODD_NOTICES: &str =
+    r#"{"items": [{"id": "n1", "key": "feed:d2", "status": "dismissed", "refs": ["d2"]}]}"#;
+
+/// Native answers as Python: a summary or a note impact of any type, and
+/// marked feed events, three of one place making a feed rule proposal.
 #[test]
-fn day_inbox_hands_over_summaries_and_marked_rows() {
+fn day_inbox_reads_summaries_impacts_and_marks() {
     strict(NOW);
     const SOURCE: &str = "sources:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA'}\n";
     const ANSWER: &str = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
     const HOME_SOURCE: (&str, &str) = ("work/sources.yaml", SOURCE);
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 4] = [
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 8] = [
         (
             "inbox-null-summary",
             vec![
@@ -1444,6 +1486,43 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
                 (
                     ANSWER,
                     r#"{"issues": [{"key": "ABC-7", "fields": {"summary": null}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-odd-summaries",
+            vec![
+                PLAIN,
+                HOME_SOURCE,
+                (
+                    ANSWER,
+                    r#"{"issues": [{"key": "ABC-1", "fields": {"summary": 5}}, {"key": "ABC-2", "fields": {"summary": false}}, {"key": "ABC-3", "fields": {"summary": ["a", 1.5, null]}}, {"key": "ABC-4", "fields": {}}, {"key": "ABC-5", "fields": null}, {"key": "ABC-6", "fields": {"summary": {"b": true, "a": [null, 1.5]}}}]}"#,
+                ),
+            ],
+        ),
+        (
+            "inbox-note-odd-impacts",
+            vec![
+                PLAIN,
+                ("day/2026-11-20.jsonl", "{\"kind\": \"pr\", \"id\": \"r1\", \"title\": \"Synthetic None\"}\n{\"kind\": \"pr\", \"id\": \"r2\", \"title\": \"Other [True, 2.5]\"}\n{\"kind\": \"pr\", \"id\": \"r3\", \"title\": \"Third {'b': 1, 'a': False}\"}\n{\"kind\": \"pr\", \"id\": \"r4\", \"title\": \"Unanswered control\"}\n"),
+                ("work/evidence.jsonl", "{\"id\": \"note:1\", \"kind\": \"note\", \"title\": \"Synthetic\", \"impact\": null, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:2\", \"kind\": \"note\", \"title\": \"Other\", \"impact\": [true, 2.5], \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n{\"id\": \"note:3\", \"kind\": \"note\", \"title\": \"Third\", \"impact\": {\"b\": 1, \"a\": false}, \"at\": \"2026-11-19T09:00:00+00:00\", \"tags\": []}\n"),
+            ],
+        ),
+        (
+            "inbox-odd-marks",
+            vec![
+                PLAIN,
+                ("work/feed/events.jsonl", ODD_MARKS),
+                ("day/notifications.json", ODD_NOTICES),
+            ],
+        ),
+        (
+            "inbox-marks-make-rules",
+            vec![
+                PLAIN,
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\": \"a1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"a3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"channel\": \"Sample [1]?\", \"ask_mark\": \"not-ask\"}\n{\"id\": \"b1\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b2\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n{\"id\": \"b3\", \"at\": \"2026-11-19T09:00:00+00:00\", \"source\": \"chat\", \"from\": \"Sample Person\", \"marked\": true}\n",
                 ),
             ],
         ),
@@ -1493,7 +1572,7 @@ fn day_inbox_hands_over_summaries_and_marked_rows() {
             "CAREERBREW_HTTP_FIXTURES",
             fixtures.to_str().unwrap(),
         );
-        assert_same(&home, &["day", "inbox"], false, id);
+        assert_same(&home, &["day", "inbox"], true, id);
     }
 }
 
@@ -1653,6 +1732,61 @@ fn work_task_matches_python() {
         true,
         "work.task user",
     );
+}
+
+/// `parse_link` and `is_web` (src/careerbrew/work/priorities.py:73-95) over
+/// text outside ASCII, control characters and hosts in brackets (#2274).
+#[test]
+fn work_task_reads_every_link_as_python_does() {
+    strict(NOW);
+    let links = [
+        "https://example.test/caf\u{e9}",
+        "Sp\u{e9}c=https://example.test/a",
+        "\u{65e5}\u{672c}",
+        "https://ex\u{e4}mple.test",
+        "a\tb\nc",
+        "\u{1}https://example.test/control",
+        "https://example.test/\u{7f}\u{1b}",
+        "doc=\u{a0}https://example.test/b\u{3000}c\u{1c}d",
+        "https://[::1]/a",
+        "http://[2001:db8::1%eth0]:8080",
+        "v=http://[v1.name]",
+        "http://[::1]x",
+        "http://x[::1]",
+        "http://[127.0.0.1]",
+        "http://[nothex]",
+        "http://[::1",
+        "http://::1]",
+        "http://[::]@example.test",
+        "http://[bad]@example.test",
+        "http://a\u{ff03}b.test",
+        "http://a\u{2100}b.test",
+        "http://user@:80",
+    ];
+    for (number, link) in links.iter().enumerate() {
+        let id = Box::leak(format!("task-link-{number}").into_boxed_str());
+        let home = plain(id, &[]);
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link");
+    }
+    // The warning is redacted, a long link is cut, and the saved YAML keeps
+    // an emoji and U+FEFF as Python writes them.
+    let long = "\u{e9}".repeat(301);
+    let more = [
+        "caf\u{e9} synthetic",
+        long.as_str(),
+        "https://example.test/\u{1f600}\u{feff}",
+    ];
+    for (number, link) in more.iter().enumerate() {
+        let id = Box::leak(format!("task-link-more-{number}").into_boxed_str());
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        });
+        let args = ["work", "task", "A link", "--why", "x", "--link", link];
+        assert_same(&home, &args, true, "work.task link, long or redacted");
+    }
 }
 
 #[test]
@@ -3236,4 +3370,48 @@ fn day_inbox_keeps_brought_back_items_and_drops_old_marks() {
         });
         assert_same(&home, &["day", "inbox"], true, id);
     }
+}
+
+/// An unknown plugin is refused by name.
+#[test]
+fn a_feed_add_names_the_plugin_that_is_not_installed() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "unknown-plugin",
+        cli: &[],
+        files: &[(
+            "in.jsonl",
+            "{\"id\":\"a\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"t\"}\n",
+        )],
+    });
+    let file = h.data.join("in.jsonl");
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+        ],
+        true,
+        "unknown feed plugin",
+    );
+    // With a source, Python records the failure first, so it keeps the case.
+    assert_same(
+        &h,
+        &[
+            "work",
+            "feed",
+            "add",
+            file.to_str().unwrap(),
+            "--plugin",
+            "acme",
+            "--source",
+            "slack",
+        ],
+        false,
+        "unknown feed plugin with a source",
+    );
 }

@@ -12,8 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub type Item = (String, Pairs);
 
 const DAMAGED: Stop = Stop::Refuse("a saved row of a shape this reader cannot read");
-/// `signals.RULE_AFTER`.
-const RULE_AFTER: usize = 3;
 
 fn full(text: &str) -> String {
     head(&join_words(text), TEXT_MAX)
@@ -125,11 +123,10 @@ pub fn task_done(tid: &str, title: &str, rows: &[Done]) -> R<Option<Item>> {
 pub fn note_text(evidence: &[Value]) -> R<String> {
     let mut notes = Vec::new();
     for row in evidence.iter().filter(|row| row["kind"] == "note") {
+        // Python's `str()` of the value, whatever its type.
         let impact = match row.get("impact") {
-            None => "",
-            Some(Value::Null) => "None",
-            Some(Value::String(text)) => text,
-            Some(_) => return Err(DAMAGED),
+            None => String::new(),
+            Some(value) => crate::py_str(value).ok_or(DAMAGED)?,
         };
         notes.push(format!("{} {impact}", word(row, "title")?));
     }
@@ -240,14 +237,22 @@ pub fn source_item(name: &str, found: &Value) -> R<Item> {
     )
 }
 
-/// `signals.feed_rule_proposals` for a feed with no owner mark and no owner
-/// rule: only the dismissed notifications of asks count.
+/// `signals.feed_rule_proposals` for a feed with no owner rule: the owner's
+/// marks and the dismissed notices of asks count.
 pub fn feed_rules(feed: &[Value], notices: &[Value]) -> R<Vec<Item>> {
+    readable(feed, notices)?;
+    careerbrew_feed::feed::rule_proposals(feed, notices, &[])
+        .iter()
+        .map(crate::inbox::feed_rule_item)
+        .collect()
+}
+
+/// A damaged dismissed notice, or a damaged event it names, refuses.
+fn readable(feed: &[Value], notices: &[Value]) -> R<()> {
     let by_id: BTreeMap<&str, &Value> = feed
         .iter()
         .filter_map(|row| Some((row["id"].as_str()?, row)))
         .collect();
-    let mut counts: BTreeMap<(&str, &str, &str), usize> = BTreeMap::new();
     for notice in notices {
         if notice["status"] != "dismissed" || !word(notice, "key")?.starts_with("feed:") {
             continue;
@@ -267,53 +272,13 @@ pub fn feed_rules(feed: &[Value], notices: &[Value]) -> R<Vec<Item>> {
         }
         let Some(row) = first else { continue };
         let channel = word(row, "channel")?;
-        let (field, value) = match channel {
-            "" => ("from", word(row, "from")?),
-            channel => ("channel", channel),
+        let value = match channel {
+            "" => word(row, "from")?,
+            channel => channel,
         };
         if !value.is_empty() {
-            *counts
-                .entry((word(row, "source")?, field, value))
-                .or_default() += 1;
+            word(row, "source")?;
         }
     }
-    let glob = Regex::new(r"([\[\]*?])").map_err(|_| DAMAGED)?;
-    let odd = Regex::new(r"[^a-z0-9-]+").map_err(|_| DAMAGED)?;
-    let mut out = Vec::new();
-    for ((source, field, value), count) in counts {
-        if count < RULE_AFTER {
-            continue;
-        }
-        let lower = value.to_lowercase();
-        let name = head(
-            &format!("not-ask-{field}-{}", odd.replace_all(&lower, "-")),
-            60,
-        );
-        let place = if field == "channel" {
-            format!("#{value}")
-        } else {
-            value.to_owned()
-        };
-        let pattern = glob.replace_all(value, "[$1]").into_owned();
-        let rule = map(vec![
-            ("name", ctext(name)),
-            (
-                "when",
-                map(vec![("source", ctext(source)), (field, ctext(pattern))]),
-            ),
-            ("triage", ctext("fyi")),
-        ]);
-        out.push(item(
-            ("feed-rule", &format!("not-ask:{source}:{field}:{value}")),
-            "proposal",
-            format!("Treat {source} messages from {place} as fyi, not asks"),
-            Some(format!("you marked {count} of them not an ask")),
-            map(vec![
-                ("rule", rule),
-                ("where", ctext(&place)),
-                ("source", ctext(source)),
-            ]),
-        )?);
-    }
-    Ok(out)
+    Ok(())
 }

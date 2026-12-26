@@ -1,0 +1,321 @@
+{
+  "cases": {
+    "a_first_install_fetches_the_pinned_commit_as_python_does#0": {
+      "args": [
+        "ops",
+        "install"
+      ],
+      "label": "ops.install",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ops.install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "career-ops/data/.community-asks/off 0 cbf29ce484222325",
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/package.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): installed\n  code: <root>/live/data/checkout\n  data: <root>/live/data/career-ops\n  node: 22.13\n"
+      },
+      "served": true,
+      "start": "1256802f04f9d18785dc31734da631b7661a4fde1174a0b4d1e65c2603e598f5"
+    },
+    "a_first_install_fetches_the_pinned_commit_as_python_does#1": {
+      "args": [
+        "ops",
+        "install"
+      ],
+      "label": "ops.install",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.install\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/package.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: npm install failed with exit 7 (breaks US-126)\n"
+      },
+      "served": true,
+      "start": "f8cf8d64644fe48b4f5db085d51b5bb5e1cff05ccdea5cfca27a0113b8a932c5"
+    },
+    "a_first_install_fetches_the_pinned_commit_as_python_does#2": {
+      "args": [
+        "ops",
+        "install"
+      ],
+      "label": "ops.install",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ops.install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "career-ops/data/.community-asks/off 0 cbf29ce484222325",
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): installed, NOT at the pinned commit\n  code: <root>/live/data/checkout\n  data: <root>/live/data/career-ops\n  node: 22.13\n"
+      },
+      "served": true,
+      "start": "9e9b9b670ac0379f07bd58fe93a827535a257cd0742acace93068e88798e22a6"
+    },
+    "a_language_mode_lists_its_prompts_as_python_does#0": {
+      "args": [
+        "ops",
+        "mode",
+        "de"
+      ],
+      "label": "ops.mode: not installed",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.mode\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: career-ops is not installed; run `careerbrew ops install` (breaks US-126)\n"
+      },
+      "served": true,
+      "start": "e3626dec74087cc027ffdd7fcf1015ce3c2827fe966fce18b4cc0bde2e58e98b"
+    },
+    "a_language_mode_lists_its_prompts_as_python_does#1": {
+      "args": [
+        "ops",
+        "mode",
+        "de"
+      ],
+      "label": "ops.mode: prompts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"ops.mode\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/modes/de/README.md 4 a5e41b674276d396",
+          "checkout/modes/de/_shared.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot-b.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot/extra.md 4 a5e41b674276d396",
+          "checkout/modes/de/notes.txt 4 a5e41b674276d396",
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "<root>/live/data/checkout/modes/de/angebot/extra.md\n<root>/live/data/checkout/modes/de/angebot-b.md\n<root>/live/data/checkout/modes/de/angebot.md\nrun it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to <root>/live/data/career-ops\n"
+      },
+      "served": true,
+      "start": "eefcc5e345a90415f3f92876e91d34189deb6b7fd0838c2fbebbb588a32166a1"
+    },
+    "a_language_mode_lists_its_prompts_as_python_does#2": {
+      "args": [
+        "ops",
+        "mode",
+        "fr"
+      ],
+      "label": "ops.mode: no prompts",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.mode\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/modes/de/README.md 4 a5e41b674276d396",
+          "checkout/modes/de/_shared.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot-b.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot/extra.md 4 a5e41b674276d396",
+          "checkout/modes/de/notes.txt 4 a5e41b674276d396",
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "error: <root>/live/data/checkout/modes/fr has no prompts; run `careerbrew ops install` (breaks US-126)\n"
+      },
+      "served": true,
+      "start": "10bb5015e15a5b10a3885a90ea5150463d17901203acade22e465bc951665129"
+    },
+    "a_language_mode_lists_its_prompts_as_python_does#3": {
+      "args": [
+        "ops",
+        "mode",
+        "oferta"
+      ],
+      "label": "ops.mode: no file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.mode\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/.career-ops-data 28 56be6588443d7b8f",
+          "checkout/modes/de/README.md 4 a5e41b674276d396",
+          "checkout/modes/de/_shared.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot-b.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot.md 4 a5e41b674276d396",
+          "checkout/modes/de/angebot/extra.md 4 a5e41b674276d396",
+          "checkout/modes/de/notes.txt 4 a5e41b674276d396",
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "error: <root>/live/data/checkout/modes/oferta.md is missing; run `careerbrew ops install` (breaks US-126)\n"
+      },
+      "served": true,
+      "start": "95da3e16dc797e34191fa664f2567fb1e4b33972cb4a322eaf7cd7314894a8f1"
+    },
+    "a_wrong_checkout_and_the_daily_scan_match_python#0": {
+      "args": [
+        "ops",
+        "install"
+      ],
+      "label": "ops.install",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.install\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "error: <root>/live/data/checkout is at 1234567890ab, not the pinned 1c5d53d72725 (career-ops-v1.41.0); remove that folder and run `careerbrew ops install` again (breaks US-126)\n"
+      },
+      "served": true,
+      "start": "b3d937276d115c7258c71daaf08025f429d1ed55a31a2e1521d7f44ace8b1094"
+    },
+    "a_wrong_checkout_and_the_daily_scan_match_python#1": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "daily scan on, no runs",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 22 e10bd22fbfd6ffdb"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <root>/live/data/checkout\n  data: <root>/live/data/career-ops\n  node: 22.13\n  daily scan: on\n  last 7 days: 0 ok, 0 failed; no dated postings yet\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "09aa1c23f209afd31e7f97d6def59835246395b8d566076dfdaf8ddd53733e9d"
+    },
+    "a_wrong_checkout_and_the_daily_scan_match_python#2": {
+      "args": [
+        "ops",
+        "status",
+        "--json"
+      ],
+      "label": "daily scan on, no runs",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 22 e10bd22fbfd6ffdb"
+        ],
+        "stdout": "{\"commit\": \"1c5d53d727254b30249f61c469dd9456414bb451\", \"daily_scan\": {\"failed_days\": 0, \"lag\": {\"median_days\": null, \"postings\": 0}, \"last\": null, \"ok_days\": 0, \"on\": true}, \"data_marker\": false, \"data_root\": \"<root>/live/data/career-ops\", \"head_matches\": false, \"home\": \"<root>/live/data/checkout\", \"installed\": false, \"node\": \"22.13\", \"node_ok\": true, \"tag\": \"career-ops-v1.41.0\"}\n"
+      },
+      "served": true,
+      "start": "0bbf5d9a11de3e51899a329b69f6b876d352aa85811f024ba40fc6e0ab6a9851"
+    },
+    "a_wrong_checkout_and_the_daily_scan_match_python#3": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "daily scan runs and lag",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/scan-history.tsv 239 1d2f3569ccf4e418",
+          "jobs/daily-scan.json 291 de747dcd60c885cd"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\n  data: <root>/live/data/career-ops\n  node: missing (needs Node 22.13+ on 22.x, or 23.4+)\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last scan: 2026-11-20T08:00:00+00:00 failed: error timeout\n  last 7 days: 1 ok, 1 failed; median posting-to-scan lag 2.5 day(s) over 2 posting(s)\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "d2b30ce270c475612714d4951b57b5d3481d9c8eff4437c9b843dbb995a3c856"
+    },
+    "a_wrong_checkout_and_the_daily_scan_match_python#4": {
+      "args": [
+        "ops",
+        "status",
+        "--json"
+      ],
+      "label": "daily scan runs and lag",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/scan-history.tsv 239 1d2f3569ccf4e418",
+          "jobs/daily-scan.json 291 de747dcd60c885cd"
+        ],
+        "stdout": "{\"commit\": \"1c5d53d727254b30249f61c469dd9456414bb451\", \"daily_scan\": {\"failed_days\": 1, \"lag\": {\"median_days\": 2.5, \"postings\": 2}, \"last\": {\"at\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"error\": \"timeout\", \"result\": \"failed\"}, \"ok_days\": 1, \"on\": false}, \"data_marker\": false, \"data_root\": \"<root>/live/data/career-ops\", \"head_matches\": false, \"home\": \"<home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\", \"installed\": false, \"node\": null, \"node_ok\": false, \"tag\": \"career-ops-v1.41.0\"}\n"
+      },
+      "served": true,
+      "start": "b77b510c12abb0360f5b387eb436946864bcc0a71910ac45eefad4f70f8f9223"
+    },
+    "run/a_script_runs_on_the_data_root_as_python_runs_it#0": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "command\": \"ops.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "run --silent scan\n<root>/live/data/career-ops\n<root>/live/data/checkout\n"
+      },
+      "start": "223e05aeb099884c54ba0f3a4db7fca258f66a9854101b851fa4d215100905e7"
+    },
+    "run/a_script_runs_on_the_data_root_as_python_runs_it#1": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "command\": \"ops.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "run --silent scan -- --dry-run -- -x\n<root>/live/data/career-ops\n<root>/live/data/checkout\n"
+      },
+      "start": "54ca612e4df456d9b3ea12873e60f835d454fbfd9b2d35e0ee2e4395f5bda8a0"
+    },
+    "run/a_script_runs_on_the_data_root_as_python_runs_it#2": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "command\": \"ops.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "run --silent scan -- --dry-run\n<root>/live/data/career-ops\n<root>/live/data/checkout\n"
+      },
+      "start": "2a6f45bfb041ed1c81d0d04c9a0bd5b774bdb94bc26c800909a23e42e9227855"
+    },
+    "run/a_script_runs_on_the_data_root_as_python_runs_it#3": {
+      "answer": {
+        "code": 3,
+        "events": [
+          "command\": \"ops.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkout/package.json 2 08f44b07b5901a25"
+        ],
+        "stdout": "run --silent liveness -- --file=<repo>/a.txt --file <repo>/b/c.txt\n<root>/live/data/career-ops\n<root>/live/data/checkout\n"
+      },
+      "start": "5556747a8a3cfc8d16bf80e0f3a7cb14c8dcc82027b6714258573ac1adbb8e5c"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

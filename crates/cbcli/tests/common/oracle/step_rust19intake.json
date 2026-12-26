@@ -1,5 +1,1063 @@
 {
   "cases": {
+    "proof_corrections_are_refused_by_name#0": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "role",
+        "--value",
+        "led",
+        "--reason",
+        " "
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a correction needs a reason (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "2e4c96dc019b5f1ca3dc6a903054fc85d03e185d0195bfd729562870a6a8c59b"
+    },
+    "proof_corrections_are_refused_by_name#1": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "role",
+        "--value",
+        "owner",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: role is one of: led, co-led, executed (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "c7ff47107180ba207d281baf80d9a1b07bed266fb0146e344f6d978861c21a70"
+    },
+    "proof_corrections_are_refused_by_name#10": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "in\treview",
+        "--reason",
+        "r"
+      ],
+      "label": "correction with a tab",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 385 f23a386d658298ef"
+        ],
+        "stdout": "proof p1: status corrected; the old value, the reason and the time are kept (1 correction(s))\n"
+      },
+      "served": false,
+      "start": "c11b2ff3ab1ecc4cd788b7f5e221117f38ee6dbaba68ca6f353af91ccf50f4d2"
+    },
+    "proof_corrections_are_refused_by_name#11": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--month",
+        "2026-+5"
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a month is written YYYY-MM (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "42eb3fc25dd166c593667819e33c83d449293226f771b23fc408757ec3ef9fdf"
+    },
+    "proof_corrections_are_refused_by_name#12": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "p1",
+        "--reason",
+        " "
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: retiring a proof needs a reason (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "c567dc2efec41991179a21dc7d6e74501da27943dca2212f72dba010d90aeb58"
+    },
+    "proof_corrections_are_refused_by_name#13": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "p0000000000",
+        "--reason",
+        "r"
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: no proof has this id (see careerbrew work proofs list) (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "127f52c436c876deb6471c3b392db478fa9480e012041b6d13072943f5c6bdf7"
+    },
+    "proof_corrections_are_refused_by_name#14": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--month",
+        "2026-13"
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a month is written YYYY-MM (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "8971fce3f1ffa871f405adaad53395f797e76173958fc4f4d8727205fa3d4d5b"
+    },
+    "proof_corrections_are_refused_by_name#15": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "monthly",
+        "--month",
+        "soon"
+      ],
+      "label": "proof refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a month is written YYYY-MM (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "777b1baf416610b598a21756c5dd554444023b35933c1c720e70eb7b4585054d"
+    },
+    "proof_corrections_are_refused_by_name#2": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "role",
+        "--value",
+        "",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a proof with verdict pass needs a role (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "33a258cf69d5146ad095f5678c7f890a0fe92084ad7b5905d5090582e401c265"
+    },
+    "proof_corrections_are_refused_by_name#3": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "done",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: status is one of: shipped, merged, in-review, draft, poc, research, closed, open (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "f75adafbf2b20c3c5b6264940cfcb352869ad2d4fed38aaf845fbd29cfc669d6"
+    },
+    "proof_corrections_are_refused_by_name#4": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a proof with verdict pass needs a status (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "fca6990a1063a64f25c6753a0ce9827a0fb863dfcbd130facc6ade311b936832"
+    },
+    "proof_corrections_are_refused_by_name#5": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "claim",
+        "--value",
+        "",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a claim holds 1 to 2000 characters (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "ea7a1bae50e996a97343a81a5543088c23e0de5a29d0059cb681d3ba1072c948"
+    },
+    "proof_corrections_are_refused_by_name#6": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "metric",
+        "--value",
+        "4",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a metric needs its scope: correct metric-scope first (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "96ada88e0d89111e20a9a4c76af119dd0f68d7a143467857fbf441483ccfc268"
+    },
+    "proof_corrections_are_refused_by_name#7": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "when",
+        "--value",
+        "soon",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a day is written YYYY-MM-DD (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "2e41d9244dbbf4565e81600784771eaa5bf451fc8012b56e0a0e377a6e6106dc"
+    },
+    "proof_corrections_are_refused_by_name#8": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "when",
+        "--value",
+        "",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a day is written YYYY-MM-DD (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "be308552d5b690db0768d6f4164f037d3ddd108b05558da62fedb385ee6cd54f"
+    },
+    "proof_corrections_are_refused_by_name#9": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "when",
+        "--value",
+        "2026-11-05..2026-11-01",
+        "--reason",
+        "r"
+      ],
+      "label": "correction refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 207 bd2af60849577e94"
+        ],
+        "stdout": "error: a window ends on or after its start (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "27f2159363791ba47d93cd2e20690135bfa8ea1b07850f2e3a9f65fdcd8c4e01"
+    },
+    "proof_import_counts_what_it_skips#0": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache"
+      ],
+      "label": "import summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 3076 d556c07423a72156",
+          "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
+          "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
+        ],
+        "stdout": "proofs imported: 5 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
+      },
+      "served": true,
+      "start": "ef72758d7cce08f5ed757d59b4750c062a7e4d21fb779bd8b9144060e4163f98"
+    },
+    "proof_import_counts_what_it_skips#1": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 3076 d556c07423a72156",
+          "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
+          "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
+        ],
+        "stdout": "{\"added\": 5, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pfff726ed3d\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
+      },
+      "served": true,
+      "start": "d1a23a189b72f36769da34a3df8e6ca71f594d0a7141310dda2a10f9cfbe3a5e"
+    },
+    "proof_import_counts_what_it_skips#2": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--verdict",
+        "pass",
+        "--round",
+        "1"
+      ],
+      "label": "import summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 3076 1d534e175fd5079a",
+          "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
+          "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
+        ],
+        "stdout": "proofs imported: 5 added, 0 merged, 0 unchanged, 6 skipped; 2 new snapshot(s)\n  skipped: an entry or a source file that could not be read (no claim, no url, a bad field, or a file outside the folder)\n"
+      },
+      "served": true,
+      "start": "f69c83359c4c3690597893e32498d25e613da05c4fc88b7eb85ae260cc717bd0"
+    },
+    "proof_import_counts_what_it_skips#3": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--verdict",
+        "pass",
+        "--round",
+        "1",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 5;event\": \"work.proofs\";merged\": 0;skipped\": 6;snapshots\": 2;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 3076 1d534e175fd5079a",
+          "work/proofs/snapshots/e9d446759bf39f3f59bc9778c9a7d638adf5b4a78acccd196ca56a76fc9af11d.txt 14 a2585a3e857630d7",
+          "work/proofs/snapshots/f5e8af6be3352e4d160cc97e3980a15415c6d4ce519250e5499dcd66eca159b3.txt 17 f2fe0088968e20d0"
+        ],
+        "stdout": "{\"added\": 5, \"ids\": [\"p4ad675b163\", \"pce7cfbaf15\", \"pe12b296af4\", \"pfff726ed3d\", \"pe79bf7e59f\"], \"merged\": 0, \"retired\": 0, \"skipped\": 6, \"snapshots\": 2, \"unchanged\": 0}\n"
+      },
+      "served": true,
+      "start": "e4dc07663601f00a364d7d03b3a31bd9c5d8007f49d1ea6b9985595ab8371add"
+    },
+    "proof_refusals_name_the_field#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of 5",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a proof is a mapping with a claim (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#1": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a proof needs a claim (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#10": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[5]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source is a URL or {url, fetched_at, snapshot} (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#11": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[{\"url\":\"https://example.com/a\"}]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs fetched_at: when its snapshot was read (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#12": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[{\"url\":\"not a url\",\"fetched_at\":\"2026-12-10\"}]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs a url with no spaces (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#13": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"url\":\"https://example.com/a\",\"fetched_at\":\"soon\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#14": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"url\":\"https://example.com/a\",\"fetched_at\":1e20}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a fetch time is an ISO time, such as 2026-12-01T09:30:00+00:00 (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#15": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"verdict\":\"pass\",\"status\":\"merged\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a proof with verdict pass needs a status, a role and a date or window (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#16": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"round\":-1}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: round is a whole number, 0 or more (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#17": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"verdict\":\"maybe\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: verdict is one of: pass, fail, unjudged (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#18": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"project\":5}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: project is text (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#19": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"co_owners\":5}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: co-owners is a list of names (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#2": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a claim holds at most 2000 characters (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#20": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"not a url\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs a url with no spaces (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#21": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs a url with no spaces (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#22": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":[\"https://example.com/a\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a source needs fetched_at: when its snapshot was read (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#3": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"status\":\"done\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: status is one of: shipped, merged, in-review, draft, poc, research, closed, open (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#4": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"role\":\"owner\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: role is one of: led, co-led, executed (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#5": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"date\":\"2026-13-01\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a day is written YYYY-MM-DD (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#6": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"window\":\"2026-11-05..2026-11-01\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a window ends on or after its start (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#7": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"window\":[\"2026-11-05\"]}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a window is two days: start and end (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#8": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"metric\":\"CPU fell 5%\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: a metric needs its scope: what it measures and for whom (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
+    "proof_refusals_name_the_field#9": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof refusal of {\"claim\":\"c\",\"sources\":\"x\"}",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: proof 2: sources is a list (breaks US-129)\n"
+      },
+      "served": true,
+      "start": "d2b88fe4259e2ccc5a01b18e5db4c9272c1d55f765a351411b46d6f96b73135f"
+    },
     "route302_new_proofs#0": {
       "args": [
         "work",
@@ -142,7 +1200,7 @@
         ],
         "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
       },
-      "served": false,
+      "served": true,
       "start": "acc9486376f119da9d79fb0e031b1a83c5da7c50e5431d654f8028c673515d58"
     },
     "route302_new_proofs#14": {
@@ -347,7 +1405,7 @@
         ],
         "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
       },
-      "served": false,
+      "served": true,
       "start": "db20e0d95e1a3c7fcfca5bb2550fc9ba1d34cd3abafe415b86c6310345a1c0af"
     },
     "route302_new_proofs#3": {
@@ -447,7 +1505,7 @@
         ],
         "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
       },
-      "served": false,
+      "served": true,
       "start": "11dbf38b714cc04f37f2fcbcab4320ae3638c46e04c313208e0fd953f5357cfc"
     },
     "route302_new_proofs#7": {
@@ -523,5 +1581,5 @@
       "start": "131ad5e8993ed4c065b6cfe08552794ec2aa18f6a1987972d24804518f30aea1"
     }
   },
-  "revision": "b6665fb42587aa69a087f8030477b9df701f933d"
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
 }

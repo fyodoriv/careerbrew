@@ -44,7 +44,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 pub(super) mod refs;
-pub(super) use refs::no_reader;
+pub(super) use refs::{checkable, no_reader};
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 
@@ -618,7 +618,6 @@ pub(super) fn local_notes(
     norm: &str,
 ) -> Option<Vec<String>> {
     const MAX_BYTES: u64 = 1024 * 1024;
-    const MAX_NOTES: usize = 8;
     let file = std::path::Path::new(norm);
     let meta = file.symlink_metadata().ok()?;
     if !file.is_absolute() || !meta.is_file() || meta.len() > MAX_BYTES {
@@ -635,17 +634,35 @@ pub(super) fn local_notes(
     {
         return None;
     }
+    Some(key_lines(&text))
+}
+
+/// `research._key_lines`: the lines that look like a decision, a date or a
+/// question.
+pub(super) fn key_lines(text: &str) -> Vec<String> {
+    const MAX_NOTES: usize = 8;
     static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
-    Some(
-        careerbrew_policy::text::splitlines(&text)
-            .into_iter()
-            .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
-            .filter(|line| key_line.is_match(line))
-            .take(MAX_NOTES)
-            .map(|line| line.chars().take(200).collect())
-            .collect(),
-    )
+    // Python's `\w` is a letter or a number: a mark or a joiner beside a word
+    // ends it there, so match on a copy where each is a plain sign.
+    let as_python = |line: &str| -> String {
+        line.chars()
+            .map(|c| {
+                if c.is_ascii() || c.is_alphanumeric() || c.is_whitespace() {
+                    c
+                } else {
+                    '!'
+                }
+            })
+            .collect()
+    };
+    careerbrew_policy::text::splitlines(text)
+        .into_iter()
+        .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
+        .filter(|line| key_line.is_match(&as_python(line)))
+        .take(MAX_NOTES)
+        .map(|line| line.chars().take(200).collect())
+        .collect()
 }
 
 /// Some when `normalize_sources` keeps this source's ref as saved: a
@@ -700,7 +717,9 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool
             let saved = if marked && kind != "tracker" {
                 reference.to_owned()
             } else {
-                match refs::source_ref(kind, reference) {
+                match refs::source_ref(kind, reference)
+                    .or_else(|| refs::outside_ascii(kind, reference))
+                {
                     Some(found) => found.unwrap_or_else(|()| reference.to_owned()),
                     None if keep_unread => reference.to_owned(),
                     None => return None,

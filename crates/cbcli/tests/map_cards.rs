@@ -1,5 +1,6 @@
 //! `tests/unit/test_regrade_notion.py` without Python: lapses and leeches, the
-//! local day, the streak, an empty `CAREERBREW_HOME` and a damaged export.
+//! local day, the streak and an empty `CAREERBREW_HOME`. The damaged export
+//! cases are in `step_notion_damaged.rs`.
 //! FSRS spreads long intervals at random, so no answer is recorded.
 mod common;
 
@@ -143,48 +144,4 @@ fn an_empty_careerbrew_home_is_an_error_not_the_real_data() {
     let said = String::from_utf8_lossy(&said);
     assert!(!done.status.success(), "{said}");
     assert!(said.contains("set CAREERBREW_HOME"), "{said}");
-}
-
-/// A manifest that counts nothing, a job with no valid date and a job with no
-/// title: the ledger refuses a damaged export, and nothing is saved.
-#[test]
-fn a_damaged_notion_export_is_refused_unwritten() {
-    let h = home("map-cards-damaged-export", &[PLAIN]);
-    let fixture = repo().join("tests/fixtures/notion-bundle");
-    let jobs = std::fs::read_to_string(fixture.join("jobs.json")).unwrap();
-    let edited = |row: usize, key: &str, value: Option<&str>| {
-        let mut rows: Value = serde_json::from_str(&jobs).unwrap();
-        let fields = rows[row].as_object_mut().unwrap();
-        match value {
-            Some(value) => fields.insert(key.into(), value.into()),
-            None => fields.remove(key),
-        };
-        rows.to_string()
-    };
-    let damaged = [
-        ("no-counts", "manifest.json", r#"{"counts": {}}"#.to_owned()),
-        (
-            "bad-date",
-            "jobs.json",
-            edited(2, "created", Some("garbage")),
-        ),
-        ("no-title", "jobs.json", edited(1, "title", None)),
-    ];
-    // Every run restores the home from this copy.
-    let saved = h.home.parent().unwrap().with_file_name("snap").join("home");
-    for (case, name, text) in damaged {
-        let bundle = saved.join(case);
-        std::fs::create_dir_all(&bundle).unwrap();
-        for entry in std::fs::read_dir(&fixture).unwrap() {
-            let entry = entry.unwrap();
-            std::fs::copy(entry.path(), bundle.join(entry.file_name())).unwrap();
-        }
-        std::fs::write(bundle.join(name), text).unwrap();
-        if case == "no-counts" {
-            std::fs::remove_file(bundle.join("stories.json")).unwrap();
-        }
-        let live = h.home.join(case);
-        let args = ["import", "notion", "--dir", live.to_str().unwrap()];
-        assert_refused_unwritten(&h, &args, case);
-    }
 }
