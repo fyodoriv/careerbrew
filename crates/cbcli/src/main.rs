@@ -4,6 +4,7 @@ use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let started = std::time::Instant::now();
+    careerbrew_cli::routed::fold_dot_steps();
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
         .map(|a| a.into_string())
@@ -16,7 +17,7 @@ fn main() {
             if std::env::var_os("CAREERBREW_NATIVE_HANDOFF").is_none() {
                 eprintln!(
                     "{}native: unsupported argv",
-                    careerbrew_web::refusal::lines("argv", "argv")
+                    careerbrew_web::refusal::lines("argv", "argv", None)
                 );
             }
             std::process::exit(careerbrew_cli::UNSUPPORTED);

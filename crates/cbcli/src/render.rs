@@ -64,7 +64,7 @@ pub fn select<'a>(rows: &'a [Json], name: Option<&str>) -> Vec<&'a Json> {
         .filter(|row| match name {
             Some("@agent") => {
                 let own = row.get("name").and_then(Json::as_str).unwrap_or("");
-                !include_str!("../../../src/careerbrew/agent-web-mirrors.txt")
+                !include_str!("../registry/agent-web-mirrors.txt")
                     .lines()
                     .any(|mirror| mirror == own)
             }

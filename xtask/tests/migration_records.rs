@@ -400,7 +400,7 @@ fn only_manual_measurement_and_step_recording_can_upload() {
     );
     assert_eq!(
         upload["with"]["path"].as_str(),
-        Some("${{ runner.temp }}/step-answers/step_*.json")
+        Some("${{ runner.temp }}/step-answers/*.json")
     );
 }
 
