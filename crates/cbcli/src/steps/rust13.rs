@@ -2192,8 +2192,8 @@ fn python_reads_reply(text: &str) -> bool {
         })
 }
 
-/// The keys `transcript._pick` reads a time from.
-const TIME_KEYS: [&str; 8] = [
+/// The keys `transcript._pick` reads an event's id, time and title from.
+const PICKED_KEYS: [&str; 16] = [
     "at",
     "timestamp",
     "created_at",
@@ -2202,6 +2202,14 @@ const TIME_KEYS: [&str; 8] = [
     "time",
     "date",
     "ts",
+    "id",
+    "key",
+    "uuid",
+    "title",
+    "subject",
+    "summary",
+    "name",
+    "text",
 ];
 
 /// Python tests a `type` value for set membership, which stops on a list or
@@ -2211,14 +2219,17 @@ fn python_reads_row(row: &serde_json::Value) -> bool {
     fn types_hash(value: &Value) -> bool {
         match value {
             Value::Object(map) => map.iter().all(|(key, item)| {
-                // `datetime.fromtimestamp` stops on a time past `time_t`.
-                let late = TIME_KEYS.contains(&key.as_str())
+                // `datetime.fromtimestamp` stops on a time past `time_t`, and
+                // a large float id or title prints in another form.
+                let large = PICKED_KEYS.contains(&key.as_str())
                     && item.as_f64().is_some_and(|n| n.abs() >= 9.2e18);
                 !(key == "type" && (item.is_array() || item.is_object()))
-                    && !late
+                    && !large
                     && types_hash(item)
             }),
             Value::Array(items) => items.iter().all(types_hash),
+            // `1e400` is infinite in Python, and has no `f64` here.
+            Value::Number(number) => number.as_f64().is_some(),
             _ => true,
         }
     }

@@ -13963,7 +13963,7 @@ They serve what Python takes and a person or another tool can sensibly leave:
 - a transcript line that is not JSON, also after a U+2028 or form feed break, which is skipped;
 - an empty `feed_tool_sources` text, which maps no tool;
 - `null` or `0` as the whole of `feed-cycle.json` or `memory-sync.json`;
-- a large number on a transcript line that is not a time;
+- a large number on a transcript line outside an event's id, time and title;
 - a damaged `work/projects.yaml`, which a transcript does not need.
 
 Python read these forms; careerbrew now names them and does not read them:
@@ -13976,7 +13976,7 @@ Python read these forms; careerbrew now names them and does not read them:
 | A project folder whose name is not its short form | `learn/Other` beside `learn/other` |
 | YAML that only PyYAML reads | `deck: {<<: *base}` |
 | `NaN`, `1e400` or a lone surrogate on a log or transcript line or in a reply | `{"n": NaN}` |
-| A transcript time of 9.2e18 or more | `{"at": 1e20}` |
+| An event id, time or title of 9.2e18 or more | `{"at": 1e20}` |
 | A teammate value that is a bool or a decimal | `- name: 1.5` |
 | `team` that is a mapping | `team: {sam: 1}` |
 | `feed_keep_days` outside 1 to 365 | `feed_keep_days: 400` |
