@@ -72,7 +72,7 @@ fn a_handler_that_answers_gives_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let up = backend(
         dir.path(),
-        "echo $ > handler.pid\necho 'careerbrew web app: http://127.0.0.1:4242/'\nexec /bin/sleep 30",
+        "echo $$ > \"$CAREERBREW_HOME/handler.pid\"\necho 'careerbrew web app: http://127.0.0.1:4242/'\nexec /bin/sleep 30",
         Duration::from_secs(30),
     );
     assert_eq!(up.port(), 4242);
@@ -84,5 +84,8 @@ fn a_handler_that_answers_gives_its_port() {
         .args(["-0", pid.trim()])
         .output()
         .unwrap();
-    assert!(!probe.status.success(), "handler still alive after backend drop");
+    assert!(
+        !probe.status.success(),
+        "handler still alive after backend drop"
+    );
 }
