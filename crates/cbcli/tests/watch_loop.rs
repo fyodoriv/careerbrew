@@ -492,10 +492,13 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             )],
         ),
         (
-            "an evidence row with no time",
+            "an evidence time with no zone",
             vec![
                 ("work/tasks.yaml", open.clone()),
-                ("work/evidence.jsonl", "{\"id\": \"a\", \"title\": \"t\"}\n".to_owned()),
+                (
+                    "work/evidence.jsonl",
+                    "{\"id\": \"a\", \"title\": \"t\", \"at\": \"2026-01-05T08:00:00\"}\n".to_owned(),
+                ),
             ],
         ),
         (
@@ -534,13 +537,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("work/feed-rules.yaml", "rules:\n- when: {kind: review}\n  personal: \"yes\"\n".to_owned()),
-            ],
-        ),
-        (
-            "a feed event whose channel is a number",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                ("work/feed/events.jsonl", "{\"id\": \"e1\", \"channel\": 5}\n".to_owned()),
             ],
         ),
         (

@@ -66,7 +66,7 @@ can follow.
 
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
-| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`) | No |
+| Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job)) | No |
 | Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
@@ -88,13 +88,32 @@ which `cargo fmt` cannot see. Fix a failure with
 **Rule for agents.** Open the pull request with `gh pr create --draft` and keep
 it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train
-stays a draft. For one hosted answer about your branch, run one part, not the
-whole gate. For `native-cli`, name the suites you changed
+stays a draft. To test your suites on each push, name them in the pull request
+text ([below](#run-suites-in-the-draft-job)); do not also start a run by hand.
+For one hosted answer without a pull request, or for more than five suites, run
+one part, not the whole gate. For `native-cli`, name the suites you changed
 ([below](#run-only-some-suites)):
 
 ```sh
 gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="$(scripts/native-suites.sh changed)"
 ```
+
+### Run suites in the draft job
+
+Put one line in the pull request text, at the start of a line:
+
+```text
+Suites: step_rust28a step_rust20
+```
+
+- The `draft quick` job runs the quick checks, then these suites, in one job with one build folder.
+  It also replays their recorded answers, as a [short run](#run-only-some-suites) does.
+- The line holds one to five names. A name that is not a suite fails the job at its start and lists the near names.
+- No line means quick checks only.
+- The job reads the text as it was at the push. A changed line counts from the next push; a job re-run keeps the old text.
+- A new push cancels the older job.
+
+One job takes one slot where a push and a hand-started run took two (issue #2322).
 
 ### Run only some suites
 
@@ -261,6 +280,7 @@ The ticket source prints a single synthetic record. The MCP peer replays the pin
 | `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
+| `release-program` | `ubuntu-24.04`, `macos-15` | dispatched by `release-on-need` after a release, or by hand: adds the ready program to the release (see "The ready program") |
 
 ### Native gate step runner (#303)
 
@@ -564,6 +584,9 @@ in `scripts/check.sh` refuses that:
   dropped. Resolving a conflicted hunk by hand, taking `--ours` when every
   incoming hunk conflicted, or keeping a file deleted on a modify/delete
   conflict all pass.
+- A `.csv` table also passes when the branch already holds every row that the
+  incoming side added, and no row that it removed. Each row is one record, so
+  nothing was dropped, also when the row stands in another place.
 - On a hosted pull-request checkout, GitHub's synthetic merge commit has
   `origin/main` as parent 1 and the branch as parent 2. The step finds the
   parent on `origin/main` instead of assuming parent 1 is the branch.
@@ -801,6 +824,15 @@ workflow for publication.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/release.sh` and `tests/unit/test_version.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### The ready program
+
+After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
+That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
+`scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
+A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
+The workflow runs only when it is dispatched, so no pull request job uses macOS.
+A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+
 ## Record step answers on Linux
 
 Push the test changes to a branch. Keep the pull request in draft.
@@ -820,6 +852,8 @@ The **Record step answers** run uses a standard Linux runner and read-only
 repository access. It never pushes. It checks the names against the
 [recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
 pinned Python recorder twice in fresh folders and compares the bytes.
+In the pinned tree it first moves the two peer source paths that `peer status`
+prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. Before replay, a synthetic Python child must
@@ -865,8 +899,8 @@ Keep every rule when you change a workflow.
 - Use only the standard runners `ubuntu-24.04` and `macos-15`. Never a larger runner.
 - Use no repository secret.
 - Never use the `pull_request_target` trigger. A fork pull request must get a read-only token.
-- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need`, `issues: write` on `career-ops drift`).
-- Never upload logs or traces. Only one manual job may upload artifacts.
+- Keep workflow-level `permissions` read-only (`contents: read`, plus `actions: read` and `checks: read` where a gate reads runs). Only a job that publishes a release or files a drift issue gets the one write scope it needs (`contents: write` on `release-on-need` and the `upload` job of `release-program`, plus `actions: write` on `release-on-need` to start it, `issues: write` on `career-ops drift`).
+- Never upload logs or traces. Only two jobs may upload artifacts: the manual step recorder, and the build job of `release-program.yml`, which hands the program and its checksum to the upload job for one day.
   The [step recorder](#record-step-answers-on-linux) in `ci.yml` uploads
   changed synthetic answers only.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
@@ -1691,7 +1725,7 @@ deletions take the count from 539 to 537.
 ### Upload and oracle pin guards (#303)
 
 `xtask/tests/repo_controls.rs` holds two guards.
-`only_manual_step_recording_can_upload` fails when any workflow but `ci.yml` uploads an artifact, or when the step recorder gains a trigger, a permission or a file pattern.
+`only_step_recording_and_the_release_program_can_upload` fails when another workflow uploads an artifact, when the release build uploads other files, or when the step recorder gains a trigger, a permission or a file pattern.
 `oracle_pins_match_each_reader` fails when the `yaml`, `step` or `release` recorder and its reader name different commits.
 
 #### Shared test environment guards (#303)

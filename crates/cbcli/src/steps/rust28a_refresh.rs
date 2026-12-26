@@ -24,6 +24,18 @@ const READING_OFF: &str = "reading business data is off here (run checkup in you
 
 type Records = Vec<(String, Canon)>;
 
+/// The link's host holds a `|` stand-in, and an `allowed_hosts` entry holds a
+/// character no stand-in can match.
+fn hides_a_rule(reading: &careerbrew_projects::views::Reading, checkable: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"._-".contains(&b);
+    checkable.contains('|')
+        && reading
+            .allowed_hosts
+            .iter()
+            .flatten()
+            .any(|host| !host.bytes().all(plain))
+}
+
 /// One stale source, as `projects.stale_sources` lists it.
 pub(super) struct Stale {
     /// Tenths of a day; None for a source never checked.
@@ -83,7 +95,8 @@ pub(super) struct Refresh {
     pub(super) proposed: usize,
 }
 
-/// The reads and `checkup` take printable ASCII names, kinds and refs only.
+/// The reads and `checkup` take printable ASCII names and kinds, and a ref
+/// with no control character.
 pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
     use super::super::rust24::printable;
     for (name, project) in every {
@@ -96,7 +109,7 @@ pub(super) fn plain_text(every: &[(String, Canon)]) -> Option<()> {
         };
         for source in sources {
             let (kind, reference) = absorb::kind_ref(source)?;
-            if ![name, kind, reference].iter().all(|text| printable(text)) {
+            if !printable(name) || !printable(kind) || reference.chars().any(char::is_control) {
                 return None;
             }
         }
@@ -130,6 +143,10 @@ pub(super) fn stale_sources(
             // The link checks take ASCII only; the host decides them. After
             // the writes a link no check reads counts as stale.
             let ascii = absorb::checkable(reference).or_else(|| written.then(String::new))?;
+            // Python could match such a host where its stand-in cannot.
+            if !written && reference.contains("://") && hides_a_rule(reading, &ascii) {
+                return None;
+            }
             match get(fields, "reference") {
                 Some(Canon::Bool(true)) => continue,
                 Some(Canon::Bool(false)) => (),
@@ -238,8 +255,8 @@ fn prepare(
         }
         let path = crate::events::expand_user(reference, std::env::var("HOME").ok())?;
         let path = root.join(path);
-        let notes = absorb::local_notes(&vault.store(), root, path.to_str()?)?;
-        return Some(Ok(Job::Done(notes)));
+        let notes = absorb::local_notes(&vault.store(), root, kind, path.to_str()?)?;
+        return Some(notes.map(Job::Done));
     }
     match kind {
         "repo" => Some(rust24::repo_target(vault, reference)?.map(Job::Repo)),
@@ -469,6 +486,11 @@ pub(super) fn plan(
             continue;
         }
         if matches!(job, Ok(Job::Synced)) && stamped_by_a_note(&ctx.root, &every, &stale, &memory) {
+            continue;
+        }
+        // Another step may have checked it since the list was read (#2286).
+        let checked = load_projects(&store, &ctx.root).and_then(|now| checked_at(&now, &stale));
+        if checked.is_some_and(|at| at.get(..10) == Some(today.as_str())) {
             continue;
         }
         let got = match job {

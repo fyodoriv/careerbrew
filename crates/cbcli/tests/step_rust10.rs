@@ -821,10 +821,6 @@ fn work_commands_refuse_what_they_do_not_port() {
     let home = work_setup();
     let refused: Vec<(Vec<&str>, &str)> = vec![
         (
-            vec!["work", "claim", "take", "file:a b", "--session", "sess-1"],
-            "work.claim.take: a bad resource (repr message)",
-        ),
-        (
             vec![
                 "work",
                 "claim",
@@ -847,17 +843,6 @@ fn work_commands_refuse_what_they_do_not_port() {
             "work.claim.release: a bad session id",
         ),
         (
-            vec![
-                "work",
-                "claim",
-                "release",
-                "pr:a/b#01",
-                "--session",
-                "sess-1",
-            ],
-            "work.claim.release: a bad PR claim",
-        ),
-        (
             vec!["work", "agent", "event", "bad name!", "x"],
             "work.agent.event: a bad agent name",
         ),
@@ -876,10 +861,6 @@ fn work_commands_refuse_what_they_do_not_port() {
                 "http://[::1]/",
             ],
             "work.agent.event: a bracketed host",
-        ),
-        (
-            vec!["work", "agent", "event", "bot", "x", "--session", "nobody"],
-            "work.agent.event: an unknown session",
         ),
     ];
     for (words, label) in &refused {

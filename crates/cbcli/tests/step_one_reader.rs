@@ -286,8 +286,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28a_start.rs",
-        [0, 0, 0, 0, 2],
-        "start page checks the profile",
+        [1, 0, 0, 0, 2],
+        "asks whether the owner edited the example profile or term list",
     ),
     (
         "crates/cbcli/src/steps/rust28absorb.rs",
@@ -418,6 +418,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "crates/web/src/pm_send.rs",
         [0, 0, 0, 1, 0],
         "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/watch_loop.rs",
+        [1, 0, 0, 0, 1],
+        "its unit test writes made-up term files and reads them with say_terms",
     ),
     (
         "crates/web/src/profession/cli.rs",
