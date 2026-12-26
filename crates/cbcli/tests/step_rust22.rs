@@ -92,15 +92,18 @@ fn data_path(home: &common::Home, rel: &str) -> String {
     home.data.join(rel).display().to_string()
 }
 
-// Incomplete rows never execute a solution. Supply the file checked during
-// runner discovery. It has no execute permission, so a child cannot use it.
+// Incomplete rows never execute a solution. Runner discovery requires
+// execute permission. The marker has no executable format.
 fn validation_home(setup: &Setup) -> common::Home {
+    use std::os::unix::fs::PermissionsExt;
+
     let mut home = prepare_setup(setup);
     let checkout = home._dir.path().join("validator");
     let interpreter = checkout.join(".venv/bin/python");
     std::fs::create_dir_all(interpreter.parent().unwrap()).unwrap();
-    std::fs::write(interpreter, "discovery only").unwrap();
-    home.oracle_inputs.push(checkout.join(".venv/bin/python"));
+    std::fs::write(&interpreter, "discovery only").unwrap();
+    std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+    home.oracle_inputs.push(interpreter);
     common::with_env(
         &mut home,
         "CAREERBREW_NATIVE_REPO",
