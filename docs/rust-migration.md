@@ -14600,7 +14600,6 @@ So the Python half of that case stays live in `argparse_parity`, and the native 
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
 
-
 ## A watcher turn keeps marked events in a home with no work (#1835)
 
 A home with no tasks, goals, projects or results handed each turn with a kept feed or evidence file to Python.
@@ -14613,4 +14612,17 @@ A marked event is saved as evidence, and one of today also joins today's results
 - Success: files and events equal Python's in 3 synthetic homes.
 - Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Record the parity suite (#2247)
+
+`parity` compares with recorded Python and console answers, so its replay starts no Python command.
+The recorder still holds the console script to the same answer as Python.
+`parity_live` holds the two cases that need the running Python: two writers at once, and Python's own key guard.
+They are deleted with #304.
+The backup homes use an archive that the Rust writer makes, and the plugin homes add the plugin with the native binary.
+The sealed plugin lock names the source folder, so the plugin is added from a copy in the test home, whose path has one length.
+The key scan and the weekly confirmation now run the native `data encrypt` and `drill answer`.
+The web token is random, so its file is compared with the answer by name only.
+Native must also leave the stored token as it was.
+For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.
 
