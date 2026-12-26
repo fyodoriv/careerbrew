@@ -197,6 +197,8 @@ pub(super) struct Refresh {
     sent: Vec<String>,
     runs: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
+    /// Held from snapshot planning until the cycle finishes.
+    _changes_lock: Option<std::fs::File>,
     snapshot: Option<String>,
     /// The `changes` pivots: a note per company, a re-plan for a changed
     /// plugin or ladder.
@@ -948,15 +950,14 @@ fn plan_as(
             runs.push(name);
         }
     }
-    let (snapshot, pivots) = if runs.contains(&"changes") {
+    let (snapshot, pivots, changes_lock) = if runs.contains(&"changes") {
         let checked = crate::steps::rust25::snapshot_check(ctx, vault)?;
-        // `changes.check` pivots only after it wrote a different snapshot.
         let snapshot =
             (checked.old.as_deref() != Some(checked.text.as_str())).then_some(checked.text);
         let pivots = checked.pivots.filter(|_| snapshot.is_some());
-        (snapshot, pivots)
+        (snapshot, pivots, Some(checked.lock))
     } else {
-        (None, None)
+        (None, None, None)
     };
     let meetings = if runs.contains(&"calendar") {
         meetings(ctx, store, day)?
@@ -1057,6 +1058,7 @@ fn plan_as(
         sent,
         runs,
         cursors,
+        _changes_lock: changes_lock,
         snapshot,
         pivots,
         added,

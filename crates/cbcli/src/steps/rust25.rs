@@ -4373,8 +4373,8 @@ impl Prepared {
         }
     }
 
-    /// Python's writes: the snapshot, each pivot's mark, then one batch of
-    /// event rows.
+    /// Save each pivot before advancing the snapshot, so a failed write
+    /// leaves the change available for the next check.
     fn write(
         &self,
         ctx: &Ctx,
@@ -4386,10 +4386,10 @@ impl Prepared {
 
         let store = vault.store();
         let stale = ctx.root.join("prep/stale.json");
+        let snapshot_path = ctx.root.join("changes/snapshot.json");
         let at = &self.at;
         let mut marks = self.marks.clone();
         let mut rows = Vec::new();
-        store.write_text(&ctx.root.join("changes/snapshot.json"), snapshot)?;
         for Found {
             kind,
             id,
@@ -4400,7 +4400,14 @@ impl Prepared {
         {
             if replans(kind) {
                 if let Some(replan) = self.ladder.as_ref().and_then(|p| p.replan.as_ref()) {
-                    replan_once(ctx, &store, replan).map_err(Stop::Model)?;
+                    if let Err(class) = replan_once(ctx, &store, replan) {
+                        // A rejected model reply still records a ladder-only
+                        // or plugin-only snapshot, as Python does.
+                        if class.is_some() && !self.found.iter().any(|pivot| rebuilds(pivot.kind)) {
+                            store.write_text(&snapshot_path, snapshot)?;
+                        }
+                        return Err(Stop::Model(class));
+                    }
                 }
             }
             // Rebuild even if this change has no company name to mark.
@@ -4424,6 +4431,7 @@ impl Prepared {
                 &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
             ));
         }
+        store.write_text(&snapshot_path, snapshot)?;
         store.append_jsonl(&ctx.root.join("changes/events.jsonl"), &rows)?;
         emit_counts(ctx, "changes.pivot", &[("items", rows.len())]);
         Ok(())
@@ -4838,6 +4846,13 @@ fn change_snapshot(
     ])
 }
 
+/// The changes directory inode keeps the same lock across snapshot replacement.
+/// The explicit command and the watcher both hold it while they read and save
+/// the snapshot and prep marks.
+fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&root.join("changes/snapshot.json"))
+}
+
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     let plugins = careerbrew_setup::redaction::installed()?;
     let Some(ladders) = ladder_hashes(files, &plugins) else {
@@ -4847,6 +4862,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     };
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
+    let _lock = lock_changes(&files.root).ok()?;
     let targets = if args.flag("fetch") {
         pages_to_fetch(files, &companies)?
     } else {
@@ -4855,14 +4871,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let folder = files.root.join("changes");
     let path = folder.join("snapshot.json");
     let store = files.vault.store();
-    let old_text = store.read_text(&path, None, false).ok()?;
-    let prev = match &old_text {
-        None => Canon::Null,
-        Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
-    };
-    if prev != Canon::Null && !plain_map(&prev) {
-        return None;
-    }
     let say_stop = |message: &str| {
         Some(Outcome {
             stdout: String::new(),
@@ -4877,6 +4885,14 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
             return say_stop(&super::unusable_proxy(&setting, "changes --fetch"));
         }
         Some(_) => return None,
+    }
+    let old_text = store.read_text(&path, None, false).ok()?;
+    let prev = match &old_text {
+        None => Canon::Null,
+        Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
+    };
+    if prev != Canon::Null && !plain_map(&prev) {
+        return None;
     }
     // Last, so every check of the saved files comes before the fetches.
     let prepared = if targets.is_empty() {
@@ -4930,6 +4946,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
 /// the text to store (written only when they differ), and the pivots of the
 /// changes.
 pub(crate) struct Checked {
+    pub(crate) lock: std::fs::File,
     pub(crate) old: Option<String>,
     pub(crate) text: String,
     pub(crate) pivots: Option<Prepared>,
@@ -4951,6 +4968,7 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
+    let lock = lock_changes(root).ok()?;
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
     let old_text = store.read_text(&path, None, false).ok()?;
@@ -4980,6 +4998,7 @@ pub(crate) fn snapshot_check(
         Some(pivots)
     };
     Some(Checked {
+        lock,
         old: old_text,
         text,
         pivots,

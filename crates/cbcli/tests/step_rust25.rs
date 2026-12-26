@@ -2616,7 +2616,7 @@ fn changes_page_pivots_match_python() {
     ] {
         let home = pivot_home(files);
         assert_same(&home, &["changes", "--fetch"], true, "page pivots");
-        check_pivot_writes(home, &["changes/snapshot.json", "prep/stale.json"], 0);
+        check_pivot_writes(home, &["prep/stale.json", "changes/snapshot.json"], 0);
     }
 }
 
@@ -2733,10 +2733,10 @@ fn changes_rebuilds_strategy_for_each_removed_page() {
     check_pivot_writes(
         home,
         &[
-            "changes/snapshot.json",
             "jobs/strategy.json",
             "prep/stale.json",
             "jobs/strategy.json",
+            "changes/snapshot.json",
         ],
         2,
     );

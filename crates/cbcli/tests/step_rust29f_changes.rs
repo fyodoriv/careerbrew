@@ -188,7 +188,7 @@ fn overlapping_watch_and_fetch_keep_the_snapshot_and_both_marks() {
         snapshot["pages"] = json!({source.1: "old"});
     });
 
-    let lock = fs::File::open(&h.data).unwrap();
+    let lock = fs::File::open(h.data.join("changes")).unwrap();
     lock.lock().unwrap();
     let launch = |args: &[&str]| {
         let mut command = Command::new(BIN);

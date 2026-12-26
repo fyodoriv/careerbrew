@@ -14132,6 +14132,8 @@ An update of careerbrew can change the shipped company data.
 The next `careerbrew start` or quiet watcher cycle then notes each change itself: the change events, one result row for each change, a new day log and the pop-up.
 A native company pivot rebuilds the job strategy when evaluation reports exist.
 A changed or added company marks its interview prep stale on the check date (#2430).
+The watcher and explicit check share a lock from snapshot read through save.
+They save the strategy and prep marks before advancing the snapshot, so the next check can retry a failed mark.
 A changed ladder or plugin set needs a re-plan, and the refresh runs it too, as `changes` does.
 It re-assesses the promotion case, writes `out/promo-*.md` and its coverage row, builds the plan and adds one result row for each change.
 A changed plugin set is served only when every installed plugin is terms-only; a removed plugin is the tested case.
