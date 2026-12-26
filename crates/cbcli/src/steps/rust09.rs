@@ -1015,6 +1015,7 @@ mod priority {
     }
 
     fn write(ctx: &Ctx, settings: &Settings, list: Option<&[String]>) -> Option<()> {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &settings.vault.store())?;
         let value = list.map(|items| Canon::List(items.iter().cloned().map(Canon::Str).collect()));
         edit_setting(
             &ctx.root,

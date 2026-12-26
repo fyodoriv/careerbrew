@@ -11,6 +11,14 @@ pub fn settings_path(root: &Path) -> PathBuf {
     root.join("settings.yaml")
 }
 
+/// Read the raw settings without creating a lock or key before a rewrite.
+pub fn rewrite_preflight(root: &Path, store: &Store) -> Option<()> {
+    let text = store
+        .read_text(&settings_path(root), Some(""), false)
+        .ok()??;
+    crate::json_yaml::settings_text_readable(&text).then_some(())
+}
+
 fn empty_map() -> Canon {
     Canon::Map(Vec::new())
 }

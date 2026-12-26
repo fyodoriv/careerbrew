@@ -8,6 +8,8 @@ use common::*;
 
 const NOW: &str = "2026-12-03T09:00:00+00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
+/// Serialize the two web tests that change this test binary's environment.
+static WEB_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const SETTINGS: [&[&str]; 4] = [
     &["config", "set", "serve_port", "8801"],
     &["time", "baseline", "pm_update", "12"],
@@ -101,6 +103,29 @@ fn settings_tab_placement_matches_the_python_reader() {
 const CARD: &str = r#"{"sample":{"card_id":1,"state":2,"step":null,"stability":2.3,"difficulty":2.1,"last_review":"2026-11-30T10:00:00+00:00","due":"2026-12-01T10:00:59+00:00"}}"#;
 
 #[test]
+fn web_config_hands_over_unreadable_settings_before_locking() {
+    let _env = WEB_ENV.lock().unwrap();
+    let home = prepare_setup(&Setup {
+        id: "web-settings-control",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    std::env::set_var("HOME", &home.home);
+    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+    let ctx = Context::from_env().unwrap();
+    let body = serde_json::json!({"key":"serve_port","value":"8801"});
+    let text = "timezone: Etc/UTC # \x07\n";
+    save(&home, "settings.yaml", text);
+    assert!(careerbrew_web::views::config_post(&ctx, &body).is_none());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
+        text
+    );
+    assert!(!home.data.join(".settings.yaml.lock").exists());
+}
+
+#[test]
 fn learn_status_hands_over_a_card_state_with_second_sixty() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -122,6 +147,7 @@ fn learn_status_hands_over_a_card_state_with_second_sixty() {
 
 #[test]
 fn web_card_review_hands_over_a_card_state_with_second_sixty() {
+    let _env = WEB_ENV.lock().unwrap();
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "web-second-sixty",

@@ -3449,7 +3449,7 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         format!("baseline {action}: {minutes} min (measured)\n")
     };
-    super::rust05::settings_rewrite_preflight(&ctx.root, &store)?;
+    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
     let before = editable_settings(&ctx.root, &store)?;
     edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
     emit(ctx, "config.set", &[("status", "ok")]);
@@ -7258,6 +7258,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<StartQuestion> {
         return Some(StartQuestion::Skip { missing });
     }
     // A yes writes these: each must be readable before the start begins.
+    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
     editable_settings(&ctx.root, &store)?;
     json_map(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
@@ -7559,6 +7560,7 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     }
     let vault = vault_context()?;
     let store = vault.store();
+    careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)?;
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");

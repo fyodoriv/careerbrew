@@ -18,7 +18,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::fmt;
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust2::scanner::{Marker, TScalarStyle};
+use yaml_rust2::scanner::{Marker, Scanner, TScalarStyle, Token, TokenType};
 use yaml_rust2::yaml::{Hash, Yaml};
 use yaml_rust2::YamlEmitter;
 
@@ -843,13 +843,50 @@ pub fn plain_document(text: &str, value: &Canon) -> bool {
         && settings_for_edit_with_decimals(text).is_ok_and(|strict| strict == *value)
 }
 
-/// The Python store accepts a trailing tab on a content line but rejects a
-/// whitespace-only line containing a tab or a raw control character.
+/// Reject raw control characters and an unindented tab-only line outside a
+/// quoted scalar. A tab after content or within an indented scalar can be YAML.
 pub fn settings_text_readable(text: &str) -> bool {
-    !text.chars().any(|c| c != '\t' && unreadable(c))
-        && !text
-            .lines()
-            .any(|line| line.contains('\t') && line.trim_matches([' ', '\t']).is_empty())
+    if text.chars().any(|c| c != '\t' && unreadable(c)) {
+        return false;
+    }
+    let mut tab_lines: Vec<_> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with('\t') && line.trim_matches([' ', '\t']).is_empty())
+        .map(|(line, _)| line + 1)
+        .collect();
+    if tab_lines.is_empty() {
+        return true;
+    }
+    for Token(mark, kind) in Scanner::new(text.chars()) {
+        if matches!(
+            kind,
+            TokenType::Scalar(TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted, _)
+        ) {
+            if let Some(end) = quoted_end_line(text, mark) {
+                tab_lines.retain(|&line| line <= mark.line() || line > end);
+            }
+        }
+    }
+    tab_lines.is_empty()
+}
+
+fn quoted_end_line(text: &str, start: Marker) -> Option<usize> {
+    let mut chars = text.chars().skip(start.index()).peekable();
+    let quote = chars.next()?;
+    let mut line = start.line();
+    while let Some(c) = chars.next() {
+        if quote == '"' && c == '\\' {
+            line += usize::from(chars.next() == Some('\n'));
+        } else if c == quote {
+            if quote == '"' || chars.next_if_eq(&quote).is_none() {
+                return Some(line);
+            }
+        } else if c == '\n' {
+            line += 1;
+        }
+    }
+    None
 }
 
 /// Restrict edits to values that round-trip through PyYAML. Inspect the

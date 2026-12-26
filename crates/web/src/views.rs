@@ -205,6 +205,7 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
     }
     // Plan once before the lock, so a refusal writes nothing; then again under it.
     let plan = || -> Option<(String, J)> {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())?;
         let Plan::Write(written) = set_plan(&stored_settings(ctx)?, key, raw)? else {
             return None;
         };

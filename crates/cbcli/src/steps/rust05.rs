@@ -25,6 +25,7 @@ use careerbrew_policy::vectors::Out;
 use careerbrew_policy::Rules;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
+use careerbrew_vault::settings::rewrite_preflight;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::consent::Failed;
@@ -155,14 +156,6 @@ fn row(fields: &[(&str, &str)], tail: &[(&str, &str)]) -> String {
 }
 
 // ---------- config unset ----------
-
-/// Check the file before a command takes a settings lock or writes a record.
-pub(super) fn settings_rewrite_preflight(root: &Path, store: &Store) -> Option<()> {
-    let text = store
-        .read_text(&root.join("settings.yaml"), Some(""), false)
-        .ok()??;
-    careerbrew_vault::json_yaml::settings_text_readable(&text).then_some(())
-}
 
 /// Read a settings mapping without creating a missing key. Python drops
 /// comments and rewrites scalar styles when it saves the new mapping.
@@ -307,6 +300,7 @@ pub(super) fn save_answer(
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
+    rewrite_preflight(&ctx.root, store)?;
     let saved = if key == CONSENT {
         save_answer(&ctx.root, store, None, None, false, || {})?
     } else {
@@ -613,7 +607,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
-    settings_rewrite_preflight(&ctx.root, store)?;
+    rewrite_preflight(&ctx.root, store)?;
     // The rankings came from Python: keep a file with a second mark there.
     if key.starts_with("jobs_") {
         let text = store
@@ -649,6 +643,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    rewrite_preflight(&ctx.root, store)?;
     let no = Some(Canon::Str("no".into()));
     let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     if let Err(failed) = save_answer(&ctx.root, store, None, no, false, after)? {
