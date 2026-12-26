@@ -8,6 +8,30 @@ use common::{observe, strict, Setup, Side};
 use oracle::{answer, prepare_setup, result, start};
 
 #[test]
+fn work_project_show_matches_python() {
+    strict("2026-11-30T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "map-2088-project-show",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/projects.yaml", "projects:\n  alpha: {sources: [], tasks: [t1, t2]}\n"),
+            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Synthetic open task, status: open}\n- {id: t2, title: Synthetic done task, status: done}\n"),
+        ],
+    });
+    let args = &["work", "project", "show", "alpha"];
+    let want = answer("project-show-next", start(&home, args), || {
+        result(&observe(&home, args, &Side::Python))
+    });
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(0), "{native:?}");
+    assert!(native.stdout.lines().any(|line| line.trim() == "next: t1"));
+    assert!(!native.stdout.contains("next: t2"));
+    assert_eq!(result(&native), want);
+}
+
+#[test]
 fn an_inbox_cut_counts_the_hidden_items_and_names_the_total() {
     strict("2026-11-30T09:00:00");
     let mut tasks = String::from("tasks:\n");
