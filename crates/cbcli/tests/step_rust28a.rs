@@ -1631,21 +1631,41 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     }
 }
 
-/// A Python server as an older version started and saved it: a stand-in that
-/// runs under the name `careerbrew serve`, answers the token on `port`, and
-/// its `day/web.json`.
+/// The `careerbrew` package of the stand-in: it answers every request on
+/// `--port`, as a running Python server answers a ping.
+const STAND_IN: &str = r#"import http.server, socketserver, sys, threading
+
+class Answer(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "11")
+        self.end_headers()
+        self.wfile.write(b'{"ok":true}')
+
+    def log_message(self, *args):
+        pass
+
+socketserver.TCPServer.allow_reuse_address = True
+server = socketserver.ThreadingTCPServer(("127.0.0.1", int(sys.argv[-1])), Answer)
+threading.Timer(60, server.shutdown).start()
+server.serve_forever()
+"#;
+
+/// A Python server as an older version started and saved it, with the command
+/// line Python uses (`python -m careerbrew serve --port N`), and its
+/// `day/web.json`.
 fn older_python_server(h: &Home, port: u16) -> Child {
-    let named = h._dir.path().join("careerbrew");
-    if !named.exists() {
-        std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &named).unwrap();
-    }
-    let mut cmd = Command::new(named);
-    cmd.args(["serve", "--exact", "server::run_child"]);
+    let root = h._dir.path().join("python-stand-in");
+    std::fs::create_dir_all(root.join("careerbrew")).unwrap();
+    std::fs::write(root.join("careerbrew/__main__.py"), STAND_IN).unwrap();
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
     base(&mut cmd, h);
-    cmd.env("STEP_CHILD", port.to_string())
+    cmd.current_dir(&root)
+        .env("PYTHONPATH", &root)
         .stdout(std::process::Stdio::null());
     let child = Child(cmd.spawn().unwrap());
-    for _ in 0..100 {
+    for _ in 0..200 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
             break;
         }
@@ -2398,4 +2418,59 @@ fn an_older_build_keeps_the_server_of_a_newer_one() {
     assert_ne!(newer, first);
     assert_eq!(open(&older), newer);
     assert_eq!(open(Path::new(BIN)), newer);
+}
+
+/// A log that cannot be opened is found before the older server stops.
+#[test]
+fn open_keeps_an_older_server_when_the_log_cannot_be_opened() {
+    let port = free_port();
+    let h = upgrade_home("rust28a-no-log", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    let state = save_server(&h, old.0.id(), port, "");
+    std::fs::create_dir_all(h.data.join("logs/web.log")).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("the old web server keeps running"),
+        "{}",
+        out.stdout
+    );
+    assert!(old.0.try_wait().unwrap().is_none(), "the old server ended");
+    let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert_eq!(saved, state);
+}
+
+/// The trial passes and the real start fails: one line says so and names the
+/// command that starts the server.
+#[test]
+fn open_says_how_to_start_when_the_new_server_fails_after_the_old_stopped() {
+    let port = free_port();
+    let mut h = upgrade_home("rust28a-second-fails", port);
+    let browser = fake_browser(&h.home);
+    let mut old = running_server(&h, port);
+    save_server(&h, old.0.id(), port, "");
+    server::named_front_here(&mut h);
+    let front = h._dir.path().join("front-once");
+    let started = h._dir.path().join("front-started");
+    std::fs::write(
+        &front,
+        format!(
+            "#!/bin/sh\n[ -e '{}' ] && exit 3\n: > '{}'\nunset CAREERBREW_WEB_BIN CAREERBREW_NATIVE\nexec '{BIN}' serve --port \"$3\"\n",
+            started.display(),
+            started.display()
+        ),
+    )
+    .unwrap();
+    let done = Command::new("/bin/chmod").arg("+x").arg(&front).status();
+    assert!(done.unwrap().success());
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/usr/bin/false");
+    let out = run(&h, &browser, &["open"], true);
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    let line = "the old web server stopped and the new one did not start";
+    assert!(out.stdout.contains(line), "{}", out.stdout);
+    assert!(out.stdout.contains("careerbrew open"), "{}", out.stdout);
+    assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert!(out.links.is_empty());
 }

@@ -506,7 +506,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         let tok = stored.as_deref()?;
         let port16 = u16::try_from(port).ok()?;
         let holders = listening_pids(port16);
-        if holders.iter().any(|pid| *pid != spid && !runs_serve(*pid))
+        // Only this user's careerbrew servers can be cleared off the port.
+        let mine = user_listeners(port16);
+        if holders
+            .iter()
+            .any(|pid| *pid != spid && !(mine.contains(pid) && runs_serve(*pid)))
             || (port16 != sport && holders.is_empty() && server::bind(port16).is_err())
         {
             *failed = Some(format!(
@@ -518,6 +522,19 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
             *failed = Some(format!(
                 "the new web server does not start, so the old one keeps running (see {})",
                 ctx.root.join("logs/web.log").display()
+            ));
+            return None;
+        }
+        let logs = ctx.root.join("logs");
+        let log = std::fs::create_dir_all(&logs).and_then(|()| {
+            OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(logs.join("web.log"))
+        });
+        if log.is_err() {
+            *failed = Some(format!(
+                "logs/web.log cannot be opened, so the old web server keeps running on port {sport} (fix: make it a writable file)"
             ));
             return None;
         }
@@ -539,6 +556,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
         let port16 = u16::try_from(port).ok()?;
+        // With the older server gone, each failure says so and how to start.
+        let gone = other.then(|| {
+            format!("the old web server stopped and the new one did not start on port {port16}; start it with: careerbrew open (see logs/web.log)")
+        });
+        failed.clone_from(&gone);
         // Every refusal that can be known comes before a stop or a write.
         let command = background_serve_command(ctx, port16)?;
         // The port setting changed: stop the old server too.
@@ -551,11 +573,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i6
         }
         let tracked = if sport == port16 { spid } else { 0 };
         if let Err(why) = clear_port(ctx, port16, tracked) {
-            *failed = Some(why);
+            *failed = Some(gone.unwrap_or(why));
             return None;
         }
         // From the token write onward a retry can repeat a side effect.
-        *failed = Some(startup_message(i64::from(port16)));
+        *failed = Some(gone.unwrap_or_else(|| startup_message(i64::from(port16))));
         let tok = match stored {
             Some(tok) => tok,
             None => write_token(&vault, &ctx.root, "first")?,
