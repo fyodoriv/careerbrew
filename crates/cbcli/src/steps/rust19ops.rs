@@ -1310,7 +1310,9 @@ mod tests {
         use std::os::unix::fs::{symlink, PermissionsExt};
         // The committed lock is Python's own output, so a checkout with
         // exactly its features must write the same bytes.
-        let committed = include_str!("../../../../config/career-ops-features.txt");
+        // Read when run: an embedded file would be a build input.
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+        let committed = std::fs::read_to_string(shipped.join("career-ops-features.txt")).unwrap();
         let checkout = tempfile::tempdir().unwrap();
         let modes = checkout.path().join("modes");
         std::fs::create_dir_all(&modes).unwrap();
