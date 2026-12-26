@@ -49,7 +49,10 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.feed.pull" | "work.review-ask") {
+    if name == "work.feed.pull" && ctx.plugin_installation_incomplete()? {
+        return Some(Ctx::missing_plugin_files());
+    }
+    if name == "work.review-ask" {
         if let Some(stop) = ctx.incomplete_plugin_stop() {
             return Some(stop);
         }
