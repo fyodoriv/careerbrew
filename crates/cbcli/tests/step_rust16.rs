@@ -4360,7 +4360,7 @@ fn a_study_goal_does_not_need_a_task_file() {
 }
 
 #[test]
-fn an_unsupported_goal_hands_over_before_saving_a_plan() {
+fn a_goal_without_an_id_is_planned() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "study-missing-id",
@@ -4374,8 +4374,13 @@ fn an_unsupported_goal_hands_over_before_saving_a_plan() {
             ),
         ],
     });
-    for command in ["plan", "next"] {
-        native_refuses(&home, &["day", command], "goal without an id");
+    // Python prints and saves the same for both.
+    for (command, said) in [("plan", "goal:lesson"), ("next", "Study now")] {
+        restore(&home);
+        let got = observe(&home, &["day", command], &Side::Native);
+        assert_eq!(got.code, Some(0), "{command}: {}", got.stdout);
+        assert!(got.stdout.contains(said), "{command}: {}", got.stdout);
+        assert!(home.data.join("day/plan-2026-11-20.json").exists());
     }
 }
 

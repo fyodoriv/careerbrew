@@ -282,6 +282,13 @@ fn question() -> Value {
         "country": "CA", "place": "remote", "meanings": [ASK], "fresh": true})
 }
 
+/// The same question as `check()` in Python: it may answer from the cache.
+fn cached_question() -> Value {
+    let mut question = question();
+    question.as_object_mut().unwrap().remove("fresh");
+    question
+}
+
 fn verdict(report: &Value) -> &Value {
     &report["result"]["verdicts"][0]
 }
@@ -728,6 +735,11 @@ fn ask_first_jobs() {
     let report = home.check();
     // A company that is open already is not counted twice.
     assert_eq!(companies(&report, "ask-first"), ["Sample One"]);
+    let (code, asked) = home.cli(&["jobs", "profession", "label", "--rule", "ask-first"]);
+    assert!(
+        code == 0 && asked.contains("residing in the US"),
+        "{code} {asked}"
+    );
     let id = report["id"].as_str().unwrap();
     let marks = |rule: &str, letter: &str, report: &Value| {
         let rows = report["samples"][rule].as_array().unwrap();
@@ -837,16 +849,23 @@ fn sources_that_fail() {
     let down = json!([{"name": "Down", "provider": "ashby", "read": 0, "error": "503"}]);
     let home = Home::new();
     home.reply(down.clone(), Vec::new());
-    let refused = home.refused(&question());
+    let refused = home.refused(&cached_question());
     assert!(refused.contains("no job source could be read"), "{refused}");
     assert_eq!(home.view()["report"], Value::Null, "nothing is saved");
+    // The failed read is not cached: the retry reads the sources again.
     home.postings(usual());
-    let report = home.label_all(&home.check());
+    let page = home.post(&cached_question());
+    let report = home.saved(text_of(&page["report"]["id"]));
+    let report = home.label_all(&report);
     assert_eq!(verdict(&report)["openings"]["found"], 2);
     home.reply(down, Vec::new());
     home.refused(&question());
     let kept = home.saved(text_of(&report["id"]));
     assert_eq!(kept["samples"], report["samples"]);
+    home.postings(usual());
+    let page = home.post(&cached_question());
+    let again = home.saved(text_of(&page["report"]["id"]));
+    assert_eq!(verdict(&again)["openings"]["found"], 2);
 
     // Labels outlive a check that misses their rows; a cleared one stays so.
     let home = Home::new();
