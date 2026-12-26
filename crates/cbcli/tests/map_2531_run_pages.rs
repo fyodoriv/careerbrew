@@ -78,6 +78,16 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let measured = summary["done"][0]["label"].as_str().unwrap();
     assert!(measured.starts_with("Measured "), "{summary}");
     assert!(summary["counts"]["pivot"].as_i64() >= Some(1), "{summary}");
+    let mut keys: Vec<&String> = pivot.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["command", "id", "label", "why"], "{pivot}");
+    assert_eq!(summary["run"], "review");
+    assert_eq!(summary["status"], "blocked");
+    assert_eq!(summary["personal"], true);
+    let id = summary["id"].as_str().unwrap();
+    let page = home.read(&format!("out/reports/{id}.html"));
+    assert_eq!(home.read("out/reports/latest.html"), page);
+    loads_nothing(&page);
     let next = summary["next"].as_array().unwrap();
     assert!(
         next.iter().any(|x| x["label"]
@@ -173,6 +183,9 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
         let summary = lines[1].split("; ").next().unwrap();
         assert!(summary.starts_with(&format!("{run}: ")), "{out}");
         assert!(summary.contains(headline), "{out}");
+        let saved = home.json(NOW, &["report", "latest", "--run", run, "--json"]);
+        let status = saved["status"].as_str().unwrap();
+        assert!(summary.starts_with(&format!("{run}: {status}: ")), "{out}");
 
         home.ok(NOW, &["config", "set", "run_pages", "false"]);
         let (_, out, err) = home.run(NOW, args);
@@ -206,6 +219,27 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
     }
     let outside = "/api/reports/..%2F..%2Fsettings.yaml";
     assert_eq!(ask(outside, "synthetic-token"), 404);
+
+    let id = home.json(NOW, &["report", "latest", "--json"])["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let log = home.data.join("logs/events.jsonl");
+    let _ = std::fs::remove_file(&log);
+    // Only this test of the file answers in this process.
+    std::env::set_var("CAREERBREW_EVENTS", "on");
+    for path in ["/api/reports".to_owned(), format!("/api/reports/{id}")] {
+        assert_eq!(ask(&path, "synthetic-token"), 200, "{path}");
+    }
+    let rows = std::fs::read_to_string(&log).unwrap();
+    let routes: Vec<String> = rows
+        .lines()
+        .map(|row| serde_json::from_str::<Value>(row).unwrap())
+        .filter(|row| row["event"] == "web.api")
+        .map(|row| row["route"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(routes, ["reports", "reports.page"], "{rows}");
+    assert!(!rows.contains(&id), "{rows}");
 }
 
 #[test]
@@ -779,4 +813,132 @@ fn checkup_sh_hides_the_text_of_a_program_that_cannot_make_the_line() {
         "{page}"
     );
     assert!(!page.contains("odd-output"), "{page}");
+}
+
+/// The page runs no script and asks the network for nothing.
+fn loads_nothing(page: &str) {
+    for external in [
+        "<script", "<link", " src=", "url(", "@import", "http://", "https://",
+    ] {
+        assert!(!page.contains(external), "the page holds {external}");
+    }
+}
+
+/// Task titles are on the page only: not in the summary, the printed report
+/// or the events.
+#[test]
+fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
+    const CANARY: &str = "synthetic-canary-2531";
+    let home = initialised();
+    let title = format!("Ship the {CANARY} export");
+    let add = [
+        "work",
+        "task",
+        &title,
+        "--impact",
+        "4",
+        "--urgency",
+        "4",
+        "--hours",
+        "1",
+        "--due",
+        "2026-10-10",
+    ];
+    let (code, said) = home.tty(NOW, &[], &add);
+    assert_eq!(code, 0, "{said}");
+    let start = ["--no-watch", "--no-web", "--no-refresh"];
+    let (code, out, err) = home.run_with(NOW, &[("CAREERBREW_EVENTS", "on")], &start);
+    assert_eq!(code, 0, "{out}{err}");
+    let line = out.trim().lines().last().unwrap();
+    assert!(line.starts_with("start: blocked: "), "{out}");
+
+    let printed = home.ok(NOW, &["report", "latest", "--run", "start", "--json"]);
+    assert!(!printed.contains(CANARY), "{printed}");
+    let summary: Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(summary["blockers"][0]["label"], "Task t001 is overdue");
+    assert_eq!(
+        summary["blockers"][0]["command"],
+        "careerbrew work done t001 <hours>"
+    );
+    let text = home.ok(NOW, &["report", "latest", "--run", "start"]);
+    assert!(text.contains("Task t001 is overdue"), "{text}");
+    assert!(!text.contains(CANARY), "{text}");
+    let id = summary["id"].as_str().unwrap();
+    let page = home.read(&format!("out/reports/{id}.html"));
+    assert!(page.contains(CANARY), "the title is not on the page");
+    loads_nothing(&page);
+
+    let rows = home.read("logs/events.jsonl");
+    assert!(!rows.contains(CANARY), "{rows}");
+    let write = rows
+        .lines()
+        .map(|row| serde_json::from_str::<Value>(row).unwrap())
+        .find(|row| row["event"] == "report.write")
+        .unwrap_or_else(|| panic!("no report.write: {rows}"));
+    assert_eq!(write["command"], "start");
+    assert_eq!(write["status"], "blocked");
+    assert!(write["blockers"].as_i64() >= Some(1), "{write}");
+}
+
+#[test]
+fn a_day_plan_from_a_calendar_shows_titles_on_the_page_only() {
+    const CANARY: &str = "synthetic-canary-2531";
+    let home = initialised();
+    let calendar = repo().join("tests/fixtures/calendar/work.ics");
+    home.write(
+        "day/calendars.yaml",
+        &format!(
+            "calendars: [{{kind: ics, path: '{}'}}]\n",
+            calendar.display()
+        ),
+    );
+    let title = format!("Write the {CANARY} design doc");
+    let add = [
+        "work",
+        "task",
+        &title,
+        "--impact",
+        "3",
+        "--urgency",
+        "3",
+        "--hours",
+        "1",
+    ];
+    let (code, said) = home.tty(NOW, &[], &add);
+    assert_eq!(code, 0, "{said}");
+    home.ok(NOW, &["day", "plan"]);
+
+    let printed = home.ok(NOW, &["report", "latest", "--run", "day-plan", "--json"]);
+    assert!(!printed.contains(CANARY), "{printed}");
+    let summary: Value = serde_json::from_str(&printed).unwrap();
+    let done = summary["done"].as_array().unwrap();
+    assert_eq!(done[0]["label"], "Planned 2026-10-19");
+    let evidence = done[0]["evidence"].as_str().unwrap();
+    assert!(evidence.contains("meeting(s)"), "{evidence}");
+    assert!(!evidence.starts_with("0 meeting"), "{evidence}");
+    assert!(done.iter().any(|row| row["id"] == "t001"), "{summary}");
+    assert_eq!(summary["next"][0]["command"], "careerbrew day next");
+    let id = summary["id"].as_str().unwrap();
+    assert!(home
+        .read(&format!("out/reports/{id}.html"))
+        .contains(CANARY));
+}
+
+/// #2579: the line itself, a yes with no time, and the event log.
+#[test]
+fn the_checkup_line_stamps_no_consent_and_adds_no_event() {
+    let fresh = initialised();
+    assert_eq!(
+        brief(&fresh, None),
+        "telemetry: off (not answered yet; turn on: careerbrew telemetry on); answer: unset; pending: 0 event(s); last send: never\n"
+    );
+    let row = "{\"event\":\"synthetic.row\"}\n";
+    let home = Home::new(&[
+        ("settings.yaml", "telemetry_consent: 'yes'\n"),
+        ("logs/events.jsonl", row),
+    ]);
+    let said = brief(&home, None);
+    assert!(said.contains("answer: yes; pending: 0 event(s)"), "{said}");
+    assert!(!home.data.join("telemetry.json").exists());
+    assert_eq!(home.read("logs/events.jsonl"), row);
 }

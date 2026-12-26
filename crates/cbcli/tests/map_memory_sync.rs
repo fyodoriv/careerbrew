@@ -721,6 +721,8 @@ fn collect_on_a_terminal_writes_the_notes_and_the_report_counts_them() {
     let (code, out) = fx.home.tty(NOW, &[], &["work", "collect"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(notes(&fx.mem).len(), 4, "{}", fx.text());
+    // The notes are on the page, not in what the run printed.
+    assert!(!out.contains("project memory"), "{out}");
     let report = fx.run(&["report", "latest"]);
     assert!(
         report.contains("Updated project memory files: 4 note(s) written to 1 project(s)"),
