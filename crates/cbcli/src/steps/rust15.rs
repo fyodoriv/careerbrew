@@ -2792,13 +2792,12 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
-    // An item without its prefix gets Python's message from `status::update`.
-    let prefixed = |item: &str| item.starts_with("checkout:") || item.starts_with("pr:");
-    if !handled
+    // Python's `$` accepts one final line break, which the update does not.
+    if handled
         .iter()
-        .all(|item| !prefixed(item) || handled_ok(item))
+        .any(|item| item.strip_suffix('\n').is_some_and(handled_ok))
     {
-        return blame("--handled value holds a space");
+        return blame("--handled value ends");
     }
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
