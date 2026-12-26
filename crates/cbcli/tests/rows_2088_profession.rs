@@ -1033,7 +1033,7 @@ fn the_web_page() {
     // The page's tables, row by row, are the run page's.
     let (code, out) = home.cli(&["jobs", "profession", "show"]);
     assert_eq!(code, 0, "{out}");
-    let file = home.path("data/out/reports/profession-switch-2026-12-21.json");
+    let file = home.path("data/out/reports/latest.json");
     let run: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
     let rows = |tables: &Value| -> Vec<(String, Value)> {
         let tables = tables.as_array().unwrap().iter();
