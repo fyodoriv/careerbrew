@@ -10,7 +10,7 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
-use common::{native_checkout, strict, with_env, Home, Setup, Side};
+use common::{native_checkout, strict, with_env, Home, Setup};
 use oracle::{compare_live, prepare_setup};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -183,23 +183,30 @@ fn a_local_file_that_gives_no_calendar_is_like_python() {
 
 const START: &[&str] = &["start", "--no-watch", "--no-web"];
 
+/// A home in daily use, so `start` itself is native: only the calendar varies.
 #[test]
 fn a_start_with_an_unreadable_calendar_is_like_python() {
     strict(NOW);
     for (name, path, content) in local_cases() {
         let calendars = format!("calendars:\n- {{kind: ics, path: '{path}'}}\n");
-        let mut h = home(format!("calendar-start-{name}"), calendars, &[&["init"]]);
-        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-        with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+        let files: Vec<(&'static str, &'static str)> = vec![
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Alpha task\n  status: open\n  source: user\n",
+            ),
+            ("day/calendars.yaml", calendars.leak()),
+        ];
+        let setup = Setup {
+            id: format!("calendar-start-{name}").leak(),
+            cli: &[&["init"]],
+            files: files.leak(),
+        };
+        let mut h = refresh::home(setup, false);
         native_checkout(&mut h);
         if let Some(content) = content {
             put(&h, path.trim_start_matches("~/"), content.as_deref());
         }
-        let state = oracle::start_with(&h, START, |_, text| text);
-        let want = oracle::answer(&format!("start/{name}"), state, || {
-            oracle::result(&refresh::run(&h, START, &Side::Python, false))
-        });
-        let native = refresh::run(&h, START, &Side::Native, false);
-        assert_eq!(oracle::result(&native), want, "start {name} natively");
+        refresh::same(&h, START, false, &format!("calendar-{name}"));
     }
 }
