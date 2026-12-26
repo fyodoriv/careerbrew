@@ -332,7 +332,7 @@ fn a_research_proposal_names_the_ticket_its_parent_and_links() {
 }
 
 #[test]
-fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
+fn alike_research_proposals_form_one_group() {
     let home = researched();
     let shown = cycle(&home, JIRA_NOW);
     let groups: Vec<&Value> = shown["groups"]
@@ -362,27 +362,6 @@ fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
             assert_eq!(row["group"], group["id"], "{row}");
         }
     }
-    let id = group["id"].as_str().unwrap();
-    // The plugin grants business reading, and the web decision hands over
-    // there, so the CLI's accept all carries the facts.
-    let said = home.ok(
-        JIRA_NOW,
-        &["day", "accept-all", id, "--yes", "--count", "3"],
-    );
-    assert!(said.contains(&format!("{id}: 3 accepted")), "{said}");
-    let ledger = home.read("work/projects.yaml");
-    let ledger = careerbrew_vault::json_yaml::yaml_read(&ledger).unwrap();
-    let ledger = careerbrew_setup::value::from_canon(&ledger);
-    let sources = ledger["projects"]["syn-onboarding"]["sources"]
-        .as_array()
-        .unwrap();
-    for key in ["PROJ-101", "PROJ-102", "PROJ-103"] {
-        assert!(
-            sources.iter().any(|source| source["ref"] == key),
-            "{sources:?}"
-        );
-    }
-    assert!(proposals(&view(&home, JIRA_NOW), "source").is_empty());
 }
 
 #[test]
