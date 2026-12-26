@@ -249,6 +249,11 @@ fn errors_hide_values_and_a_keyless_write_keeps_the_file() {
         &["data", "set", "profile.yaml", "--unknown=SYNTHETIC-CANARY"],
     );
     assert!(!unknown.status.success());
+    assert_ne!(
+        unknown.status.code(),
+        Some(64),
+        "the native program answers"
+    );
     assert!(!String::from_utf8_lossy(&unknown.stderr).contains("SYNTHETIC-CANARY"));
     let saved = run(
         &plain,

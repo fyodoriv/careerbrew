@@ -318,7 +318,7 @@ fn story_cache_and_cli_home_are_in_scratch() {
         &mut library(
             dir,
             r#"
-export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NATIVE=off
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
 env | sed -n 's/^CAREERBREW_LIVE_HEALTH_BIN=//p'
@@ -591,11 +591,14 @@ fn seeded_launcher_honors_both_backends() {
             r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
         );
         stub(&tools.join("careerbrew"), "echo python");
-        stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
+        stub(&dir.join("fake/cargo"), "exit 0");
         stub(&dir.join("story-source/target/debug/web-seed"), "exit 0");
         let (out, _) = run(
             cmd.env_remove("CAREERBREW_HOME")
-                .env("PATH", "/usr/bin:/bin")
+                .env(
+                    "PATH",
+                    format!("{}:/usr/bin:/bin", dir.join("fake").display()),
+                )
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,
