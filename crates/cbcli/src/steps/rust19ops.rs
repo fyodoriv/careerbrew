@@ -64,22 +64,36 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "jobs.profession" {
         return super::jobs_profession::run(args, ctx, &terms);
     }
-    let result = dispatch(name, args, ctx, &terms)?;
+    // What an install's `git` and `npm` printed, already redacted.
+    let mut shown = String::new();
+    let result = dispatch(name, args, ctx, &terms, &mut shown)?;
+    let mut answer = redacted(name, args, result, &terms)?;
+    answer.stdout.insert_str(0, &shown);
+    Some(answer)
+}
+
+fn redacted(name: &str, args: &Parsed, result: Outcome, terms: &[String]) -> Option<Outcome> {
     // A script writes its own output; there is nothing left to redact.
     if name == "ops.run" && result.stdout.is_empty() {
         return Some(result);
     }
     if result.code == 2 {
-        return super::said(result, &terms, super::Said::One);
+        return super::said(result, terms, super::Said::One);
     }
     // Mode prints the path verbatim. The ops commands use print for JSON.
     if name == "ops.mode" || args.flag("json") {
         return Some(result);
     }
-    super::said(result, &terms, super::Said::Lines)
+    super::said(result, terms, super::Said::Lines)
 }
 
-fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+fn dispatch(
+    name: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    shown: &mut String,
+) -> Option<Outcome> {
     if !same_repo() {
         return None;
     }
@@ -248,7 +262,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 let upstream = manifest["upstream"].as_str()?;
                 fs::create_dir_all(&home).ok()?;
                 // From this write onward no exit may send the run to Python.
-                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                if let Err(message) = fetch_checkout(&home, upstream, pin, terms, shown) {
                     return error(&message);
                 }
             }
@@ -262,7 +276,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
-                if let Err(message) = install_dependencies(&home, &data) {
+                if let Err(message) = install_dependencies(&home, &data, terms, shown) {
                     return error(&message);
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
@@ -820,17 +834,50 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     }))
 }
 
-fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    let exit = Command::new("npm")
+/// Python puts no limit on an install. A day ends one that hangs.
+const INSTALL_LIMIT: Duration = Duration::from_secs(86_400);
+
+/// The `step` of `career_ops.install`: a terminal run shares this process's
+/// streams; a web run keeps the child's output, redacted as `say` does.
+fn install_step(
+    mut command: Command,
+    what: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let failed = || format!("could not run {what}");
+    let exit = if std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        let (output, exit) = run_captured(command, INSTALL_LIMIT).ok_or_else(failed)?;
+        let text = String::from_utf8_lossy(&output)
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
+        if !text.is_empty() {
+            let text = text.strip_suffix('\n').unwrap_or(&text);
+            shown.push_str(&super::say_text(text, terms));
+        }
+        exit.ok_or_else(|| format!("{what} did not end"))?
+    } else {
+        command.status().map_err(|_| failed())?
+    };
+    if exit.success() {
+        return Ok(());
+    }
+    let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
+    Err(format!("{what} failed with exit {code}"))
+}
+
+fn install_dependencies(
+    home: &Path,
+    data: &Path,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut command = Command::new("npm");
+    command
         .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
-        .current_dir(home)
-        .status()
-        .map_err(|_| "could not run npm install")?;
-    if !exit.success() {
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        return Err(format!("npm install failed with exit {code}"));
-    }
+        .current_dir(home);
+    install_step(command, "npm install", terms, shown)?;
     let asks = data.join("data/.community-asks");
     let disable = || -> std::io::Result<()> {
         fs::create_dir_all(&asks)?;
@@ -844,19 +891,17 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 }
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
-fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
-    let step = |what: &str, args: &[&str]| {
-        let exit = Command::new("git")
-            .arg("-C")
-            .arg(home)
-            .args(args)
-            .status()
-            .map_err(|_| format!("could not run {what}"))?;
-        if exit.success() {
-            return Ok(());
-        }
-        let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
-        Err(format!("{what} failed with exit {code}"))
+fn fetch_checkout(
+    home: &Path,
+    upstream: &str,
+    pin: &str,
+    terms: &[String],
+    shown: &mut String,
+) -> Result<(), String> {
+    let mut step = |what: &str, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(home).args(args);
+        install_step(command, what, terms, shown)
     };
     if !home.join(".git").exists() {
         step("git init", &["init", "--quiet"])?;
