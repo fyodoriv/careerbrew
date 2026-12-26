@@ -307,8 +307,7 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
                 return Err(Stop::HandOver);
             }
             let read = |row: &serde_json::Value| {
-                row.get("kind").is_some()
-                    && (row.get("result").is_some() || row["due"].is_string())
+                row.get("kind").is_some() && (row.get("result").is_some() || row["due"].is_string())
             };
             let Some(list) = list.as_array().filter(|list| list.iter().all(read)) else {
                 let problem =
@@ -333,7 +332,8 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
     for (line, row) in rows(store, root, &file)? {
         let text = |key: &str| row[key].as_str();
         let missing = |key: &str| row.get(key).is_none();
-        if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result")) {
+        if missing("concept") || missing("mode") || (row["mode"] != "pretest" && missing("result"))
+        {
             return damaged(&file, format!("line {line} needs concept, mode and result"));
         }
         let (Some(concept), Some(mode), Some(result)) =

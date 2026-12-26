@@ -2193,9 +2193,11 @@ fn line_reads(text: &str) -> Option<bool> {
         payload["output"].clone(),
         payload["result"]["Ok"]["content"].clone(),
     ];
-    let odd = results
-        .chain(native)
-        .any(|content| list(&content).iter().any(|block| unhashable(&block["type"])));
+    let odd = results.chain(native).any(|content| {
+        list(&content)
+            .iter()
+            .any(|block| unhashable(&block["type"]))
+    });
     (!odd && small(&row["timestamp"])).then_some(true)
 }
 
