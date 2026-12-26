@@ -396,6 +396,26 @@ fn osascript_is_the_fallback_without_a_clickable_notifier() {
 }
 
 #[test]
+fn an_osascript_pop_up_is_cut_at_180_characters() {
+    let desk = Desk::new("notify_backend: auto");
+    // Each listed word becomes a longer placeholder.
+    desk.home.write(
+        "sensitive-terms.txt",
+        "you\nSlack\nwas\nhave\nnot\nWhy\nNext\nsent\nreply\nmessage\nasks\ndirect\n",
+    );
+    desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
+    for tool in ["alerter", "terminal-notifier"] {
+        std::fs::remove_file(desk.home.base.join("bin").join(tool)).unwrap();
+    }
+    desk.tool("osascript");
+    in_process(&desk, &[("CAREERBREW_RUST14_PLATFORM", "darwin")]);
+    notify::run(&desk.home.data, false, None).unwrap();
+    let said = desk.calls()[0].last().unwrap().clone();
+    assert_eq!(said.chars().count(), 180, "{said}");
+    assert!(!said.contains("Slack"), "{said}");
+}
+
+#[test]
 fn a_personal_mark_removes_its_notification() {
     let desk = Desk::new("");
     desk.feed(NOW, &[dm("slack:C1:1.0", FRESH)]);
