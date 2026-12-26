@@ -626,8 +626,23 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
         cli: &[],
         files: &[(".plaintext", ""), ("machine.yaml", "role: corporate\n")],
     });
-    common::fake_tools(&mut home, &[("node", "touch \"$HOME/reader-started\"; exit 9")]);
-    let text = cli(&home, &["jobs", "profession", "check", "--from", "tester", "--to", "engineer"], 2);
+    common::fake_tools(
+        &mut home,
+        &[("node", "touch \"$HOME/reader-started\"; exit 9")],
+    );
+    let text = cli(
+        &home,
+        &[
+            "jobs",
+            "profession",
+            "check",
+            "--from",
+            "tester",
+            "--to",
+            "engineer",
+        ],
+        2,
+    );
     assert!(text.contains("personal-only"), "{text}");
     assert!(!home.home.join("reader-started").exists());
     assert!(!home.data.join("jobs").exists());
