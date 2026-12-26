@@ -1647,6 +1647,22 @@ fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
     }
 }
 
+/// The redacted words of a reserved pop-up. When redaction fails, the pop-up
+/// goes back to the queue before the error leaves.
+fn clean_or_release(
+    root: &Path,
+    popup_id: &str,
+    claim: &str,
+    clean: Result<String>,
+) -> Result<String> {
+    if clean.is_err() {
+        careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
+            rollback_launch(root, popup_id, claim)
+        })??;
+    }
+    clean
+}
+
 pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
     deliver_with_browser(root, popup, wait, &|_| true)
 }
@@ -1682,15 +1698,7 @@ fn deliver_with_browser(
         // The terms may have changed since the pop-up was saved. On an error
         // show nothing, and give the reservation back.
         if let Some(said) = args.last_mut() {
-            match plain_text(root, said) {
-                Ok(clean) => *said = clean,
-                Err(error) => {
-                    careerbrew_vault::lock::with_lock(&root.join("work/projects.yaml"), || {
-                        rollback_launch(root, &popup_id, &claim)
-                    })??;
-                    return Err(error);
-                }
-            }
+            *said = clean_or_release(root, &popup_id, &claim, plain_text(root, said))?;
         }
     }
     let child = match Command::new(&exe)
@@ -3161,6 +3169,25 @@ mod snooze_tests {
         let saved = std::fs::read_to_string(root.join("day/notifications.json")).unwrap();
         let saved: Value = serde_json::from_str(&saved).unwrap();
         assert_eq!(saved["items"][0]["snoozes"].as_array().unwrap().len(), 1);
+        // A pop-up whose words cannot be redacted goes back to the queue.
+        let row = json!({"id": "n-2", "status": "new", "popup_id": "p-1", "popup": "p-1",
+                         "refs": {"slack:D1:1": "t"}});
+        let popup = json!({"id": "p-1", "launch_state": "launching", "launch_claim": "c-1",
+                           "refs": {"n-2": {"slack:D1:1": "t"}}});
+        let state = json!({"items": [row], "popups": [popup]});
+        std::fs::write(root.join("day/notifications.json"), state.to_string()).unwrap();
+        let kept = clean_or_release(&root, "p-1", "c-1", Ok("words".into()));
+        assert_eq!(kept.unwrap(), "words");
+        assert_eq!(load(&root).unwrap(), state);
+        let bad = Err(crate::error("ValueError", "synthetic"));
+        assert!(clean_or_release(&root, "p-1", "c-1", bad).is_err());
+        let saved = load(&root).unwrap();
+        assert_eq!(saved["popups"], json!([]));
+        assert_eq!(saved["items"][0]["popup_id"], "");
+        assert_eq!(
+            saved["items"][0]["pending_refs"],
+            json!({"slack:D1:1": "t"})
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }
