@@ -894,7 +894,7 @@ day.run,"Python ignored a damaged jobs/search.json on a work machine, and the na
 day.run;day.update,"Python read a day status file that is no mapping as empty, and the native day run stops on it.",crates/cbcli/src/steps/rust15.rs::recent_day_files_ok;crates/cbcli/src/steps/rust15.rs::day_write_ready,state,port,#2413
 checkup,"A checkup or a reading refresh with a project name, kind or ref outside printable ASCII",crates/cbcli/src/steps/rust28a_refresh.rs::plain_text,normal,port,#1835
 checkup;start;day.watch,"A refresh where a link host and an allowed_hosts entry both hold a character outside letters, digits, dot, dash and underscore",crates/cbcli/src/steps/rust28a_refresh.rs::stale_sources,normal,port,#1835
-start,A start in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
+start,A start with a refresh in a home with a configured connector,crates/cbcli/src/steps/rust28a_used.rs::start;crates/cbcli/src/steps/watch_loop.rs::records_read,normal,port,#1835
 work.feed.add,"The work project file is not readable YAML, so the sent messages cannot be checked for promises.",crates/cbcli/src/steps/rust13.rs::run,state,port,#2261
 day.update;day.check;day.render,"The saved step history cannot be opened, so check its permissions, or move day/work-history.json away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,
 day.update,"The saved step history holds a day that is not a mapping, so restore day/work-history.json from a good backup, or move it away.",crates/cbcli/src/steps/rust15.rs::plan_with,state,refuse,

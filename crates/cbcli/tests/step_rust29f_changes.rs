@@ -1868,7 +1868,6 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
     }
 }
 
-
 /// A home with no work that has today's log but no saved plan: the turn
 /// builds the plan, also where the watcher already announced today's.
 #[test]
@@ -1895,4 +1894,3 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         assert!(plan.is_file(), "{id}");
     }
 }
-
