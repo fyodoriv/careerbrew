@@ -14444,6 +14444,14 @@ The `work task` command can save integer scores of 1e15 or more. Focus, grading 
 An impact outside that range, a decimal impact or a text score with magnitude at least 1e15 can still go to Python before a write.
 Only a nonfinite number or an impact collection with an unprintable timestamp or colliding keys gets a score repair message.
 
+### Numeric keys in promotion guidance (#1835)
+
+- **Hypothesis**: Reusing the snapshot's numeric sort and keeping the order in the saved guidance will let native replans write the same document as Python.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25` on hosted Linux. Compare the snapshot, promotion document and refusal cases.
+- **Success**: 0 differences on readable guidance and 0 files changed for incomparable keys.
+- **Pivot**: 1 difference in a document or snapshot means check the sort and display order separately.
+- **Anchor**: Python's `changes._h` and `work.promo.write_doc` (2026).
+
 ### A promotion replan with linked outputs (#1995)
 
 The watcher logs a damaged planning record once per turn. `day watch status` checks the current file. The next turn retries after a repair.
