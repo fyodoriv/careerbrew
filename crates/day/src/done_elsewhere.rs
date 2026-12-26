@@ -366,6 +366,26 @@ fn verb(title: &str) -> &'static str {
 mod tests {
     use super::*;
     #[test]
+    fn refs_read_links_pr_numbers_and_keys() {
+        let set = |parts: &[&str]| parts.iter().map(|p| (*p).to_owned()).collect::<Refs>();
+        assert_eq!(
+            refs("See https://github.com/Acme/Shop/pull/12/files and SYN-4, not UTF-8"),
+            Some(set(&[
+                "url:github.com/Acme/Shop/pull/12/files",
+                "pr:acme/shop#12",
+                "key:SYN-4",
+            ]))
+        );
+        assert_eq!(
+            refs("acme/shop#12 and https://jira.example.com/browse/SYN-9."),
+            Some(set(&[
+                "pr:acme/shop#12",
+                "url:jira.example.com/browse/SYN-9",
+                "key:SYN-9",
+            ]))
+        );
+    }
+    #[test]
     fn only_the_requested_merge_is_conclusive() {
         let rows = [json!({"id":"pr:sample/demo#1","kind":"pr","state":"merged"})];
         for (title, why, expected) in [
