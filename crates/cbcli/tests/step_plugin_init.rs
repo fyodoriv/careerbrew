@@ -63,6 +63,9 @@ fn run_setup(h: &Home, args: &[&str]) {
 fn prepare(h: &Home, args: &[&str]) {
     restore(h);
     run_setup(h, args);
+    // The setup command's events hold run times, which would change the
+    // input hash of each recorded command after it.
+    let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
     let live = h.home.parent().unwrap();
     let saved = live.with_file_name("snap");
     std::fs::remove_dir_all(&saved).unwrap();
