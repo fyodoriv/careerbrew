@@ -2,6 +2,7 @@
 //! The execution parser can still leave unusual syntax to Python.
 
 use super::{specs, Json, Registry, Spec};
+pub(super) use careerbrew_policy::text::ascii_digits;
 use careerbrew_policy::text::{is_decimal, strip};
 use regex::Regex;
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -268,26 +269,6 @@ fn groups_ok(reg: &Registry, name: &str, given: &BTreeSet<&str>) -> bool {
             .count();
         chosen == 1 || (chosen == 0 && group.get("required") == Some(&Json::Bool(false)))
     })
-}
-
-pub(super) fn ascii_digits(text: &str) -> String {
-    text.chars()
-        .map(|ch| {
-            if ch.is_ascii() || !is_decimal(ch) {
-                return ch;
-            }
-            // Every Unicode decimal digit set runs from zero to nine in order.
-            let mut start = ch as u32;
-            while start
-                .checked_sub(1)
-                .and_then(char::from_u32)
-                .is_some_and(is_decimal)
-            {
-                start -= 1;
-            }
-            char::from(b'0' + ((ch as u32 - start) % 10) as u8)
-        })
-        .collect()
 }
 
 fn valid_value(spec: &Spec<'_>, name: &str, value: &str) -> bool {
