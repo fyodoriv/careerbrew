@@ -25,6 +25,7 @@ use careerbrew_policy::vectors::Out;
 use careerbrew_policy::Rules;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::receipts::{ReceiptError, Receipts, Runtime};
+use careerbrew_vault::settings::rewrite_preflight;
 use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::consent::Failed;
@@ -296,9 +297,21 @@ pub(super) fn save_answer(
     Some(saved.unwrap_or(Err(Failed::Save)))
 }
 
+pub(super) fn settings_refusal(message: String) -> Outcome {
+    Outcome {
+        stdout: format!("{message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     let saved = if key == CONSENT {
         save_answer(&ctx.root, store, None, None, false, || {})?
     } else {
@@ -418,7 +431,7 @@ fn simple_repr(text: &str) -> Option<String> {
 }
 
 /// Python's `str()` of a saved setting, including nested collections.
-fn py_str(value: &Canon) -> Option<String> {
+pub(super) fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".into(),
         Canon::Bool(b) => (if *b { "True" } else { "False" }).into(),
@@ -473,8 +486,8 @@ fn stored_settings(store: &Store) -> Option<Canon> {
 /// stops with this sentence, which names the plugin and the fix (#2128). It
 /// is checked before the redaction terms, which such a plugin makes
 /// unreadable. The sentence may quote the manifest, so it goes to stderr,
-/// where Python's traceback puts it; stdout stays empty. None also when only
-/// this reader cannot read a team file (a merge key): Python may read it.
+/// where Python's traceback puts it; stdout stays empty. None also when this
+/// reader cannot read a team file: Python may read it.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -492,7 +505,8 @@ pub(super) fn broken_plugin(
             continue;
         };
         if let Ok(text) = std::fs::read_to_string(plugin.root.join(team)) {
-            careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            // Whatever this reader refuses, PyYAML may read (#2381).
+            careerbrew_vault::json_yaml::yaml_read_merged(&text).ok()?;
         }
     }
     super::rust04::error_row(ctx, command, "pluginerror");
@@ -605,6 +619,9 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     // The rankings came from Python: keep a file with a second mark there.
     if key.starts_with("jobs_") {
         let text = store
@@ -640,6 +657,9 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 /// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    if let Err(message) = rewrite_preflight(&ctx.root, store)? {
+        return Some(settings_refusal(message));
+    }
     let no = Some(Canon::Str("no".into()));
     let after = || append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     if let Err(failed) = save_answer(&ctx.root, store, None, no, false, after)? {

@@ -38,7 +38,7 @@ fn tool(root: &Path, name: &str, body: &str) {
     assert!(done.success());
 }
 
-fn git(dir: &Path, args: &[&str]) {
+fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("/usr/bin/git")
         .env_clear()
         .current_dir(dir)
@@ -52,6 +52,7 @@ fn git(dir: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
 impl Fixture {
@@ -72,7 +73,7 @@ impl Fixture {
         tool(
             &root,
             "git",
-            "[ \"$3\" != fetch ] || echo fetch >>\"$FIXTURE/calls\"\nexec /usr/bin/git \"$@\"",
+            "echo \"$*\" >>\"$FIXTURE/git-calls\"\n[ \"$3\" != fetch ] || echo fetch >>\"$FIXTURE/calls\"\nexec /usr/bin/git \"$@\"",
         );
         tool(
             &root,
@@ -393,7 +394,22 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     git(&outside, &["init", "-q", "--template="]);
     git(&outside, &["add", "."]);
     git(&outside, &["commit", "-q", "-m", "Synthetic external step"]);
+    let remote = "/synthetic-remote-canary-385.git";
+    git(&outside, &["config", "remote.origin.url", remote]);
+    fs::remove_file(f.root.join("git-calls")).unwrap();
     let after = plan();
+    assert!(!after.to_string().contains("remote-canary"), "{after}");
+    // Each folder's root is asked once in one plan.
+    let calls = fs::read_to_string(f.root.join("git-calls")).unwrap();
+    let mut roots: Vec<&str> = calls
+        .lines()
+        .filter(|call| call.ends_with("rev-parse --show-toplevel"))
+        .collect();
+    let asked = roots.len();
+    roots.sort_unstable();
+    roots.dedup();
+    assert_eq!((asked, asked <= 4), (roots.len(), true), "{calls}");
+    assert!(calls.lines().count() <= 15, "{calls}");
     let checkouts = after["start_of_day"]["checkouts"].as_array().unwrap();
     assert_eq!(checkouts.len(), existing.len() + 1, "{before}\n{after}");
     let aliases = serde_json::json!(["step:/map-alpha", "step:/map-beta"]);
@@ -404,6 +420,16 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     let head = &added["commit"];
     assert!(head.as_str().is_some_and(|value| value.len() == 12));
     assert!(existing.iter().all(|row| row["commit"] != *head));
+    let steps = after["steps"].as_array().unwrap();
+    let source = |name: &str| {
+        let step = steps.iter().find(|row| row["step"] == name).unwrap();
+        step["source"]["commit"].clone()
+    };
+    assert_eq!(source("/map-alpha"), *head);
+    assert_eq!(source("/map-beta"), *head);
+    // The built-in step carries the commit of the repo that holds it.
+    let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
+    assert_eq!(source("/careerbrew"), own.as_str());
     for name in ["/map-alpha", "/map-beta"] {
         let step = |plan: &Value| {
             plan["steps"]
@@ -422,6 +448,8 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         &f.root,
         &["init", "-q", "--bare", "--template=", "foreign.git"],
     );
+    // The canary address above made the remote's section; add it afresh.
+    git(&outside, &["config", "--remove-section", "remote.origin"]);
     git(&outside, &["remote", "add", "origin", "../foreign.git"]);
     git(&outside, &["push", "-q", "-u", "origin", "HEAD"]);
     let builtin = built_in_commands();
@@ -455,4 +483,49 @@ fn update_only_prints_skip_age_and_accepts_force() {
         "{text}"
     );
     assert_eq!(f.calls(), [PAGES_CHECK]);
+}
+
+/// The git fixtures of these proofs are repeatable: the same files, names and
+/// dates give the same commit.
+#[test]
+fn synthetic_git_commits_repeat() {
+    let dir = tempfile::tempdir().unwrap();
+    let commit = |name: &str| {
+        let repo = dir.path().join(name);
+        fs::create_dir(&repo).unwrap();
+        fs::write(repo.join("source.md"), "synthetic identity input\n").unwrap();
+        let mut last = String::new();
+        for args in [
+            &["init", "-q", "--template="][..],
+            &["add", "."],
+            &["commit", "-q", "--no-gpg-sign", "-m", "synthetic source"],
+            &["show", "-s", "--format=%H %an %ae %cn %ce %aI %cI", "HEAD"],
+        ] {
+            let out = Command::new("/usr/bin/git")
+                .env_clear()
+                .current_dir(&repo)
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &repo)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_AUTHOR_DATE", "2026-11-03T09:00:00-04:00")
+                .env("GIT_COMMITTER_DATE", "2026-11-03T09:00:00-04:00")
+                .env("GIT_AUTHOR_NAME", "Synthetic Fixture")
+                .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+                .env("GIT_COMMITTER_NAME", "Synthetic Fixture")
+                .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+            last = String::from_utf8(out.stdout).unwrap();
+        }
+        last
+    };
+    let first = commit("first");
+    assert!(
+        first.contains("Synthetic Fixture fixture@example.com"),
+        "{first}"
+    );
+    assert_eq!(first, commit("second"));
 }

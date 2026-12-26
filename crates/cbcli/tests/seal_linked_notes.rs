@@ -23,6 +23,8 @@ fn sealed(id: &'static str, files: Vec<(&'static str, &'static str)>) -> Home {
     std::fs::create_dir_all(&notes).unwrap();
     std::os::unix::fs::symlink(&notes, home.home.join("linked")).unwrap();
     std::os::unix::fs::symlink(notes.join("gamma.md"), home.home.join("dangling.md")).unwrap();
+    // The key `careerbrew init` makes; `work collect` needs it first.
+    careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), true).unwrap();
     keep(&home);
     home
 }

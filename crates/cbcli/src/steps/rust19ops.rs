@@ -940,24 +940,99 @@ fn node_version() -> (Option<String>, bool) {
     }
 }
 
+/// The names of the `.md` files in a career-ops mode folder; none when the folder is absent.
+fn mode_files(dir: &Path) -> Option<Vec<String>> {
+    if !dir.is_dir() {
+        return Some(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).ok()? {
+        let name = entry.ok()?.file_name().into_string().ok()?;
+        if let Some(stem) = name.strip_suffix(".md") {
+            if name != "README.md" {
+                names.push(stem.to_owned());
+            }
+        }
+    }
+    Some(names)
+}
+
+/// Every user-facing feature of a career-ops checkout: npm scripts, routable modes, language mode sets.
+/// The same list as `upstream_features` in `src/careerbrew/jobs/career_ops.py`.
+fn upstream_features(checkout: &Path) -> Option<Vec<String>> {
+    let package: Value =
+        serde_json::from_str(&fs::read_to_string(checkout.join("package.json")).ok()?).ok()?;
+    let mut found = BTreeSet::new();
+    if let Some(scripts) = package["scripts"].as_object() {
+        found.extend(scripts.keys().map(|name| format!("script:{name}")));
+    }
+    let modes = checkout.join("modes");
+    for name in mode_files(&modes)? {
+        if !name.starts_with('_') {
+            found.insert(format!("mode:{name}"));
+        }
+    }
+    if modes.join("_onboarding.md").is_file() {
+        found.insert("mode:onboarding".to_owned());
+    }
+    for name in mode_files(&modes.join("interview"))? {
+        found.insert(format!("mode:interview/{name}"));
+    }
+    for name in mode_files(&modes.join("regional"))? {
+        found.insert(format!("mode:{name}"));
+    }
+    for entry in fs::read_dir(&modes).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let shared = [
+            "interview",
+            "regional",
+            "heuristics",
+            "oferta-signals",
+            "pdf",
+        ];
+        if entry.path().is_dir() && !shared.contains(&name.as_str()) {
+            found.insert(format!("lang:{name}"));
+        }
+    }
+    Some(found.into_iter().collect())
+}
+
+/// `Path(dir).expanduser()`: `Path` drops `./` first, `~name` is that
+/// account's home, and `~` without HOME is this account's. None for an
+/// unknown account, where Python fails.
+fn checkout_dir(dir: &str, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let home = match home {
+        Some(home) => PathBuf::from(home),
+        None => careerbrew_vault::keyfile::current_user()?.1,
+    };
+    careerbrew_vault::keyfile::expand_user(&super::pathlib_str(dir), &home).ok()
+}
+
 fn coverage(
     args: &Parsed,
     config: &Path,
     mapping: &serde_json::Map<String, Value>,
 ) -> Option<Outcome> {
-    if args.text("checkout").is_some() {
-        return None;
-    }
-    if args.flag("write_lock") {
-        return Some(out("error: --write-lock needs --checkout\n".into(), 2));
-    }
-    let file = fs::read_to_string(config.join("career-ops-features.txt")).ok()?;
-    let features: Vec<_> = file
-        .lines()
-        .filter(|s| !s.starts_with('#'))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
+    // As Python: an empty value is no checkout, and `~` is expanded.
+    let checkout = args.text("checkout").filter(|dir| !dir.is_empty());
+    let listed: Vec<String> = match checkout {
+        // Writing the lock from a checkout still belongs to Python.
+        Some(_) if args.flag("write_lock") => return None,
+        Some(dir) => upstream_features(&checkout_dir(dir, std::env::var_os("HOME"))?)?,
+        None if args.flag("write_lock") => {
+            return Some(out("error: --write-lock needs --checkout\n".into(), 2))
+        }
+        None => fs::read_to_string(config.join("career-ops-features.txt"))
+            .ok()?
+            .lines()
+            .filter(|s| !s.starts_with('#'))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    };
+    let features: Vec<&str> = listed.iter().map(String::as_str).collect();
     let have: BTreeSet<_> = features.iter().copied().collect();
     let known: BTreeSet<_> = mapping.keys().map(String::as_str).collect();
     let unmapped = have.difference(&known).copied().collect::<Vec<_>>();
@@ -1144,6 +1219,21 @@ fn dollars(number: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_checkout_path_expands_as_python_expands_it() {
+        let (name, own) = careerbrew_vault::keyfile::current_user().unwrap();
+        let named = format!("~{name}/x");
+        for (dir, home, want) in [
+            ("./~/x", Some("/h"), PathBuf::from("/h/x")),
+            ("~/x", None, own.join("x")),
+            (named.as_str(), Some("/h"), own.join("x")),
+            ("plain/x", Some("/h"), PathBuf::from("plain/x")),
+        ] {
+            let got = super::checkout_dir(dir, home.map(Into::into));
+            assert_eq!(got, Some(want), "{dir}");
+        }
+    }
+
     #[test]
     fn the_scan_notice_says_what_python_says() {
         // What `watch._daily_scan` notified, recorded from Python by

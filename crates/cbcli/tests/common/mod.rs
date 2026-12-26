@@ -84,6 +84,8 @@ pub struct Home {
     pub env: Vec<(String, String)>,
     /// Names of variables that are no input of a recorded case.
     pub unrecorded: Vec<&'static str>,
+    /// Generated files outside the data snapshot that a recorded case reads.
+    pub oracle_inputs: Vec<PathBuf>,
 }
 
 /// Puts stub tools (`git`, `gh`) first on `PATH` for the Python, console and
@@ -554,6 +556,7 @@ fn prepare_with(
         aliases: Vec::new(),
         env: Vec::new(),
         unrecorded: Vec::new(),
+        oracle_inputs: Vec::new(),
         _dir: dir,
     };
     std::fs::create_dir_all(&home.home).unwrap();
@@ -824,11 +827,21 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
 
 /// `native_terminal` with `typed` waiting on the terminal for the command.
 pub fn native_terminal_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
+    restore(home);
+    terminal_current_typed(home, args, typed)
+}
+
+/// `native_terminal` on the home as it is now, without the restore.
+#[allow(dead_code)]
+pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
+    terminal_current_typed(home, args, "")
+}
+
+fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
     use std::{
         io::{Read, Write},
         process::Command,
     };
-    restore(home);
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
@@ -1071,4 +1084,18 @@ exec "$STEP_BIN" "$@"
         with_env(h, "STEP_BIN", BIN);
         h.console_bin = launcher;
     }
+}
+
+#[allow(dead_code)]
+pub fn assert_field_machine_label(label: &str, salt: &str) {
+    let output = Command::new("/usr/bin/uname").arg("-n").output().unwrap();
+    assert!(output.status.success());
+    let node = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .trim_end_matches('\n');
+    let digest = careerbrew_policy::canary::sha256_hex(&format!("{}:{node}", salt.trim()));
+    assert!(
+        label == format!("m-{}", &digest[..10]),
+        "field label must match the salt and host"
+    );
 }

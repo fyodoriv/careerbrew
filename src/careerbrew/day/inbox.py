@@ -780,7 +780,7 @@ def decide_group(group_id: str, action: str, ids: list[str] | None = None, from_
                 failed.append({"id": i["id"], "error": str(exc)})
         _stamp_group(stamp, [i["id"] for i in members])
     status, kind = "partial" if failed else "ok", members[0]["kind"]
-    if action == "accept":  # `action` is a literal short id in every event (test_projects.py)
+    if action == "accept":  # `action` is a literal short id in every event (test_telemetry.py)
         events.emit("day.inbox.group", status=status, action="accept", source_kind=kind, items=decided, failed=len(failed), story="us-74")
     else:
         events.emit("day.inbox.group", status=status, action="dismiss", source_kind=kind, items=decided, failed=len(failed), story="us-74")

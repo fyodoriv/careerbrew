@@ -197,6 +197,51 @@
       "served": true,
       "start": "0b39b46bf7c048d9535aed723cb6bce4d173acf229c5d0779c0db5e777f9e233"
     },
+    "a_source_name_that_is_not_short_and_lowercase_writes_nothing#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "Not A Source"
+      ],
+      "label": "not a source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: source 'not a source' must be a short lowercase name such as slack or jira\n"
+      },
+      "served": true,
+      "start": "17ab49308b7a73672a8efa114363fde1233ac7502c08cc55246e667ff0e257f2"
+    },
+    "a_source_name_that_is_not_short_and_lowercase_writes_nothing#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/jira.json",
+        "--source",
+        "Bad Source"
+      ],
+      "label": "bad source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: source 'bad source' must be a short lowercase name such as slack or jira\n"
+      },
+      "served": true,
+      "start": "25c000812f4e9964f996c363eaa294f9cf353aab413ce650ad5cc05180407af5"
+    },
     "a_transcript_stores_raw_replies_and_keeps_fixture_ids#0": {
       "args": [
         "work",

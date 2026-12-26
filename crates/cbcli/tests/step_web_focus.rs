@@ -195,15 +195,15 @@ fn check_front(home: &Home) {
     assert!(body.contains("NEW-1") && body != stale, "{body}");
     std::fs::write(&path, before).unwrap();
 
-    for target in [
-        "/api/focus/today",
-        "/api/focus/no-such-block",
-        "/api/focus/stale/x",
-    ] {
-        assert!(
-            matches!(get(&state, target), Outcome::Forward("rust-09")),
-            "{target}"
-        );
+    assert!(matches!(
+        get(&state, "/api/focus/today"),
+        Outcome::Forward("rust-09")
+    ));
+    for target in ["/api/focus/no-such-block", "/api/focus/stale/x"] {
+        let Outcome::Answer(reply) = get(&state, target) else {
+            panic!("{target} was forwarded");
+        };
+        assert_eq!(reply.status, 404, "{target}");
     }
 }
 

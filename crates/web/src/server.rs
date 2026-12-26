@@ -1077,6 +1077,18 @@ impl State {
                                 &[("X-Careerbrew-Cache".into(), status.into())],
                             ));
                         }
+                        if path.starts_with("/api/focus/") {
+                            let plan = &crate::plan_views::BLOCKS;
+                            let reports = &crate::focus_views::BLOCKS;
+                            let blocks = [&plan[..4], &reports[..3], &plan[4..], &reports[3..]]
+                                .concat()
+                                .join(", ");
+                            return Outcome::Answer(send_json(
+                                404,
+                                &json::error(format!("no such Dashboard block (one of {blocks})")),
+                                &[],
+                            ));
+                        }
                         match self.native_read(&path) {
                             Some(Ok(data)) => Some(data),
                             Some(Err((status, message))) => {
@@ -1124,19 +1136,62 @@ impl State {
 impl State {
     /// `Handler.do_POST` for a ported route, after the guard: the length
     /// check, a JSON object body, the view, the cache clear and `web.act`.
-    /// None forwards the request: a bad length or body keeps Python's own
-    /// error text, and a shape the view does not serve keeps Python's answer.
+    /// The native task routes refuse invalid lengths and bodies before a save.
+    /// Other unsupported requests keep the backend answer.
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
-        let length = content_length(req).ok()?;
-        if !(0..=post_limit(path)).contains(&length) || body.len() > length as usize {
+        let task_request = path == "/api/tasks"
+            || path
+                .strip_prefix("/api/tasks/")
+                .and_then(|tail| tail.strip_suffix("/done"))
+                .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        let refuse_task = |message: String| {
+            task_request.then(|| {
+                self.api_act(t0, path, "refused");
+                Outcome::Answer(send_json(400, &json::error(message), &[]))
+            })
+        };
+        let length = match content_length(req) {
+            Ok(length) => length,
+            Err(error) => return refuse_task(format!("bad request: {error}")),
+        };
+        let limit = post_limit(path);
+        if !(0..=limit).contains(&length) {
+            return refuse_task(format!("Content-Length must be 0 to {limit}"));
+        }
+        if body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
             serde_json::Value::Object(Default::default())
         } else {
-            serde_json::from_slice(body).ok()?
+            let body = if task_request {
+                body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body)
+            } else {
+                body
+            };
+            match serde_json::from_slice(body) {
+                Ok(parsed) => parsed,
+                Err(_) => {
+                    return refuse_task(
+                        "The request body must contain valid JSON within the nesting limit.".into(),
+                    );
+                }
+            }
         };
+        if task_request && !parsed.is_object() {
+            return refuse_task("the request body must be a JSON object".into());
+        }
+        // The JSON parser keeps numbers such as 1e999 even when they cannot
+        // be passed to the task hours check as a finite float.
+        if task_request
+            && parsed
+                .get("hours")
+                .and_then(serde_json::Value::as_number)
+                .is_some_and(|number| number.as_f64().is_none_or(|hours| !hours.is_finite()))
+        {
+            return refuse_task("bad request: hours must be a number from 0.05 to 200".into());
+        }
         if path == crate::profession::PATH && !parsed.is_object() {
             self.api_act(t0, path, "refused");
             return Some(Outcome::Answer(send_json(

@@ -247,6 +247,14 @@ impl Ctx<'_> {
         terms
     }
 
+    /// The terms of the privacy scan, which runs even when `say_terms` refuses
+    /// for overlapping terms: no term is skipped. True asks for `redact_union`.
+    pub fn scan_terms(&self) -> Option<(Vec<String>, bool)> {
+        let terms = crate::all_terms(&self.root);
+        self.guard(terms.is_none(), "redaction");
+        terms
+    }
+
     /// `cli.main` on an error it catches: `error: <message>` as `say` prints
     /// it, one `cli.error` row, exit 2 and no `cli.run` row. None when the
     /// terms could read differently from Python.

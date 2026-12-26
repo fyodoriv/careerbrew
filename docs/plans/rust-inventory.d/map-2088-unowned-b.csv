@@ -1,0 +1,2 @@
+crates/cbcli/tests/port_map_2088_web.rs,keep-native,rust-00,Native HTTP proofs for the unassigned unit test rows (#2088)
+crates/cbcli/tests/step_map_2088_unowned_b.rs,keep-native,rust-00,Recorded native command proofs for the remaining unassigned rows (#2088)

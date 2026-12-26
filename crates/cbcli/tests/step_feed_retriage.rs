@@ -1,6 +1,10 @@
 //! Re-evaluate a retained original in the same synthetic home on both paths.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+
 use common::*;
+use oracle::{compare_live, prepare_setup};
 
 const EVENTS: (&str, &str) = (
     "work/feed/events.jsonl",
