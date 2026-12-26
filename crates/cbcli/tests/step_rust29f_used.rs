@@ -342,12 +342,8 @@ fn a_start_beside_a_promise_is_like_python() {
     }
     let id = "rust29f-promise-no-refresh";
     let h = used(id, &[&["init"]], &[PLAIN, USED_TASKS, PROMISES]);
-    same(
-        &h,
-        &["start", "--no-web", "--no-watch", "--no-refresh"],
-        false,
-        id,
-    );
+    let args = &["start", "--no-watch", "--no-web", "--no-refresh"];
+    oracle::assert_same(&h, args, false, id);
 }
 
 /// `int()` reads the saved text of `stale_after_days`.
@@ -622,6 +618,26 @@ fn a_start_beside_text_outside_ascii_is_like_python() {
         ("rust29f-other-text-once", ONCE),
     ] {
         let h = used(id, &[&["init"]], &[PLAIN, OTHER_TEXT]);
+        // TEMPORARY: show both saved files.
+        for side in [Side::Python, Side::Native] {
+            restore(&h);
+            let _ = refresh::run(&h, args, &side, false);
+            let keys = |create| {
+                careerbrew_vault::synthetic::key_for_data(
+                    &h.data,
+                    std::path::Path::new(&h.key),
+                    create,
+                )
+            };
+            let store = careerbrew_vault::store::Store::new(
+                &h.data,
+                !h.data.join(".plaintext").exists(),
+                &keys,
+            );
+            let saved = store.read_text(&h.data.join("work/projects.yaml"), None, false);
+            eprintln!("SAVED {:?}", saved.ok());
+        }
+        restore(&h);
         same(&h, args, false, id);
     }
 }
