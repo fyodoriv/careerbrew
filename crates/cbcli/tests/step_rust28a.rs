@@ -500,32 +500,33 @@ fn open_refuses_a_damaged_file_and_names_it() {
     }
 }
 
-/// A stored token and another one in `day/web.json`: no server can be
-/// reused, so the start names the file and writes nothing.
+/// A stored token wins over another one in `day/web.json`, as in Python: a
+/// server starts with the stored one, and `web.json` keeps no token.
 #[test]
-fn start_refuses_a_second_web_token() {
-    let mut h = prepare_setup(&Setup {
-        id: "refuse-second-token",
-        cli: &[],
-        files: &[
+fn open_with_a_second_web_token_uses_the_stored_one() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-second-token",
+        vec![
+            ("settings.yaml", &*setting),
             PLAIN,
-            (
-                "day/web-token.json",
-                r#"{"token":"synthetic-token-0123456789abcdef","created":"2026-11-20T09:00:00+00:00"}"#,
-            ),
+            NATIVE_TOKEN,
             (
                 "day/web.json",
                 r#"{"token":"synthetic-old-token-0123456789"}"#,
             ),
         ],
-    });
-    // `start` serves only the checkout it was built from.
-    server::named_front_here(&mut h);
-    // A checkout with no Python still needs a program that could serve.
-    let child = server::launcher(&h);
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
-    says(&h, &["start", "--no-watch"], "The saved web server");
-    assert!(!h.data.join("profile.yaml").exists());
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}{}", out.stdout, out.stderr);
+    assert!(out.links[0].ends_with("token=synthetic-rust-token-0123456789"));
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(!state.contains("token"), "{state}");
+    let saved = std::fs::read_to_string(h.data.join("day/web-token.json")).unwrap();
+    assert_eq!(saved, NATIVE_TOKEN.1);
 }
 
 /// `open --report` says what plain `open` says when no server can start.

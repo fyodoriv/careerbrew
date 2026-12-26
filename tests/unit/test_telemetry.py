@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import re
@@ -1353,3 +1354,26 @@ def test_a_system_with_no_keychain_tool_has_no_key(home, monkeypatch):
     monkeypatch.delenv("CAREERBREW_POSTHOG_KEY", raising=False)
     monkeypatch.setattr(telemetry.secrets.subprocess, "run", missing)
     assert telemetry.resolve_key() == ("", "none")
+
+
+def test_work_project_event_fields_are_allow_listed_short_ids():
+    """Every `action` passed to `events.emit` is a fixed short id, and no literal string field is dropped silently."""
+    actions, dropped, spreads = set(), [], []
+    for path in sorted((Path(events.__file__).parent).rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            func = getattr(node, "func", None)
+            if not isinstance(node, ast.Call) or getattr(func, "attr", getattr(func, "id", None)) != "emit":
+                continue
+            for kw in node.keywords:
+                where = f"{path.name}:{node.lineno}"
+                literal = isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
+                if kw.arg is None:
+                    spreads.append(where)
+                elif kw.arg == "action":
+                    assert literal and events._ID.match(kw.value.value), f"{where}: action must be a fixed short id, not free text"
+                    actions.add(kw.value.value)
+                if kw.arg and literal and kw.arg not in events.ALLOWED_STRING_KEYS:
+                    dropped.append(f"{where} {kw.arg}")
+    assert {"add", "set", "remove", "import"} <= actions, "the scan found the work.project and work.priority calls"
+    assert not spreads, f"emit(**fields) hides which keys reach the log: {spreads}"
+    assert not dropped, f"events.clean drops these string fields; add the key to ALLOWED_STRING_KEYS: {dropped}"

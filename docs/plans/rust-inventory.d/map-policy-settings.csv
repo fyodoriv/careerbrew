@@ -1,0 +1,2 @@
+crates/cbcli/tests/map_policy_settings.rs,keep-native,rust-00,Policy and work settings proofs of the unit test map (#2088)
+crates/cbcli/tests/map_workday.rs,keep-native,rust-00,Work-day runner proofs of the unit test map (#2088)

@@ -1,0 +1,1354 @@
+{
+  "cases": {
+    "career_gains_and_dashboard_with_terms#0": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  [REDACTED]  2026-11-02  careerbrew reply          confirmed   rounds 1\n  g002  2026-11-20  agentbrew  screen         rejected    rounds 1\n  g[REDACTED]  2026-11-28  careerbrew staff-[REDACTED] unconfirmed rounds 2\ncareer [REDACTED]: 3\n3\n"
+      },
+      "served": true,
+      "start": "cb6c26da6d0718c77f389368bf87af4860d09aa729f01611ce5ddbafeab4f0e9"
+    },
+    "career_gains_and_dashboard_with_terms#1": {
+      "args": [
+        "career",
+        "gains",
+        "--json"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"count\": 3, \"gains\": [{\"day\": \"2026-11-02\", \"evidence_kind\": \"event\", \"id\": \"g001\", \"rounds\": 1, \"stage\": \"reply\", \"state\": \"confirmed\", \"task\": \"\", \"tool\": \"careerbrew\", \"votes\": {\"caused\": 2, \"helped\": 1, \"no\": 0}}, {\"day\": \"2026-11-20\", \"evidence_kind\": \"url\", \"id\": \"g002\", \"rounds\": 1, \"stage\": \"screen\", \"state\": \"rejected\", \"task\": \"\", \"tool\": \"agentbrew\", \"votes\": {}}, {\"day\": \"2026-11-28\", \"evidence_kind\": \"url\", \"id\": \"g003\", \"rounds\": 2, \"stage\": \"staff-evidence\", \"state\": \"unconfirmed\", \"task\": \"t9\", \"tool\": \"careerbrew\", \"votes\": {\"helped\": 1, \"no\": 2}}]}\n"
+      },
+      "served": true,
+      "start": "4c3cfac61c1dbc2e4befac5c0ac2a1cb3e9d375b8c1aba76397dac338be11fe1"
+    },
+    "career_gains_and_dashboard_with_terms#2": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: 0 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "10ba674d8517fdb019b7f5f8e50769271a5c8b2a58a7553da7ac6124e356c56e"
+    },
+    "career_gains_and_dashboard_with_terms#3": {
+      "args": [
+        "career",
+        "gain",
+        "judge",
+        "--json"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"results\": []}\n"
+      },
+      "served": true,
+      "start": "9825d918cd34322dd112abfed18e19aa1bc8d47ae47c9352512cfca4726f9abc"
+    },
+    "career_gains_and_dashboard_with_terms#4": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "Synthetic note",
+        "--evidence",
+        "unknown",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the [REDACTED] is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "5f9325b1624c096596a9d93cc6151e48ad3919041b81a0558f6c2c0b6be30147"
+    },
+    "career_gains_and_dashboard_with_terms#5": {
+      "args": [
+        "indie",
+        "dashboard"
+      ],
+      "label": "career commands with profile terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 0;unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "profile.yaml 59 2377362e5738d941",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie dashboard: 0 [REDACTED](s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+      },
+      "served": true,
+      "start": "129a77fe21891cfe55a49814d3f31e74d83efa094680a7fdef08f390d43c1a68"
+    },
+    "career_views_with_a_plugin#0": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "career view with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gains\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "plugins.lock.json 480 b361037317d792f2",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  g001  2026-11-02  careerbrew reply          confirmed   rounds 1\n  g002  2026-11-20  agentbrew  screen         rejected    rounds 1\n  g003  2026-11-28  careerbrew staff-evidence unconfirmed rounds 2\ncareer gains: 3\n3\n"
+      },
+      "served": true,
+      "start": "963b754e4e41d4540c454a9aefa40a916062e207eb1c61eccdc14ec3a7ad4f34"
+    },
+    "career_views_with_a_plugin#1": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "career view with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "plugins.lock.json 480 b361037317d792f2",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "judged: 0 gain(s), 0 confirmed\n"
+      },
+      "served": true,
+      "start": "2c6c5d96edeab9d3cdacefc56d77bd53bef9fac77cd1f0e46e7c62927ae49ff1"
+    },
+    "career_views_with_a_plugin#2": {
+      "args": [
+        "career",
+        "gain",
+        "add",
+        "--stage",
+        "reply",
+        "--tool",
+        "careerbrew",
+        "--how",
+        "   ",
+        "--evidence",
+        "event:x@y",
+        "--spend-usd",
+        "10"
+      ],
+      "label": "career view with a plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "plugins.lock.json 480 b361037317d792f2",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: --how says how the tool led to the gain (it stays in your private data) (breaks US-120)\n"
+      },
+      "served": true,
+      "start": "0e3d6c5291fb79e745700f6bd898771251124599a113c2f37684253690e844e6"
+    },
+    "career_views_with_a_plugin#3": {
+      "args": [
+        "indie",
+        "dashboard"
+      ],
+      "label": "career view with a plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 0;unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career/gains.jsonl 1069 2c246f91aa022181",
+          "plugins.lock.json 480 b361037317d792f2",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie dashboard: 0 project(s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+      },
+      "served": true,
+      "start": "7754fcd98868d2c2917660c02695a8cbc40a848f954819a82efb8df199e45a23"
+    },
+    "corporate_machine_refuses#0": {
+      "args": [
+        "career",
+        "gains"
+      ],
+      "label": "gains corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gains\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: `jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": true,
+      "start": "f9c691696b763b3e88acd9ee7741df48df1ecbc9f10a4e8f0afb2bedee009886"
+    },
+    "corporate_machine_refuses#1": {
+      "args": [
+        "career",
+        "gain",
+        "judge"
+      ],
+      "label": "judge corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"career.gain\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: `jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": true,
+      "start": "a00c7a3aca38ce1cf176524b8d3d03097c9052b5ea6d68f26f7e8f8b2a6efb05"
+    },
+    "corporate_machine_refuses#2": {
+      "args": [
+        "indie",
+        "dashboard"
+      ],
+      "label": "dashboard corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.dashboard\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: `indie` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": true,
+      "start": "ddda7e5ced021099da04e37090345e62b880a331c60d3fbe80728383f64a0d6b"
+    },
+    "dashboard/checkout": {
+      "answer": "  look soon     sample-live            users set, mrr unknown, revenue unknown; visibility unknown, license MIT, CI unknown, tasks tasks-md 1 open, bet active\nindie dashboard: 1 project(s), 0 need you now, 0 with green CI, 1 open task(s); web: careerbrew open --view indie\n",
+      "start": "ff2ff011b6f52b53dd8a13ac3f7f67b55ed136120431a5e62f69d9fbf245fb7e"
+    },
+    "http/telemetry_users_matches_python#10": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "42\n"
+      },
+      "start": "2057ce01efac9ae03b9d9587dee60929dca07ae4c9fbd951dbc25625ca9cd1e3"
+    },
+    "http/telemetry_users_matches_python#11": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "8fbdaf3387331cc85fbbed54bf62d9eddc11637c472cd502eb9cdad9331b40fa"
+    },
+    "http/telemetry_users_matches_python#12": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "8bcc960a0e612571c570ed37c8d27a56667818ae86473338fabf04403fc5be3c"
+    },
+    "http/telemetry_users_matches_python#13": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "de0b8308fd2b0ac5cf0a7c90300386c6499ad35f904b4ed69c1757fbac70bfeb"
+    },
+    "http/telemetry_users_matches_python#14": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "fe1bb33c9b973754fedb1f74297e19296a531a78a41f163c2d2be62f3c78ce1b"
+    },
+    "http/telemetry_users_matches_python#15": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "aafbb30bffbfbc9050f1f110ac1e724c9231cf212b7a0646988a3208741703ba"
+    },
+    "http/telemetry_users_matches_python#16": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "c190a44a9585c0bd314f6d01355fe87c97a8d09aba4f5298438aaf91baa99f06"
+    },
+    "http/telemetry_users_matches_python#17": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "04bf1cded8a0736551d4ed26b83dfe34908014f79efdd56eb6fccb775202d502"
+    },
+    "http/telemetry_users_matches_python#18": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "event\": \"secret.missing\";source_kind\": \"keychain\";v\": \"0.1.0\";",
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "5ea17513c753609c7d51bbcaa5f99cdea338d66cd105faa617ffcf4448dfb797"
+    },
+    "http/telemetry_users_matches_python#19": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "42\n"
+      },
+      "start": "830fe15a03376124c72215375031afa05735e34347500f2b0524d33a5b8d436d"
+    },
+    "http/telemetry_users_matches_python#20": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "1e675cb6e3d22581dc4260e7bc5c3dd9ff1d9421465b0b67100c0373f0815190"
+    },
+    "http/telemetry_users_matches_python#21": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 8 3881f7c3afb67b69",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "3bea31027500d745394586794c46fad7bf0ec3d01733ca9c54b90b74ea90fc3b"
+    },
+    "http/telemetry_users_matches_python#22": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 17 74e5dbe5db5881d7",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "d0634e3a08f3809badb06a10bdda4bb2eca8b59fe1f63c74d00de1e06faacb4c"
+    },
+    "http/telemetry_users_matches_python#23": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 15 792977e1bf551cc3",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "031bdd1a56b0ebc1e79b964c74df3982a511ec62de118772a11576f5786aa328"
+    },
+    "http/telemetry_users_matches_python#24": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "dec8e5270c6216c861a0baf949e7e1013096fef181dd7b5b256d3dcc7dacb747"
+    },
+    "http/telemetry_users_matches_python#28": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 15 792977e1bf551cc3",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "42\n"
+      },
+      "start": "9cdbd8a89df03274907e31188bc606174532ab705b111ab441e13ec590ab0471"
+    },
+    "http/telemetry_users_matches_python#9": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "start": "895b5ed5815ff69428f542f4618b220ccab08eeef5a949838a05454db7c15223"
+    },
+    "indie_dashboard_matches_python#0": {
+      "args": [
+        "indie",
+        "dashboard"
+      ],
+      "label": "dashboard empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 0;unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie dashboard: 0 project(s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+      },
+      "served": true,
+      "start": "f3c9673ee6772bd3c79679ee11a851520083eb8c2dca0082f2ed54622bc308ff"
+    },
+    "indie_dashboard_matches_python#1": {
+      "args": [
+        "indie",
+        "dashboard",
+        "--refresh"
+      ],
+      "label": "dashboard refresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 1;unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie dashboard: 0 project(s), 0 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+      },
+      "served": true,
+      "start": "5763abf37ae0fecf92a53a804672c00372aec47a2bf9d7acd5ec65a030d5d6aa"
+    },
+    "indie_dashboard_matches_python#2": {
+      "args": [
+        "indie",
+        "dashboard",
+        "--json"
+      ],
+      "label": "dashboard json",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 0;unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"generated_at\": \"2026-12-01T10:00:00+00:00\", \"projects\": [], \"totals\": {\"projects\": 0, \"users\": false, \"mrr\": false, \"revenue\": false, \"open_source\": 0, \"ci_green\": 0, \"rust\": 0, \"open_tasks\": 0, \"outcomes\": 0, \"agent_hours\": null, \"needs_you\": 0}, \"cache_hours\": 6.0, \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-11\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}}\n"
+      },
+      "served": true,
+      "start": "aa5b3689ae5acb97691808681628eadcbcf79818507223fe811f938229a55968"
+    },
+    "indie_dashboard_matches_python#4": {
+      "args": [
+        "indie",
+        "dashboard"
+      ],
+      "label": "dashboard with saved projects",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 2;event\": \"indie.dashboard\";projects\": 2;refresh\": 0;unknown\": 15;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 208 0aa74eb758cac25f",
+          "indie/facts.jsonl 200 a75c1af68f3f4d1b",
+          "indie/goal.yaml 30 d6e5f2fc6be2ee8f",
+          "indie/income.jsonl 115 9d3686c05b4578b1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  needs you now sample-active          users set, mrr unknown, revenue set; visibility unknown, license none, CI unknown, tasks - ? open, bet active (deadline 2026-11-19)\n  needs you now sample-proposed        users unknown, mrr unknown, revenue unknown; visibility unknown, license none, CI unknown, tasks - ? open, bet proposed\nindie dashboard: 2 project(s), 2 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+      },
+      "served": true,
+      "start": "c0778e8af299688e762e522eb4cda1bd5830efacb63e73e31f978ca0d0f976ba"
+    },
+    "indie_dashboard_matches_python#6": {
+      "args": [
+        "indie",
+        "dashboard",
+        "--json"
+      ],
+      "label": "dashboard with saved projects",
+      "python": {
+        "code": 0,
+        "events": [
+          "cached\": 2;event\": \"indie.dashboard\";projects\": 2;refresh\": 0;unknown\": 15;v\": \"0.1.0\";",
+          "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 208 0aa74eb758cac25f",
+          "indie/facts.jsonl 200 a75c1af68f3f4d1b",
+          "indie/goal.yaml 30 d6e5f2fc6be2ee8f",
+          "indie/income.jsonl 115 9d3686c05b4578b1",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"generated_at\": \"2026-12-01T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-active\", \"path_exists\": false, \"read_at\": \"\", \"cached\": true, \"users\": {\"known\": true, \"source\": \"typed\", \"why\": \"\", \"change_pct\": 20.0}, \"mrr\": {\"known\": false, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-active --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\", \"change_pct\": null}, \"revenue\": {\"known\": true, \"source\": \"indie income\", \"why\": \"\", \"change_pct\": 3999901.7}, \"open_source\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"license\": {\"value\": null, \"source\": \"\", \"why\": \"no license file, and gh could not read the repo\"}, \"ci\": {\"value\": null, \"source\": \"\", \"why\": \"no workflow folder, and gh could not read the repo\", \"status\": \"unknown\"}, \"rust\": {\"value\": null, \"source\": \"\", \"why\": \"no Cargo.toml, and gh could not read the language stats\", \"share_pct\": null}, \"stars\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"open_prs\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"outside_authors\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"release\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"tasks\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"open\": {\"value\": null, \"source\": \"\", \"why\": \"no TASKS.md: add the first task\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"\", \"lacks\": [\"kind\", \"hypothesis\", \"metric\", \"success\", \"pivot\", \"measure\"], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-19\", \"days_left\": -12}, \"goal\": {\"known\": true, \"source\": \"indie bet\", \"why\": \"\"}, \"next\": {\"kind\": \"decide\", \"do\": \"restore the folder or kill the bet\"}, \"last_commit\": {\"value\": null, \"source\": \"\", \"why\": \"no commits\", \"days\": null}, \"outcomes\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"days\": 28}, \"agent_hours\": {\"value\": null, \"source\": \"\", \"why\": \"no session recorded in 28 days\", \"days\": 28, \"per_outcome\": null}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"its folder is gone\", \"its bet deadline passed 12 day(s) ago\", \"the bet lacks kind, hypothesis, metric, success, pivot, measure\"]}}, {\"id\": \"sample-proposed\", \"path_exists\": false, \"read_at\": \"\", \"cached\": true, \"users\": {\"known\": false, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-proposed --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N\", \"change_pct\": null}, \"mrr\": {\"known\": false, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-proposed --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\", \"change_pct\": null}, \"revenue\": {\"known\": false, \"source\": \"\", \"why\": \"no income recorded for 2026-11: careerbrew indie income --yes --month 2026-11 --amount N --bet sample-proposed\", \"change_pct\": null}, \"open_source\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"license\": {\"value\": null, \"source\": \"\", \"why\": \"no license file, and gh could not read the repo\"}, \"ci\": {\"value\": null, \"source\": \"\", \"why\": \"no workflow folder, and gh could not read the repo\", \"status\": \"unknown\"}, \"rust\": {\"value\": null, \"source\": \"\", \"why\": \"no Cargo.toml, and gh could not read the language stats\", \"share_pct\": null}, \"stars\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"open_prs\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"outside_authors\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"release\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"tasks\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"open\": {\"value\": null, \"source\": \"\", \"why\": \"no TASKS.md: add the first task\"}}, \"bet\": {\"value\": \"proposed\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"\", \"lacks\": [\"kind\", \"hypothesis\", \"metric\", \"success\", \"pivot\", \"measure\"], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"\", \"days_left\": null}, \"goal\": {\"value\": null, \"source\": \"\", \"why\": \"no goal: careerbrew indie bet sample-proposed --goal '<next goal>', or a VISION.md\"}, \"next\": {\"kind\": \"decide\", \"do\": \"restore the folder or kill the bet\"}, \"last_commit\": {\"value\": null, \"source\": \"\", \"why\": \"no commits\", \"days\": null}, \"outcomes\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"days\": 28}, \"agent_hours\": {\"value\": null, \"source\": \"\", \"why\": \"no session recorded in 28 days\", \"days\": 28, \"per_outcome\": null}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"its folder is gone\", \"no bet yet: say how it leads to income\"]}}], \"totals\": {\"projects\": 2, \"users\": true, \"mrr\": false, \"revenue\": true, \"open_source\": 0, \"ci_green\": 0, \"rust\": 0, \"open_tasks\": 0, \"outcomes\": 0, \"agent_hours\": null, \"needs_you\": 2}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-11\", \"percent\": 500000.2, \"previous_percent\": 12.5, \"months_recorded\": 2}}\n"
+      },
+      "served": true,
+      "start": "973d64233e33554e2020c532f6480df0240dc23bf03ab5f8a9db607a7a3ea17c"
+    },
+    "plugin/career-views-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-12-01T10:00:00+00:00\",\n      \"installed_at\": \"2026-12-01T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "92f85c6f8aa69078cd757240950fa3d76b57b809347973cd9251d0a258dda201"
+    },
+    "plugin/rust28g-users-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-12-01T10:00:00+00:00\",\n      \"installed_at\": \"2026-12-01T10:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "0d0b33b86646a4fb27bf485f3d598a70e99e09a0323a3f138c60889b5929b12a"
+    },
+    "telemetry_users_matches_python#0": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users no key",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e8e4d48ed03eef8d2ff9aa153201f0102945bf3701376aa3064bcfffa77db46d"
+    },
+    "telemetry_users_matches_python#1": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users no key with a plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 b361037317d792f2",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "d9bab0ae3ff0cd84c61bfa5b5a9e7a9b169b262b820e50fb83bc808351ef6522"
+    },
+    "telemetry_users_matches_python#2": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "telemetry users with matching terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 39 6bf2225bf80693cd",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "fc95e48bda0919ebf9c551f9b9d4e8ce09e92a32dd8ca39a2f6edc2b773226db"
+    },
+    "telemetry_users_matches_python#25": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users local server",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "42\n"
+      },
+      "served": true,
+      "start": "9bda26ea93bed0c942ad38d60d1c6aed6cfc67e41158338076e461eac3f0747a"
+    },
+    "telemetry_users_matches_python#26": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users behind a proxy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "42\n"
+      },
+      "served": true,
+      "start": "aeadd37574a8d8f39ecf408f092ededd296269339ad5df75b937b51b9e321e3f"
+    },
+    "telemetry_users_matches_python#27": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users key with a line break",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "805f5d8136b81af4bd56041b29ed96797cf449fbf235c64aa56639a5bf4b10dc"
+    },
+    "telemetry_users_matches_python#29": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users wrong address",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "63efe036d3419f225335834ea19c33682efba9375834396690f3b3b6523556e6"
+    },
+    "telemetry_users_matches_python#3": {
+      "args": [
+        "telemetry",
+        "users",
+        "--days",
+        "7"
+      ],
+      "label": "users days no key",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e4358c0f83d9a5c869585e9239d701078c49680262c197ec15a37e0cf618a5e3"
+    },
+    "telemetry_users_matches_python#4": {
+      "args": [
+        "telemetry",
+        "users",
+        "--project",
+        "12345"
+      ],
+      "label": "users project no key",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "42c4a2033a4d6d99578955a60fd3876d871732877c6993eebf5128d9fe980832"
+    },
+    "telemetry_users_matches_python#5": {
+      "args": [
+        "telemetry",
+        "users",
+        "--project",
+        "abc"
+      ],
+      "label": "users bad project",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "aac73f231992c9b6d856905959a7068920d4aaa82d06fe589a6635988a2f0853"
+    },
+    "telemetry_users_matches_python#6": {
+      "args": [
+        "telemetry",
+        "users",
+        "--days",
+        "0"
+      ],
+      "label": "users days 0",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "33ec8cffe732c67262b516cad7ed79853e161f8f4a2f464d63637edcd5de467b"
+    },
+    "telemetry_users_matches_python#7": {
+      "args": [
+        "telemetry",
+        "users",
+        "--days",
+        "x"
+      ],
+      "label": "users days text",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "efc146b3b54a0947337870688b07537f7de675549990e449684db0aada6c18e7"
+    },
+    "telemetry_users_matches_python#8": {
+      "args": [
+        "telemetry",
+        "users"
+      ],
+      "label": "users odd key",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"telemetry.users\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "610da8cf922a9c88b2cfdadca9006c463644c4a85c584cd39e54d0439819633b"
+    },
+    "terminal/indie_dashboard_matches_python#3": {
+      "answer": {
+        "inputs": [
+          [
+            "indie",
+            "dashboard",
+            "--json"
+          ],
+          "dashboard owner json"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "cached\": 0;event\": \"indie.dashboard\";projects\": 0;refresh\": 0;unknown\": 0;v\": \"0.1.0\";",
+            "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "{\"generated_at\": \"2026-12-01T10:00:00+00:00\", \"projects\": [], \"totals\": {\"projects\": 0, \"users\": null, \"mrr\": null, \"revenue\": null, \"open_source\": 0, \"ci_green\": 0, \"rust\": 0, \"open_tasks\": 0, \"outcomes\": 0, \"agent_hours\": null, \"needs_you\": 0}, \"cache_hours\": 6.0, \"goal\": {\"set\": false, \"by\": \"\", \"month\": \"2026-11\", \"percent\": null, \"previous_percent\": null, \"months_recorded\": 0}}\n"
+        }
+      },
+      "start": "1fac589c0e993a30d2444259efd47ff9198254fd587c4637828e0f582610000d"
+    },
+    "terminal/indie_dashboard_matches_python#5": {
+      "answer": {
+        "inputs": [
+          [
+            "indie",
+            "dashboard"
+          ],
+          "dashboard for the owner"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "cached\": 2;event\": \"indie.dashboard\";projects\": 2;refresh\": 0;unknown\": 15;v\": \"0.1.0\";",
+            "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "indie/bets.yaml 208 0aa74eb758cac25f",
+            "indie/facts.jsonl 200 a75c1af68f3f4d1b",
+            "indie/goal.yaml 30 d6e5f2fc6be2ee8f",
+            "indie/income.jsonl 115 9d3686c05b4578b1",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "  needs you now sample-active          users 6 (+20%), mrr unknown, revenue 1.2e+06 (+3.9999e+06%); visibility unknown, license none, CI unknown, tasks - ? open, bet active (deadline 2026-11-19)\n  needs you now sample-proposed        users unknown, mrr unknown, revenue unknown; visibility unknown, license none, CI unknown, tasks - ? open, bet proposed\nindie dashboard: 2 project(s), 2 need you now, 0 with green CI, 0 open task(s); web: careerbrew open --view indie\n"
+        }
+      },
+      "start": "5d0d5ff07a885d4e4e7718562d9772503e121deac1433ff6e557dec8c24f7326"
+    },
+    "terminal/indie_dashboard_matches_python#7": {
+      "answer": {
+        "inputs": [
+          [
+            "indie",
+            "dashboard",
+            "--json"
+          ],
+          "dashboard for the owner"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "cached\": 2;event\": \"indie.dashboard\";projects\": 2;refresh\": 0;unknown\": 15;v\": \"0.1.0\";",
+            "command\": \"indie.dashboard\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "indie/bets.yaml 208 0aa74eb758cac25f",
+            "indie/facts.jsonl 200 a75c1af68f3f4d1b",
+            "indie/goal.yaml 30 d6e5f2fc6be2ee8f",
+            "indie/income.jsonl 115 9d3686c05b4578b1",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "{\"generated_at\": \"2026-12-01T10:00:00+00:00\", \"projects\": [{\"id\": \"sample-active\", \"path_exists\": false, \"read_at\": \"\", \"cached\": true, \"users\": {\"value\": 6.0, \"source\": \"typed\", \"why\": \"\", \"at\": \"2026-11-18T10:00:00+00:00\", \"change_pct\": 20.0}, \"mrr\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-active --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\"}, \"revenue\": {\"value\": 1200000.5, \"source\": \"indie income\", \"why\": \"\", \"month\": \"2026-11\", \"change_pct\": 3999901.7}, \"open_source\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"license\": {\"value\": null, \"source\": \"\", \"why\": \"no license file, and gh could not read the repo\"}, \"ci\": {\"value\": null, \"source\": \"\", \"why\": \"no workflow folder, and gh could not read the repo\", \"status\": \"unknown\"}, \"rust\": {\"value\": null, \"source\": \"\", \"why\": \"no Cargo.toml, and gh could not read the language stats\", \"share_pct\": null}, \"stars\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"open_prs\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"outside_authors\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"release\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"tasks\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"open\": {\"value\": null, \"source\": \"\", \"why\": \"no TASKS.md: add the first task\"}}, \"bet\": {\"value\": \"active\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"\", \"hypothesis\": \"\", \"metric\": \"\", \"success\": null, \"pivot\": null, \"lacks\": [\"kind\", \"hypothesis\", \"metric\", \"success\", \"pivot\", \"measure\"], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"2026-11-19\", \"days_left\": -12}, \"goal\": {\"value\": \"Publish a sample\", \"source\": \"indie bet\", \"why\": \"\"}, \"next\": {\"kind\": \"decide\", \"do\": \"restore the folder or kill the bet\"}, \"last_commit\": {\"value\": null, \"source\": \"\", \"why\": \"no commits\", \"days\": null}, \"outcomes\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"days\": 28}, \"agent_hours\": {\"value\": null, \"source\": \"\", \"why\": \"no session recorded in 28 days\", \"days\": 28, \"per_outcome\": null}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"its folder is gone\", \"its bet deadline passed 12 day(s) ago\", \"the bet lacks kind, hypothesis, metric, success, pivot, measure\"]}}, {\"id\": \"sample-proposed\", \"path_exists\": false, \"read_at\": \"\", \"cached\": true, \"users\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-proposed --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N\"}, \"mrr\": {\"value\": null, \"source\": \"\", \"why\": \"no source: careerbrew indie bet sample-proposed --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N\"}, \"revenue\": {\"value\": null, \"source\": \"\", \"why\": \"no income recorded for 2026-11: careerbrew indie income --yes --month 2026-11 --amount N --bet sample-proposed\", \"month\": \"2026-11\"}, \"open_source\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"license\": {\"value\": null, \"source\": \"\", \"why\": \"no license file, and gh could not read the repo\"}, \"ci\": {\"value\": null, \"source\": \"\", \"why\": \"no workflow folder, and gh could not read the repo\", \"status\": \"unknown\"}, \"rust\": {\"value\": null, \"source\": \"\", \"why\": \"no Cargo.toml, and gh could not read the language stats\", \"share_pct\": null}, \"stars\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"open_prs\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"outside_authors\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"release\": {\"value\": null, \"source\": \"\", \"why\": \"origin is not a GitHub repo\"}, \"tasks\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"open\": {\"value\": null, \"source\": \"\", \"why\": \"no TASKS.md: add the first task\"}}, \"bet\": {\"value\": \"proposed\", \"source\": \"indie bets\", \"why\": \"\", \"kind\": \"\", \"hypothesis\": \"\", \"metric\": \"\", \"success\": null, \"pivot\": null, \"lacks\": [\"kind\", \"hypothesis\", \"metric\", \"success\", \"pivot\", \"measure\"], \"held\": false, \"reading\": \"no-data\", \"reading_at\": \"\", \"reading_change_pct\": null, \"deadline\": \"\", \"days_left\": null}, \"goal\": {\"value\": null, \"source\": \"\", \"why\": \"no goal: careerbrew indie bet sample-proposed --goal '<next goal>', or a VISION.md\"}, \"next\": {\"kind\": \"decide\", \"do\": \"restore the folder or kill the bet\"}, \"last_commit\": {\"value\": null, \"source\": \"\", \"why\": \"no commits\", \"days\": null}, \"outcomes\": {\"value\": null, \"source\": \"\", \"why\": \"the folder is gone\", \"days\": 28}, \"agent_hours\": {\"value\": null, \"source\": \"\", \"why\": \"no session recorded in 28 days\", \"days\": 28, \"per_outcome\": null}, \"attention\": {\"level\": \"now\", \"label\": \"needs you now\", \"reasons\": [\"its folder is gone\", \"no bet yet: say how it leads to income\"]}}], \"totals\": {\"projects\": 2, \"users\": 6.0, \"mrr\": null, \"revenue\": 1200000.5, \"open_source\": 0, \"ci_green\": 0, \"rust\": 0, \"open_tasks\": 0, \"outcomes\": 0, \"agent_hours\": null, \"needs_you\": 2}, \"cache_hours\": 6.0, \"goal\": {\"set\": true, \"by\": \"2027-01-31\", \"month\": \"2026-11\", \"percent\": 500000.2, \"previous_percent\": 12.5, \"months_recorded\": 2}}\n"
+        }
+      },
+      "start": "2725f42acc7d762439831864e43aae6dcb1128f9c4c201fd113d3a8bd05cddb5"
+    },
+    "users/request-headers": {
+      "answer": [
+        "POST /api/projects/@current/query/ HTTP/1.1",
+        "authorization: Bearer <test-key>",
+        "user-agent: careerbrew/0.1.0"
+      ],
+      "start": "e551a859f13e08b31315583f257d6b363d0219f0636a5b759a80b050f706df93"
+    },
+    "users/stderr": {
+      "answer": [
+        99,
+        111,
+        117,
+        110,
+        116,
+        115,
+        32,
+        112,
+        117,
+        98,
+        108,
+        105,
+        99,
+        32,
+        105,
+        110,
+        115,
+        116,
+        97,
+        108,
+        108,
+        115,
+        32,
+        111,
+        110,
+        108,
+        121,
+        58,
+        32,
+        100,
+        105,
+        115,
+        116,
+        105,
+        110,
+        99,
+        116,
+        32,
+        105,
+        110,
+        115,
+        116,
+        97,
+        108,
+        108,
+        115,
+        32,
+        116,
+        104,
+        97,
+        116,
+        32,
+        115,
+        101,
+        110,
+        116,
+        32,
+        99,
+        108,
+        105,
+        46,
+        114,
+        117,
+        110,
+        32,
+        116,
+        111,
+        32,
+        80,
+        111,
+        115,
+        116,
+        72,
+        111,
+        103,
+        32,
+        69,
+        85,
+        32,
+        105,
+        110,
+        32,
+        116,
+        104,
+        101,
+        32,
+        119,
+        105,
+        110,
+        100,
+        111,
+        119,
+        59,
+        32,
+        99,
+        111,
+        114,
+        112,
+        111,
+        114,
+        97,
+        116,
+        101,
+        32,
+        117,
+        115,
+        101,
+        32,
+        110,
+        101,
+        118,
+        101,
+        114,
+        32,
+        114,
+        101,
+        97,
+        99,
+        104,
+        101,
+        115,
+        32,
+        80,
+        111,
+        115,
+        116,
+        72,
+        111,
+        103,
+        32,
+        40,
+        108,
+        97,
+        115,
+        116,
+        32,
+        50,
+        56,
+        32,
+        100,
+        97,
+        121,
+        115,
+        41,
+        10,
+        101,
+        114,
+        114,
+        111,
+        114,
+        58,
+        32,
+        110,
+        111,
+        32,
+        114,
+        101,
+        97,
+        100,
+        32,
+        107,
+        101,
+        121,
+        58,
+        32,
+        115,
+        101,
+        116,
+        32,
+        97,
+        32,
+        80,
+        111,
+        115,
+        116,
+        72,
+        111,
+        103,
+        32,
+        112,
+        101,
+        114,
+        115,
+        111,
+        110,
+        97,
+        108,
+        32,
+        65,
+        80,
+        73,
+        32,
+        107,
+        101,
+        121,
+        32,
+        40,
+        115,
+        99,
+        111,
+        112,
+        101,
+        32,
+        113,
+        117,
+        101,
+        114,
+        121,
+        58,
+        114,
+        101,
+        97,
+        100,
+        41,
+        32,
+        119,
+        105,
+        116,
+        104,
+        32,
+        96,
+        99,
+        97,
+        114,
+        101,
+        101,
+        114,
+        98,
+        114,
+        101,
+        119,
+        32,
+        115,
+        101,
+        99,
+        114,
+        101,
+        116,
+        32,
+        115,
+        101,
+        116,
+        32,
+        112,
+        111,
+        115,
+        116,
+        104,
+        111,
+        103,
+        95,
+        112,
+        101,
+        114,
+        115,
+        111,
+        110,
+        97,
+        108,
+        95,
+        107,
+        101,
+        121,
+        96,
+        10
+      ],
+      "start": "df5553f9bcc20fd28d1105f70c42a4d386922a6b4a279ef8cc81ba2787a5be9c"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

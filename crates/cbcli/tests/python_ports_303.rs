@@ -1,7 +1,7 @@
 //! Rust forms of four Python regression suites (#303): impact records
 //! (#214), null mail fields (#801), review counts and the PM draft (#52)
 //! and agent feed reviews (#425).
-//! The Python suites stay: Python still runs for the inputs the native
+//! Some Python suites stay: Python still runs for the inputs the native
 //! command refuses. Synthetic data only.
 
 use careerbrew_sources::mail;

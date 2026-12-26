@@ -2,6 +2,7 @@
 
 use crate::{field, step_error, text, Result};
 use careerbrew_policy::approvals::py_repr;
+use careerbrew_policy::text::strip;
 use careerbrew_vault::cli::editor_argv;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -81,7 +82,7 @@ fn strings(value: Option<&Value>, field_name: &str, where_: &str) -> Result<Vec<
 }
 
 fn check_verify(verify: &str, where_: &str) -> Result<()> {
-    if verify.trim().is_empty() {
+    if strip(verify).is_empty() {
         return Err(step_error(format!(
             "{where_}: `verify` must be a command, such as `careerbrew feed check`"
         )));
@@ -240,7 +241,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
             )));
         }
     }
-    if let Some(verify) = fields.get("verify") {
+    if let Some(verify) = fields.get("verify").filter(|value| !value.is_null()) {
         let Some(verify) = verify.as_str() else {
             return Err(step_error(format!(
                 "{where_}: `verify` must be a command, such as `careerbrew feed check`"
@@ -256,24 +257,25 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `about` is one plain line of at most {MAX_ABOUT_WORDS} words that says what the step does")));
     }
-    let timeout = fields
-        .get("timeout")
-        .and_then(Value::as_i64)
-        .or(if operator_turn { Some(3) } else { None });
-    if fields
-        .get("timeout")
-        .is_some_and(|value| value.is_boolean() || value.as_i64().is_none())
-    {
-        return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
-    }
-    if timeout.is_some() && long_running {
+    let default_timeout = if operator_turn {
+        Value::from(3)
+    } else {
+        Value::Null
+    };
+    let timeout = fields.get("timeout").unwrap_or(&default_timeout);
+    if !timeout.is_null() && long_running {
         return Err(step_error(format!(
             "{where_}: a long-running step never ends, so it takes no `timeout`"
         )));
     }
-    if timeout.is_some_and(|value| !(1..=MAX_TIMEOUT).contains(&value)) {
+    if !timeout.is_null()
+        && !timeout
+            .as_i64()
+            .is_some_and(|value| (1..=MAX_TIMEOUT).contains(&value))
+    {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
+    let scope = strings(fields.get("scope"), "scope", &where_)?;
     let after = strings(fields.get("after"), "after", &where_)?
         .iter()
         .map(|value| normalize(value))
@@ -291,12 +293,12 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     let mut out = json!({
         "step": step,
         "from": origin,
-        "scope": strings(fields.get("scope"), "scope", &where_)?,
+        "scope": scope,
         "after": after,
         "long_running": long_running,
         "operator_turn": operator_turn,
         "uses": uses,
-        "verify": fields.get("verify").and_then(Value::as_str).unwrap_or("").trim(),
+        "verify": strip(fields.get("verify").and_then(Value::as_str).unwrap_or("")),
         "timeout": timeout,
         "about": about.trim(),
         "cycle": "",
@@ -422,9 +424,12 @@ fn read_resolution(path: &Path, owned: bool) -> Result<Value> {
     resolution_from_head(path, &head)
 }
 
-fn read_owned_resolution(path: &Path, source_directory: Option<&Path>) -> Result<Value> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let head = match careerbrew_setup::workflow::read(path, &repo, source_directory) {
+fn read_owned_resolution(
+    path: &Path,
+    repo: &Path,
+    source_directory: Option<&Path>,
+) -> Result<Value> {
+    let head = match careerbrew_setup::workflow::read(path, repo, source_directory) {
         Ok(bytes) => String::from_utf8(bytes)
             .ok()
             .map(|text| text.chars().take(2000).collect::<String>()),
@@ -496,7 +501,11 @@ pub fn resolve(step: &str, roots: &[PathBuf]) -> Result<Value> {
     Ok(resolution(None, false, String::new(), None))
 }
 
-fn resolve_canonical(step: &str) -> Result<Value> {
+/// The file of an own step: what `repo`'s Agentfile declares, then the user's
+/// agent folders, then installed plugins.
+pub fn resolve_in(step: &str, repo: &Path) -> Result<Value> {
+    // Declared entries hold canonical paths, so `..` in `repo` would hide one.
+    let repo = &repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let step = normalize(step)?;
     let name = step.trim_start_matches('/').replace(':', "/");
     if name.is_empty()
@@ -510,8 +519,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
             Some("workflow resource name is empty or unsafe; use a relative step name".into()),
         ));
     }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let inventory = careerbrew_setup::workflow::repository(&repo)
+    let inventory = careerbrew_setup::workflow::repository(repo)
         .map_err(|error| crate::error(error.class, error.message))?;
     if !inventory.problems.is_empty() {
         return Ok(resolution(None, false, String::new(), Some("own declared workflow sources are unavailable; repair the owning Agentfile before this step".into())));
@@ -562,7 +570,7 @@ fn resolve_canonical(step: &str) -> Result<Value> {
         }
     }
     if let Some((path, source_directory)) = owned.into_iter().next() {
-        return read_owned_resolution(&path, source_directory.as_deref());
+        return read_owned_resolution(&path, repo, source_directory.as_deref());
     }
 
     let roots = vec![
@@ -691,7 +699,7 @@ pub fn resolve_origin(step: &str, origin: &str) -> Result<Value> {
         }
         return Ok(resolution(None, false, String::new(), Some(format!("plugin source unavailable for {step}; repair its declared plugin resource before this step"))));
     }
-    resolve_canonical(step)
+    resolve_in(step, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
 }
 
 pub fn about(step: &Value, resolved: &Value) -> String {

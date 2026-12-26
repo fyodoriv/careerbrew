@@ -70,6 +70,17 @@ pub fn load(root: &Path) -> Result<Value> {
         .unwrap_or_else(|| json!({})))
 }
 
+/// `load` for a writer. As Python's `or {}`, a false value such as `[]`, `0`
+/// or `''` holds no project.
+pub(crate) fn load_for_write(root: &Path) -> Result<Value> {
+    let every = load(root)?;
+    Ok(if crate::truthy(Some(&every)) {
+        every
+    } else {
+        json!({})
+    })
+}
+
 /// The value every writer of `work/projects.yaml` saves: the order of the
 /// saved file, with new projects (`added`, in order) at the end.
 pub fn file_value(root: &Path, every: &Value, added: &[String]) -> Result<Canon> {
@@ -1169,7 +1180,7 @@ pub fn add_promise(
                 "a promise needs one line of text: what you promised",
             ));
         }
-        let mut every = load(root)?;
+        let mut every = load_for_write(root)?;
         if every.get(name).is_some() {
             return Err(ProjectError::project(format!(
                 "project {name} already exists"

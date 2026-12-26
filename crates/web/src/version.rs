@@ -129,6 +129,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_work_views_subscribe_to_live_changes() {
+        let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src");
+        for (file, api) in [
+            ("views.tsx", "api.today"),
+            ("views.tsx", "api.week("),
+            ("views.tsx", "api.focusBlock("),
+            ("views.tsx", "api.feedAsksUpTo("),
+            ("useDayLog.ts", "api.daylog"),
+            ("useDayLog.ts", "api.inboxItems"),
+            ("notifications.tsx", "api.notifications"),
+            ("standup.tsx", "api.standup"),
+        ] {
+            let source = std::fs::read_to_string(web.join(file)).unwrap();
+            assert!(
+                source.lines().any(|line| line.contains("useData")
+                    && line.contains(api)
+                    && line.contains("live: true")),
+                "{api} must refresh when the change version moves"
+            );
+        }
+    }
+
+    #[test]
+    fn new_day_results_move_both_versions() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        std::fs::create_dir(root.join("day")).unwrap();
+        let versions = || (files_version(root, CHANGE_DIRS), cache_version(root));
+        let before = versions();
+        std::fs::write(
+            root.join("day/2026-11-30.jsonl"),
+            r#"{"id":"note:synthetic","kind":"evidence"}"#,
+        )
+        .unwrap();
+        let after = versions();
+        assert_ne!(before.0, after.0);
+        assert_ne!(before.1, after.1);
+    }
+
+    #[test]
     fn skip_rules_follow_the_python_version() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();

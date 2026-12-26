@@ -3,6 +3,39 @@ use careerbrew_setup::{machine, plugins};
 use serde_json::{json, Value};
 use std::{fs, process::Command};
 
+#[test]
+fn component_plugin_add_refuses_settings_tabs_before_installing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let source = tmp.path().join("source");
+    fs::create_dir(&data).unwrap();
+    fs::create_dir(&source).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    let settings = data.join("settings.yaml");
+    let text = "timezone: 'Etc/UTC'\n  \t\n";
+    fs::write(&settings, text).unwrap();
+    fs::write(
+        source.join(plugins::MANIFEST),
+        "name: sample\nversion: '1'\nsettings_defaults: {target_level: staff}\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_setup-component"))
+        .env_clear()
+        .env("HOME", tmp.path())
+        .env("CAREERBREW_HOME", &data)
+        .args(["plugin", "add", source.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "settings.yaml line 2 has a tab in its indentation, so replace the tab with spaces.\n"
+    );
+    assert_eq!(fs::read_to_string(settings).unwrap(), text);
+    assert!(!data.join("plugins").exists());
+    assert!(!data.join("plugins.lock.json").exists());
+}
+
 fn answers() -> Value {
     let answers: Value = serde_json::from_str(include_str!("setup_answers.json")).unwrap();
     assert!(include_str!("../../../scripts/setup-oracle.sh")

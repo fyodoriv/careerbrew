@@ -359,13 +359,28 @@ fn unedited(
             }
             _ => false,
         };
-        // A turn and a start read local calendar files as Python does.
-        let local = rel == "day/calendars.yaml" && local_calendars(held.as_deref()?);
+        // A turn and a start read local git repositories and local calendar
+        // files as Python does.
+        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?))
+            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
         }
     }
     Some((missing, own_profile))
+}
+
+/// Every source is a git repository on this machine.
+fn local_git(text: &str) -> bool {
+    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
+        return false;
+    };
+    top.iter().all(|(name, list)| {
+        matches!(name, Canon::Str(name) if name == "sources")
+            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git")
+            }))
+    })
 }
 
 /// Every calendar is an `.ics` file on this machine.
@@ -461,9 +476,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let extra = |rel: &str| served_extra(&root, &examples, rel);
-    // None for a home in daily use: `used::start` then serves it.
-    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
@@ -501,7 +513,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // On a terminal: what `say` redacts in the link, and Python's telemetry
     // question.
     let (link_terms, asks) = if ctx.terminal() {
-        let asks = question(ctx)?;
+        let asks = match question(ctx)? {
+            Ok(asks) => asks,
+            Err(message) => return Some(super::super::rust05::settings_refusal(message)),
+        };
         let terms = if want_web {
             Some(ctx.say_terms()?)
         } else {
@@ -514,6 +529,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
+    // Planning reads promotion evidence, which can create the work folder.
+    // Check the settings rewrite first. A home in daily use uses `used::start`.
+    let extra = |rel: &str| served_extra(&root, &examples, rel);
+    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let handoff = earlier_handoff(ctx, &store)?;
     let ready = Ready {
         handoff,
@@ -904,10 +923,12 @@ fn publish(
 }
 
 /// Python asks only when stdin, stdout and stderr are all terminals.
-fn question(ctx: &Ctx) -> Option<super::super::rust24::StartQuestion> {
+fn question(ctx: &Ctx) -> Option<Result<super::super::rust24::StartQuestion, String>> {
     use std::io::IsTerminal;
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        return Some(super::super::rust24::StartQuestion::Skip { missing: false });
+        return Some(Ok(super::super::rust24::StartQuestion::Skip {
+            missing: false,
+        }));
     }
     super::super::rust24::start_question(ctx)
 }
@@ -1017,8 +1038,10 @@ fn get_pair<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 }
 
 /// `watch.read_state()`: `{"state": "off"}` for a missing or falsy file,
-/// and the version 2 keys filled in. None for a shape this port does not
-/// read (a truthy value that is no map, an odd `version` or `pid`).
+/// and the version 2 keys filled in. A `version` may be a number or number
+/// text, which stays as saved unless the fill-in replaces it. None for a
+/// shape this port does not read (a truthy value that is no map, another
+/// `version`, an odd `pid`).
 fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let value = store
         .read_json(&root.join("day/watch.json"), Canon::Null, false)
@@ -1039,6 +1062,7 @@ fn read_state(store: &Store<'_>, root: &Path) -> Option<Vec<(Canon, Canon)>> {
     let version = match get_pair(&pairs, "version") {
         None => 1,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+        Some(Canon::Str(text)) => token::py_int(text)?,
         Some(_) => return None,
     };
     match get_pair(&pairs, "pid") {
@@ -1306,11 +1330,8 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         _ => return None,
     };
     let stored = token::stored_token(vault);
-    // With no token stored, `running_url` settles one first, as `open` does:
-    // an old per-run token here is adopted and a tracked server gets one.
-    if stored.is_some() && get_pair(&pairs, "token").is_some() {
-        return None;
-    }
+    // A token here counts only while none is stored: `running_url` then
+    // settles one first, as `open` does, and adopts it.
     let number = |name: &str| -> Option<i64> {
         match get_pair(&pairs, name) {
             None | Some(Canon::Null) => Some(0),

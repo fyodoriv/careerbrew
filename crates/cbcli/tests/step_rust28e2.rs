@@ -2,6 +2,9 @@
 //! for "day.sessions-page" (the host document on stdin, `--save-url` and
 //! `--show-url`). Every host value is synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 use std::io::{ErrorKind, Write};
@@ -75,7 +78,7 @@ fn observe_in(home: &Home, args: &[&str], side: &Side, input: &str) -> Observed 
     feed(&mut child, input.as_bytes());
     let output = child.wait_with_output().unwrap();
     let mut files = Vec::new();
-    walk(&home.data, &home.data, &mut files);
+    walk_with(&home.data, &home.data, &mut files, &home.aliases);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -84,7 +87,7 @@ fn observe_in(home: &Home, args: &[&str], side: &Side, input: &str) -> Observed 
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
+        stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
         files,
         events,
     }
@@ -95,12 +98,19 @@ const ARGS: &[&str] = &["day", "sessions-page"];
 /// The native run serves `input` and matches Python; the console script
 /// matches Python too.
 fn same_in(home: &Home, input: &str, label: &str) {
-    let want = observe_in(home, ARGS, &Side::Python, input);
+    let key = format!("stdin/{}", oracle::next_case());
+    let expected = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, ARGS), input, label]),
+        || {
+            let want = observe_in(home, ARGS, &Side::Python, input);
+            assert_eq!(observe_in(home, ARGS, &Side::Console, input), want);
+            oracle::result(&want)
+        },
+    );
     let direct = observe_in(home, ARGS, &Side::Native, input);
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    assert_eq!(direct, want, "{label}: natively");
-    let console = observe_in(home, ARGS, &Side::Console, input);
-    assert_eq!(console, want, "{label}: via the console script");
+    assert_eq!(oracle::result(&direct), expected, "{label}");
 }
 
 #[test]
@@ -275,7 +285,10 @@ fn stopped_in(home: &Home, input: &str, needle: &str) {
 /// The child is gone before the write, so the pipe is surely broken.
 #[test]
 fn input_for_a_child_that_already_exited_is_not_a_failure() {
-    let mut child = Command::new("true").stdin(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new("/bin/true")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
     // `wait` would close stdin first; `try_wait` keeps it open.
     while child.try_wait().unwrap().is_none() {
         std::thread::yield_now();

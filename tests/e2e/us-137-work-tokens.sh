@@ -3,7 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW=2026-11-02T18:00
 unset CLAUDE_CONFIG_DIR CODEX_HOME
-(cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli) || fail "careerbrew-native did not build"
+native_build || fail "careerbrew-native did not build"
 export CAREERBREW_NATIVE_BIN="$ROOT/target/release/careerbrew-native"
 
 chats="$CAREERBREW_CLIENT_HOME/.claude/projects/-zebrafinch"

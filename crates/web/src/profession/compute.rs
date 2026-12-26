@@ -385,6 +385,209 @@ fn leans_on(middles: &[(&str, f64)], center: Option<f64>) -> String {
     }
 }
 
+#[cfg(test)]
+mod map_2088_tests {
+    use super::*;
+
+    fn posting(index: usize) -> Value {
+        json!({
+            "id": format!("r{index:03}"), "meaning":"ai", "company":format!("Synthetic {index}"),
+            "title":"AI Engineer", "url":format!("https://example.com/{index}"),
+            "location":"Canada","workplace":"remote","open_here":true,"why_not":"",
+            "has_text":false,"education":{"level":0,"quote":""},"pay":[],"tools":[]
+        })
+    }
+
+    fn opening_sample(rows: &[Value], seed: &str) -> Vec<Sample> {
+        let map = samples(
+            rows,
+            ["ai"].into_iter(),
+            rules::country("CA").unwrap(),
+            seed,
+        )
+        .unwrap();
+        serde_json::from_value(map["openings:ai"].clone()).unwrap()
+    }
+
+    #[test]
+    fn opening_samples_are_bounded_seeded_and_independent_of_input_order() {
+        let mut rows: Vec<_> = (0..200).map(posting).collect();
+        let picked = |rows: &[Value], seed: &str| {
+            opening_sample(rows, seed)
+                .into_iter()
+                .map(|sample| sample.row.id)
+                .collect::<Vec<_>>()
+        };
+        let first = picked(&rows[..], "sample");
+        assert_eq!(first.len(), 30);
+        rows.reverse();
+        assert_eq!(picked(&rows, "sample"), first);
+        assert_ne!(picked(&rows, "other"), first);
+    }
+
+    #[test]
+    fn opening_counts_require_a_finished_sample_and_stop_at_six_wrong_rows() {
+        let rows: Vec<_> = (0..200).map(posting).collect();
+        let mut sample = opening_sample(&rows, "sample");
+        for row in &mut sample[..29] {
+            row.label = "right".into();
+        }
+        let pending = Check::new(200, &sample, "openings:ai");
+        assert_eq!((pending.status, pending.value), ("not checked", None));
+        assert!(pending.count_text(0, 0).starts_with("not checked"));
+        for (wrong, status, value) in [
+            (3, "checked", Some(180)),
+            (5, "checked", Some(167)),
+            (6, "too many wrong", None),
+        ] {
+            for (i, row) in sample.iter_mut().enumerate() {
+                row.label = if i < wrong { "wrong" } else { "right" }.into();
+            }
+            let check = Check::new(200, &sample, "openings:ai");
+            assert_eq!((check.status, check.value), (status, value));
+            if wrong == 3 {
+                assert!(check.low.unwrap() < 180 && check.high.unwrap() > 180);
+                assert!(check.high.unwrap() <= 200);
+            }
+            if wrong == 6 {
+                assert_eq!(
+                    check.count_text(0, 0),
+                    "not shown (6 of 30 sample rows wrong)"
+                );
+            }
+        }
+        let mut few = opening_sample(&rows[..5], "sample");
+        for (i, row) in few.iter_mut().enumerate() {
+            row.label = if i == 0 { "wrong" } else { "right" }.into();
+        }
+        let exact = Check::new(5, &few, "openings:ai");
+        assert_eq!(
+            (exact.value, exact.low, exact.high),
+            (Some(4), Some(4), Some(4))
+        );
+    }
+
+    #[test]
+    fn pay_sensitivity_names_the_employer_that_moves_the_median() {
+        for (values, expected) in [
+            (&[][..], ""),
+            (&[("One", 100.), ("One", 120.)], "one employer only: One"),
+            (
+                &[("One", 95.), ("Two", 95.), ("Big", 105.), ("Big", 105.)],
+                "without Big: 95, -5.0%",
+            ),
+            (&[("One", 96.), ("Two", 100.), ("Three", 104.)], ""),
+        ] {
+            let center = median(values.iter().map(|(_, value)| *value));
+            assert_eq!(leans_on(values, center), expected, "{values:?}");
+        }
+    }
+
+    #[test]
+    fn job_identity_keeps_seniority_and_language_but_omits_the_place() {
+        for title in [
+            "AI Engineer",
+            "AI Engineer (Canada)",
+            "AI Engineer - New York, NY",
+            "Remote AI engineer, Toronto",
+        ] {
+            assert_eq!(rules::title_key(title), "ai engineer");
+        }
+        assert_ne!(
+            rules::title_key("Senior AI Engineer"),
+            rules::title_key("AI Engineer")
+        );
+        assert_ne!(
+            rules::title_key("C++ AI Engineer"),
+            rules::title_key("C AI Engineer")
+        );
+    }
+
+    fn report(private: Value) -> Report {
+        let mut row = posting(1);
+        row["has_text"] = json!(true);
+        row["education"]["level"] = json!(2);
+        row["pay"] = json!([{
+            "low":150000, "high":190000, "basis":"base",
+            "currency":"CAD", "region":"Canada", "quote":"Synthetic range"
+        }]);
+        let rows = vec![row];
+        let mut picked = samples(
+            &rows,
+            ["ai"].into_iter(),
+            rules::country("CA").unwrap(),
+            "sample",
+        )
+        .unwrap();
+        for sample in picked.values_mut() {
+            for item in sample.as_array_mut().unwrap() {
+                item["label"] = json!("right");
+            }
+        }
+        serde_json::from_value(json!({
+            "id":"synthetic", "at":"2026-12-01T12:00:00Z",
+            "question":{"from":"Developer","to":"Engineer","country":"CA","place":"remote",
+                "meanings":[{"name":"AI Engineer","titles":["AI Engineer"],"soc":"","slug":"ai"}],
+                "from_soc":""},
+            "private":private, "boards":[], "occupations":{}, "rows":rows, "samples":picked,
+            "sources":[], "rates":{"CAD":1.5,"USD":1.2,"EUR":1.0}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn estimate_and_verdict_use_the_same_range_and_only_modeled_conditions() {
+        let base = json!({
+            "hours_week":6, "weeks":26, "hours_application":2, "skills":[],
+            "funnel":{"applied":0,"screen":0,"offer":0}
+        });
+        let bare = report(base.clone());
+        let rate = Rate::new(0, 0, (0.01, 0.04));
+        let estimate = Estimate::new(&bare.private, 10, 40, &rate);
+        assert_eq!(
+            (estimate.planned, estimate.n_low, estimate.n_high),
+            (78, 10, 40)
+        );
+        assert!(estimate.limited_by_jobs);
+        assert!((estimate.low - (1.0 - 0.9975_f64.powi(10))).abs() < 0.001);
+        assert!((estimate.high - (1.0 - 0.97_f64.powi(40))).abs() < 0.001);
+        assert!(Estimate::new(&bare.private, 500, 900, &rate).low > estimate.low);
+        assert_eq!(convert(&bare, 150.0, "CAD", "USD"), Some(120.0));
+        assert_eq!(convert(&bare, 150.0, "CAD", "XXX"), None);
+        assert_eq!(
+            careerbrew_career::profession_rules::stop_line(0.05, 0.15),
+            Some(22)
+        );
+        assert_eq!(
+            careerbrew_career::profession_rules::stop_line(0.0, 0.0),
+            None
+        );
+        for (education, floor) in [
+            (None, None),
+            (Some("bachelor"), None),
+            (Some("bachelor"), Some(1)),
+        ] {
+            let mut private = base.clone();
+            private["education"] = json!(education);
+            private["pay_floor"] = json!(floor);
+            let report = report(private);
+            let result = compute(&report).unwrap();
+            let verdict = &result.verdicts[0];
+            let range = verdict.estimate.as_ref().unwrap().range();
+            assert!(
+                verdict.text.starts_with(&format!("Estimate: {range} ")),
+                "{}",
+                verdict.text
+            );
+            assert_eq!(
+                verdict.text.contains("accept the education you have now"),
+                education.is_some()
+            );
+            assert_eq!(verdict.text.contains("above your floor"), floor.is_some());
+        }
+    }
+}
+
 pub fn grouped(text: String) -> String {
     let (negative, unsigned) = text
         .strip_prefix('-')

@@ -1,0 +1,6 @@
+crates/cbcli/tests/common/oracle/bare_promise_due.json,keep-native,rust-00,Recorded Python answers for bare_promise_due
+crates/cbcli/tests/common/oracle/byte_order_mark.json,keep-native,rust-00,Recorded Python answers for byte_order_mark
+crates/cbcli/tests/common/oracle/step_agent_grant_parity.json,keep-native,rust-00,Recorded Python answers for step_agent_grant_parity
+crates/cbcli/tests/common/oracle/step_day_run_tty.json,keep-native,rust-00,Recorded Python answers for step_day_run_tty
+crates/cbcli/tests/common/oracle/step_feed_add.json,keep-native,rust-00,Recorded Python answers for step_feed_add
+crates/cbcli/tests/common/oracle/step_feed_cycle.json,keep-native,rust-00,Recorded Python answers for step_feed_cycle

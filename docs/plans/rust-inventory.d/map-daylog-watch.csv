@@ -1,0 +1,6 @@
+crates/cbcli/tests/map_pm_sent_learn.rs,keep-native,rust-00,Sent PM update rules of the unit test map (#2088)
+crates/cbcli/tests/map_signal_rules.rs,keep-native,rust-00,Inbox signal rules of the unit test map (#2088)
+crates/cbcli/tests/step_map_day_watch.rs,keep-native,rust-00,Day inbox and watcher rows of the unit test map (#2088)
+crates/cbcli/tests/common/oracle/step_map_day_watch.json,keep-native,rust-00,Recorded Python answers of step_map_day_watch.rs (#2088)
+crates/cbcli/tests/step_map_day_log.rs,keep-native,rust-00,Day log rows of the unit test map (#2088)
+crates/cbcli/tests/common/oracle/step_map_day_log.json,keep-native,rust-00,Recorded Python answers of step_map_day_log.rs (#2088)

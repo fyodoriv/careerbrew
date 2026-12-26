@@ -314,7 +314,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "jobs_scan_daily": (False, _bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
 }
 # Manual minutes per action that you timed by hand (`careerbrew time baseline <action> <minutes>`); 0: use the
-# labeled estimate in time_saved.ACTIONS. The ids match time_saved.ACTIONS (test_time_saved.py).
+# labeled estimate in time_saved.ACTIONS. The ids match time_saved.ACTIONS (native: pinned_outputs.rs).
 for _action in ("pm_update", "standup", "day_log", "day_plan", "evidence", "promo_doc", "job_scan", "inbox"):
     DEFAULTS[f"time_baseline_{_action}"] = (0, _int(0, 600), f"minutes {_action} takes you by hand, timed once (0: use the labeled estimate)")
 

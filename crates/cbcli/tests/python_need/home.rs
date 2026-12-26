@@ -47,6 +47,7 @@ pub fn snapshot(plugin: bool) -> Home {
         env: Vec::new(),
         aliases: Vec::new(),
         unrecorded: Vec::new(),
+        oracle_inputs: Vec::new(),
         console_bin: common::BIN.into(),
         fixture: format!("census/{plugin}"),
         _dir: dir,

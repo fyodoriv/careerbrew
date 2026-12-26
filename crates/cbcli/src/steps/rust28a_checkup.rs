@@ -504,21 +504,24 @@ struct Planned {
     refresh: refresh::Refresh,
     reading: careerbrew_projects::views::Reading,
     now: chrono::DateTime<chrono::FixedOffset>,
-    found: String,
+}
+
+fn refresh_note(refreshed: usize, proposed: usize) -> String {
+    format!("; refreshed {refreshed}, proposed {proposed} new source(s)")
 }
 
 impl Planned {
     /// Write the refresh. The row comes from the records it saved: they hold
     /// what the notes import added. None when they could not be saved.
     fn apply(&self, ctx: &Ctx) -> Option<CheckRow> {
-        let every = self.refresh.apply(ctx)?;
+        let (every, refreshed, proposed) = self.refresh.apply(ctx)?;
         project_row(
             ctx,
             &self.reading,
             self.now,
             &every,
             true,
-            self.found.clone(),
+            refresh_note(refreshed, proposed),
         )
     }
 }
@@ -551,10 +554,7 @@ fn projects_step(
         // The row reads these records again after the requests.
         project_row(ctx, &reading, now, &every, false, String::new())?;
         let planned = refresh::plan(ctx, vault, &reading, now, read_allowed, every)?;
-        found = format!(
-            "; refreshed {}, proposed {} new source(s)",
-            planned.refreshed, planned.proposed
-        );
+        found = refresh_note(planned.refreshed, planned.proposed);
         every = planned.every.clone();
         done = Some(planned);
     }
@@ -563,7 +563,6 @@ fn projects_step(
         refresh,
         reading,
         now,
-        found,
     });
     Some((expected, planned))
 }

@@ -158,11 +158,11 @@ fn a_bad_team_default_stays_pythons() {
 }
 
 #[test]
-fn a_missing_selected_team_uses_pythons_pm_grade_defaults() {
+fn a_missing_selected_team_uses_pythons_defaults() {
     let settings = "timezone: America/New_York\nselected_team: nosuch\n";
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
     for args in READS {
-        if matches!(args[1], "pm-grade" | "send") {
+        if matches!(args[1], "history" | "pm-grade" | "send") {
             assert_same(&h, args, true, "saved team is missing");
         } else {
             common::assert_refused_unwritten(&h, args, "saved team is missing");
@@ -339,14 +339,14 @@ fn refuses(h: &Home, args: &[&str], label: &str) {
 }
 
 #[test]
-fn a_plugin_work_step_stays_pythons_history() {
+fn a_plugin_work_step_is_labelled_as_python_does() {
     // Python shows the step as `plugin:demo step 1`.
     let h = plugin_home(
         "work_steps:\n- demo-step\n",
         &[],
         &[("day/work-history.json", HISTORY)],
     );
-    refuses(&h, &["day", "history"], "plugin work step");
+    assert_same(&h, &["day", "history"], true, "plugin work step");
 }
 
 /// `day next` and `day plan` read the plugin's Outlook source natively. The

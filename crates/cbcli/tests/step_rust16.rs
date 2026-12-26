@@ -5401,7 +5401,7 @@ fn terminal_reads_follow_plugin_support() {
     ] {
         assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
     }
-    assert_refused_tty(
+    assert_same_tty(
         &plugin,
         &["day", "history"],
         "history with unrelated records",

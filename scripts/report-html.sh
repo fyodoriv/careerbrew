@@ -10,7 +10,7 @@
 # kept as a run page under private/out/reports/ (`careerbrew report latest --json`) and copied to <out.html>.
 # The page stays local (write it under an ignored folder such as .metrics/).
 # The native binary renders it (crates/cbcli/src/steps/report_html.rs), so no uv or Python is needed;
-# a checkout with no built binary uses the Python renderer (src/careerbrew/report.py).
+# a checkout with no built binary uses an existing .venv, else builds the binary (scripts/native.sh).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,4 +24,4 @@ fi
 if [ -x "$root/.venv/bin/python" ]; then
   exec "$root/.venv/bin/python" -m careerbrew.report html "$@"
 fi
-exec uv run --quiet --project "$root" python -m careerbrew.report html "$@"
+exec bash "$root/scripts/native.sh" __report-html html "$@"

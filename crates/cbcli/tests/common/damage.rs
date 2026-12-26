@@ -627,7 +627,12 @@ fn away(home: &Home, argv: &[&str], side: &Side) -> common::Observed {
         // Python runs in the made-up home: a file there is not a module.
         cmd.current_dir(&home.home)
             .env("PYTHONSAFEPATH", "1")
-            .env("PYTHONNOUSERSITE", "1");
+            .env("PYTHONNOUSERSITE", "1")
+            // Python asks the binary for its due-check lines.
+            .env(
+                "CAREERBREW_NATIVE_BIN",
+                env!("CARGO_BIN_EXE_careerbrew-native"),
+            );
     })
 }
 

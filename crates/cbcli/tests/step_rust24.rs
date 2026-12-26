@@ -2905,6 +2905,98 @@ fn work_project_sync_matches_python() {
     same(&off, &["work", "project", "sync"], "work.project.sync off");
 }
 
+#[test]
+fn work_project_sync_repairs_old_refs_as_python_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-old-refs",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                concat!(
+                    "projects:\n",
+                    "  alpha:\n",
+                    "    memory: notes.md\n",
+                    "    sources:\n",
+                    "    - kind: chat\n",
+                    "      ref: '#C0123ABCD'\n",
+                    "      checked_at: '2026-01-01'\n",
+                    "      status: seen\n",
+                    "      owner_note: synthetic\n",
+                    "      stale_reason: old\n",
+                    "    - kind: chat\n",
+                    "      ref: C0123ABCD\n",
+                    "      reference: true\n",
+                    "    - kind: repo\n",
+                    "      ref: https://github.com/example/demo\n",
+                    "      checked_at: null\n",
+                    "      status: ''\n",
+                ),
+            ),
+            ("notes.md", "# Synthetic notes\n\nA line the owner wrote.\n"),
+        ],
+    });
+    let args = ["work", "project", "sync"];
+    let written = |side: Side| {
+        let seen = observe(&home, &args, &side);
+        let file = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let notes = std::fs::read_to_string(home.data.join("notes.md")).unwrap();
+        (seen, file, notes)
+    };
+    let (python, theirs, their_notes) = written(Side::Python);
+    let (native, ours, our_notes) = written(Side::Native);
+    assert_eq!(native.code, python.code, "{native:?} {python:?}");
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(ours, theirs);
+    assert_eq!(our_notes, their_notes);
+    assert!(our_notes.contains("A line the owner wrote."), "{our_notes}");
+    assert!(!ours.contains("#C0123ABCD"), "{ours}");
+}
+
+/// A repaired file this writer cannot save is handed over before any write.
+#[test]
+fn work_project_sync_hands_over_a_file_it_cannot_save() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-float-key",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    extra: {1.5: x}\n    sources:\n    - {kind: chat, ref: '#C0123ABCD'}\n",
+            ),
+        ],
+    });
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe(&home, &["work", "project", "sync"], &Side::Native);
+    assert_eq!(got.code, Some(64), "{got:?}");
+    assert_eq!(got.files, before);
+}
+
+#[test]
+fn work_project_add_refuses_a_memory_index_as_python_does() {
+    strict(NOW);
+    let home = projects_home("add-index");
+    for path in [
+        "/nonexistent-synthetic/MEMORY.md",
+        "~/MEMORY.md",
+        "MEMORY.md",
+    ] {
+        same(
+            &home,
+            &["work", "project", "add", "zeta", "--memory", path],
+            path,
+        );
+    }
+}
+
 const OPEN_EVENTS: &str = concat!(
     r#"{"at": "2026-11-20T08:00:00+00:00", "id": "ev-1", "rule": "mention", "source": "slack", "title": "Synthetic zeta ask – one", "triage": "ask"}"#,
     "\n",
@@ -6064,5 +6156,179 @@ fn ctrl_c_ends_a_session_as_python_does() {
         assert_eq!(want.1, Some(code), "{args:?}: {}", want.0);
         let got = interrupted(&home, &args, &Side::Native, prompt);
         assert_eq!(got, want, "{args:?}");
+    }
+}
+
+/// #2268: Python reads an empty-like live state as empty, and prints `str()`
+/// of the count only for a running feed. State and events are compared too.
+#[test]
+fn work_live_stop_reads_odd_states_as_python_does() {
+    strict(NOW);
+    for (id, state) in [
+        ("rust24-live-stop-list", "[]"),
+        ("rust24-live-stop-null", "null"),
+        (
+            "rust24-live-stop-text-count",
+            "{\"cycles\": \"3\", \"running\": true}",
+        ),
+        ("rust24-live-stop-idle-word", "{\"cycles\": \"x\"}"),
+        (
+            "rust24-live-stop-running-word",
+            "{\"cycles\": \"x\", \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-fraction",
+            "{\"cycles\": 3.5, \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-none",
+            "{\"cycles\": null, \"running\": 1}",
+        ),
+        (
+            "rust24-live-stop-nested",
+            "{\"cycles\": [1, \"a\", {\"b\": true}], \"running\": true}",
+        ),
+        (
+            "rust24-live-stop-huge",
+            "{\"cycles\": 100000000000000000000, \"running\": true}",
+        ),
+    ] {
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        });
+        let snap = h.home.parent().unwrap().with_file_name("snap");
+        for root in [h.data.clone(), snap.join("data")] {
+            std::fs::create_dir_all(root.join("work/live")).unwrap();
+            std::fs::write(root.join("work/live/state.json"), state).unwrap();
+        }
+        same(&h, &["work", "live", "stop"], id);
+    }
+}
+
+/// A home whose saved settings are `settings`.
+fn token_days_home(id: &'static str, settings: &str) -> Home {
+    let h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for root in [h.data.clone(), snap.join("data")] {
+        std::fs::write(root.join("settings.yaml"), settings).unwrap();
+    }
+    h
+}
+
+/// The `created` value of the stored token.
+fn created(home: &Home) -> String {
+    let text = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    record["created"].as_str().unwrap().to_owned()
+}
+
+/// #2268: the token age prints as Python's `max(1, int(value))`, or as the
+/// default. The new token is random, so the printed answer and the stored
+/// `created` value are compared.
+#[test]
+fn web_rotate_token_reads_the_token_age_as_python_does() {
+    strict(NOW);
+    let args = ["web", "rotate-token", "--yes"];
+    for (id, value) in [
+        ("rust24-token-days-text", "'45'"),
+        ("rust24-token-days-word", "soon"),
+        ("rust24-token-days-null", "null"),
+        ("rust24-token-days-true", "true"),
+        ("rust24-token-days-float", "3.0"),
+        ("rust24-token-days-negative", "-5"),
+        ("rust24-token-days-grouped", "' +1_000 '"),
+        ("rust24-token-days-huge", "100000000000000000000"),
+        ("rust24-token-days-huge-text", "'100000000000000000000'"),
+        ("rust24-token-days-huge-float", "1.0e+30"),
+    ] {
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let python = observe(&h, &args, &Side::Python);
+        let want = created(&h);
+        let native = observe(&h, &args, &Side::Native);
+        assert_eq!(
+            (native.code, &native.stdout, created(&h)),
+            (python.code, &python.stdout, want),
+            "{id}"
+        );
+        assert_eq!(native.code, Some(0), "{id}");
+    }
+}
+
+/// Digits outside ASCII and infinity hand over before anything is written.
+#[test]
+fn web_rotate_token_hands_over_a_token_age_it_cannot_print() {
+    strict(NOW);
+    for (id, value) in [
+        ("rust24-token-days-wide", "'４５'"),
+        ("rust24-token-days-inf", ".inf"),
+    ] {
+        let h = token_days_home(id, &format!("web_token_max_days: {value}\n"));
+        let native = observe(&h, &["web", "rotate-token", "--yes"], &Side::Native);
+        assert_eq!(native.code, Some(64), "{id}");
+        assert!(
+            !native.files.iter().any(|file| file.starts_with("day/")),
+            "{id}: {:?}",
+            native.files
+        );
+    }
+}
+
+/// #2088: a connector the plugin policy's `allowed_connectors` leaves out
+/// fails as one source; the other sources still run.
+#[test]
+fn work_collect_records_a_connector_the_policy_leaves_out() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        (
+            "rust24-collect-not-allowed-one",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: [jira, github]\n",
+                ),
+            ][..],
+        ),
+        (
+            "rust24-collect-not-allowed-none",
+            &[
+                ZONE,
+                PLAIN,
+                ("work/sources.yaml", "sources:\n- kind: slack\n  token: env:SYNTH_SLACK_TOKEN\n- kind: gh\n"),
+                (
+                "plugins.lock.json",
+                "{\"plugins\": {\"synth\": {\"name\": \"synth\", \"origin\": \"plugin:synth\", \"exec_allowed\": true, \"tree_sha256\": \"0\"}}}",
+            ),
+                (
+                    "plugins/synth/careerbrew-plugin.yaml",
+                    "name: synth\nversion: 0.1.0\ndescription: Synthetic.\npolicy:\n  allowed_connectors: []\n",
+                ),
+            ][..],
+        ),
+    ];
+    for (id, files) in cases {
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+        fake_tools(
+            &mut h,
+            &[("gh", "printf '%s\\n' 'synthetic gh failure' >&2; exit 1")],
+        );
+        assert_same(&h, &["work", "collect"], true, id);
     }
 }
