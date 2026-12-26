@@ -209,10 +209,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
-    if let Some((rel, code)) = inputs::stops_on(&store, &ctx.root, &today, page) {
-        args.accept(&["again"]); // Nothing is sent.
-        let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
-        return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+    match inputs::stops_on(&store, &ctx.root, &today, page) {
+        Some(inputs::Unread::Stop(rel, code)) => {
+            args.accept(&["again"]); // Nothing is sent.
+            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+        }
+        Some(inputs::Unread::Python) => return None,
+        None => {}
     }
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?

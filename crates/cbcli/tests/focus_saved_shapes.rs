@@ -10,6 +10,8 @@ mod used;
 use common::*;
 
 const NOW: &str = "2026-12-03T10:00:00";
+/// After the end of work, when Python's focus page reads no saved plan.
+const LATE: &str = "2026-12-03T22:00:00";
 
 fn put(h: &Home, rel: &str, text: Option<&str>) {
     restore(h);
@@ -29,8 +31,9 @@ fn put(h: &Home, rel: &str, text: Option<&str>) {
     }
 }
 
-fn probe(args: &[&str], chunk: usize) {
-    strict(NOW);
+/// The used home at `now`, with a snapshot that each case restores.
+fn saved_home(now: &str) -> Home {
+    strict(now);
     let h = home::snapshot(false);
     used::fill(&h);
     restore(&h);
@@ -38,7 +41,15 @@ fn probe(args: &[&str], chunk: usize) {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
+    h
+}
 
+fn probe(args: &[&str], chunk: usize) {
+    probe_at(NOW, args, chunk);
+}
+
+fn probe_at(now: &str, args: &[&str], chunk: usize) {
+    let h = saved_home(now);
     let files = used::files();
     let mut cases: Vec<(String, &str, Option<String>)> = vec![(
         "base".into(),
@@ -153,6 +164,18 @@ fn probe(args: &[&str], chunk: usize) {
         "goal title gone".into(),
         "day/plan-2026-12-03.json",
         Some(plan.replace(&format!("\"title\": {exercise}"), "\"x\": 1")),
+    ));
+    for v in ["7", "\"\"", "{}"] {
+        cases.push((
+            format!("schedule {v}"),
+            "day/plan-2026-12-03.json",
+            Some(format!("{{\"day\": \"2026-12-03\", \"schedule\": {v}}}")),
+        ));
+    }
+    cases.push((
+        "done task links 7".into(),
+        "work/tasks.yaml",
+        Some(task("7").replace("status: open", "status: done")),
     ));
     cases.push((
         "schedule text".into(),
@@ -275,4 +298,70 @@ fn send_2() {
 #[test]
 fn send_3() {
     probe(&["day", "send"], 3);
+}
+
+#[test]
+fn late_focus_0() {
+    probe_at(LATE, &["work", "focus"], 0);
+}
+
+#[test]
+fn late_focus_1() {
+    probe_at(LATE, &["work", "focus"], 1);
+}
+
+#[test]
+fn late_focus_2() {
+    probe_at(LATE, &["work", "focus"], 2);
+}
+
+#[test]
+fn late_focus_3() {
+    probe_at(LATE, &["work", "focus"], 3);
+}
+
+/// Python fetches a calendar address before it reads its owner, and its focus
+/// page reads the links of a closed task. Both runs are Python's.
+#[test]
+fn a_record_python_may_read_goes_to_python_before_a_write() {
+    let h = saved_home(NOW);
+    let done = "tasks:\n- id: t001\n  title: Sample\n  status: done\n  links: 7\n";
+    for (rel, text) in [
+        (
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'https://example.invalid/c.ics', me: 7}\n",
+        ),
+        ("work/tasks.yaml", done),
+    ] {
+        put(&h, rel, Some(text));
+        let before = data(&h);
+        let native = observe_current(&h, &["work", "focus"], &Side::Native);
+        assert_eq!(native.code, Some(64), "{rel}: {}", native.stdout);
+        assert_eq!(data(&h), before, "{rel}");
+    }
+}
+
+/// Python follows a day log that is a link.
+#[test]
+fn a_linked_day_log_is_graded_as_python_grades_it() {
+    let h = saved_home(NOW);
+    let link = || {
+        restore(&h);
+        let target = h.data.join("day/linked-log.md");
+        std::fs::write(&target, "Shipped a sample change.\n").unwrap();
+        let log = h.data.join("day/log-2026-12-03.md");
+        let _ = std::fs::remove_file(&log);
+        std::os::unix::fs::symlink("linked-log.md", &log).unwrap();
+    };
+    link();
+    let python = observe_current(&h, &["day", "pm-grade"], &Side::Python);
+    link();
+    let native = observe_current(&h, &["day", "pm-grade"], &Side::Native);
+    assert!(
+        native.code == Some(64) || native.code == python.code,
+        "{:?}: {}",
+        native.code,
+        native.stdout
+    );
+    assert!(!native.stdout.contains("cannot read "), "{}", native.stdout);
 }

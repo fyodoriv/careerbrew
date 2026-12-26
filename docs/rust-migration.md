@@ -447,11 +447,19 @@ What the suite does not check:
 
 ## Damaged records of the focus family (#2121)
 
-`work focus`, `day pm-grade` and `day send` do not hand over for a saved record of an odd shape (#2073).
-Where Python stops, the command names the file, writes nothing and exits with Python's code.
-The records are goals, calendars, projects, task links, evidence notes, the PM edit history and a folder where a file belongs.
-Only `work focus` checks today's saved plan, and only `day pm-grade` today's log.
-Every other shape is read, as Python reads it.
+`work focus`, `day pm-grade` and `day send` name most saved records that Python stops on (#2073).
+The command names the file, writes nothing and exits with Python's code.
+The records are goals, a local calendar, projects, the links of an open task, evidence notes, the PM edit history and a folder where a file belongs.
+
+Where Python may or may not read a record, the command hands over before its first write or request:
+
+- `work focus` reads today's saved plan only outside a meeting and its preparation, before the end of work.
+  A plan that it cannot use goes to Python.
+- A calendar with an address and a numeric `me` goes to Python, which fetches it first.
+- Bad links on a closed task go to Python.
+- A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
+
+Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
 
 - The check is `crates/cbcli/src/steps/rust28c_inputs.rs`.
@@ -14077,7 +14085,6 @@ Stops that the damaged-file suite found (#2217):
 - `day plan` now runs the daily telemetry step after its `cli.run` row.
 - `day plan` and `day next` stop on the same numeric calendar `me` as `day log` (exit 2; Python exits 1).
 - `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
-  `day pm-grade` also stops on a day log that it cannot read (exit 2, as Python).
 - `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
 - Python may save the day log before it fails; native stops before its first write.
 
