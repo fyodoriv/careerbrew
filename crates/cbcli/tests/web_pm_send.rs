@@ -5,7 +5,7 @@
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json;
-use careerbrew_web::pm_send::{decide, deliver, Message, Route, URL};
+use careerbrew_web::pm_send::{decide, deliver, Message, Route};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
@@ -155,7 +155,8 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                     Err(refusal) => return Err(refusal),
                 };
                 deliver(ctx, &message, &mut |url, token, bytes| {
-                    assert_eq!((url, token), (URL, "synthetic"));
+                    assert_eq!(url, "https://slack.com/api/chat.postMessage");
+                    assert_eq!(token, "synthetic");
                     sent.push(bytes.to_owned());
                     answer_of(&post["reply"])
                 })
@@ -284,6 +285,69 @@ fn configured_plugin_and_ranked_project_choose_the_expected_slack_source() {
 }
 
 #[test]
+fn owner_notes_stay_out_of_the_slack_request() {
+    use careerbrew_day::pm_report::{self, Settings};
+    let task = "tasks:\n- id: t001\n  title: Plan the next sprint\n  status: open\n";
+    let impact = concat!(
+        "  expected_impact: {hypothesis: fewer failed exports, who: SYNTHETICWHY, metric: failures per day}\n",
+        "  measured_impact: {at: '2026-10-21T09:00:00+00:00', result: fewer failures, evidence: ['https://example.com/pr/1']}\n"
+    );
+    for extra in ["", impact] {
+        let tasks = format!("{task}{extra}");
+        let dir = home([
+            (".plaintext", ""),
+            ("settings.yaml", SETTINGS),
+            ("work/connectors.yaml", SLACK),
+            ("work/tasks.yaml", tasks.as_str()),
+        ]);
+        at(dir.path(), "2026-10-21T10:00", |ctx| {
+            let title = "Build the error card (#1)";
+            let day = json!({
+                "day":"2026-10-21", "tomorrow":"2026-10-22", "done":{"Shipped":[title]},
+                "details":{"done":{"Shipped":[{"kind":"pr","repo":"acme/shop","title":title,
+                    "url":"https://github.example.com/acme/shop/pull/1"}]},
+                    "planned":[{"task":"t001","title":"Plan the next sprint","priority":""}]},
+                "planned":[], "blockers":[]
+            });
+            let settings = Settings {
+                title: "PM update",
+                via: "slack",
+                to: "#synthetic",
+                slack_source: true,
+                ladder: ("generic-swe", "senior"),
+            };
+            let pm = pm_report::report(dir.path(), &day, &settings, &[], &|_| true).unwrap();
+            let notes = pm["why"].as_array().unwrap();
+            assert_eq!(notes.len(), 2, "{pm}");
+            assert!(!pm["draft"].as_str().unwrap().is_empty());
+            if extra.is_empty() {
+                assert!(
+                    notes.iter().all(|row| row["note"]
+                        == "Not sure: no impact recorded yet (careerbrew work impact)."),
+                    "{pm}"
+                );
+                return;
+            }
+            assert!(pm["why"].to_string().contains("SYNTHETICWHY"), "{pm}");
+            let body = json!({"text":pm["body"], "to":"#synthetic"});
+            let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+                .unwrap()
+                .unwrap();
+            let mut sent = Vec::new();
+            deliver(ctx, &message, &mut |_, _, bytes| {
+                sent.push(serde_json::from_str::<Value>(bytes).unwrap());
+                Ok(br#"{"ok":true}"#.to_vec())
+            })
+            .unwrap();
+            assert_eq!(sent.len(), 1);
+            let text = sent[0]["text"].as_str().unwrap();
+            assert_eq!(text, pm["body"]);
+            assert!(!text.contains("SYNTHETICWHY") && !text.contains("fewer failed exports"));
+        });
+    }
+}
+
+#[test]
 fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
     for (personal, due) in [
         ("", "2026-11-21"),
@@ -394,7 +458,14 @@ fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
 
 /// Send `update` once at `now` on `root`; the status, or 200 with the body.
 fn post_once(root: &Path, now: &str, calls: &mut usize) -> (u16, String) {
-    let body = json!({"text": "update", "to": "#synthetic"});
+    post_update(root, now, calls, false)
+}
+
+fn post_update(root: &Path, now: &str, calls: &mut usize, again: bool) -> (u16, String) {
+    let mut body = json!({"text": "update", "to": "#synthetic"});
+    if again {
+        body["again"] = json!(true);
+    }
     at(root, now, |ctx| {
         let answer = match decide(ctx, body.as_object().unwrap(), &open_route(), &secret).unwrap() {
             Ok(message) => deliver(ctx, &message, &mut |_, _, _| {
@@ -421,6 +492,11 @@ fn a_send_around_midnight_is_not_posted_twice() {
     assert_eq!(post_once(dir.path(), "2026-11-20T23:59", &mut calls).0, 200);
     assert_eq!(post_once(dir.path(), "2026-11-21T00:01", &mut calls).0, 409);
     assert_eq!(calls, 1);
+    assert_eq!(
+        post_update(dir.path(), "2026-11-21T00:01", &mut calls, true).0,
+        200
+    );
+    assert_eq!(calls, 2);
 }
 
 #[test]
