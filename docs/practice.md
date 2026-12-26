@@ -251,8 +251,7 @@ exercises use the default 50 ms floor unless they declare their own.
 
 Expect one gap per task, one history for common spellings, no saved run on a
 bad confirmation, and a source for every tip and trap. Unknown interview goals
-must identify the shared default. Run `uv run pytest tests/unit/test_interview_prep.py`
-in CI. Revisit matching or grouping on any failure. See #757–#760 and #783.
+must identify the shared default. Hosted CI checks the native guide with `cargo test --locked -p careerbrew-cli --test step_rust19 prep_`. Keep the remaining reference checks until the [unit test map](plans/unit-test-map.csv) shows full coverage. Revisit matching or grouping on any failure. See #757–#760 and #783.
 
 The check asks once per step and shows one readiness gap per topic.
 Repeated rounds still count toward the score. Equal weights follow loop order.

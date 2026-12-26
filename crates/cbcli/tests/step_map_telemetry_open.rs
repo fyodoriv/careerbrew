@@ -749,7 +749,7 @@ fn the_setup_trap_keeps_the_exit_code_and_uses_only_the_checkout_command() {
     let bare = Home::new(&[]);
     let got = trap(&bare, "/usr/bin:/bin");
     assert_eq!(got.status.code(), Some(7));
-    assert!(got.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&got.stderr).contains("scripts/native-program.sh"));
     assert_eq!(fs::read_dir(bare.base.join("trap")).unwrap().count(), 1);
 
     let own = Home::new(&[]);

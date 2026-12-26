@@ -9,11 +9,15 @@
 # A section folder (scripts/checkup.sh writes one: NN-<id>.title, .cmd, .log, .rc) gives a richer page,
 # kept as a run page under private/out/reports/ (`careerbrew report latest --json`) and copied to <out.html>.
 # The page stays local (write it under an ignored folder such as .metrics/).
-# scripts/native.sh can build the renderer if the release program is absent or too old.
+# Require a built renderer. An old release can decline before its first write.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 native="$root/target/release/careerbrew-native"
+if [ ! -x "$native" ] && [ ! -x "${CAREERBREW_NATIVE_BIN:-}" ]; then
+  echo "Report unavailable. Run scripts/native-program.sh in the checkout." >&2
+  exit 127
+fi
 if [ -x "$native" ]; then
   code=0
   "$native" __report-html html "$@" || code=$?

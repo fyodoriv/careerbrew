@@ -105,10 +105,16 @@ telemetry() {
   # An older downloaded program does not know this word: print no text of its.
   local line
   if line="$(bash scripts/native.sh __telemetry-brief 2>/dev/null)" && [[ "$line" == "telemetry: "* ]]; then
+    # The same rule as the built program: no host name, and only a date as the last send day.
+    line="$(printf '%s\n' "${line//$'\n'/ }" |
+      sed -E 's/(allowed_hosts does not list ).*(\); answer: )/\1the telemetry host\2/')"
+    # The whole value after the first `last send: ` must be one of these.
+    [[ "${line#*last send: }" =~ ^(never|unknown|[0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
+      line="${line%%last send: *}last send: unknown"
     printf '%s\n' "$line"
     return
   fi
-  echo "telemetry: no line from this careerbrew program; run: careerbrew telemetry status"
+  echo "telemetry: no line from this careerbrew program; run: scripts/native-program.sh"
   return 1
 }
 

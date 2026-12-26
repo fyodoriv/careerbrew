@@ -29,14 +29,14 @@ The hosted `python-growth` step allows net new lines in `*.py` outside the top-l
 
 ## Commands
 
-Run commands from the repo root.
+Run commands from the repo root. Use `careerbrew` for the installed checkout and `scripts/native.sh` in a linked worktree.
 
 | Task | Command |
 |---|---|
-| Install | `uv sync` |
-| Start the app | `uv run careerbrew` |
+| Install | `scripts/setup.sh` |
+| Start the app | `scripts/native.sh` |
 | Run one test file on hosted CI | `cargo test --locked -p careerbrew-cli --test step_registry` |
-| Lint, format check, type check | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` |
+| Lint, format check, type check | `rustfmt --edition 2021 --check <changed Rust files>`, `cargo check --locked -p careerbrew-cli`. Hosted CI runs Clippy. |
 | Full gate on hosted CI | `scripts/check.sh` on the runner. Check results with `gh pr checks <pr>`. |
 | Work the issue queue | `/careerbrew-grind` |
 
@@ -62,7 +62,7 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 ## Corporate machine
 
 - Entry point: `/work` (it runs the `corporate-setup` track first while no company plugin works; `/work setup` runs it alone), or the skills `careerbrew-corporate-setup` (role, tokens, pairing) and `careerbrew-corporate-plugin` (build, fill, refresh the plugin).
-- Done means `uv run careerbrew machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `uv run careerbrew report latest`.
+- Done means `scripts/native.sh machine ready` says `corporate readiness: N/N` in its summary line. Report the before and after counts; the failed checks and their fixes are in `scripts/native.sh report latest`.
 - The user types every token. Give them the `careerbrew secret set` lines; never ask for a token in chat.
 - Never push from the corporate machine. Company content lives only in `careerbrew-<org>`, never here.
 - A runbook change must keep `tests/e2e/us-40-corporate-rehearsal.sh` green. It must use synthetic names made at runtime: a fixed name in a tracked file fails the repo-term check.
@@ -110,7 +110,7 @@ Keep one sentence per line in this section, so two PRs that edit different sente
 Tasks live in GitHub issues, one source only. `Agentfile.yaml` declares `task_backend: github-issues`. There is no `TASKS.md`; the `tasks` gate step fails if one comes back.
 
 - List: `gh issue list --label tasks.md --state open`. Order by the `priority/P0` to `priority/P3` label.
-- Add: `gh issue create --title "<title>" --body-file <body>.md --label tasks.md --label priority/P2`. The body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`. Run `uv run careerbrew privacy scan --file <body>.md` first; post only at `0 finding(s)`.
+- Add: `gh issue create --title "<title>" --body-file <body>.md --label tasks.md --label priority/P2`. The body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`. Run `scripts/native.sh privacy scan --file <body>.md` first; post only at `0 finding(s)`.
 - Claim: `gh issue edit <N> --add-assignee @me`. Skip an issue that has an assignee or the `blocked` label.
 - Done: put `Closes #<N>` in the PR body. The merge closes the issue.
 

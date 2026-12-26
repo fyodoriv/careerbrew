@@ -167,7 +167,7 @@ Careerbrew rejects malformed collector addresses before connecting. It drops non
 
 Read the total back: `careerbrew telemetry users --days 28` (issue #365, the careerbrew bet's measure) asks the read-only PostHog query API (`POST /api/projects/<id>/query/` on `eu.posthog.com`, a HogQL `count(DISTINCT distinct_id)` of `cli.run` events in the window) and prints that one number on its last line. One stderr line says it counts public installs only: a corporate machine never sends to PostHog, so corporate use is never in it. It needs a PostHog personal API key with scope `query:read`, which you type once with `careerbrew secret set posthog_personal_key` (`CAREERBREW_POSTHOG_PERSONAL_KEY` overrides it; empty means no key). It prints no id, event, or key; with no key it exits 2 and names the fix, and on any other failure it exits 1 with no number. `--project <id>` picks the project (default: the key's current project, `@current`). Tests read a recorded answer (`tests/fixtures/http/eu.posthog.com/`).
 
-The checkup page shows one short line, as `telemetry.brief()` does: it writes nothing, so it makes no install id and it never shows one. `scripts/checkup.sh` asks a current built program (`__telemetry-brief`) first. With none, a `.venv` answers with `telemetry.brief()`, and the script takes the host name and an odd day off its line; when that fails, the built program is asked, and no error text reaches the page. The line holds no host name, and it says off when a plugin names another sink or the plugin policy cannot be read.
+The checkup reads `__telemetry-brief` without creating or showing an install ID. It removes host names and malformed dates and keeps errors off the page. A plugin sink or unreadable policy turns telemetry off.
 
 Check it: `careerbrew telemetry status` (on or off and why, the answer, where the key comes from, events waiting, last send), `careerbrew telemetry send --dry-run` (the exact request; `--json` prints only the JSON). Tests set `CAREERBREW_POSTHOG_KEY=""` and a dead `CAREERBREW_TELEMETRY_URL`, and the hosted runners set `CI`, so no test reads the Keychain key or sends anything.
 
@@ -256,7 +256,7 @@ reads as its input, including root files a package's tests open, and prove it:
 edit one file and check that the tasks reading it miss the cache. Cache hits log `"cached":true`. Use `NO_CACHE=1` after a tool
 upgrade. For big suites, add affected-only test selection per stack
 (`references/stacks.md` in the new-project skill).
-With a built binary, `scripts/checkup.sh` and `scripts/report-html.sh` render the run page natively (`careerbrew-native __report-html`, `crates/cbcli/src/steps/report_html.rs`), so the page needs no uv or Python; a checkout with no binary uses an existing `.venv`, else builds the binary (`scripts/native.sh`). Change both builders together.
+Run `scripts/native-program.sh` before checkup. The native renderer (`careerbrew-native __report-html` in `crates/cbcli/src/steps/report_html.rs`) writes the page. Without a built program, `scripts/report-html.sh` exits 127 and leaves any previous page untouched.
 
 The input hash covers file content only (tracked and untracked files that git
 does not ignore). It is the same for `fast` and full mode, and the same before
@@ -405,7 +405,7 @@ Each test process caches the renderer path returned by Cargo.
 The deployment test reads the saved blocker command even when the Python package is absent.
 
 The shell checkup reads telemetry through `__telemetry-brief` even when a project interpreter is installed.
-It uses the release program for the page setting and HTML, with `scripts/native.sh` as the native fallback for an absent or older program.
+It uses the release program for the page setting and HTML, with `scripts/native.sh` to try an already installed alternate build when needed.
 A failed HTML write is final. Only exit 64 permits another renderer attempt.
 The launcher skips the release that returned 64. With no pinned Rust, set `CAREERBREW_NATIVE_BIN` to a compatible installed build or update with `scripts/native-program.sh`.
 The report scripts do not install updates. If the native launcher also exits 64, the requested HTML file contains recovery steps without any log or title text.

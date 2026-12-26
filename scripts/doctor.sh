@@ -3,24 +3,16 @@
 # Exit 0 only when every check passes. Content-free: never prints user data.
 # rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 fails=0
 ok() { echo "ok    $1"; }
 fail() { echo "FAIL  $1 -> fix: $2"; fails=$((fails + 1)); }
 need() { if command -v "$1" >/dev/null 2>&1; then ok "$1 installed"; else fail "$1 missing" "$2"; fi; }
 
-# `native` is the built or downloaded program; a downloaded one needs no Rust (#2251). The uv and
-# Python checks are skipped only when that program is what runs: there is no uv, or the launcher
-# starts it. With a python launcher or CAREERBREW_NATIVE=off, Python still answers.
 native=target/release/careerbrew-native
-native_only=0 downloaded=0
-if [ -x "$native" ]; then
-  if [ -f "$native.release" ]; then downloaded=1; fi
-  kill_switch="$(printf %s "${CAREERBREW_NATIVE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-  if ! command -v uv >/dev/null 2>&1; then native_only=1
-  elif [ "$kill_switch" != off ] && grep -qx 'mode=native' "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew" 2>/dev/null; then native_only=1; fi
-fi
+downloaded=0
+if [ -x "$native" ] && [ -f "$native.release" ]; then downloaded=1; fi
 
 need git "install git"
 if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
@@ -54,9 +46,6 @@ if command -v jq >/dev/null 2>&1; then ok "jq installed"; else echo "note  jq mi
 if command -v lsof >/dev/null 2>&1; then ok "lsof installed (careerbrew open finds a careerbrew server on its port that nothing tracks)"; else ok "lsof missing: careerbrew open cannot stop an untracked careerbrew server on its port (optional: install lsof)"; fi
 [ -f package.json ] && need node "mise use node@lts"
 [ -f pnpm-lock.yaml ] && need pnpm "corepack enable"
-if [ "$native_only" = 0 ] && [ -f pyproject.toml ] && ! command -v uv >/dev/null 2>&1; then
-  echo "note  uv missing: the Python checks are skipped (fix: curl -LsSf https://astral.sh/uv/install.sh | sh)"
-fi
 # This doctor invocation owns the readiness decision.
 rust_ready=0
 if [ -f Cargo.toml ]; then
@@ -103,25 +92,29 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
-if [ "$native_only" = 0 ] && [ -f pyproject.toml ] && command -v uv >/dev/null 2>&1; then
-  uv run --quiet python -c "import careerbrew, fsrs, cryptography, yaml" 2>/dev/null && ok "python deps import" || fail "python deps missing" "uv sync"
-  uv run --quiet python -c "import xdist" 2>/dev/null && ok "pytest-xdist installed (the gate runs unit tests in parallel)" || fail "pytest-xdist missing (the gate's unit step needs it)" "uv sync"
-fi
-if [ "$native_only" = 0 ] && [ -f .venv/bin/pytest ]; then
+if [ -f .venv/bin/pytest ]; then
   shebang="$(head -1 .venv/bin/pytest | sed 's/^#!//')"
   # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
   bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
   if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else fail "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
 fi
-if [ "$native_only" = 0 ] && [ -x .venv/bin/python ]; then
+if [ -x .venv/bin/python ]; then
   hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"
-  va="$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)"
-  [ "$va" = "$hw" ] && ok "venv architecture $va matches hardware" || fail "venv is ${va:-broken} on $hw hardware" "rm -rf .venv && uv venv --python cpython-3.12-macos-aarch64-none && uv sync"
+  # Inspect a legacy executable without running code from a moved environment.
+  arch="$(file -Lb .venv/bin/python 2>/dev/null)"
+  case "$hw:$arch" in
+    arm64:*arm64*|aarch64:*aarch64*|x86_64:*x86-64*|x86_64:*x86_64*) ok "venv architecture $hw matches hardware" ;;
+    *) fail "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
+  esac
+fi
+if [ ! -x "$native" ]; then
+  fail "native program missing" "scripts/native-program.sh"
+  exit 1
 fi
 # The personal facts come from the built program, never from uv.
 cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }
 role=""
-if [ -x "$native" ] && shown="$(cb machine show 2>/dev/null)"; then
+if shown="$(cb machine show 2>/dev/null)"; then
   role="$(sed -nE 's/^role: *([a-z]+).*/\1/p' <<< "$shown")"  # machine.yaml is encrypted at rest
   ok "machine role: ${role:-personal (default)}"
 else
@@ -153,7 +146,7 @@ else
 fi
 # Which notifier shows pop-ups (issue #74). Optional: every notification is also in the web app.
 pop=""
-[ ! -x "$native" ] || pop="$(cb notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
+pop="$(cb notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
 ok "notifications: ${pop:-unknown (run: careerbrew notify status)}"
 if curl -s -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then ok "local model (ollama) reachable"; else ok "local model not running: LLM steps use deterministic fallbacks (optional: ollama serve)"; fi
 # A deployed /careerbrew-* command older than its source makes an agent follow old steps (task checkup-command-drift).
@@ -186,7 +179,7 @@ else
 fi
 # End deployed commands check.
 # Real hand-overs to Python on this machine (#1682): counts only, kept outside the data folder.
-if [ -x target/release/careerbrew-native ]; then echo "note  $(target/release/careerbrew-native __handovers line 2>/dev/null)"; fi
+echo "note  $(cb __handovers line 2>/dev/null)"
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

@@ -55,9 +55,6 @@ embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${solo_heavy[@]+""${solo_heavy[@]
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
-embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
-embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
-embedded,scripts/doctor.sh,"va=""$(.venv/bin/python -c 'import platform; print(platform.machine())' 2>/dev/null)""",rust-27
 embedded,scripts/e2e.sh,"xargs -0 -n 1 -P ""$jobs"" bash -c 'run_file ""$1""' _ || true",rust-27
 embedded,scripts/replay-source-guard.sh,"""$python"" -I - ""$vectors"" > ""$tools/template"" <<'PY'",rust-27
 embedded,scripts/setup-oracle.sh,"env -i HOME=""$scratch/home"" PATH=/usr/bin:/bin ""$scratch/.venv/bin/python"" -I - ""$pin"" >""$scratch/answers"" <<'PY'",rust-27

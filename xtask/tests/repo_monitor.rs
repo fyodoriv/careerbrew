@@ -167,6 +167,11 @@ fn report_fixture(dir: &Path) {
         fs::copy(root().join(script), dir.join(script)).unwrap();
     }
     std::os::unix::fs::symlink(bin, dir.join("renderer")).unwrap();
+    stub(
+        dir,
+        "target/release/careerbrew-native",
+        r#"exec ./renderer "$@""#,
+    );
     stub(dir, "scripts/native.sh", r#"exec ./renderer "$@""#);
     stub(dir, "uv", "touch unexpected-call; exit 91");
     stub(dir, ".venv/bin/python", "touch unexpected-call; exit 91");

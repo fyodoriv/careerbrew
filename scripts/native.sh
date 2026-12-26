@@ -16,5 +16,10 @@ if bash "$root/scripts/build-native.sh" --check >/dev/null 2>&1; then
   fi
   exec "$program" "$@"
 fi
+case "${1:-}" in
+  __report-html|__telemetry-brief)
+    echo "No current native program. Run scripts/native-program.sh." >&2
+    exit 127 ;;
+esac
 echo "native.sh: building careerbrew-native; the first build can take minutes" >&2
 exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"

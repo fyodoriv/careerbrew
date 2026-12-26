@@ -11316,7 +11316,7 @@ and rebuilds missing pages inside the freshness window.
 - A change to the order, a limit or a contract is a plan change. Pre-register
   it here before the code, with its reason.
 - Plain, short sentences. No private data, no machine paths, no old pull
-  request numbers. Check with `uv run careerbrew privacy scan --file docs/rust-migration.md`.
+  request numbers. Check with `scripts/native.sh privacy scan --file docs/rust-migration.md`.
 
 ### Native release decisions (#303)
 
