@@ -67,6 +67,10 @@ impl Home {
 
     /// The exit code, then stdout and stderr together.
     fn run_in(&self, zone: &str, args: &[&str]) -> (i32, String) {
+        self.run_env(zone, args, &[])
+    }
+
+    fn run_env(&self, zone: &str, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
         let out = Command::new(BIN)
             .args(args)
             .current_dir(repo())
@@ -80,6 +84,7 @@ impl Home {
             .env("CAREERBREW_TEST_OWNER", "1")
             .env("DO_NOT_TRACK", "1")
             .env("TZ", zone)
+            .envs(env.iter().copied())
             .output()
             .unwrap();
         let text = [out.stdout, out.stderr].concat();
@@ -188,6 +193,267 @@ fn saved_records_and_reports_carry_the_pinned_time() {
     assert_eq!(code, 0, "{out}");
     let saved = home.read("goals.yaml");
     assert!(saved.contains("2026-01-05T13:00"), "{saved}");
+}
+
+/// A record that a command writes, or the line it prints, has the pinned time.
+/// 09:00 at UTC-4 is 13:00 in a stamp stored in UTC.
+#[test]
+fn every_later_record_has_the_pinned_time() {
+    let mut home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    let added = home.ok(&["cards", "add", "Synthetic question?", "Synthetic answer"]);
+    let card = added.split_whitespace().nth(2).unwrap().to_owned();
+    home.ok(&["approvals", "request", "Send the synthetic update"]);
+    let approval = regex::Regex::new(r#""id":\s*"([^"]+)""#)
+        .unwrap()
+        .captures(&home.read("approvals.json"))
+        .unwrap()[1]
+        .to_owned();
+    home.ok(&["work", "task", "Write the synthetic design"]);
+    home.ok(&["goals", "set", "Learn hashing", "--kind", "learn"]);
+    let fixtures = repo().join("tests/fixtures/http");
+    let fixtures = [("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap())];
+    let sample = repo().join("knowledge/research/pro-data-sample");
+    // The command, the file or folder it writes, and the text there.
+    let cases: [(&[&str], &str, &str); 11] = [
+        (
+            &["approvals", "decide", &approval, "approved"],
+            "approvals.json",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["goals", "set", "Promotion case", "--kind", "promotion"],
+            "goals.yaml",
+            "replaced_at: '2026-01-05T13:00",
+        ),
+        (
+            &["work", "done", "t001", "1"],
+            "work/tasks.yaml",
+            "done_at: '2026-01-05T09:00",
+        ),
+        (
+            &["teach", "feedback", "The hint came too late."],
+            "teach",
+            "2026-01-05T13:00",
+        ),
+        (
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--confirm",
+                "no",
+                "--seconds",
+                "60",
+            ],
+            "tutor/mistakes.jsonl",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["cards", "grade", &card, "good"],
+            "tutor",
+            "2026-01-05T13:00",
+        ),
+        (
+            &[
+                "drill",
+                "answer",
+                "arrays-two-pointers-1",
+                "--met",
+                "clarify",
+            ],
+            "tutor",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["exercises", "sync", "--", "two-sum"],
+            "tutor/synced-solved.json",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["plugin", "add", sample.to_str().unwrap()],
+            "plugins",
+            "\"first_installed_at\": \"2026-01-05T13:00",
+        ),
+        (
+            &[
+                "research",
+                "page",
+                "https://careers.example.com/interview-process",
+            ],
+            "research",
+            "2026-01-05T13:00",
+        ),
+        (
+            &["config", "set", "metrics_share", "true"],
+            "settings.yaml",
+            "metrics_share",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (args, file, stamp) in cases {
+        let (code, out) = home.run_env("UTC", args, &fixtures);
+        let path = home.data.join(file);
+        let saved = if path.is_dir() {
+            texts(&path)
+        } else {
+            home.read(file)
+        };
+        if code != 0 || !saved.contains(stamp) {
+            wrong.push(format!("{args:?}: {code} {out} {saved}"));
+        }
+    }
+    for (args, line) in [
+        (&["cards", "stats"][..], "reviewed today 1"),
+        (&["metrics", "weekly"], "weekly-2026-W02"),
+    ] {
+        let (code, out) = home.run(args);
+        if code != 0 || !out.contains(line) {
+            wrong.push(format!("{args:?}: {code} {out}"));
+        }
+    }
+    // The bundle is sealed with the pairing key.
+    home.ok(&["pair", "init"]);
+    let bundle = home.dir.path().join("bundle.enc");
+    home.ok(&["sync", "export", bundle.to_str().unwrap()]);
+    let key = fs::read_to_string(home.dir.path().join(".config/careerbrew/pair.key")).unwrap();
+    let sealed = fs::read(&bundle).unwrap();
+    let plain = careerbrew_vault::backup::decrypt_archive(&sealed, key.trim()).unwrap();
+    let plain = String::from_utf8(plain).unwrap();
+    if !plain.contains("2026-01-05T13:00") {
+        wrong.push(format!("sync export: {plain}"));
+    }
+    // A stamp at 20:00 at UTC-4 is the next day in UTC.
+    home.now = "2026-01-05T20:00:00".to_owned();
+    home.ok(&["teach", "feedback", "Late synthetic note."]);
+    let saved = texts(&home.data.join("teach"));
+    if !saved.contains("2026-01-06T00:00:00") {
+        wrong.push(format!("late: {saved}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The promotion case halves evidence 12 months after the pinned day, not the
+/// wall clock's. Review counts from the pinned day: a note made now is 0 days
+/// old, today's plan is not the last workday's, and a task done today was a
+/// followed suggestion.
+#[test]
+fn review_and_the_promotion_case_count_from_the_pinned_time() {
+    let mut home = Home::new("2025-02-01T09:00:00", "Etc/GMT+4");
+    home.ok(&[
+        "work",
+        "note",
+        "Mentored a new hire",
+        "--tags",
+        "leadership",
+    ]);
+    let page = |home: &mut Home, now: &str| {
+        home.now = now.to_owned();
+        home.ok(&["work", "promo", "--level", "senior"]);
+        home.read("out/promo-generic-swe-senior.html")
+    };
+    let inside = page(&mut home, "2026-01-05T09:00:00");
+    assert!(
+        inside.contains("(1.0/") && !inside.contains("(0.5/"),
+        "{inside}"
+    );
+    let outside = page(&mut home, "2026-03-02T09:00:00");
+    assert!(
+        outside.contains("(0.5/") && !outside.contains("(1.0/"),
+        "{outside}"
+    );
+
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.ok(&["work", "note", "shipped order export", "--tags", "delivery"]);
+    home.write(
+        "day/plan-2026-01-05.json",
+        r#"{"day": "2026-01-05", "schedule": [{"task": "t001"}]}"#,
+    );
+    home.ok(&["review"]);
+    let saved = home.read("review.jsonl");
+    for value in [
+        "\"evidence_freshness_days\": 0.0",
+        "\"plan_done_rate\": null",
+    ] {
+        assert!(saved.contains(value), "{value}: {saved}");
+    }
+    fs::remove_file(home.data.join("day/plan-2026-01-05.json")).unwrap();
+    home.ok(&[
+        "work",
+        "task",
+        "Write the queue design doc",
+        "--impact",
+        "5",
+        "--urgency",
+        "5",
+    ]);
+    let next = home.ok(&["day", "next"]);
+    home.ok(&["work", "done", "t001", "1.5"]);
+    home.ok(&["review"]);
+    let saved = home.read("review.jsonl");
+    let last = saved.lines().last().unwrap();
+    assert!(
+        last.contains("\"suggestion_follow_rate\": 1.0"),
+        "{next}: {last}"
+    );
+}
+
+/// A company change since the saved snapshot makes a pivot result and marks
+/// that company's prep stale, both on the pinned day.
+#[test]
+fn a_noted_company_change_is_dated_at_the_pinned_time() {
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.ok(&["changes"]);
+    let mut snapshot: Value = serde_json::from_str(&home.read("changes/snapshot.json")).unwrap();
+    let companies = snapshot["companies"].as_object_mut().unwrap();
+    let id = companies.keys().next().unwrap().clone();
+    companies.insert(id, json!("0000000000000000"));
+    home.write("changes/snapshot.json", &snapshot.to_string());
+    let out = home.ok(&["day", "watch", "once"]);
+    let results = texts(&home.data.join("day"));
+    assert!(
+        results.contains("2026-01-05T09:00") && results.contains("pivot:company:"),
+        "{out} {results}"
+    );
+    let stale = home.read("prep/stale.json");
+    assert!(stale.contains("2026-01-05"), "{stale}");
+}
+
+/// A GitHub fetch asks for the days before the pinned day.
+#[test]
+fn a_connector_window_counts_back_from_the_pinned_time() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (seen, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = seen.send(lines.next().unwrap().unwrap());
+            for line in lines.by_ref() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let body = r#"{"items": []}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let home = Home::new("2026-01-05T09:00:00", "Etc/GMT+4");
+    home.write(
+        "work/connectors.yaml",
+        &format!("connectors:\n- {{kind: github, api: '{base}', token: 'env:SYNTH_TOKEN', user: synth-user, days: 7}}\n"),
+    );
+    let (code, out) = home.run_env("UTC", &["work", "collect"], &[("SYNTH_TOKEN", "synthetic")]);
+    let request = requests.try_iter().collect::<Vec<_>>().join("\n");
+    assert!(
+        request.contains("created%3A%3E%3D2025-12-29"),
+        "{code} {out} {request}"
+    );
 }
 
 /// At 20:00 at UTC-4 the UTC date is already the next day.
