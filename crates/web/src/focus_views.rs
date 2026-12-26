@@ -8,6 +8,7 @@
 //! folder).
 
 use crate::json::{self, J};
+use crate::response_cache::Assessment;
 use crate::token;
 use crate::work_views::{make_dirs, mget, read_stored, truthy, unique};
 use careerbrew_career::{promo, py};
@@ -26,6 +27,11 @@ pub const BLOCKS: [&str; 4] = ["quarter", "year", "company", "stale"];
 
 /// One block of `BLOCKS`, or None to forward.
 pub fn block(ctx: &Context, id: &str) -> Option<J> {
+    shared_block(ctx, id, &Assessment::default())
+}
+
+/// `block` with the assessment of the build it belongs to.
+pub(crate) fn shared_block(ctx: &Context, id: &str, assessment: &Assessment) -> Option<J> {
     let now = clock(ctx)?;
     let mut out = vec![
         ("id", json::s(id)),
@@ -33,7 +39,7 @@ pub fn block(ctx: &Context, id: &str) -> Option<J> {
     ];
     match id {
         "stale" => out.push(("stale", stale(ctx, &now)?)),
-        "quarter" | "year" | "company" => out.extend(ladder_block(ctx, id, &now)?),
+        "quarter" | "year" | "company" => out.extend(ladder_block(ctx, id, &now, assessment)?),
         _ => return None,
     }
     work_folder(ctx)?;
@@ -452,6 +458,7 @@ pub(crate) fn ladder_block(
     ctx: &Context,
     block: &str,
     now: &DateTime<FixedOffset>,
+    assessment: &Assessment,
 ) -> Option<Vec<(&'static str, J)>> {
     // The career crate reads the data folder of the environment.
     if Context::from_env().ok()?.root != ctx.root {
@@ -522,11 +529,18 @@ pub(crate) fn ladder_block(
         crate::plan_views::add_task_context(&context, &mut fields, id)?;
         Some(json::obj(fields))
     };
-    let asm = promo::assess(&ladder_id, &level, now).ok()?;
+    // Python's `Build._once("assessment")`.
+    let asm = match assessment.get() {
+        Some(made) => made,
+        None => {
+            let made = promo::assess(&ladder_id, &level, now).ok()?;
+            assessment.get_or_init(|| made)
+        }
+    };
     let company = asm.origin.starts_with("plugin:");
     let number = |value: &Value| careerbrew_day::py_str(value);
 
-    let gaps = promo::gaps(&asm);
+    let gaps = promo::gaps(asm);
     let in_quarter: Vec<&str> = gaps.iter().take(2).map(|g| g.id.as_str()).collect();
     let (label, items, empty) = match block {
         "quarter" => {

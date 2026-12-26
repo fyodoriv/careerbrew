@@ -5,12 +5,13 @@ use crate::{
     day_views, focus_views, jobs_views, json, plan_views, reads, today_view, token, version, views,
     work_page, work_rest, work_views,
 };
+use careerbrew_career::promo;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub(crate) const POLL: Duration = Duration::from_secs(2);
@@ -117,14 +118,21 @@ impl View {
             Self::Today => today_view::today(ctx, dist),
             Self::Dashboard => plan_views::all(ctx, dist),
             Self::Plan(block) => {
-                let (key, at) = cache.focus_build(ctx)?;
+                let (key, at, _) = cache.focus_build(ctx)?;
                 let block = plan_views::block(ctx, dist, block, at)?;
                 if let Some((tasks, meetings)) = block.plan {
                     cache.planned(ctx, &key, tasks, meetings);
                 }
                 Some(block.body)
             }
-            Self::Focus(block) => focus_views::block(ctx, block),
+            Self::Focus(block) => {
+                // The stale block reads no assessment and takes no shared build.
+                let shared = match block {
+                    "stale" => Assessment::default(),
+                    _ => cache.focus_build(ctx)?.2,
+                };
+                focus_views::shared_block(ctx, block, &shared)
+            }
             Self::Priority => return encoded(work_views::get(ctx, Self::PRIORITY)?),
             Self::Agents => views::agents_get(ctx),
             Self::Jobs => return encoded(jobs_views::read(ctx, dist, Self::JOBS)?),
@@ -180,12 +188,17 @@ pub(crate) struct ResponseCache {
 }
 
 /// Python's one `focus.Build` for a minute and data version: when its first
-/// block asked, and whether its Today build logged `day.plan`.
+/// block asked, whether its Today build logged `day.plan`, and the promotion
+/// assessment its ladder blocks share.
 struct FocusBuild {
     key: String,
     at: DateTime<FixedOffset>,
     logged: bool,
+    assessment: Assessment,
 }
+
+/// One ladder assessment of a shared build, made by its first ladder block.
+pub(crate) type Assessment = Arc<OnceLock<promo::Assessment>>;
 
 #[derive(Default)]
 struct Entries {
@@ -384,25 +397,27 @@ impl ResponseCache {
         }
     }
 
-    /// The key and start of the build that the planner blocks share.
-    fn focus_build(&self, ctx: &Context) -> Option<(String, DateTime<FixedOffset>)> {
+    /// The key, start and assessment of the build that the blocks share.
+    fn focus_build(&self, ctx: &Context) -> Option<(String, DateTime<FixedOffset>, Assessment)> {
         let now = focus_views::clock(ctx)?;
         let minute = now.format("%Y-%m-%dT%H:%M%:z");
         let key = format!("{minute} {}", version::cache_version(&ctx.root));
         let mut shared = self.shared.lock().expect("focus build");
-        let at = match shared.as_ref() {
-            Some(build) if build.key == key => build.at,
+        let (at, assessment) = match shared.as_ref() {
+            Some(build) if build.key == key => (build.at, build.assessment.clone()),
             _ => {
                 let (key, logged) = (key.clone(), false);
+                let assessment = Assessment::default();
                 *shared = Some(FocusBuild {
                     key,
                     at: now,
                     logged,
+                    assessment: assessment.clone(),
                 });
-                now
+                (now, assessment)
             }
         };
-        Some((key, at))
+        Some((key, at, assessment))
     }
 
     /// The `day.plan` row of one shared build, logged once.

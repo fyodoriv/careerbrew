@@ -840,10 +840,11 @@ start;day.watch,"A start, or a watcher turn in a home with work, where every sou
 start;day.watch,"A home with a connector or another source kind, a git source with a relative or ~user path or odd authors, or any source in a watcher turn with no work.",crates/cbcli/src/steps/rust28b2_collect.rs::git_sources,state,port,#1995
 day.watch,A turn on a linked calendar writes organizer and recurrence facts to day results.,crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 day.watch,A turn with feed notifications enabled preserves old notices and only updates web versions for new data.,crates/cbcli/src/steps/watch_loop.rs::turn_settings,normal,port,#1835
-GET /api/week;GET /api/today,The planner encounters an older task with an invalid saved due date.,crates/web/src/plan_views.rs::load,state,port,#1995
+GET /api/week;GET /api/today,The planner encounters an older task with an invalid saved due date.,crates/web/src/plan_views.rs::load,state,done,#1995
+GET /api/week;GET /api/today,"A saved due date that is not text, or a date written without dashes or as an ISO week.",crates/web/src/plan_views.rs::load,state,port,#1995
 day.watch,"Collect GitHub draft and merge state into the same result as a pull request changes state, from gh or a configured GitHub API connector.",crates/cbcli/src/steps/rust29f_refresh.rs::plan_work,normal,port,#1835
 review,"No machine time zone can be read, so the command uses UTC and needs to name the timezone setting once.",crates/feed/src/lib.rs::local_zone,state,port,#1995
-GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,port,#1995
+GET /api/focus/*,Concurrent ladder blocks share one promotion assessment for the same minute and data version.,crates/web/src/response_cache.rs::respond,normal,done,#1995
 work.task;work.done,"Out-of-range finite task estimates, so pass hours from 0.05 to 200.",crates/cbcli/src/steps/rust13.rs::work_task;crates/cbcli/src/steps/rust09.rs::done,rare,refuse,
 serve,"A warmed Work view fails before writing, so report one failed warm view and return HTTP 500 to its request.",crates/web/src/response_cache.rs::warm_views_if_changed,normal,port,#1995
 checkup,"The refresh meets a proxy the native client cannot use: SOCKS or https, or credentials on plain HTTP",crates/cbcli/src/steps/rust28a_refresh.rs::prepare,state,port,#2327
@@ -884,5 +885,5 @@ day.update,"The saved step history holds a day that is not a mapping, so restore
 work.project.set,"The new parent makes a loop, so choose a parent that is not below this project.",crates/cbcli/src/steps/rust24.rs::project_set,rare,refuse,
 day.inbox,The home holds a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust13.rs::day_inbox,normal,port,#1835
 telemetry.send,The IPv6 collector authority passes preview but the transport refuses the send,crates/cbcli/src/steps/rust24.rs::telemetry_send,state,port,#2375
-GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,port,#2379
+GET /api/jobs/search,"Read the newest job trends page when it contains script or style tags or unsupported named entities such as &mdash;. Show the title and plain text items with entities decoded and script and style contents omitted.",crates/career/src/center_news.rs::sections,state,done,#2379
 day.check;day.update,"Invalid verify and timeout fields, including a timeout on a long-running step, and step declarations that cannot be staged.",crates/cbcli/src/steps/rust15.rs::day_check;crates/cbcli/src/steps/rust15.rs::day_update,rare,done,#2113

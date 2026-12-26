@@ -248,6 +248,175 @@ fn the_command_center_reads_the_latest_news_as_text_without_writing() {
     assert_eq!(snapshot(&native.data), before);
 }
 
+/// What the pinned Python prints for `code` in `home`, recorded as `key`.
+fn python(home: &common::Home, key: &str, code: &str) -> Value {
+    oracle::answer(key, oracle::start(home, &["GET", key]), || {
+        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{key}: {out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    })
+}
+
+#[test]
+fn job_news_reads_markup_and_references_as_python_does() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const PAGE: &str = "out/reports/job-trends-2026-11-30.html";
+    let pages = [
+        (
+            "news-six-cases",
+            concat!(
+                "<html><head><title>Trends &mdash; week</title><style>p { color: red }</style></head><body>",
+                "<h2>Changes</h2><script>if (1 < 2) { document.title = '</p>'; }</script>",
+                "<ul><li>Staff &#8212; remote</li><li>Pay &#x2014; up</li><li>R&D grows</li></ul></body></html>"
+            ),
+        ),
+        (
+            "news-edge-references",
+            concat!(
+                "<title><b>Kept</b> &amp; text</title>",
+                "<h2>A&notit &copy2026 &#128; &#x110000; &#1;x &bogus; & &#; &#xZ</h2>",
+                "<p>in<SCRIPT>x</p></Script >side</p><p><iframe><b>&amp;</b></iframe></p>",
+                "<p>a<textarea></p>&lt;</textarea>b<script/>c<style></style>d</p>"
+            ),
+        ),
+        (
+            "news-open-script",
+            "<title>Open</title><h2>One</h2><p>kept</p><script>never closed <p>lost</p>",
+        ),
+    ];
+    let code = "import json; from careerbrew.server import job_search; print(json.dumps(job_search()['news']))";
+    for (key, page) in pages {
+        let home = home_with(key, &[(PAGE, page)]);
+        let expected = python(&home, key, code);
+        let native = port_home::Home::new(&[(PAGE, page), ("settings.yaml", SETTINGS)]);
+        let (status, got) = native
+            .get(NOW, "/api/jobs/search")
+            .expect("native Command center");
+        assert_eq!(status, 200, "{key}");
+        assert_eq!(got["news"], expected, "{key}");
+        let news = &got["news"];
+        let text = news.to_string();
+        match key {
+            "news-six-cases" => {
+                assert_eq!(news["title"], "Trends \u{2014} week");
+                let items = ["Staff \u{2014} remote", "Pay \u{2014} up", "R&D grows"];
+                assert_eq!(
+                    news["sections"],
+                    json!([{"heading": "Changes", "items": items}])
+                );
+                assert!(
+                    !text.contains("color") && !text.contains("document"),
+                    "{text}"
+                );
+            }
+            "news-edge-references" => {
+                assert_eq!(news["title"], "<b>Kept</b> & text");
+                assert_eq!(news["sections"][0]["items"][0], "inside");
+            }
+            _ => assert_eq!(
+                news["sections"],
+                json!([{"heading": "One", "items": ["kept"]}])
+            ),
+        }
+    }
+}
+
+#[test]
+fn week_and_today_keep_an_older_task_with_an_invalid_due_date() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const TASKS: &str = "tasks:
+- {id: t001, title: Legacy words, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: notadate}
+- {id: t002, title: Legacy weekday, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: next Wednesday}
+- {id: t003, title: Legacy day, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-02-30'}
+- {id: t004, title: Legacy month, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '2026-12-8'}
+- {id: t005, title: Legacy year, impact: 3, urgency: 3, estimate_h: 1, competencies: [], due: '0000-12-08'}
+- {id: t006, title: Due tomorrow, impact: 1, urgency: 1, estimate_h: 1, competencies: [], due: '2026-12-08'}
+";
+    let home = home_with("old-due", &[("work/tasks.yaml", TASKS)]);
+    let code = "import json; from careerbrew import server; week = server.week(7); today = server.today(); print(json.dumps({'week': week, 'plan': today['plan'], 'next': today['next']}))";
+    let expected = python(&home, "old-due", code);
+    let native = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)]);
+    let (status, week) = native.get(NOW, "/api/week").expect("native Week");
+    assert_eq!(status, 200);
+    assert_eq!(week, expected["week"]);
+    let (status, today) = native.get(NOW, "/api/today").expect("native Today");
+    assert_eq!(status, 200);
+    assert_eq!(today["plan"], expected["plan"]);
+    assert_eq!(today["next"], expected["next"]);
+    // The effect: the invalid text is printed and adds no urgency.
+    let text = week.to_string();
+    for due in [
+        "notadate",
+        "next Wednesday",
+        "2026-02-30",
+        "2026-12-8",
+        "0000-12-08",
+    ] {
+        assert!(text.contains(&format!("due {due}")), "{due}: {text}");
+    }
+    assert_eq!(week["days"][0]["schedule"][0]["task"], "t006", "{text}");
+    assert_eq!(native.read("work/tasks.yaml"), TASKS);
+}
+
+/// One native focus block through the server, with its cache.
+fn focus(state: &careerbrew_web::server::State, block: &str) -> Value {
+    let request = careerbrew_web::http::Request {
+        method: "GET".into(),
+        target: format!("/api/focus/{block}"),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+        ],
+        http09: false,
+    };
+    let careerbrew_web::server::Outcome::Answer(answer) = state.handle(&request, b"") else {
+        panic!("{block} was forwarded");
+    };
+    assert_eq!(answer.status, 200, "{block}");
+    serde_json::from_slice(&answer.body).unwrap()
+}
+
+#[test]
+fn ladder_blocks_of_one_build_share_one_promotion_assessment() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const EVIDENCE: &str = "work/evidence.jsonl";
+    // Both rows have one length. The first names no competency.
+    const BEFORE: &str = "{\"title\": \"synthetic\", \"tags\": [\"zzzzzzzz\"], \"at\": \"2026-11-02T10:00:00+00:00\"}\n";
+    const AFTER: &str = "{\"title\": \"synthetic\", \"tags\": [\"delivery\"], \"at\": \"2026-11-02T10:00:00+00:00\"}\n";
+    let home = home_with("shared-ladder", &[(EVIDENCE, BEFORE)]);
+    // Rewrite in place with the old time: the data version does not move.
+    let code = concat!(
+        "import json, os; from careerbrew import server, paths\n",
+        "cache = server.ResponseCache(); server.focus_block('quarter', cache)\n",
+        "path = paths.data_root() / 'work' / 'evidence.jsonl'; was = path.stat()\n",
+        "def swap(old, new):\n",
+        "    path.write_text(path.read_text().replace(old, new))\n",
+        "    os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))\n",
+        "swap('zzzzzzzz', 'delivery')\n",
+        "shared = server.focus_block('company', cache)\n",
+        "fresh = server.focus_block('company', server.ResponseCache())\n",
+        "swap('delivery', 'zzzzzzzz')\n",
+        "print(json.dumps({'shared': shared, 'fresh': fresh}))",
+    );
+    let expected = python(&home, "shared-ladder", code);
+    assert_ne!(expected["shared"], expected["fresh"], "no visible effect");
+    let native = port_home::Home::new(&[("settings.yaml", SETTINGS), (EVIDENCE, BEFORE)]);
+    let state = native.front(NOW);
+    focus(&state, "quarter");
+    let path = native.data.join(EVIDENCE);
+    let was = std::fs::metadata(&path).unwrap().modified().unwrap();
+    native.write(EVIDENCE, AFTER);
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(was).unwrap();
+    assert_eq!(focus(&state, "company"), expected["shared"]);
+    assert_eq!(focus(&native.front(NOW), "company"), expected["fresh"]);
+}
+
 fn snapshot(root: &std::path::Path) -> Vec<(std::path::PathBuf, std::time::SystemTime, Vec<u8>)> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
