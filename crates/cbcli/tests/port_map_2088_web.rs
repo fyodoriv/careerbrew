@@ -275,6 +275,8 @@ fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
     let address = listener.local_addr().unwrap();
+    assert_eq!(address.ip(), std::net::Ipv4Addr::LOCALHOST);
+    assert_ne!(address.port(), 0);
     let state = State::new(ctx, address.port(), Some(TOKEN.into()), PathBuf::new());
     let timeout = Duration::from_secs(5);
     for _ in 0..5 {

@@ -1,17 +1,48 @@
 //! Team roster validation, whole-word matching and roster-file locking.
 
-use crate::{field, read_yaml, text, write_yaml, ProjectError, Result};
+use crate::{field, read_yaml, text, truthy, write_yaml, ProjectError, Result};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::Path;
 
 const FIELDS: &[&str] = &["chat", "email", "login"];
 
+/// `work/team.yaml` as PyYAML reads it, merge keys too.
+fn saved(root: &Path) -> Option<Value> {
+    let context = crate::context().ok()?;
+    let store = context.store();
+    let bytes = store
+        .read_bytes(&root.join("work/team.yaml"), false)
+        .ok()??;
+    let value = careerbrew_vault::pyyaml_read::read(std::str::from_utf8(&bytes).ok()?).ok()?;
+    Some(careerbrew_setup::value::from_canon(&value))
+}
+
+/// The roster as `team.load` returns it: `str(value or "")` of each field of
+/// each row that has a name. A mapping or a text for `team` has no rows.
 pub fn load(root: &Path) -> Result<Vec<Value>> {
-    let data = read_yaml(root, "work/team.yaml", json!({"team": []}))?;
-    Ok(data["team"].as_array().into_iter().flatten().filter(|row| !text(field(row, "name")).is_empty()).map(|row| {
-        json!({"name": text(field(row, "name")), "chat": text(field(row, "chat")), "email": text(field(row, "email")), "login": text(field(row, "login"))})
-    }).collect())
+    let data = saved(root).map_or_else(
+        // The reader refuses the form, so the store reader decides.
+        || read_yaml(root, "work/team.yaml", json!({"team": []})),
+        Ok,
+    )?;
+    let shown = |row: &Value, key: &str| match row.get(key).filter(|value| truthy(Some(value))) {
+        Some(Value::Bool(_)) => "True".to_owned(),
+        Some(Value::Number(number)) if number.is_f64() => {
+            crate::python_float(number.as_f64().unwrap_or_default())
+        }
+        value => text(value),
+    };
+    Ok(data["team"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| !shown(row, "name").is_empty())
+        .map(|row| {
+            json!({"name": shown(row, "name"), "chat": shown(row, "chat"),
+                "email": shown(row, "email"), "login": shown(row, "login")})
+        })
+        .collect())
 }
 
 fn save(root: &Path, rows: &[Value]) -> Result<()> {

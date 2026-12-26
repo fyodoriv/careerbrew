@@ -6834,7 +6834,7 @@ const UNLISTED_COLLECTOR: &str =
 
 /// `_destination_block`: a corporate machine may still use its own,
 /// non-PostHog collector, when the plugin policy lists that exact host.
-fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+pub(super) fn destination_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let refusal = posthog_refusal(ctx)?;
     if refusal != Some(CORPORATE_POSTHOG_REFUSAL) || posthog_destination("CAREERBREW_TELEMETRY_URL")
     {
@@ -7870,6 +7870,12 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
 
 pub(super) const CORPORATE_POSTHOG_REFUSAL: &str = "PostHog is disabled on corporate machines";
 
+/// PyYAML reads the text, and its top mapping names `role` more than once.
+fn repeated_role(text: &str) -> bool {
+    careerbrew_vault::pyyaml_read::read(text).is_ok()
+        && careerbrew_vault::json_yaml::top_key_count(text, "role") > 1
+}
+
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
 pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
@@ -7897,6 +7903,8 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     let docs = match strict_documents(text) {
         Ok(docs) => docs,
         Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
+        // Two `role` keys never grant a role, in either order.
+        Err(_) if repeated_role(text) => return Some(Some(NO_ROLE)),
         Err(_) => return None,
     };
     let fields = match docs.as_slice() {

@@ -4664,6 +4664,7 @@ A dismissed notice with an event name that is not text still hands over.
 It writes no run page and no `report.write` event.
 It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
 It hands over before any write when it cannot read one of these lists.
+With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instead stops it where Python stops.
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
@@ -13571,6 +13572,7 @@ A personal feed rule can start with an unmatched opening bracket. It matches the
 A single Slack or PagerDuty connector with an environment reference and the default API can ingest into an existing feed.
 The CLI checks the stored rows, policy, batch and team inputs before starting the pull.
 It uses the live source declaration, tracks promises from new rows and runs project memory sync.
+Known difference (#2599): when the native sync imports a changed memory file, it loads and saves `projects.yaml` under `work/.projects.yaml.lock`, and can leave that empty lock file behind. Python's sync step does not create the project lock file.
 Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
 Once a pull starts, an error ends that attempt without another pull.
 
@@ -14235,13 +14237,16 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 
 
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
+A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
+A `~user` that the machine does not know fails that source.
+`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
 A start or a watcher turn also runs your own GitHub connector natively.
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
-The census home `used` still hands over (see "The start path on 2026-12-26" below).
+A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
@@ -14304,27 +14309,30 @@ It names the file, the key or line number, what is wrong and the fix.
 They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
 
 Both commands also serve the forms that the app does not write, and count them as Python does (#2380).
-`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, reads a `level` only where `_mastered` does, and reads `learn/<short form>` for a folder of another name.
-`work feed transcript` reads a line with a cut emoji (a lone surrogate) unless a reply that it stores holds one.
+`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, and reads `learn/<short form>` for a folder of another name.
+It writes a card id as `str()` does, reads YAML as PyYAML does (merge keys too), and takes `NaN`, `Infinity` and a lone surrogate in JSON.
+`work feed transcript` takes those values in a line that it does not store, and a line time of any size.
+It reads a roster with a bool or decimal teammate or `team` as a mapping, `feed_tool_sources` as a mapping and any `feed_keep_days` that `int()` takes.
+With `--since`, it names a damaged line or saved feed file.
+
+Where Python stops with a traceback, the command says so in one sentence:
+
+- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines (other broken YAML still goes to Python);
+- a mapped reply holds a list or mapping as the `type` of a block;
+- the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
 Python reads each of these forms and this app does not yet.
 They go to Python before any write (`port` rows, #2380):
 
 | Form | Example |
 |---|---|
-| YAML that only PyYAML reads | `deck: {<<: *base}` |
-| A card id that is a list, a mapping or a date | `id: 2026-01-01` |
-| `NaN` or `Infinity` | `{"n": NaN}` |
-| A lone surrogate in a learn file, or in a reply that the transcript stores | a cut emoji |
-| A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
-| A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
-| A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
-| `feed_tool_sources` as a mapping | |
-| `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
-| A damaged `work/memory-sync.json`, or a damaged saved feed file or transcript line in a run with `--since` | `[1]` |
+| A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
+| A YAML form that the YAML reader refuses, or JSON nested too deep | a time as a key |
+| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a reply, or a Codex line with `NaN` | `{"n": NaN}` |
+| A teammate value that is a list or mapping | `name: [sam]` |
+| A damaged `work/memory-sync.json`, or a damaged file in a run that stores no event | `[1` |
 
-Python itself stops when a `level` that it reads is missing or not known, when `learn` is a file, or when a saved feed row has a number as its time, and says so.
-A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
+Python itself also stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
 
@@ -15104,3 +15112,58 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## The last delete: second dry run (#304)
+
+Measured on 26 December 2026 with hosted run 51966036579.
+The tree was train BV with #2594 and #2611, and with `src/careerbrew`, `tests/unit`, `pyproject.toml`, `uv.lock` and every `.py` file deleted.
+The first list is [2026-12-26-no-python-breaks.csv](plans/2026-12-26-no-python-breaks.csv) (#2487).
+
+Raw counts of each run:
+
+| Part | First dry run | Second dry run |
+|---|---|---|
+| `native`, failed tests | did not compile | 2 |
+| `native-cli` without the replay job, failed of run | 746 of 5,035 | 532 of 2,478 |
+| `native-cli` replay job, failed of run | 5 of 2,748 | 19 of 3,399 |
+| `e2e`, failed of 135 story files | 82 | 76 |
+| `xtask`, failed of 876 | stopped early | 2 |
+
+The two CLI runs cover different test sets, so their totals do not compare.
+2,135 tests ran in both runs outside the replay job: 467 failed in the first and 468 in the second (+0.2%).
+So the CLI tests show no improvement yet.
+The story files that fail went from 82 to 76 (-7%).
+
+### Repaired
+
+- The code compiles without Python files (C-N1).
+
+### Still breaks, with an owner
+
+| What breaks | Size | Owner |
+|---|---|---|
+| CLI tests compare with a live `.venv` Python, mostly through `crates/cbcli/tests/common/mod.rs` | most of the 551 failed CLI tests | #2247 |
+| Story files start Python | 76 of 135 files; causes not split | #2246 |
+| `repo_monitor` checkup tests: `repo-checkup` asks for a Python interpreter | 2 tests | #2463 |
+
+### Still breaks, found with no owner
+
+| What breaks | Size | Issue |
+|---|---|---|
+| The daily update has no `dependencies` step | 14 tests | #2630 |
+| Exercise checks need `python3` | 5 tests | #2633 |
+| Tests that read deleted files or start `.venv` | 5 tests | #2632 |
+| A bare `careerbrew start` still hands a home to Python | 2 tests | #2631 |
+
+### Not measured
+
+- The `checks` part stopped at its `merges` step, because of how the scratch branch was built. Every later step is unmeasured: S-G02, S-G04, S-G11 to S-G13.
+- Deleting all of `tests/` (S-G01, C-C1): the scratch tree kept `tests/fixtures`.
+- The release scripts without `pyproject.toml` (S-G22): their own tests cover #2611, this run does not.
+- Public readiness, the installer, the launcher, `doctor.sh`, the evals, the hooks and the CI workflows did not run.
+- #2249, #2251 and #2355 are closed. The run does not show that each of their points is repaired.
+
+## Feed rules with a YAML merge key (#2088)
+
+`work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
+Other forms that the new reader refuses still go to Python.
