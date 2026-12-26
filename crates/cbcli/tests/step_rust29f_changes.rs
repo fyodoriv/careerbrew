@@ -1900,7 +1900,6 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
 #[test]
 fn a_new_event_pops_up_like_python() {
     strict(NOW);
-    let settings = "timezone: Etc/UTC\nnotify_events: true\nnotify_quiet_hours: ''\n";
     let page = "{\"at\": \"2026-11-30T08:40:00Z\", \"id\": \"pd:1\", \"kind\": \"page\", \"origin\": \"user\", \"source\": \"pagerduty\", \"title\": \"Sample outage page\", \"triage\": \"act\", \"url\": \"https://example.invalid/incidents/1\"}\n";
     let stored = "{\"items\": [], \"popups\": []}";
     let work: &[(&str, &str)] = &[("work/tasks.yaml", TASKS), ("work/feed/events.jsonl", page)];
@@ -1931,7 +1930,10 @@ fn a_new_event_pops_up_like_python() {
                 "echo shown >> \"$HOME/osascript-argv.txt\"",
             )],
         );
-        plant(&h, &[("settings.yaml", settings)]);
+        // A start takes the example's settings and this one key.
+        let settings = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+        let settings = format!("{settings}\nnotify_events: true\n");
+        plant(&h, &[("settings.yaml", &settings)]);
         plant(&h, files);
         edit_state(&h, |state| {
             state.insert("state".into(), "on".into());
