@@ -13,6 +13,14 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 - Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
 - Anchor: Feathers (2004), Working Effectively with Legacy Code.
 
+## Watcher turns with a company plugin or a linked calendar (#1835)
+
+- Hypothesis: The watcher can use the installed plugin and keep organizer and recurrence facts without falling back to Python.
+- Measurement: Compare the watcher cases in step_rust29f_changes with the pinned Python answers on hosted Linux. Check both rows with `cargo xtask handover-ledger`.
+- Success: 2 native rows and 0 differences in output, files and events.
+- Pivot: Keep a row open for 1 difference or any hand-over after an external action.
+- Anchor: [Runtime migration #1835](https://github.com/fyodoriv/careerbrew/issues/1835).
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
