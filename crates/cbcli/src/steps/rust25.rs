@@ -2928,6 +2928,16 @@ fn finite(value: &Canon) -> bool {
     }
 }
 
+/// True when an unquoted date or date-time is anywhere in `value`.
+fn dated(value: &Canon) -> bool {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => true,
+        Canon::List(items) => items.iter().any(dated),
+        Canon::Map(pairs) => pairs.iter().any(|(key, value)| dated(key) || dated(value)),
+        _ => false,
+    }
+}
+
 /// The ladder as the document and assessor read it: each field Python accepts
 /// in another form is written as text or a number. `Err(Some(field))` is a
 /// form Python stops on (work/promo.py:42, :93, :107, :109, :120, :186);
@@ -2958,6 +2968,13 @@ fn document_ladder(
     // JSON has no `.nan` or `.inf`, which Python computes with.
     if !finite(&record.data) {
         return Err(None);
+    }
+    // And an unquoted date prints in another form, or stops it.
+    if let Canon::Map(pairs) = &record.data {
+        let comps = |key: &Canon| matches!(key, Canon::Str(key) if key == "competencies");
+        if pairs.iter().any(|(key, value)| comps(key) && dated(value)) {
+            return Err(None);
+        }
     }
     let mut data = from_canon(&record.data);
     if let Some(months) = data.get_mut("window_months") {

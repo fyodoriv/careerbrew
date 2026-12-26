@@ -13903,7 +13903,7 @@ These are still handed over:
 - A company name with vowel signs in a non-Latin script may get a different slug.
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
-A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read.
+A proxy port that is not a number ends the run with exit 2 and names the setting, before the token is read, but only when a batch will be requested; a cached answer is printed.
 These inputs go to Python before the token is read: a saved band or cache file of an odd shape, and a `jobs` or `cache` folder that cannot be written.
 
 ## Plugin command rows the native collect refuses (#2162)

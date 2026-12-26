@@ -2061,6 +2061,10 @@ fn changes_ladder_replan_keeps_text_only_python_prints() {
         "examples: {one: {looks_like: [{Reviews: \"the user's need\"}]}}",
         "how_to_close: {b: 1, a: 2}",
         "how_to_close: 1.0e+16",
+        "how_to_close: 2026-01-01 10:00:00",
+        "descriptions: {one: 2026-01-01 10:00:00}",
+        "examples: {one: {looks_like: [2026-01-01 10:00:00]}}",
+        "examples: {one: {looks_like: 2026-01-01}}",
     ] {
         let ladder = format!(
             "id: one\nname: Synthetic ladder\nlevels: [one]\ncompetencies:\n  - id: craft\n    name: Craft\n    weight: 1\n    signals: {{tags: [quality]}}\n    expect: {{one: 1}}\n    {field}\n"
