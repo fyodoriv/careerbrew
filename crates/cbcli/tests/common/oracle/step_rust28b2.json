@@ -1,5 +1,181 @@
 {
   "cases": {
+    "an_income_goal_that_is_not_above_zero_is_refused#0": {
+      "args": [
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly=-5"
+      ],
+      "label": "--monthly=-5",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+      },
+      "served": true,
+      "start": "25a41ddab9cd5e974497bb3efaebc7c02917a5b237e3fbb78551d8a184b61591"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#1": {
+      "answer": {
+        "args": [
+          "indie",
+          "goal",
+          "--yes",
+          "--monthly=-5"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 106 add223e1b5e1446f"
+          ],
+          "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+        }
+      },
+      "start": "c10b6e88dfbb1eb5e4db5bdf8ea522faf37ffc49aa3ccc5e5f48364a6fd68726"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#2": {
+      "args": [
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly=-inf"
+      ],
+      "label": "--monthly=-inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+      },
+      "served": true,
+      "start": "a5c28f53a3191245368b0af6dc6f9fa22d7a35e7872ea0c414333a00a9ad0c69"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#3": {
+      "answer": {
+        "args": [
+          "indie",
+          "goal",
+          "--yes",
+          "--monthly=-inf"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 106 add223e1b5e1446f"
+          ],
+          "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+        }
+      },
+      "start": "d70800f81ce9fa9c4b37aae9276b80378bbc186563ca0c54b72a909a920aa898"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#4": {
+      "args": [
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly=inf"
+      ],
+      "label": "--monthly=inf",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+      },
+      "served": true,
+      "start": "d4180c9790246f1c51d1853deae6927cd07ba20609e206c0748865672514ac02"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#5": {
+      "answer": {
+        "args": [
+          "indie",
+          "goal",
+          "--yes",
+          "--monthly=inf"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 106 add223e1b5e1446f"
+          ],
+          "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+        }
+      },
+      "start": "c2ad45722bbc0d55cc4018d4bdb39f20d1c24e35ad5ad50857d5c2959171afa0"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#6": {
+      "args": [
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly=nan"
+      ],
+      "label": "--monthly=nan",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+      },
+      "served": true,
+      "start": "dec22d6c7af24c448b09b587cfbdc738fa60e3b5d86c284c6f85b891db886520"
+    },
+    "an_income_goal_that_is_not_above_zero_is_refused#7": {
+      "answer": {
+        "args": [
+          "indie",
+          "goal",
+          "--yes",
+          "--monthly=nan"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"indie.goal\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 106 add223e1b5e1446f"
+          ],
+          "stdout": "error: the monthly income target is a number above 0 (breaks US-112)\n"
+        }
+      },
+      "start": "0c1bc00f6b5f25627488d5fdb97b115a5ef5439af49491ba9ce00cd8d3f18b32"
+    },
     "cache/git, pages off": {
       "answer": [
         {
