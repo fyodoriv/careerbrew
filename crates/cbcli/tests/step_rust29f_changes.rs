@@ -623,7 +623,7 @@ fn a_work_turn_with_notifications_on_is_like_python() {
     let notices = h.data.join("day/notifications.json");
     let saved = std::fs::read_to_string(&notices).unwrap();
     assert!(
-        saved.contains("Old sample") && saved.contains("Sample ask"),
+        saved.contains("Old sample") && saved.contains("feed:acme:1"),
         "{saved}"
     );
     let written = std::fs::metadata(&notices).unwrap().modified().unwrap();
