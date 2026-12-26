@@ -5,6 +5,8 @@ mod common;
 mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::{Home, Setup};
 use serde_json::Value;
@@ -102,19 +104,28 @@ fn the_log_groups_today_and_plans_the_next_workday() {
 }
 
 /// A job-hunt row, a kind careerbrew does not know and a row with no title
-/// never reach the log, and the inbox still builds.
+/// never reach the log or the PM update, and the inbox still builds.
 #[test]
 fn job_hunt_and_unknown_rows_never_reach_the_log() {
     common::strict_here(FRIDAY);
     let rows = String::from(RESULTS)
         + "{\"id\": \"mail:1\", \"at\": \"2026-10-16T12:00\", \"kind\": \"mail-interview\", \"title\": \"Onsite with OtherCo\", \"source\": \"mail\", \"origin\": \"user\"}\n"
-        + "{\"id\": \"x:1\", \"at\": \"2026-10-16T12:30\", \"kind\": \"mystery\", \"title\": \"Something odd\", \"source\": \"x\", \"origin\": \"user\"}\n";
+        + "{\"id\": \"x:1\", \"at\": \"2026-10-16T12:30\", \"kind\": \"mystery\", \"title\": \"Something odd\", \"source\": \"x\", \"origin\": \"user\"}\n"
+        + "{\"id\": \"bad\", \"kind\": \"pr\"}\n";
     let home = home("log-hunt", &[("day/2026-10-16.jsonl", rows)]);
     step(&home, &["day", "log"]);
     let log = read(&home, "day/log-2026-10-16.md");
     assert!(log.contains("Billing sync"), "{log}");
     assert!(!log.contains("OtherCo"), "{log}");
     step(&home, &["day", "inbox"]);
+    // The owner's terminal shows the PM update that `day send` would post.
+    terminal::assert_same_tty(&home, &["day", "send"], "the PM update");
+    let shown = terminal::observe_tty(&home, &["day", "send"], &common::Side::Native).stdout;
+    assert!(shown.contains("backfill old invoices"), "{shown}");
+    for hidden in ["OtherCo", "Something odd"] {
+        assert!(!shown.contains(hidden), "{hidden}: {shown}");
+    }
+    assert!(!shown.lines().any(|line| line.trim_end() == "-"), "{shown}");
 }
 
 /// A task that today's plan holds is not planned again for tomorrow, also
@@ -210,18 +221,31 @@ fn a_goal_suggestion_needs_the_web_app() {
     assert_eq!(open_items(&home, "goal").len(), 1);
 }
 
-/// `config set` checks the value and the key, and `unset` brings the default
-/// back.
+/// `config set` checks the value and the key. `config show` names the value and
+/// where it comes from, and `unset` brings the default back.
 #[test]
 fn config_checks_what_it_saves() {
     common::strict_here(FRIDAY);
     let home = home("log-config", &[]);
+    let work_end = |home: &Home| {
+        step(home, &["config", "show"])
+            .lines()
+            .find(|line| line.starts_with("work_end "))
+            .map(|line| {
+                line.split_whitespace()
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap()
+    };
+    assert_eq!(work_end(&home), "work_end 17:30 default");
     step(&home, &["config", "set", "work_end", "18:00"]);
-    assert!(read(&home, "settings.yaml").contains("18:00"));
+    assert_eq!(work_end(&home), "work_end 18:00 settings.yaml");
     refused(&home, &["config", "set", "work_end", "25:00"]);
     refused(&home, &["config", "set", "nope", "1"]);
     step(&home, &["config", "unset", "work_end"]);
-    assert!(!read(&home, "settings.yaml").contains("work_end"));
+    assert_eq!(work_end(&home), "work_end 17:30 default");
     step(&home, &["config", "set", "pm_email", "pm@example.com"]);
     refused(&home, &["config", "set", "pm_email", "not-an-email"]);
 }
