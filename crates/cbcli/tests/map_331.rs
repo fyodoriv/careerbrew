@@ -519,14 +519,14 @@ fn a_url_keeps_its_authority_and_the_explicit_target() {
         ),
         (
             "url",
-            "https://[FE80::1%25en0]:8443/work/41",
-            "https://[fe80::1%25en0]:8443/work/41",
+            "https://[2001:DB8::1%25en0]:8443/work/41",
+            "https://[2001:db8::1%25en0]:8443/work/41",
             "ledger",
         ),
         (
             "url",
-            "https://[fe80::1%25en0]:8443/work/41",
-            "https://[fe80::1%25En0]:8443/work/41",
+            "https://[2001:db8::1%25en0]:8443/work/41",
+            "https://[2001:db8::1%25En0]:8443/work/41",
             "",
         ),
         (
