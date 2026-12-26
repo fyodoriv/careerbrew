@@ -1,0 +1,701 @@
+{
+  "cases": {
+    "a_bad_rules_file_is_named_with_the_fix#0": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "when-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 46 c6c45dbed193f8ec",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: unknown key chanel in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `\n"
+      },
+      "served": true,
+      "start": "62d9bba06316130acacf85f123c84b9aa69f8d120f0819b9e26e462f8ad061b9"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#1": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "first-written-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 54 a5db93aa24844178",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: unknown key zeta in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `ca\n"
+      },
+      "served": true,
+      "start": "e31650b2cef6421bed9bdd11415e4a16a14ced8ae76b923a74d856ac31196a14"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#10": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "personal-form",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 25 290befc27a41499c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: personal is true or false (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "162df56f9f849c069799755d0dc5c6638b003a8258998fc8ad16310d20c60c1c"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#11": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "when-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"slack\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"pagerduty\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 2;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/feed-rules.yaml 46 c6c45dbed193f8ec"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error slack: work/feed-rules.yaml rule 1: unknown key chanel in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `\n  source error pagerduty: work/feed-rules.yaml rule 1: unknown key chanel in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `\n"
+      },
+      "served": true,
+      "start": "f20b2800eb204a552e0d766586c8d16aac469f8b2cb787346192e6abc3048999"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#12": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "first-written-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"slack\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"pagerduty\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 2;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/feed-rules.yaml 54 a5db93aa24844178"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error slack: work/feed-rules.yaml rule 1: unknown key zeta in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `ca\n  source error pagerduty: work/feed-rules.yaml rule 1: unknown key zeta in when; use actor, to_me, team, text, source, kind, channel, from, status, importance, title, origin (fix: careerbrew data edit work/feed-rules.yaml; `ca\n"
+      },
+      "served": true,
+      "start": "d82573e20502f42d66533f1cd6025cf23d9df794d5ae10ae559f0c7ecf977c37"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#2": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "triage",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 51 2f6321e994956b61",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: triage is one of act, fyi, noise, mine (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "25ba71b4399faa67c5a8b95a5acfad0154ce4277fd5fbd6c344ed5e36a96b934"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#3": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "rule-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 44 39337cb46b99a353",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: unknown key(s) also, whne; a rule has name, when, triage, personal, evidence (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "b09360c3e606493e93957dfc7b6b3355abec249b28baf5ab0d0da8f67e546d9d"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#4": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "not-a-rule",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 22 bb2eff98e52d341c",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: a rule is a mapping with `when` and at least one of triage, personal, evidence (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shap\n"
+      },
+      "served": true,
+      "start": "7eeb61d60fd58e3e30a76eaa9f29e1b3000e64fdd97f0bdc3e75ced99ae67eee"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#5": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "not-a-list",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 23 c0afb33d78352add",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml: put the rules in a list under `rules:` (fix: careerbrew data edit work/feed-rules.yaml)\n"
+      },
+      "served": true,
+      "start": "280a537c5ef74ff1a99900f9bcd0b55e8a5d295abbbf87acded2be1c78526c77"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#6": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "when-form",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 40 2969395d47df991f",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: `when` is a mapping such as {source: slack, channel: 'alerts-*'} (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "5a9ffcc8057d71eac9d7f2637a30aa3587bfba216617c47405e8fc6b6060ea4f"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#7": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "bool-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 52 300b1b9c01cb4d46",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: to_me is true or false (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "2bc5725ee5d31880b6b7a7fd8ad7f3118754c76974bfb27db5e992611d584303"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#8": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "word-key",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 53 61c861c09cd90d35",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: channel is a word or glob, or a list of them (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "2cdc006f72636a0b9754b1b549ba9b87c2041dd014878523e18610ae96c5e1de"
+    },
+    "a_bad_rules_file_is_named_with_the_fix#9": {
+      "args": [
+        "work",
+        "feed",
+        "pull"
+      ],
+      "label": "sets-nothing",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"connector.feed\";items\": 4;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "error\": \"feederror\";event\": \"work.feed.error\";source_kind\": \"pagerduty\";story\": \"us-61\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.feed.pull\";new\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/connectors.yaml 60 ac1dca64a45755dd",
+          "work/feed-rules.yaml 35 0bc050878ac1e8d6",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 45 16b8715d3aff67ac"
+        ],
+        "stdout": "pulled 1 source(s): 0 new, 0 updated, 1 error(s)\n  pagerduty: work/feed-rules.yaml rule 1: set at least one of triage, personal, evidence (fix: careerbrew data edit work/feed-rules.yaml; `careerbrew work feed rules` shows the shape)\n"
+      },
+      "served": true,
+      "start": "cd75e3199e05ee0b76a0bbca2b323d897f98258fb135fc395b4cf41ae830e127"
+    },
+    "a_collect_judges_by_the_owner_rules#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "owner rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 3;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.run\";items\": 1;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/evidence.jsonl 1165 1612422d32276fef",
+          "work/feed-rules.yaml 272 04d1dc8f1d9fb452",
+          "work/team.yaml 33 40659a7be00da7c9"
+        ],
+        "stdout": "evidence: 4 new, 4 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "e48e3d56ea374c08ae714500c7732d455e8250114179240f4a0cc62b28bb66e6"
+    },
+    "a_collect_keeps_out_what_the_owner_marked#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "marked rows",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"connector.run\";items\": 4;source_kind\": \"slack\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"connector.run\";items\": 1;source_kind\": \"pagerduty\";status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.collect\";new\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 104 3d23416c2011e372",
+          "work/evidence.jsonl 1434 ce4fd4d0c22e0303",
+          "work/feed/events.jsonl 242 b0c5823e55063ccc"
+        ],
+        "stdout": "evidence: 5 new, 5 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "5c8971f2b93300b27bc5a1c7bc7b6c0ade283a7b4495e3459e64f48075dc79a5"
+    },
+    "a_day_log_runs_beside_the_live_feed_records#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "day log with live records",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-21.jsonl 124 72ef762a5f48972f",
+          "day/log-2026-10-21.md 280 b98dab89d9d911ab",
+          "day/plan-2026-10-21.json 202 6efce793c0d1ee1c",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/direct-cycle.json 3 c735ad1983dc7ddd",
+          "work/feed/feed-cycle.json 3 c735ad1983dc7ddd",
+          "work/live/cycles.jsonl 31 f84ddf1ad1d8834a",
+          "work/live/state.json 16 6a771c3a157145c5"
+        ],
+        "stdout": "log for 2026-10-21: 1 done, 0 planned for 2026-10-22, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "89a3bdf2e865681b0c3a74c46a8d86d3e07d25a2b399fbb1ec6368997ff6a89f"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 42 139182fab3a5d60a",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing id (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "3e47ffed2039c3e20fea9882f5e1f94166b3e3e1894c96cb1b138770351c55d3"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-id",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 42 139182fab3a5d60a",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing id (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "65c3791b39f375590ee60f7649b15d6fbbdb90bcbda5e86975b9c486f73f5d34"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-time-after-a-good-line",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 77 8f3e84eb562a4e8e",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 3: missing at (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "45df299ab2a24ba7fc12fca684e87aa4dcfb61fa6b7a9bff5b3f80ed4b7fdf2a"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-time-after-a-good-line",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 77 8f3e84eb562a4e8e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 3: missing at (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "ad1abc144644f6e0d7058392d8ca4ecf76a45f7f00465956b664f351e107b63d"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "blank-title",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 52 e422faed21cb4717",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "27eaaacbaf2c524d3e7ac098bff420b8bd17982255c5dcd85ca2c5717235867c"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#5": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "blank-title",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 52 e422faed21cb4717",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "974e06d6fcb560b61ccc157f2ec5a601c0acb23d2d3df3717ad4640c6fd2ac3e"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#6": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "false-values",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 46 d138278b6da1eca8",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: missing id, at, title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "da03da151f5a93af7488c9b6b4a9187812232ff2d6fb30f48ccbe50c09698b96"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#7": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "false-values",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 46 d138278b6da1eca8",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: missing id, at, title (fix: every event needs id, at, and title)\n"
+      },
+      "served": true,
+      "start": "30a232c322eb4f2223c0ab5bd030b95d055f27bfad36d3674f76665f8fbf6702"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#8": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl"
+      ],
+      "label": "no-object",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 7 6ba3d0cf739a4e96",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "error: line 1: an event is a JSON object with id, at, title (and source, kind, actor)\n"
+      },
+      "served": true,
+      "start": "f81da47cb3ef73ea1614ea4aca1125ad9da62ea92dd65d69b83e85a98dffe860"
+    },
+    "a_line_with_no_id_time_or_title_is_named_and_nothing_is_written#9": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<root>/live/data/in/events.jsonl",
+        "--source",
+        "mail"
+      ],
+      "label": "no-object",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/events.jsonl 7 6ba3d0cf739a4e96",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 73ac502c194def3e"
+        ],
+        "stdout": "error: line 1: an event is a JSON object with id, at, title (and source, kind, actor)\n"
+      },
+      "served": true,
+      "start": "ec7e7ffac8143b28b7ba8290ee54ebd75af5d4d3cec836acdd84eb9e6a0cbb3a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
