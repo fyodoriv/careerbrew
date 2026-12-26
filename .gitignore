@@ -781,6 +781,7 @@ __pycache__/
 !/crates/cbcli/tests/map_pm_checks.rs
 !/crates/cbcli/tests/map_quiet_asks.rs
 !/crates/cbcli/tests/map_cards.rs
+!/crates/cbcli/tests/map_423.rs
 !/crates/cbcli/tests/bare_promise_due.rs
 # The files the program embeds or runs, moved out of src/ (#2244)
 !/crates/exercises/src/

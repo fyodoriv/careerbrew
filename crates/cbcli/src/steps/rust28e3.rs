@@ -364,14 +364,33 @@ fn out_dir() -> Option<String> {
     (full && !spelled.split('/').any(|part| part == "..")).then(|| spelled.to_owned())
 }
 
+/// Outside the data folder, or in one of its plaintext folders, as Python's
+/// `vault.sealable` decides. A path that does not resolve is not plain.
+fn plain_place(path: &Path, root: &Path) -> bool {
+    let (Some(found), Ok(root)) = (super::rust28c_policy::resolved(path), root.canonicalize())
+    else {
+        return false;
+    };
+    let Ok(rest) = found.strip_prefix(&root) else {
+        return true;
+    };
+    rest.components().next().is_some_and(|first| {
+        matches!(
+            first.as_os_str().to_str(),
+            Some("logs" | "out" | ".edit" | "plugins" | "career-ops")
+        )
+    })
+}
+
 fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
-    !dir.starts_with(root)
-        && super::rust28c_policy::outside_root(dir, root) == Some(true)
+    plain_place(&dir.join(name), root)
         && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
         && !dir.join(name).is_symlink()
 }
 
-fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
+/// The real export folder, made if it is missing. It refuses a sealed place
+/// again, because a link can change while the numbers are collected.
+pub fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     if !safe_destination(dir, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -379,7 +398,8 @@ fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
 }
 
-fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+/// Checks the place once more, then replaces the file in one step, mode 0600.
+pub fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
     if !safe_destination(parent, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
