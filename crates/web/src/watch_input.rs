@@ -5,7 +5,7 @@ use careerbrew_vault::{
     json_yaml,
     store::Store,
 };
-use std::{io::Read, path::Path};
+use std::path::Path;
 
 fn get<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
     let Canon::Map(pairs) = value else {
@@ -18,32 +18,31 @@ const RESTORE: &str = "restore it from a backup";
 
 pub struct Record<'a> {
     file: &'a str,
-    pub raw: String,
+    raw: Option<String>,
     sealed: bool,
 }
 
 impl<'a> Record<'a> {
     pub fn read(store: &Store, root: &Path, file: &'a str) -> Option<Self> {
         let path = root.join(file);
-        let meta = std::fs::symlink_metadata(&path).ok()?;
-        if !meta.is_file() && !path.is_file() {
-            return Some(Self {
-                file,
-                raw: "\0".into(),
-                sealed: false,
-            });
+        if path
+            .symlink_metadata()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return None;
         }
-        let mut header = [0; careerbrew_vault::MAGIC.len()];
-        let sealed = std::fs::File::open(&path)
-            .and_then(|mut f| f.read_exact(&mut header))
-            .is_ok()
-            && header == careerbrew_vault::MAGIC;
-        let raw = store
-            .read_text(&path, None, false)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "\0".into());
+        let (raw, sealed) = match path.is_file().then(|| store.read_record(&path, false)) {
+            Some(Ok(Some((bytes, sealed)))) => (String::from_utf8(bytes).ok(), sealed),
+            _ => (None, false),
+        };
         Some(Self { file, raw, sealed })
+    }
+
+    pub fn json(&self) -> Option<Canon> {
+        json_yaml::json_read(self.raw.as_deref()?).ok()
+    }
+    pub fn yaml(&self) -> Option<Canon> {
+        json_yaml::yaml_read(self.raw.as_deref()?).ok()
     }
 
     pub fn invalid(
@@ -58,7 +57,9 @@ impl<'a> Record<'a> {
         let line = if self.sealed {
             None
         } else {
-            line_of(&self.raw, format, path)
+            self.raw
+                .as_deref()
+                .and_then(|raw| line_of(raw, format, path))
         };
         let place = line.map_or_else(
             || format!("item {}, key {key}", index + 1),
@@ -168,12 +169,10 @@ fn row_error(file: &str, row: &Canon) -> Option<(&'static str, &'static str)> {
 
 fn rows(store: &Store, root: &Path, name: &str) -> Option<String> {
     let file = Record::read(store, root, name)?;
-    for (i, line) in file
-        .raw
-        .lines()
-        .filter(|s| !s.trim().is_empty())
-        .enumerate()
-    {
+    let Some(raw) = file.raw.as_deref() else {
+        return Some(file.invalid(&[], 0, "record", "cannot read the JSON record", RESTORE));
+    };
+    for (i, line) in raw.lines().filter(|s| !s.trim().is_empty()).enumerate() {
         let error = match json_yaml::json_read(line) {
             Ok(row) => row_error(name, &row),
             Err(_) => Some(("record", "cannot read the JSON record")),
@@ -244,9 +243,9 @@ fn list_error(field: &str, item: &Canon) -> Option<(&'static str, String)> {
 fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
     let file = Record::read(store, root, name)?;
     let parsed = if name.ends_with(".yaml") {
-        json_yaml::yaml_read(&file.raw).ok()
+        file.yaml()
     } else {
-        json_yaml::json_read(&file.raw).ok()
+        file.json()
     };
     let Some(data) = parsed else {
         return Some(file.invalid(&[field], 0, field, &format!("cannot read {field}"), RESTORE));
@@ -280,9 +279,9 @@ fn list(store: &Store, root: &Path, name: &str, field: &str) -> Option<String> {
     None
 }
 
-pub fn mail(store: &Store, root: &Path) -> Option<String> {
+fn mail(store: &Store, root: &Path) -> Option<String> {
     let file = Record::read(store, root, "day/cursors.json")?;
-    let saved = json_yaml::json_read(&file.raw).ok()?;
+    let saved = file.json()?;
     let entry = get(&saved, "mail")?;
     let key = if get(entry, "last_good").is_some_and(crate::work_views::truthy) {
         "last_good"
@@ -337,7 +336,7 @@ pub fn turn(store: &Store, root: &Path, today: &str) -> Option<String> {
     }
     let name = format!("day/plan-{today}.json");
     let file = Record::read(store, root, &name)?;
-    let plan = json_yaml::json_read(&file.raw).ok();
+    let plan = file.json();
     for key in ["schedule", "meetings"] {
         if !matches!(
             plan.as_ref().and_then(|v| get(v, key)),
@@ -368,7 +367,7 @@ fn sources(store: &Store, root: &Path) -> Option<String> {
         let Some(file) = Record::read(store, root, name) else {
             continue;
         };
-        let Ok(saved) = json_yaml::yaml_read(&file.raw) else {
+        let Some(saved) = file.yaml() else {
             continue;
         };
         let Some(Canon::List(items)) = get(&saved, field) else {

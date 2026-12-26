@@ -632,6 +632,12 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
         if name == "a work start that is not a time" {
             assert_eq!(home.cycles(), 1, "{out:?}");
             assert!(home.python_starts().is_empty());
+            assert!(home.data().join("day/cursors.json").is_file());
+            assert!(!home.data().join("day/plan-2026-12-03.json").exists());
+            assert!(home
+                .events()
+                .iter()
+                .any(|row| row["source_kind"] == "log" && row["error"] == "ValueError"));
             continue;
         }
         if matches!(

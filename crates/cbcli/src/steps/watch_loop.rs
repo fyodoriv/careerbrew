@@ -339,6 +339,9 @@ fn native_turn(ctx: &Ctx, interval: bool) -> Option<u64> {
     if interval
         && settings(ctx, &store).is_some_and(|s| stops_python(&s.start) || stops_python(&s.end))
     {
+        if !crate::steps::rust18::same_repo() || !review_clock_ok() {
+            return None;
+        }
         // The interval bypasses the hours gate. Only the planner fails,
         // and the cycle still collects sources and regenerates the inbox.
         unedited(&store, root, &examples, true, |_| {

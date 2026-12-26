@@ -509,6 +509,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .filter(|p| (1024..=65535).contains(p))?,
         Some(_) => return None,
     };
+    // Planning may create the work folder. Check a missing launcher first,
+    // while allowing an already running server to answer.
+    if !pages && want_web && !super::web_not_built()
+        && super::background_serve_command(ctx,u16::try_from(port).ok()?).is_none()
+        && web_ready(&vault,ctx,port).is_none(){
+        return Some(crate::steps::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into()));
+    }
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -777,12 +784,6 @@ fn web_step(
     if super::web_not_built() {
         ready.no_web_pages = true;
         return Ok(());
-    }
-    if ready.text.is_some()
-        && super::background_serve_command(ctx, u16::try_from(ready.port).map_err(|_| None)?)
-            .is_none()
-    {
-        return Err(Some(crate::steps::watch_damage::stop("error: The careerbrew web server could not start (fix: run careerbrew start --no-web). Nothing was changed.".into())));
     }
     args.accept(&["no_refresh"]); // Nothing starts.
     Err(super::cannot_start(ctx))

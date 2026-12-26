@@ -340,3 +340,18 @@ fn sources_are_checked_before_any_command_or_request() {
         );
     }
 }
+
+#[test]
+fn sealed_evidence_identifies_the_item_without_quoting_the_value() {
+    let h = Home::new(&[]);
+    fs::remove_file(h.data.join(".plaintext")).unwrap();
+    let key = careerbrew_vault::synthetic::key_for_data(&h.data, &h.base.join("backup.key"), true)
+        .unwrap();
+    let raw = b"{\"id\":\"first\"}\n\n{\"id\":\"second\"}\n{\"id\":\"private\",\"at\":null}\n";
+    let path = h.data.join("work/evidence.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, careerbrew_vault::seal(&key, raw).unwrap()).unwrap();
+    guarded(&h,&["day","watch","once"],"error: work/evidence.jsonl, item 3, key at: at must be a nonempty timestamp (fix: restore it from a backup). Nothing was changed.\n");
+    fs::remove_file(path).unwrap();
+    h.ok(NOW, &["day", "watch", "status"]);
+}

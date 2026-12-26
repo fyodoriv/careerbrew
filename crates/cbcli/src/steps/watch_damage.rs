@@ -1,6 +1,6 @@
 //! Read-only checks shared by text startup, watcher turns and status.
 use super::rust14::get;
-use careerbrew_vault::{canon::Canon, json_yaml, store::Store};
+use careerbrew_vault::{canon::Canon, store::Store};
 use careerbrew_web::watch_input::Record;
 use std::path::Path;
 
@@ -17,7 +17,7 @@ const RESTORE: &str = "restore it from a backup";
 
 pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
     if let Some(file) = Record::read(store, root, "day/inbox.json") {
-        let data = json_yaml::json_read(&file.raw).ok();
+        let data = file.json();
         match data.as_ref().and_then(|value| get(value, "items")) {
             Some(Canon::List(rows)) => {
                 for (i, row) in rows.iter().enumerate() {
@@ -46,7 +46,7 @@ pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
         }
     }
     let file = Record::read(store, root, "work/projects.yaml")?;
-    let data = json_yaml::yaml_read(&file.raw).ok();
+    let data = file.yaml();
     let projects = match data.as_ref().and_then(|data| get(data, "projects")) {
         Some(Canon::Map(rows)) => rows,
         None if matches!(data, Some(Canon::Null)) => return None,
@@ -99,7 +99,7 @@ pub(super) fn lists(store: &Store, root: &Path) -> Option<String> {
 
 pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
     if let Some(file) = Record::read(store, root, "day/web-token.json") {
-        if json_yaml::json_read(&file.raw).is_err() {
+        if !matches!(file.json(), Some(Canon::Map(_))) {
             return Some(file.invalid(
                 &["token"],
                 0,
@@ -110,7 +110,7 @@ pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
         }
     }
     let file = Record::read(store, root, "day/web.json")?;
-    if !matches!(json_yaml::json_read(&file.raw), Ok(Canon::Map(_))) {
+    if !matches!(file.json(), Some(Canon::Map(_))) {
         return Some(file.invalid(
             &[],
             0,
@@ -123,6 +123,6 @@ pub(super) fn web(store: &Store, root: &Path) -> Option<String> {
 }
 
 pub(super) fn turn(ctx: &super::Ctx, store: &Store) -> Option<String> {
-    let today = super::rust18::py_now(ctx)?.date_naive().to_string();
+    let today = super::rust16::keeping_clock(||super::rust18::py_now(ctx))?.date_naive().to_string();
     careerbrew_web::watch_input::turn(store, &ctx.root, &today)
 }

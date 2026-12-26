@@ -15461,3 +15461,5 @@ turn and retries on the next turn. Run `careerbrew day watch status`
 to see the same problem. Restore the named file from a backup.
 With an explicit `--interval`, the loop skips the work-hours gate.
 An invalid hour can still prevent planning without stopping collection.
+For sealed records the message identifies an item and a key because
+the encrypted file has no editable line numbers.
