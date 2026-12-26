@@ -307,6 +307,8 @@ fn no_cached_or_live_view_reads_a_file_the_versions_skip() {
     home.write("day/watch.json", &state.to_string());
     home.write("day/cursors.json", "{}");
     turn(&home);
+    // The feed's folder exists on a real home with sources.
+    fs::create_dir_all(home.data.join("work/feed")).unwrap();
     // Every skipped name, as a file in every folder of the data root: the
     // versions skip by name at any depth. `logs/` is not watched at all.
     let names = CHANGE_SKIP
