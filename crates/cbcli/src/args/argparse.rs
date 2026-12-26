@@ -512,9 +512,15 @@ impl<'a> Parser<'a> {
                 // Every income goal reaches its handler, whose refusal of a
                 // negative or non-finite number names US-112 (#2424).
                 let goal = (self.name, spec.flag) == ("indie.goal", Some("--monthly"));
-                let Some(value) =
-                    value.filter(|value| goal || (value.is_finite() && (*value >= 0.0 || signed)))
-                else {
+                // So does every task hours value: the rule words and logs
+                // its own refusal (#2088).
+                let hours = matches!(
+                    (self.name, spec.flag),
+                    ("work.task" | "work.task-set", Some("--hours")) | ("work.done", None)
+                );
+                let Some(value) = value.filter(|value| {
+                    goal || hours || (value.is_finite() && (*value >= 0.0 || signed))
+                }) else {
                     return Err(self.own(at, "use 0 or a larger number"));
                 };
                 Ok(Value::Number(if is_number(word) {
