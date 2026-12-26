@@ -6,7 +6,7 @@
 //! Python can read.
 use super::{
     calendar_errors_on, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
-    week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
+    week_gates_read, week_reads, Ctx, DayPlan, SavedPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
@@ -495,7 +495,7 @@ fn save<T>(
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
             },
-            true,
+            SavedPlan::Rebuilt,
         )
     };
     let log_home = load_home(report_clock.day)?;

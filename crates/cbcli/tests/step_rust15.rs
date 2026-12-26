@@ -3279,6 +3279,37 @@ fn focus_and_the_pm_commands_serve_hand_written_files() {
     }
 }
 
+/// The log and the end build a plan over one that no command can use, and a
+/// snoozed item is no question (#1995).
+#[test]
+fn the_day_log_and_end_rebuild_an_unusable_plan() {
+    strict(NOW);
+    let plan = "day/plan-2026-11-20.json";
+    for (rel, text) in [
+        (plan, "{"),
+        (plan, "7"),
+        (plan, "[1]"),
+        (plan, r#""later""#),
+        (plan, r#"{"schedule": "later"}"#),
+        (plan, r#"{"schedule": ["later"]}"#),
+        (plan, r#"{"schedule": [{}]}"#),
+        (
+            "day/inbox.json",
+            r#"{"items": [{"id": "q1", "status": "snoozed", "type": "question", "text": "sample"}]}"#,
+        ),
+    ] {
+        for command in ["log", "end"] {
+            let home = prepare_setup(&Setup {
+                id: "unusable-plan",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+            });
+            plant(&home, rel, text);
+            assert_same(&home, &["day", command], true, text);
+        }
+    }
+}
+
 /// An inbox that the log cannot list hands over before a calendar is fetched.
 #[test]
 fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
@@ -3307,7 +3338,8 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         }
     });
     let calendar = "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n";
-    for (status, served) in [("open", true), ("snoozed", false)] {
+    // Python stops on an open question with no text.
+    for (words, served) in [(r#", "text": "sample""#, true), ("", false)] {
         let mut home = prepare_setup(&Setup {
             id: "unread-inbox",
             cli: &[],
@@ -3316,12 +3348,12 @@ fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
         common::with_env(&mut home, "SYNTHETIC_ICS", &url);
         plant(&home, "day/calendars.yaml", calendar);
         let item = format!(
-            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"{status}\", \"type\": \"question\", \"text\": \"sample\"}}]}}"
+            "{{\"items\": [{{\"id\": \"q1\", \"status\": \"open\", \"type\": \"question\"{words}}}]}}"
         );
         plant(&home, "day/inbox.json", &item);
         let got = observe(&home, &["day", "log"], &Side::Native);
-        assert_eq!(got.code != Some(64), served, "{status}");
-        assert_eq!(requests.try_recv().is_ok(), served, "{status}");
+        assert_eq!(got.code != Some(64), served, "{served}");
+        assert_eq!(requests.try_recv().is_ok(), served, "{served}");
     }
 }
 
