@@ -96,13 +96,17 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
     use std::os::unix::fs::PermissionsExt;
     let home = Home::new(&[
         ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
-        ("work/sources.yaml", "sources:\n- kind: gh\n  author: synthetic\n"),
         (
             "work/tasks.yaml",
             "tasks:\n- id: t1\n  title: Sample task\n  status: open\n  impact: 4\n  est: 2\n  source: user\n",
         ),
     ]);
     home.ok(NOW, &["start", "--no-watch", "--no-web"]);
+    // Added after `start`, so that no `gh` of the machine is ever asked.
+    home.write(
+        "work/sources.yaml",
+        "sources:\n- kind: gh\n  author: synthetic\n",
+    );
     let mut watch: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
     watch["state"] = json!("on");
     home.write("day/watch.json", &watch.to_string());
