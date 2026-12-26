@@ -1358,7 +1358,7 @@ pub(super) mod populated {
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false, true)
+        ready_with_plugins(ctx, false, false, true)
     }
 
     /// `ready` for `work feed add`: Python keeps the events when the project
@@ -1367,7 +1367,7 @@ pub(super) mod populated {
     /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
     /// terminal, where Python prints the `added` line before it stops.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
-        let allowed = ready_with_plugins(ctx, false, false)?;
+        let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
@@ -1378,10 +1378,17 @@ pub(super) mod populated {
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true, true)
+        ready_with_plugins(ctx, true, false, true)
     }
 
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, needs_projects: bool) -> Option<bool> {
+    /// `source_rules`: the caller records a bad feed rules file for each
+    /// source, as Python's `pull` does.
+    fn ready_with_plugins(
+        ctx: &Ctx,
+        live_cycle: bool,
+        source_rules: bool,
+        needs_projects: bool,
+    ) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1463,7 +1470,11 @@ pub(super) mod populated {
         if needs_projects {
             rust14::read_yaml(root, "work/projects.yaml")?;
         }
-        feed::rules(root).ok()?;
+        match feed::rules(root) {
+            Ok(_) => {}
+            Err(error) if source_rules && error.class == "FeedError" => {}
+            Err(_) => return None,
+        }
         Provider.declaration(root).ok()?;
         ctx.business_visibility()
     }
@@ -1584,7 +1595,7 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
-        let allowed = ready(ctx)?;
+        let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
             Err(e) => {

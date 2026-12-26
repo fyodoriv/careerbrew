@@ -970,10 +970,13 @@ connect,A literal token value passed as --ref,crates/cbcli/src/steps/rust28c_pol
 plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,port,#2440
-work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
-work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
-work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
-day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
-work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
+work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds no text id, at or title; Python names the line and writes nothing.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,done,#2088
+work.feed.add,"A JSON Lines input where a line holds an id or title that is no text and not empty, such as a number; Python stores its text form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed-rules.yaml).,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
+day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,done,#2088
+work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,done,#2088
+work.feed.add,"A JSON Lines input where a line holds an at that is no text and not empty, such as a number; Python refuses it and names the ISO form.",crates/cbcli/src/steps/rust13.rs::ingest_file,state,port,#2088
+work.collect;work.feed.pull,"A feed rules file (work/feed-rules.yaml) that holds a YAML `<<` merge key, which only Python reads.",crates/cbcli/src/steps/rust28b2_collect.rs::collect;crates/cbcli/src/steps/rust09.rs::pull,state,port,#2088
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#2456
 start,"A first start after an install, in a home that holds the machine.yaml of a personal machine.",crates/cbcli/src/steps/rust28a_start.rs::served_extra,normal,done,#2488
