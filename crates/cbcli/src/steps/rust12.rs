@@ -616,8 +616,9 @@ fn say_damaged(
     let line = super::say_text(&line, &ctx.say_terms()?);
     super::rust04::error_row(ctx, command, class);
     Some(Outcome {
-        stdout: String::new(),
-        stderr: line,
+        // Standard output, where Python prints its errors.
+        stdout: line,
+        stderr: String::new(),
         code: 1,
         emit_event: false,
     })
@@ -690,7 +691,7 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
         let refused = refuse_damaged(ctx, "learn.list", &files, &fix)
             .or_else(|| say_stop(ctx, "learn.list", stop, &fix))?;
         return Some(Outcome {
-            stdout: lines,
+            stdout: lines + &refused.stdout,
             ..refused
         });
     }

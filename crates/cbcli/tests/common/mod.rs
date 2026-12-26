@@ -617,10 +617,12 @@ pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl 
     base(&mut cmd, home);
     cmd.current_dir(&home.data);
     let got = cmd.output().unwrap();
-    let line = String::from_utf8_lossy(&got.stderr);
-    assert!(line.starts_with(want), "{want}: {line}");
+    let said = String::from_utf8_lossy(&got.stdout);
+    let line = said.lines().last().unwrap_or_default();
+    assert!(line.starts_with(want), "{want}: {said}");
+    assert!(got.stderr.is_empty(), "{want}");
     assert_eq!(got.status.code(), Some(1), "{want}");
-    assert_eq!(line.trim_end().lines().count(), 1, "{line}");
+    assert_eq!(said.matches("error: ").count(), 1, "{said}");
     assert_eq!(data(), before, "{want}: wrote");
 }
 
