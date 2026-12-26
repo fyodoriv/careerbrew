@@ -3,6 +3,14 @@
 members =["xtask", "experiments/hash", "crates/*"]
 resolver = "2"
 
+# The project's name, license and authors (#2461). Its version is the version of
+# `crates/vault`, which the native program reports. Until #304 `pyproject.toml` must agree
+# (`xtask/tests/project_identity.rs`).
+[workspace.metadata.careerbrew]
+name = "careerbrew"
+license = "MIT"
+authors = [{ name = "Fyodor Ivanischev", email = "fyodor@sent.com" }]
+
 # Workspace crates keep line tables only: a backtrace still names files and
 # lines, but a debugger shows no variables. For one debug session, build with
 # `CARGO_PROFILE_DEV_DEBUG=2` (docs/ci.md, "Dev build folder size").

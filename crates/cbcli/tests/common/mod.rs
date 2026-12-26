@@ -344,6 +344,20 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
 /// the native stop comes before them.
 #[allow(dead_code)]
 pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let python = observe(home, args, &Side::Python);
+    assert_stopped_like(home, args, code, rel, label, python);
+}
+
+/// `assert_stopped_on_a_file` against what Python did, live or recorded.
+#[allow(dead_code)]
+pub fn assert_stopped_like(
+    home: &Home,
+    args: &[&str],
+    code: i32,
+    rel: &str,
+    label: &str,
+    python: Observed,
+) {
     let ending = args == ["day", "end"];
     let data = |mut rows: Vec<String>| {
         rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
@@ -353,7 +367,6 @@ pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str
         rows.sort();
         rows
     };
-    let python = observe(home, args, &Side::Python);
     assert_ne!(python.code, Some(0), "{label}: {args:?}: Python reads it");
     let direct = observe(home, args, &Side::Native);
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");

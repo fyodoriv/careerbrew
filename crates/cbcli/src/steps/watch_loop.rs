@@ -555,20 +555,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("work/connectors.yaml") {
-        // A configured connector is collected by Python only.
-        let saved = store
-            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-            .ok()?;
-        let none = saved == Canon::Null
-            || (map(&saved)
-                && match field(&saved, "connectors") {
-                    None => true,
-                    Some(Canon::List(rows)) => rows.is_empty(),
-                    Some(_) => false,
-                });
-        none.then_some(())?;
-    }
     if there("day/notifications.json") {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
@@ -767,6 +753,10 @@ fn python_reads(store: &Store<'_>, root: &Path, rel: &str) -> bool {
     }
     if !matches!(saved, Canon::Map(_)) {
         return false;
+    }
+    // A corporate machine has other study blocks.
+    if rel == "machine.yaml" {
+        return crate::steps::rust28c::personal_machine(rel);
     }
     rel != "work/team.yaml"
         || crate::steps::rust14::get(&saved, "team").is_none_or(|team| {

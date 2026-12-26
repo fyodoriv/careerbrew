@@ -1,5 +1,6 @@
 //! US-64 API timing. Each invocation owns its server group, token and seed directory.
 //! Cache decisions and version changes determine success. Durations are observations.
+use careerbrew_xtask::native_program::{check, RELEASE};
 use serde_json::{json, Value};
 use std::{
     env,
@@ -93,7 +94,6 @@ impl Group {
             .map(Self)
             .map_err(|_| "cannot start seed command")
     }
-    #[allow(dead_code)]
     fn finish(mut self) -> Result<()> {
         let start = Instant::now();
         while start.elapsed() < LIMIT {
@@ -232,25 +232,19 @@ impl Seed {
     }
 
     fn cli(&self, args: &[&str]) -> Result<()> {
-        // The release program, which the seed also runs on CI: a hand-over (exit 64) fails the run.
-        let mut cmd = self.command("target/release/careerbrew-native");
+        // The program hands a cycle after a `work note` over (#2509).
+        let mut cmd = if args == ["day", "watch", "once"] {
+            let mut python = self.command(".venv/bin/python");
+            python.args(["-m", "careerbrew"]);
+            python
+        } else {
+            self.command(RELEASE)
+        };
         cmd.args(args);
         if args.first() == Some(&"work") {
             cmd.env("CAREERBREW_TEST_OWNER", "1");
         }
-        // Temporary probe: the made-up seed home holds synthetic records only.
-        let out = cmd.output().map_err(|_| "cannot start seed command")?;
-        eprintln!(
-            "probe {args:?}: {:?} {} {}",
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err("seed command failed")
-        }
+        Group::launch(&mut cmd)?.finish()
     }
 
     fn get(&self, path: &str) -> Result<Reply> {
@@ -556,6 +550,11 @@ fn main() -> ExitCode {
         {
             return ExitCode::FAILURE;
         }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    if let Err(problem) = check(&root, Path::new(RELEASE)) {
+        eprintln!("api-timing: {problem}");
+        return ExitCode::FAILURE;
     }
     let report = match Seed::new(opts.port).and_then(|seed| measure(&seed)) {
         Ok(report) => report,

@@ -231,9 +231,9 @@ fn a_bad_proof_file_writes_no_notes() {
     let action = r#"[{"title": "Ranking sync", "kind": "meeting", "at": "2026-10-16T15:00"}]"#;
     std::fs::write(&file, action).unwrap();
     let (code, out, err) = home.run(now, &["work", "standup", "--extra", path]);
-    assert_eq!(code, 64, "{out}{err}");
-    assert!(err.contains("No standup rows are saved yet"), "{err}");
-    assert!(!err.contains("input is refused"), "{err}");
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no rows to report on yet"), "{out}{err}");
+    assert!(!home.data.join("work/standup-notes.json").exists());
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
