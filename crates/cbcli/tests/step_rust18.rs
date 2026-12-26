@@ -1764,7 +1764,8 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let writer = std::thread::spawn({
         let (first, second) = (fifo.clone(), second.clone());
         move || {
-            std::fs::write(first, "{}\n").unwrap();
+            // More than a pipe holds, so this write ends only when it is read.
+            std::fs::write(first, format!("{{}}{}", "\n".repeat(200_000))).unwrap();
             std::fs::write(second, "[]\n").unwrap();
         }
     });
@@ -1782,6 +1783,52 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             file.into(),
         ));
     }
+}
+
+/// The rows file is replaced before the write receipt fails. Python must not
+/// run then: its input is spent and the rows are saved (#2440).
+#[test]
+fn a_failed_rows_save_ends_without_python() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("work")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    let python = dir.path().join("stand-in");
+    std::fs::write(&python, "#!/bin/sh\necho ran > \"$0.ran\"\n").unwrap();
+    std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    writer
+        .write_all(b"{\"rows\": [{\"title\": \"Synthetic task\"}]}\n")
+        .unwrap();
+    drop(writer);
+    let output = std::process::Command::new(BIN)
+        .args(["work", "standup"])
+        .args(["--rows", "/dev/stdin", "--extra", "/dev/stdin"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", dir.path())
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+        .env("CAREERBREW_NATIVE_PYTHON", &python)
+        // A folder cannot take the receipt line.
+        .env("CAREERBREW_RUST13_WRITE_TRACE", dir.path())
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("DO_NOT_TRACK", "1")
+        .stdin(reader)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "error: could not save standup data\n",
+        "{output:?}"
+    );
+    let saved = std::fs::read_to_string(data.join("work/standup.json")).unwrap();
+    assert_eq!(saved.matches("Synthetic task").count(), 1, "{saved}");
+    assert!(!dir.path().join("stand-in.ran").exists());
 }
 
 /// An empty title, a taken or empty label and a group that matches nothing are

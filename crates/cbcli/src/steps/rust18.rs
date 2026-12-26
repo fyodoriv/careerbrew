@@ -1195,17 +1195,22 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         if let Some((message, rows)) = empty_note_refusal(ctx, input) {
             // Python saves the rows before it reads the notes.
-            if rows.is_some_and(|rows| save_rows(ctx, &rows).is_none()) {
-                return None;
+            match rows.map(|rows| save_rows(ctx, &rows)) {
+                None | Some(Some(true)) => {
+                    return Some(standup_refusal(ctx, terms, "standuperror", message))
+                }
+                Some(None) => return standup_handover(args, ctx, terms, &read, rewind),
+                // The file may be replaced already, so Python must not run.
+                Some(Some(false)) => (super::say_text(SAVE_FAILED, terms), 1),
             }
-            return Some(standup_refusal(ctx, terms, "standuperror", message));
-        }
-        match standup_report(args, ctx, terms, input) {
-            Some((stdout, code, _)) => (stdout, code),
-            None if !careerbrew_vault::write_mark::started() => {
-                return standup_handover(args, ctx, terms, &read, rewind);
+        } else {
+            match standup_report(args, ctx, terms, input) {
+                Some((stdout, code, _)) => (stdout, code),
+                None if !careerbrew_vault::write_mark::started() => {
+                    return standup_handover(args, ctx, terms, &read, rewind);
+                }
+                None => return None,
             }
-            None => return None,
         }
     };
     let ms = started.elapsed().as_millis().to_string();
@@ -1406,8 +1411,11 @@ fn empty_note_refusal(ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<(&'static st
     None
 }
 
-/// The rows write of `work standup`, with its event.
-fn save_rows(ctx: &Ctx, saved: &Value) -> Option<()> {
+const SAVE_FAILED: &str = "error: could not save standup data";
+
+/// The rows write of `work standup`, with its event. None when nothing was
+/// written; false when the write itself failed.
+fn save_rows(ctx: &Ctx, saved: &Value) -> Option<bool> {
     let path = ctx.root.join("work/standup.json");
     if std::fs::symlink_metadata(&path).is_ok_and(|file| !file.is_file()) {
         return None;
@@ -1419,9 +1427,11 @@ fn save_rows(ctx: &Ctx, saved: &Value) -> Option<()> {
         ("rows", saved["rows"].as_array()?.len().to_string()),
         ("groups", saved["groups"].as_array()?.len().to_string()),
     ];
-    careerbrew_career::write_json(&path, saved).ok()?;
+    if careerbrew_career::write_json(&path, saved).is_err() {
+        return Some(false);
+    }
     standup_emit(ctx, fields);
-    Some(())
+    Some(true)
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
