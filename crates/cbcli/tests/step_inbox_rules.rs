@@ -121,10 +121,10 @@ fn a_rules_file_that_is_not_yaml_goes_to_python() {
 }
 
 #[test]
-fn a_rules_file_with_a_repeated_key_goes_to_python() {
+fn a_rules_file_with_a_repeated_key_takes_the_last_value() {
+    // `noise` wins, so the rule covers neither proposal.
     let twice = "rules:\n- {when: {channel: x}, triage: fyi, triage: noise}\n";
-    let h = home("rules-repeated-key", twice);
-    require_refusal(&h, &["day", "inbox"], "rules-repeated-key");
+    assert_eq!(proposed("rules-repeated-key", twice), BOTH);
 }
 
 /// A merge key, a key written twice and an alias read as PyYAML reads them
