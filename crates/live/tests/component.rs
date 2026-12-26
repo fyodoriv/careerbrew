@@ -271,11 +271,14 @@ fn said(call: &serde_json::Value, flag: &str) -> String {
 #[test]
 fn a_notification_follows_its_kind_and_its_thread() {
     let got = workload("notify-dedup");
-    // Kind sets the priority, the first project adds one, and bot, old and
-    // personal events are not candidates.
+    // The workload writes a whole number as {"int": "<digits>"}.
+    let int = |n: u8| json!({"int": n.to_string()});
+    // Kind sets the priority and the first project adds one. Bot and personal
+    // events are not candidates.
     assert_eq!(
         got["priorities"],
-        json!({"pagerduty:P1": 5, "slack:C1:1.0": 4, "github:pr-9": 4, "slack:C3:3.0": 4})
+        json!({"pagerduty:P1": int(5), "slack:C1:1.0": int(4), "github:pr-9": int(4),
+            "slack:C3:3.0": int(4), "slack:old": int(4)})
     );
     let call = &got["first_calls"][0];
     assert!(said(call, "-subtitle").starts_with("4 new for you: 1 page"));
@@ -283,6 +286,11 @@ fn a_notification_follows_its_kind_and_its_thread() {
     assert!(!got["first_calls"].to_string().contains("billing"));
     let items = |view: &str| got[view]["items"].as_array().unwrap().clone();
     let first = items("first_view");
+    // An old event is not news, so it never becomes a notification.
+    assert!(
+        !first.iter().any(|row| row["ref"] == "slack:old"),
+        "{first:?}"
+    );
     let dm = first
         .iter()
         .find(|row| row["ref"] == "slack:C1:1.0")
@@ -291,7 +299,7 @@ fn a_notification_follows_its_kind_and_its_thread() {
         let rows = items(view);
         rows.into_iter().find(|row| row["id"] == dm["id"]).unwrap()
     };
-    assert_eq!(after("merged_view")["count"], 2);
+    assert_eq!(after("merged_view")["count"], int(2));
     assert_eq!(after("closed_view")["status"], "done");
     assert_eq!(after("closed_view")["resolved"], "closed");
     assert_eq!(after("reopened_view")["status"], "new");
