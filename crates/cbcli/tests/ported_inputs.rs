@@ -388,6 +388,7 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
 /// escaped address from both sides.
 #[test]
 fn open_report_with_a_space_in_the_path_matches_python() {
+    strict(NOW);
     let h = oracle::prepare_setup(&Setup {
         id: "handover-open-space",
         cli: &[],
@@ -653,6 +654,7 @@ fn a_start_on_a_terminal_after_a_yes_is_served() {
 /// baseline, the answer and the saved snapshot match Python's.
 #[test]
 fn changes_fetch_with_no_page_to_download_matches_python() {
+    strict(NOW);
     for strategy in [
         None,
         Some("{\"tiers\": {\"reach\": [{\"company\": \"Canary Co\"}]}}"),
@@ -734,6 +736,7 @@ fn watch_once_with_an_own_profile_matches_python() {
 /// An unknown option or a spare word: the top parser's usage and message.
 #[test]
 fn unrecognized_arguments_match_python() {
+    strict(NOW);
     let h = oracle::prepare_setup(&Setup {
         id: "handover-unknown",
         cli: &[],
@@ -777,6 +780,7 @@ fn unrecognized_arguments_match_python() {
 /// server or browser.
 #[test]
 fn notify_open_of_an_unknown_id_matches_python() {
+    strict(NOW);
     let mut h = oracle::prepare_setup(&Setup {
         id: "handover-notify-unknown",
         cli: &[],
