@@ -955,23 +955,11 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         let mut paths = ROUTES.to_vec();
         if case.name == "base" {
             paths.extend(EXTRA);
-            // Forms that Python reads or rejects itself.
+            // Python's `int` reads digits outside ASCII; native hands them over.
             let dir = tempfile::tempdir().unwrap();
             make(&case, dir.path());
             let state = front(&vars(&case, dir.path()));
-            let bad = Request {
-                method: "GET".into(),
-                target: "/api/week?days=x".into(),
-                headers: vec![
-                    ("Host".into(), "127.0.0.1:8765".into()),
-                    ("X-Careerbrew-Token".into(), "synthetic".into()),
-                ],
-                http09: false,
-            };
-            assert!(matches!(
-                state.handle(&bad, b""),
-                Outcome::Answer(ref answer) if answer.status == 400
-            ));
+            assert_eq!(get(&state, "/api/week?days=%D9%A3"), None);
         }
         check(&case, &paths);
     }

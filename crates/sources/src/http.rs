@@ -222,6 +222,11 @@ pub fn get_bytes(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<V
     check_host(url, allowed)?;
     for extension in [".json", ".xml", ".html", ".csv"] {
         let path = fixture_path(root, url, extension)?;
+        // A `.json` answer can be narrowed by the query, as in `get_json`.
+        let path = match extension {
+            ".json" => narrowed(&path, url).unwrap_or(path),
+            _ => path,
+        };
         if path.exists() {
             return bounded_read(&path);
         }

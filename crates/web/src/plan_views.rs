@@ -279,39 +279,13 @@ pub(crate) fn query_value(target: &str, field: &str) -> Option<Option<String>> {
         })
 }
 
-/// Python's 400 for a `days` value that its `int` does not read. A value with
-/// digits outside ASCII, or one too long for Python, is left to Python.
-pub(crate) fn bad_days(target: &str) -> Option<String> {
-    let value = query_value(target, "days")??;
-    if !value.is_ascii() || token::py_int(&value).is_some() {
-        return None;
-    }
-    let raw = value.trim();
-    let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
-    let number = !digits.is_empty()
-        && !digits.starts_with('_')
-        && !digits.ends_with('_')
-        && !digits.contains("__")
-        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'_');
-    (!number).then(|| {
-        let text = format!(
-            "bad request: invalid literal for int() with base 10: {}",
-            crate::server::py_repr(&value)
-        );
-        text.chars().take(300).collect()
-    })
-}
-
 /// The day count, as `parse_qs` and Python's `int` read it.
-fn asked_days(target: &str) -> Option<i64> {
+pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
     let value = query_value(target, "days");
     let Some(value) = value else {
-        return Some(7);
+        return Some(Ok(7));
     };
     let value = value?;
-    if let Some(days) = token::py_int(&value) {
-        return Some(days.clamp(1, 14));
-    }
     let raw = value.trim();
     let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
     if digits.is_empty()
@@ -319,18 +293,32 @@ fn asked_days(target: &str) -> Option<i64> {
         || digits.ends_with('_')
         || digits.contains("__")
         || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-        || digits.bytes().filter(u8::is_ascii_digit).count() > 4300
     {
-        return None;
+        // Python's `int` also reads digits outside ASCII, so no one cause.
+        if !value.is_ascii() {
+            return None;
+        }
+        let shown = careerbrew_career::py::take(&careerbrew_career::py::repr(&value), 200);
+        let error = format!("bad request: invalid literal for int() with base 10: {shown}");
+        return Some(Err(error.chars().take(300).collect()));
+    }
+    let count = digits.bytes().filter(u8::is_ascii_digit).count();
+    if count > 4300 {
+        return Some(Err(format!(
+            "bad request: Exceeds the limit (4300 digits) for integer string conversion: value has {count} digits; use sys.set_int_max_str_digits() to increase the limit"
+        )));
+    }
+    if let Some(days) = token::py_int(&value) {
+        return Some(Ok(days.clamp(1, 14)));
     }
     let days = digits
         .replace('_', "")
         .parse::<num_bigint::BigUint>()
         .ok()?;
     if raw.starts_with('-') {
-        Some(1)
+        Some(Ok(1))
     } else {
-        Some(days.try_into().unwrap_or(14_i64).clamp(1, 14))
+        Some(Ok(days.try_into().unwrap_or(14_i64).clamp(1, 14)))
     }
 }
 
@@ -389,8 +377,7 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
-    // Python prints an older task's text that is no date and counts no due day.
-    day_plan.keeps_due = crate::day_views::due_is_no_date;
+    day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {
@@ -600,8 +587,7 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
 }
 
 /// The body of `GET /api/week`, or None to forward.
-pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
-    let days = asked_days(target)?;
+pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;

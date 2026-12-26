@@ -70,8 +70,7 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
             r#"{"title":"x","due":"next week"}"#,
             Some(400),
         ),
-        // Eight characters could be `YYYYMMDD`, so Python reads it.
-        ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, None),
+        ("/api/tasks", r#"{"title":"x","due":"notadate"}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":-3}"#, Some(400)),
         ("/api/tasks/t001/done", r#"{"hours":0}"#, Some(400)),
         // A body that is not an object is refused, as in Python.
@@ -85,9 +84,9 @@ fn bad_input_is_refused_and_the_planner_blocks_share_one_build() {
     std::fs::write(&tasks, task.replace("open}", "open, due: notadate}")).unwrap();
     assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));
     assert_eq!(send(&state, "GET", "/api/today", ""), Some(200));
-    // A date written without dashes is a date to Python: it still forwards.
+    // A date written without dashes is a date to Python, and the planner reads it too.
     std::fs::write(&tasks, task.replace("open}", "open, due: '20261121'}")).unwrap();
-    assert_eq!(send(&state, "GET", "/api/week", ""), None);
+    assert_eq!(send(&state, "GET", "/api/week", ""), Some(200));
 }
 
 #[test]
