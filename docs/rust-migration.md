@@ -6183,6 +6183,7 @@ Still handed over: a linked output in a home with tasks or goals (the full
 planner's home check), a day file in an odd shape that Python reads, a ladder
 `id` or `name` that is not text, odd `signals`, number text that only Python
 reads, `.nan` or `.inf`, and a float, list or mapping where Python prints text.
+The day file in an odd shape goes with the planner work of #1995, which needs the same checks as `day.plan` and `day.log`.
 #### Project rules under the writer lock (#1582, #303)
 
 - **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
@@ -14031,7 +14032,7 @@ These inputs go to Python before the token is read: a saved band or cache file o
 `day send` prints an impact value of any type with `str()`, as the report does.
 A record the report cannot read (a text in place of a map, or a number where it joins or counts) ends the run with one sentence and exit 2, and nothing is sent.
 Python prints a traceback for these.
-Two forms read by Python end with the same sentence: a date-time inside a list or a map.
+A date or a date-time inside a list or a map prints as `repr()` prints it.
 
 - Hypothesis: a task link and an impact record need no Python.
 - Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust13 step_handover_2171"`.

@@ -7,6 +7,8 @@ use std::path::Path;
 use careerbrew_career::py;
 use careerbrew_projects::priorities;
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::clock;
+use chrono::{Datelike, Timelike};
 use serde_json::{Map, Value};
 
 /// What a Python traceback would be about.
@@ -111,7 +113,7 @@ fn said(value: &Canon) -> Option<String> {
     }
 }
 
-/// `repr(value)`. None for a date-time inside a list or a map.
+/// `repr(value)`. None for a date or a time that is none.
 fn repr(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".to_owned(),
@@ -130,7 +132,7 @@ fn repr(value: &Canon) -> Option<String> {
                 _ => return None,
             }
         }
-        Canon::DateTime(_) => return None,
+        Canon::DateTime(text) => datetime_repr(text)?,
         Canon::List(items) => {
             let items = items.iter().map(repr).collect::<Option<Vec<_>>>()?;
             format!("[{}]", items.join(", "))
@@ -143,4 +145,36 @@ fn repr(value: &Canon) -> Option<String> {
             format!("{{{}}}", pairs.join(", "))
         }
     })
+}
+
+/// `repr()` of the `datetime.datetime` PyYAML makes.
+fn datetime_repr(text: &str) -> Option<String> {
+    let (at, offset) = clock::parse(text).ok()?;
+    let micros = at.nanosecond() / 1000;
+    let mut parts = format!(
+        "{}, {}, {}, {}, {}",
+        at.year(),
+        at.month(),
+        at.day(),
+        at.hour(),
+        at.minute()
+    );
+    if at.second() > 0 || micros > 0 {
+        parts.push_str(&format!(", {}", at.second()));
+    }
+    if micros > 0 {
+        parts.push_str(&format!(", {micros}"));
+    }
+    match offset.map(|offset| offset.local_minus_utc()) {
+        None => {}
+        Some(0) => parts.push_str(", tzinfo=datetime.timezone.utc"),
+        Some(seconds) => {
+            let days = if seconds < 0 { "days=-1, " } else { "" };
+            let seconds = seconds.rem_euclid(86_400);
+            parts.push_str(&format!(
+                ", tzinfo=datetime.timezone(datetime.timedelta({days}seconds={seconds}))"
+            ));
+        }
+    }
+    Some(format!("datetime.datetime({parts})"))
 }

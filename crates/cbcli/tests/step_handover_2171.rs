@@ -275,6 +275,11 @@ fn day_send_prints_an_impact_that_is_not_text_as_python_does() {
             "{result: pages fell, evidence: {a: 1, b: 2}, at: 2026-11-30 08:30:00}",
         ),
         ("[]", "''"),
+        (
+            "{who: [2026-12-01 08:30:00, 2026-12-01T08:30:05.5Z], \
+             hypothesis: {from: 2026-12-01T08:00:00+05:30}, metric: [2026-12-01T00:00:00-05:00]}",
+            measured,
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -308,7 +313,7 @@ fn day_send_names_an_impact_record_python_stops_on() {
         let h = impact_home(id, expected, &measured);
         for args in [&["day", "send"][..], &["day", "send", "--yes"]] {
             assert_ne!(
-                observe(&h, args, &Side::Python).code,
+                oracle::control(&h, args).code,
                 Some(0),
                 "{expected} {measured}"
             );
