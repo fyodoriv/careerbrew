@@ -597,6 +597,7 @@ const DAILY_SETTINGS: &[&[&str]] = &[
     &["config", "set", "pm_email", "pm@example.invalid"],
     &["config", "set", "work_steps", "/sample-step"],
     &["config", "set", "feed_tool_sources", "mcp__chat__*=chat"],
+    &["config", "set", "stt_command", "sample-stt {audio}"],
 ];
 
 #[test]
@@ -622,7 +623,7 @@ const MISSING_REPO: (&str, &str) = (
 
 const TWO_GITS: (&str, &str) = (
     "work/sources.yaml",
-    "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~nobody/repo}\n",
+    "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~/sample-repo, authors: 5}\n",
 );
 const JIRA: (&str, &str) = (
     "work/connectors.yaml",
@@ -734,6 +735,60 @@ fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
     // `work collect` prints the reason, in Python's words.
     let refused = native(&h);
     assert_eq!(refused.code, Some(64), "{refused:?}");
+}
+
+/// A repository path relative to the working folder of the test, which is
+/// this checkout.
+const RELATIVE_REPO: &str = "target/rust29f-odd-git";
+
+fn odd_git(id: &'static str, sources: &'static str) -> Home {
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(vec![PLAIN, USED_TASKS, ("work/sources.yaml", sources)].into_boxed_slice());
+    let h = used(id, &[&["init"]], files);
+    git_home(&h);
+    h
+}
+
+/// A relative path, another user's home folder and odd `authors` read as
+/// Python reads them.
+#[test]
+fn a_start_with_an_odd_git_source_is_like_python() {
+    strict(NOW);
+    let relative = crate::common::repo().join(RELATIVE_REPO);
+    let _ = std::fs::remove_dir_all(&relative);
+    for (id, sources) in [
+        (
+            "rust29f-used-git-relative",
+            "sources:\n- {kind: git, path: ./target//rust29f-odd-git/sample-repo/}\n- {kind: git, path: no-such-folder/repo}\n",
+        ),
+        (
+            "rust29f-used-git-user-home",
+            "sources:\n- {kind: git, path: ~nobody/repo}\n- {kind: git, path: ~no-such-user-here/repo}\n",
+        ),
+        (
+            "rust29f-used-git-text-authors",
+            "sources:\n- {kind: git, path: ~/sample-repo, authors: 'sample@example.invalid and more'}\n",
+        ),
+        (
+            "rust29f-used-git-mixed-authors",
+            "sources:\n- {kind: git, path: ~/sample-repo, authors: [5, true, null, sample@example.invalid]}\n",
+        ),
+        (
+            "rust29f-used-git-zero-authors",
+            "sources:\n- {kind: git, path: ~/sample-repo, authors: 0}\n",
+        ),
+    ] {
+        let h = odd_git(id, sources);
+        if id == "rust29f-used-git-relative" {
+            // The same commits, at a path inside this checkout.
+            std::fs::create_dir_all(&relative).unwrap();
+            crate::common::copy_tree(&h.home.join("sample-repo"), &relative.join("sample-repo"));
+        }
+        same(&h, ARGS, false, id);
+        // `work collect` prints the reason of a source that fails.
+        oracle::assert_same(&h, &["work", "collect"], true, id);
+    }
+    std::fs::remove_dir_all(&relative).unwrap();
 }
 
 /// The turn of a start collects a local repository, and counts one that fails.
