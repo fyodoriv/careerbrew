@@ -396,22 +396,9 @@ fn errors_reach_the_web_app_with_their_output() {
 
 fn the_owner_sees_titles_that_an_agent_does_not() {
     let home = owner(&[]);
-    home.ok(
-        NOW,
-        &[
-            "work",
-            "task",
-            "Ship the invoice export",
-            "--impact",
-            "4",
-            "--urgency",
-            "4",
-            "--hours",
-            "1",
-            "--source",
-            "user",
-        ],
-    );
+    let task = json!({"title": "Ship the invoice export", "impact": 4, "urgency": 4, "hours": 1});
+    let (code, out, _) = ran("work.task", task, false);
+    assert_eq!(code, 0, "{out}");
     let (_, out, _) = ran("work.focus", json!({}), false);
     assert!(out.contains("Ship the invoice export"), "{out}");
     assert!(!home
