@@ -618,6 +618,33 @@ fn the_hand_over_list_names_only_ledger_sentences() {
     }
 }
 
+// `growth()` of tests/e2e/lib.sh reads a field as Python's json.dumps printed it.
+#[test]
+fn a_story_field_keeps_the_key_order_and_spacing_of_python() {
+    use std::io::Write;
+    let field = |name: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_story-data"))
+            .args(["field", name])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(br#"{"growth":{"share":{"now":25,"before":0},"goal":null},"token":"t-1"}"#)
+            .unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(
+        field("growth"),
+        "{\"share\": {\"now\": 25, \"before\": 0}, \"goal\": null}\n"
+    );
+    assert_eq!(field("token"), "t-1\n");
+    assert_eq!(field("absent"), "\n");
+}
+
 #[test]
 fn unavailable_shell_worker_status_never_prints_receipt_contents() {
     use std::os::unix::fs::PermissionsExt;
