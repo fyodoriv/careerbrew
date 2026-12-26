@@ -20,6 +20,7 @@ us-14-connectors	day plan	no single row named (4 possible causes)
 us-28-ladder-import	ladder import	no single row named (3 possible causes)
 us-30-hot-reload	day watch	no single row named (2 possible causes)
 us-43-encryption-at-rest	work gaps	The redaction rules or error text cannot be read safely, so check the configured rules and use a supported text format.
+us-45-teacher	goals set	no single row named (3 possible causes)
 us-47-goals	goals set	no single row named (3 possible causes)
 us-50-work-projects	day next	no single row named (3 possible causes)
 us-50-work-projects	work focus	no single row named (4 possible causes)
