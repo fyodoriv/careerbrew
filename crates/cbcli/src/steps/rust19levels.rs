@@ -296,7 +296,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         let reply = if no_cache {
             ask()
         } else {
-            cached_reply(&vault, &ctx.root, &cache_key(batch), &mut ask)
+            cached_reply(&vault, &ctx.root, &cache_key(batch), &now, &mut ask)
         };
         let saved = match reply {
             Ok(reply) => save(&vault, ctx, &reply, location, family, &names),
@@ -314,6 +314,7 @@ fn cached_reply(
     vault: &Context,
     root: &std::path::Path,
     key: &[Canon],
+    now: &dyn Fn() -> f64,
     ask: &mut dyn FnMut() -> Result<(Canon, bool), StoreError>,
 ) -> Result<(Canon, bool), StoreError> {
     let path = helpers::cache_path(root, key)?;
