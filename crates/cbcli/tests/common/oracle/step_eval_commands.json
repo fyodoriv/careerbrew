@@ -1,5 +1,81 @@
 {
   "cases": {
+    "a_note_on_stdin_and_a_dotted_folder_answer_as_python#0": {
+      "args": [
+        "plugin",
+        "new",
+        "Example Org",
+        "--dir",
+        "./docs",
+        "--no-prompt"
+      ],
+      "label": "./docs",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: docs is not empty (fix: choose --dir or remove it)\n"
+      },
+      "served": true,
+      "start": "c3b0b9507dbbba677a152681cd05f09189fe59e32854e61990e708f6280056c6"
+    },
+    "a_note_on_stdin_and_a_dotted_folder_answer_as_python#1": {
+      "args": [
+        "plugin",
+        "new",
+        "Example Org",
+        "--dir",
+        "./docs/",
+        "--no-prompt"
+      ],
+      "label": "./docs/",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.new\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: docs is not empty (fix: choose --dir or remove it)\n"
+      },
+      "served": true,
+      "start": "abea3c2e1bca3aba8f78e6f4880050cddf9416fc961b1b0a9af4365d284afcdf"
+    },
+    "stdin-before-rows/-": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no rows to report on yet (fix: pass them with --rows first)\n"
+      },
+      "start": "e22415f6fb3457d86f5e5839cca19a091277015bfa6ae352e2e8a6824c24300f"
+    },
+    "stdin-before-rows//dev/stdin": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no rows to report on yet (fix: pass them with --rows first)\n"
+      },
+      "start": "414c3b09accfb1dab96e57f4aabe8e154a06b87885c5f79d1505fed7d1552ca4"
+    },
     "the_eval_commands_answer_as_python#0": {
       "args": [
         "config"
