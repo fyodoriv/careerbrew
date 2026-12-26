@@ -53,7 +53,6 @@
 use super::rust28b2_indie::{bets_yaml, found_repos, merge_scan, scan_scope};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
-use crate::handover::blame;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
 use careerbrew_setup::redaction::plugin_resources;
@@ -203,6 +202,10 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
 
+    // Settings that cannot be read hand over before the lock makes a file.
+    token::settings(&vault)?;
+    // A token age Rust cannot print as Python does is also read first.
+    let days = token::token_days_text(&vault)?;
     let day = vault.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = OpenOptions::new()
@@ -212,12 +215,6 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     // Wait for another holder, as Python's lock does.
     lock.lock().ok()?;
-    let settings = token::settings(&vault)?;
-    let days = match get(&settings, "web_token_max_days") {
-        None => token::DEFAULT_TOKEN_DAYS,
-        Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
-        Some(_) => return blame("web_token_max_days setting is not a whole number"),
-    };
     let created = token::local_now(&vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();

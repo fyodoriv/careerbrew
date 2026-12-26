@@ -293,6 +293,10 @@ pub fn save_sources(root: &Path, text_: &str) -> Result<Vec<Value>> {
 
 pub fn state(root: &Path) -> Result<Value> {
     let mut state = read_json(root, "work/live/state.json", json!({}))?;
+    // Python's `or {}`: a stored `[]`, `null` or `0` is an empty state.
+    if !truthy(Some(&state)) {
+        state = json!({});
+    }
     for (key, value) in [
         ("running", json!(false)),
         ("cursors", json!({})),

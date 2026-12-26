@@ -315,24 +315,24 @@ fn live_stop(ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let root = &ctx.root;
     // Python's `_state` raises on a file it cannot read; read it first.
     let state = read_json(root, "work/live/state.json")?;
-    if !matches!(state, Canon::Map(_)) {
+    if !matches!(state, Canon::Map(_)) && super::rust13::truthy(&state) {
         return blame("live worker record cannot be read");
     }
-    // The count is printed as Python prints it: an int only.
-    if get(&state, "cycles").is_some() && int(get(&state, "cycles")).is_none() {
-        return blame("live worker record cannot be read");
-    }
-    let result = careerbrew_live::live::stop(root).ok()?;
-    let canon = careerbrew_setup::value::to_canon(&result);
-    let cycles = int(get(&canon, "cycles"))?;
-    let was_running = matches!(get(&canon, "was_running"), Some(Canon::Bool(true)));
-    let line = if was_running {
+    // Python prints `str(cycles)` only for a running feed. Read it before
+    // the write.
+    let running = get(&state, "running").is_some_and(super::rust13::truthy);
+    let line = if running {
+        let cycles = match get(&state, "cycles") {
+            Some(value) => super::rust05::py_str(value)?,
+            None => "0".to_owned(),
+        };
         format!(
             "live feed stopped after {cycles} cycle(s); cursors kept, so the next start continues\n"
         )
     } else {
         "the live feed was not running\n".to_owned()
     };
+    careerbrew_live::live::stop(root).ok()?;
     Some(written(ctx, "work.live", started, line))
 }
 
