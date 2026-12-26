@@ -1146,6 +1146,16 @@ impl State {
         if task_request && !parsed.is_object() {
             return refuse_task("the request body must be a JSON object".into());
         }
+        // The JSON parser keeps numbers such as 1e999 even when they cannot
+        // be passed to the task hours check as a finite float.
+        if task_request
+            && parsed
+                .get("hours")
+                .and_then(serde_json::Value::as_number)
+                .is_some_and(|number| number.as_f64().is_none_or(|hours| !hours.is_finite()))
+        {
+            return refuse_task("bad request: hours must be a number from 0.05 to 200".into());
+        }
         if path == crate::profession::PATH && !parsed.is_object() {
             self.api_act(t0, path, "refused");
             return Some(Outcome::Answer(send_json(

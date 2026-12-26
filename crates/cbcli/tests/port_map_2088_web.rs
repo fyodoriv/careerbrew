@@ -336,15 +336,15 @@ fn malformed_task_requests_reply_400_without_writing() {
     let tasks = ctx.root.join("work/tasks.yaml");
     let saved = std::fs::read(&tasks).unwrap();
     let nested = "[".repeat(30_000) + &"]".repeat(30_000);
-    let check = |path, length: &str, body: &str| {
+    let check = |path, length: &str, body: &str, case| {
         let reply = post(path, length, body);
         assert!(
             reply.starts_with("HTTP/1.0 400 "),
-            "{path} ({length} bytes): {reply}"
+            "{path} ({case}): {reply}"
         );
     };
-    check(add, &nested.len().to_string(), &nested);
-    check(add, "-1", "");
+    check(add, &nested.len().to_string(), &nested, "nested array");
+    check(add, "-1", "", "negative length");
     for invalid in [
         "1e999",
         "NaN",
@@ -358,7 +358,7 @@ fn malformed_task_requests_reply_400_without_writing() {
     ] {
         for path in [add, "/api/tasks/t001/done"] {
             let body = format!(r#"{{"title":"Synthetic task","hours":{invalid}}}"#);
-            check(path, &body.len().to_string(), &body);
+            check(path, &body.len().to_string(), &body, invalid);
         }
     }
     assert_eq!(std::fs::read(tasks).unwrap(), saved);
