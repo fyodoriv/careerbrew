@@ -307,3 +307,211 @@ fn day_loop_python_resume_keeps_an_end_marker() {
     assert_eq!(saved["ended"], ENDED);
     assert_eq!(saved["passes"], serde_json::json!([]));
 }
+
+const GROW_GOAL: &str = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: Example Widgets\n  topics: []\n  minutes_per_day: 30\n- id: g1\n  kind: grow\n  title: Grow into AI engineering\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n";
+
+const GROW_TASKS: &str = "tasks:\n- {id: t001, title: Add LLM timeouts and retries, status: done, actual_h: 1.0, done_at: '2026-11-20T08:00:00'}\n- {id: t002, title: Fix the login redirect, status: done, actual_h: 3.0, done_at: '2026-11-20T08:00:00'}\n- {id: t003, title: Add vector search to the docs, status: open, estimate_h: 2.0, due: '2026-11-20'}\n";
+
+// This file builds one of the homes. The recorded suite builds the others.
+#[allow(dead_code)]
+#[derive(PartialEq)]
+enum ClockEndHome {
+    GrowGoal,
+    Empty,
+    RunningWatcher,
+    RunningFeed,
+    ConfiguredCycle,
+}
+
+/// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
+fn watcher_loop(data: &std::path::Path) -> (std::fs::File, std::process::Child) {
+    use std::io::{BufRead, Write};
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "trap 'exit 0' TERM; echo ready; read x; exit 3"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "ready\n");
+    let mut lock = std::fs::File::create(data.join("day/watch.loop.lock")).unwrap();
+    write!(lock, "{}", child.id()).unwrap();
+    lock.lock().unwrap();
+    (lock, child)
+}
+
+/// The loop got SIGTERM. Without one it ends on the closed input with 3.
+fn assert_signalled((lock, mut child): (std::fs::File, std::process::Child)) {
+    drop(child.stdin.take());
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    drop(lock);
+}
+
+/// A day record with `end.pm.updated_at` masked. That field is the minute the
+/// day log was written, so the two sides of a comparison can differ in it. The
+/// value must still match the log of the run that saved the record.
+fn mask_log_time(record: &str, log: &std::path::Path) -> String {
+    let day: serde_json::Value = serde_json::from_str(record).unwrap();
+    let Some(end) = day.get("end") else {
+        return record.to_owned();
+    };
+    let written: chrono::DateTime<chrono::Utc> =
+        std::fs::metadata(log).unwrap().modified().unwrap().into();
+    let written = written.format("%Y-%m-%dT%H:%M%:z").to_string();
+    assert_eq!(end["pm"]["updated_at"], written);
+    record.replace(&format!("\"{written}\""), "\"log mtime\"")
+}
+
+fn assert_clock_end(fixture: ClockEndHome) {
+    strict(NOW);
+    let watcher_running = fixture == ClockEndHome::RunningWatcher;
+    let mut home = prepare_setup(&Setup {
+        id: "due-native-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+        ],
+    });
+    match fixture {
+        ClockEndHome::Empty | ClockEndHome::RunningWatcher => {
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+        }
+        ClockEndHome::GrowGoal => {
+            with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+            with_env(&mut home, "CAREERBREW_NATIVE_BIN", BIN);
+            let data = home._dir.path().join("snap/data");
+            std::fs::create_dir_all(data.join("work")).unwrap();
+            std::fs::write(data.join("goals.yaml"), GROW_GOAL).unwrap();
+            std::fs::write(data.join("work/tasks.yaml"), GROW_TASKS).unwrap();
+        }
+        ClockEndHome::RunningFeed => {}
+        ClockEndHome::ConfiguredCycle => {
+            // A watch cycle is supported by the pass, but the end planner
+            // does not accept a cycle in its work step settings.
+            std::fs::write(
+                home._dir.path().join("snap/data/settings.yaml"),
+                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
+            )
+            .unwrap();
+        }
+    }
+    if fixture == ClockEndHome::RunningFeed {
+        let work = home._dir.path().join("snap/data/work");
+        std::fs::create_dir_all(work.join("live")).unwrap();
+        std::fs::write(
+            work.join("live-sources.yaml"),
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+        )
+        .unwrap();
+        std::fs::write(
+            work.join("live/state.json"),
+            r#"{"running":true,"cycles":0,"cursors":{},"seen":{}}"#,
+        )
+        .unwrap();
+        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    }
+    let measure = |side| {
+        restore(&home);
+        let watch_state = home.data.join("day/watch.json");
+        let looping = watcher_running.then(|| watcher_loop(&home.data));
+        let watcher = watcher_running.then(|| {
+            // An older watcher holds the lifetime lock and reads the stop
+            // state. Stand in for that watcher without signalling a process.
+            let lock = std::fs::File::create(home.data.join("day/watch.lock")).unwrap();
+            lock.lock().unwrap();
+            std::fs::write(&watch_state, r#"{"state":"on"}"#).unwrap();
+            let state = watch_state.clone();
+            std::thread::spawn(move || {
+                let _lock = lock;
+                let timeout = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < timeout {
+                    let saved = std::fs::read_to_string(&state).unwrap();
+                    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                    if row["state"] == "off" {
+                        return true;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                false
+            })
+        });
+        let args = &["day", "loop", "pass", "--json"];
+        let got = observe_current(&home, args, &side);
+        let stopped = watcher.map(|handle| handle.join().unwrap());
+        assert_eq!(stopped, watcher_running.then_some(true));
+        if let Some(looping) = looping {
+            assert_signalled(looping);
+        }
+        let output: serde_json::Value =
+            serde_json::from_str(&got.stdout).unwrap_or_else(|e| panic!("{e}: {got:?}"));
+        // A running feed reports what its cycle found; a stopped one is failed.
+        if fixture != ClockEndHome::RunningFeed {
+            assert_eq!(got.code, Some(1), "{got:?}");
+            assert_eq!(output["live"]["status"], "failed");
+        }
+        assert_eq!(output["wrap_up"]["ended"], true, "{got:?}");
+        let path = home.data.join("day/work-2026-11-20.json");
+        let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        let log = home.data.join("day/log-2026-11-20.md");
+        let day: serde_json::Value = serde_json::from_str(&mask_log_time(&first, &log)).unwrap();
+        assert_eq!(day["end"]["by"], "clock");
+        assert_eq!(day["end"]["pm"]["updated_at"], "log mtime");
+        let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
+        assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
+        assert_eq!(loops["passes"].as_array().unwrap().len(), 1);
+        if watcher_running {
+            let watcher = loops["loops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["kind"] == "day-watcher")
+                .unwrap();
+            assert_eq!(watcher["stopped"], "2026-11-20T09:00+00:00");
+        }
+        let feed = (fixture == ClockEndHome::RunningFeed).then(|| {
+            let state: serde_json::Value =
+                serde_json::from_str(&saved("work/live/state.json")).unwrap();
+            assert_eq!(state["running"], false);
+            (
+                got.code,
+                output["live"]["status"].clone(),
+                state["cycles"].clone(),
+            )
+        });
+        let growth = std::fs::read_to_string(home.data.join("growth/days.jsonl")).ok();
+        assert_eq!(growth.is_some(), fixture == ClockEndHome::GrowGoal);
+        let repeat = observe_current(&home, args, &side);
+        let events: Vec<_> = repeat
+            .events
+            .into_iter()
+            .filter(|row| row.contains("workday.end"))
+            .collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), first);
+        (
+            day,
+            saved("day/handoff-2026-11-20.json"),
+            saved("day/log-2026-11-20.md"),
+            output["wrap_up"].clone(),
+            events,
+            watcher_running.then(|| std::fs::read_to_string(watch_state).unwrap()),
+            feed,
+            growth,
+        )
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
+fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
+    assert_clock_end(ClockEndHome::ConfiguredCycle);
+}

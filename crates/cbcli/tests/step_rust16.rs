@@ -1239,11 +1239,6 @@ fn day_loop_ends_a_wrapped_day_while_the_live_feed_runs() {
 }
 
 #[test]
-fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
-    assert_clock_end(ClockEndHome::ConfiguredCycle);
-}
-
-#[test]
 fn day_loop_ends_a_wrapped_day_with_a_growth_goal() {
     assert_clock_end(ClockEndHome::GrowGoal);
 }
@@ -1324,7 +1319,6 @@ enum ClockEndHome {
     Empty,
     RunningWatcher,
     RunningFeed,
-    ConfiguredCycle,
 }
 
 /// A stand-in watcher loop: it holds the loop file's lock and ends on SIGTERM.
@@ -1382,15 +1376,6 @@ fn assert_clock_end(fixture: ClockEndHome) {
             std::fs::write(data.join("work/tasks.yaml"), GROW_TASKS).unwrap();
         }
         ClockEndHome::RunningFeed => {}
-        ClockEndHome::ConfiguredCycle => {
-            // A watch cycle is supported by the pass, but the end planner
-            // does not accept a cycle in its work step settings.
-            std::fs::write(
-                home._dir.path().join("snap/data/settings.yaml"),
-                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
-            )
-            .unwrap();
-        }
     }
     if fixture == ClockEndHome::RunningFeed {
         let work = home._dir.path().join("snap/data/work");
