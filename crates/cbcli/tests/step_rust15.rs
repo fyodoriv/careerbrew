@@ -175,7 +175,7 @@ fn work_session_handoff_matches_python() {
 }
 
 /// `work project add` and `work session open` give each home new random ids.
-/// Zero them, so that a recording and its replay start from the same files.
+/// Replace them with one fixed id, so that a recording and its replay start from the same files.
 fn fix_ids(home: &Home) {
     let live = home.home.parent().unwrap();
     for rel in ["day/loops.json", "work/projects.yaml", "work/sessions.json"] {
@@ -192,7 +192,8 @@ fn fix_ids(home: &Home) {
                     continue;
                 }
                 if run.len() == 32 {
-                    out.push_str(&"0".repeat(32));
+                    // One fixed id in the UUID version 4 form that the app accepts.
+                    out.push_str("11111111111141118111111111111111");
                 } else {
                     out.push_str(&run);
                 }
