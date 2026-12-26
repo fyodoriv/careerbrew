@@ -198,7 +198,12 @@ fn startup_checks_settings_before_asking_for_consent() {
     let line = text.lines().count();
     save(&home, "settings.yaml", &text);
     keep(&home);
-    let entries = || std::fs::read_dir(&home.data).unwrap().count();
+    let entries = || {
+        std::fs::read_dir(&home.data)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
     let before = entries();
     let got = native_terminal_typed(&home, args, "n\n");
     assert_eq!(got.code, Some(2), "{}", got.stdout);

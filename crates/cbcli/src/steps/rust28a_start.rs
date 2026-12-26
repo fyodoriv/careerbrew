@@ -440,9 +440,6 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let extra = |rel: &str| served_extra(&root, &examples, rel);
-    // None for a home in daily use: `used::start` then serves it.
-    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
     let root_text = shown_root(ctx)?;
@@ -496,6 +493,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             super::super::rust24::StartQuestion::Skip { missing: false },
         )
     };
+    // Planning reads promotion evidence, which can create the work folder.
+    // Check the settings rewrite first. A home in daily use uses `used::start`.
+    let extra = |rel: &str| served_extra(&root, &examples, rel);
+    let saved = super::super::rust28c::prepare_save(ctx, &extra);
     let handoff = earlier_handoff(ctx, &store)?;
     let ready = Ready {
         handoff,
