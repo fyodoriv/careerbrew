@@ -3224,11 +3224,6 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             "settings.yaml",
             "feed_tool_sources: {'mcp__chat__*=chat': 1}\n".to_owned(),
         ),
-        (
-            "original-number-time",
-            "work/feed/originals.jsonl",
-            "{\"id\":\"x\",\"at\":5}\n".to_owned(),
-        ),
     ] {
         let input = serde_json::json!([NOW, name, text]);
         left_to_python(&home, &args, key, input, "stored ", &|| {
@@ -3236,6 +3231,11 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             put(name, &text);
         });
     }
+    // Python stops on this one, and says it.
+    assert_hands_over_damaged(&home, &args, "original with a number time", || {
+        std::fs::write(file, CALL).unwrap();
+        put("work/feed/originals.jsonl", "{\"id\":\"x\",\"at\":5}\n");
+    });
     // Nothing to store: Python never reads the roster.
     let call = CALL.lines().next().unwrap();
     let input = serde_json::json!([NOW, "roster never read"]);

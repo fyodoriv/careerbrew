@@ -14039,9 +14039,8 @@ They go to Python before any write (`port` rows, #2380):
 | A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
 | `feed_tool_sources` as a mapping | |
 | `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
-| A saved feed row whose `id` or `at` is not a text | `{"id": "x", "at": 5}` |
 
-Python itself stops when `learn` is a file, and says so.
+Python itself stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
