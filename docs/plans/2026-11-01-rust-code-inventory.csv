@@ -444,7 +444,6 @@ tests/unit/test_run_pages.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_slow_start.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_telemetry.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_v2_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_idle.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_mail_plan.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_web_blocks.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -617,10 +616,7 @@ web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary as
 web/src/useFeedHealth.ts,keep-ui,,Per-mounted-view visible source health refresh lifecycle
 web/e2e/profile-update.spec.ts,keep-ui,,Keep browser action and comfort controls in TypeScript
 web/e2e/project-quiet.spec.ts,keep-ui,,Keep quiet project action and comfort controls in TypeScript
-tests/unit/test_issue_356.py,port,rust-27,Port existing issue controls with their domain slice
 tests/unit/test_issue_385.py,port,rust-27,Port project discovery controls with workday
-tests/unit/test_issue_423_metrics_output.py,port,rust-27,Port metrics output boundary controls
-tests/unit/test_issue_423_plugin_source.py,port,rust-27,Port plugin source boundary controls
 web/e2e/health-setup.spec.ts,keep-ui,,Keep health setup browser controls in TypeScript
 web/e2e/health-setup.ts,keep-ui,,Keep health setup browser fixture in TypeScript
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
