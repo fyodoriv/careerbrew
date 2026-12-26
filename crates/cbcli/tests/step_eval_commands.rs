@@ -78,11 +78,12 @@ fn the_eval_commands_answer_as_python() {
     }
 }
 
-/// Python reads a pipe itself, so the program must leave it unread when it
-/// hands over.
+/// Python reads a note itself, so the program must leave stdin unread when it
+/// hands over. Only macOS shares a redirected file's offset with
+/// `/dev/stdin`, so on Linux the file half cannot fail.
 #[test]
-fn a_pipe_with_saved_rows_stays_unread() {
-    use std::io::{Read, Write};
+fn a_note_on_stdin_with_saved_rows_stays_unread() {
+    use std::io::{Read, Seek, Write};
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir_all(data.join("work")).unwrap();
@@ -91,22 +92,30 @@ fn a_pipe_with_saved_rows_stays_unread() {
     let (mut reader, mut writer) = std::io::pipe().unwrap();
     writer.write_all(b"[]\n").unwrap();
     drop(writer);
-    let output = std::process::Command::new(BIN)
-        .args(["work", "standup", "--extra", "/dev/stdin"])
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", dir.path())
-        .env("CAREERBREW_HOME", &data)
-        .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
-        .env("CAREERBREW_LLM", "off")
-        .env("CAREERBREW_NOTIFY", "off")
-        .env("DO_NOT_TRACK", "1")
-        .stdin(reader.try_clone().unwrap())
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(64), "{stderr}");
+    let hand_over = |stdin: std::process::Stdio| {
+        let output = std::process::Command::new(BIN)
+            .args(["work", "standup", "--extra", "/dev/stdin"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(stdin)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(64), "{stderr}");
+    };
+    hand_over(reader.try_clone().unwrap().into());
     let mut left = String::new();
     reader.read_to_string(&mut left).unwrap();
     assert_eq!(left, "[]\n");
+    let note = dir.path().join("note.json");
+    std::fs::write(&note, "[]\n").unwrap();
+    let mut file = std::fs::File::open(note).unwrap();
+    hand_over(file.try_clone().unwrap().into());
+    assert_eq!(file.stream_position().unwrap(), 0);
 }

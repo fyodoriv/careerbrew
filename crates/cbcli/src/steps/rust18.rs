@@ -1238,19 +1238,21 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx) -> bool {
         .collect();
     given(args, "rows").is_none()
         && !notes.is_empty()
-        && notes.iter().all(|name| {
-            crate::events::expand_user(name, std::env::var("HOME").ok())
-                // A pipe stays unread: the command may still hand over.
-                .is_some_and(|path| {
-                    std::fs::metadata(&path).is_ok_and(|file| file.is_file())
-                        && std::fs::read_to_string(path).is_ok()
-                })
-        })
         && assembly::cfg(&ctx.root)
             .and_then(|cfg| assembly::window(&ctx.root, &cfg))
             .is_some()
         && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
             .is_ok_and(|saved| saved.is_null())
+        // Read last: `/dev/stdin` can share its offset with the hand-over,
+        // so a note is opened only when no hand-over can follow.
+        && notes.iter().all(|name| {
+            crate::events::expand_user(name, std::env::var("HOME").ok())
+                // A pipe stays unread too.
+                .is_some_and(|path| {
+                    std::fs::metadata(&path).is_ok_and(|file| file.is_file())
+                        && std::fs::read_to_string(path).is_ok()
+                })
+        })
 }
 
 /// Replay a consumed stream only when the native report has written nothing.
