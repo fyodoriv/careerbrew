@@ -385,7 +385,10 @@ fn imap_interview() -> (u16, std::thread::JoinHandle<()>) {
                 "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n".into(),
                 "LOGIN" => String::new(),
                 "EXAMINE" => {
-                    assert!(matches!(upper.as_str(), "EXAMINE INBOX" | "EXAMINE \"INBOX\""));
+                    assert!(matches!(
+                        upper.as_str(),
+                        "EXAMINE INBOX" | "EXAMINE \"INBOX\""
+                    ));
                     "* FLAGS (\\Seen)\r\n* 1 EXISTS\r\n".into()
                 }
                 "SEARCH" => "* SEARCH 1\r\n".into(),
@@ -813,29 +816,31 @@ fn a_corporate_profession_check_leaves_the_job_data_absent() {
         "AI engineer=ai engineer@15-2051.00",
     ];
     #[cfg(target_os = "linux")]
-    let text =
-        {
-            let path = home.home.join("corporate-file-access.log");
-            let mut trace = Command::new("/usr/bin/strace");
-            common::base(&mut trace, &home);
-            trace
-                .args(["-f", "-s", "4096", "-e", "trace=%file,connect", "-o"])
-                .arg(&path)
-                .arg(common::BIN)
-                .args(args);
-            let text = result(trace, 2);
-            let accesses = fs::read_to_string(path).unwrap();
-            // A missing fixture can be handled as an unavailable source. Check the
-            // attempted lookup even when the command later gives the right refusal.
-            assert!(
-                !accesses.contains(empty.to_str().unwrap()),
-                "corporate run looked up an HTTP fixture"
-            );
-        assert!(!accesses.lines().any(|line|
-            line.contains("connect(") && line.contains("sa_family=AF_INET")
-        ), "corporate run tried a network connection");
-            text
-        };
+    let text = {
+        let path = home.home.join("corporate-file-access.log");
+        let mut trace = Command::new("/usr/bin/strace");
+        common::base(&mut trace, &home);
+        trace
+            .args(["-f", "-s", "4096", "-e", "trace=%file,connect", "-o"])
+            .arg(&path)
+            .arg(common::BIN)
+            .args(args);
+        let text = result(trace, 2);
+        let accesses = fs::read_to_string(path).unwrap();
+        // A missing fixture can be handled as an unavailable source. Check the
+        // attempted lookup even when the command later gives the right refusal.
+        assert!(
+            !accesses.contains(empty.to_str().unwrap()),
+            "corporate run looked up an HTTP fixture"
+        );
+        assert!(
+            !accesses
+                .lines()
+                .any(|line| line.contains("connect(") && line.contains("sa_family=AF_INET")),
+            "corporate run tried a network connection"
+        );
+        text
+    };
     #[cfg(not(target_os = "linux"))]
     let text = cli(&home, &args, 2);
     assert!(text.contains("personal-only"), "{text}");
