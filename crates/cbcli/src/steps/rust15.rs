@@ -3802,7 +3802,16 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today();
     let rel = format!("day/work-{day}.json");
-    let data = read_json(root, &rel)?;
+    let data = read_json(root, &rel);
+    let record = data.as_ref().and_then(|data| get(data, "end"));
+    // A record that stops Python is refused here: the reads below hand over.
+    if data.is_none() || record.is_some_and(|end| !matches!(end, Canon::Map(_))) {
+        let command = crate::steps::rust28c::DayCommand::End;
+        if let Some(stop) = crate::steps::rust28c::day_input_stop(ctx, &day.to_string(), command)? {
+            return Some(stop);
+        }
+    }
+    let data = data?;
     let end = get(&data, "end");
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     if end.is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty())) {

@@ -3702,7 +3702,9 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
             cli: &[],
             files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
         });
-        let row = format!("queue:\n- {{id: g1, kind: custom, {fields}}}\n");
+        // A `.nan` that nothing reads does not stop the day.
+        let row =
+            format!("queue:\n- {{id: g1, kind: custom, {fields}}}\nhistory:\n- {{score: .nan}}\n");
         plant(&home, "goals.yaml", &row);
         home
     };
@@ -3710,22 +3712,88 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         "title: Learn, date: '2026-11-20'",
         "title: 7, date: '2026-11-20'",
     ] {
-        for command in ["next", "plan", "log"] {
+        for command in ["next", "plan", "log", "end"] {
             assert_same(&prepared(fields), &["day", command], true, fields);
         }
     }
     for fields in [
-        "date: '2026-11-20'",
         "title: true, date: '2026-11-20'",
         "title: null, date: '2026-11-22'",
         "title: Learn, minutes_per_day: 1.0e+19",
         "title: Learn, minutes_per_day: '2000000'",
-        "title: Learn, minutes_per_day: .nan",
-        "title: Learn, minutes_per_day: .inf",
+        "title: Learn, minutes_per_day: '1_000'",
     ] {
         for command in ["next", "plan", "log", "end"] {
             let got = observe(&prepared(fields), &["day", command], &Side::Native);
             assert_eq!(got.code, Some(64), "{fields}: {command}");
+        }
+    }
+}
+
+/// Python stops on these files, so native refuses, names the file and saves
+/// nothing.
+#[test]
+fn the_day_commands_refuse_a_file_that_stops_python() {
+    strict(NOW);
+    let all: &[&str] = &["next", "plan", "log", "end"];
+    let built: &[&str] = &["log", "end"];
+    let end: &[&str] = &["end"];
+    let work = "day/work-2026-11-20.json";
+    let inbox = "day/inbox.json";
+    let loops = "day/loops.json";
+    let goal = |fields: &str| format!("queue:\n- {{id: g1, {fields}}}\n");
+    let item = |rest: &str| format!(r#"{{"items": [{{"id": "q1", "status": "open"{rest}}}]}}"#);
+    let mut cases = vec![
+        (
+            "work/tasks.yaml",
+            "tasks:\n- title: Sample\n".to_owned(),
+            all,
+        ),
+        (inbox, item(""), built),
+        (inbox, item(r#", "type": "question""#), built),
+        (work, "{".to_owned(), end),
+        (work, String::new(), end),
+        (work, r#"{"end": 1}"#.to_owned(), end),
+        (loops, "{".to_owned(), end),
+        (loops, "[]".to_owned(), end),
+        (loops, r#"{"loops": 1}"#.to_owned(), end),
+    ];
+    for fields in [
+        "title: Learn",
+        "kind: custom, title: Learn, minutes_per_day: lots",
+        "kind: custom, title: Learn, minutes_per_day: .nan",
+        "kind: custom, title: Learn, date: soon",
+        "kind: custom, title: Learn, date: 2027",
+        "kind: custom, date: '2026-11-20'",
+    ] {
+        cases.push(("goals.yaml", goal(fields), all));
+    }
+    let data = |home: &Home| {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs") && !row.contains(".lock "));
+        rows
+    };
+    for (rel, text, commands) in cases {
+        for command in commands {
+            let case = format!("{rel}: {text}: {command}");
+            let home = prepare_setup(&Setup {
+                id: "stops-python",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+            });
+            plant(&home, rel, &text);
+            restore(&home);
+            let before = data(&home);
+            let got = observe_current(&home, &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(2), "{case}");
+            assert!(
+                got.stdout.contains(&format!("cannot read {rel};")),
+                "{case}"
+            );
+            assert_eq!(data(&home), before, "{case}");
+            let python = observe(&home, &["day", command], &Side::Python);
+            assert_ne!(python.code, Some(0), "{case}");
         }
     }
 }

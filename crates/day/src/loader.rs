@@ -494,7 +494,7 @@ fn plain_goals(root: &Path) -> Option<()> {
         .read_yaml(&root.join(GOALS), Canon::Null, true)
         .ok()?;
     // As JSON a `.nan` is null, which would read as no value.
-    if !finite(&saved) {
+    if !finite_goals(&saved) {
         return None;
     }
     let data = careerbrew_setup::value::from_canon(&saved);
@@ -560,6 +560,27 @@ fn plain_goals(root: &Path) -> Option<()> {
         }
     }
     Some(())
+}
+
+/// No `.nan` and no `.inf` in the goal values that the study blocks read.
+/// History rows and other fields are not read.
+fn finite_goals(file: &careerbrew_vault::canon::Canon) -> bool {
+    use careerbrew_vault::canon::Canon;
+    let Canon::Map(pairs) = file else {
+        return true;
+    };
+    let read = ["date", "topics", "minutes_per_day"];
+    let goal = |goal: &Canon| match goal {
+        Canon::Map(fields) => fields.iter().all(|(key, value)| {
+            !matches!(key, Canon::Str(k) if read.contains(&k.as_str())) || finite(value)
+        }),
+        _ => true,
+    };
+    pairs.iter().all(|(key, value)| match (key, value) {
+        (Canon::Str(k), Canon::List(rows)) if k == "queue" => rows.iter().all(goal),
+        (Canon::Str(k), _) if k == "upcoming" => goal(value),
+        _ => true,
+    })
 }
 
 /// No `.nan` and no `.inf` anywhere in the value.
