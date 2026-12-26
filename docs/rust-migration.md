@@ -14599,3 +14599,18 @@ So the Python half of that case stays live in `argparse_parity`, and the native 
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
+
+
+## A watcher turn keeps marked events in a home with no work (#1835)
+
+A home with no tasks, goals, projects or results handed each turn with a kept feed or evidence file to Python.
+A home whose file holds a row now takes the work turn, which runs the evidence source.
+An empty file still hands over.
+A marked event is saved as evidence, and one of today also joins today's results and log.
+
+- Hypothesis: a marked event in a home with no work needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 3 synthetic homes.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+

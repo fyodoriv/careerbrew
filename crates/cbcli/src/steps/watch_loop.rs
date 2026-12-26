@@ -307,6 +307,10 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         || root.join("goals.yaml").exists()
         || root.join("work/projects.yaml").exists()
         || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
+        // The evidence source reads these, and may make today's first result.
+        || ["work/feed/events.jsonl", "work/evidence.jsonl"]
+            .iter()
+            .any(|rel| std::fs::metadata(root.join(rel)).is_ok_and(|m| m.len() > 0))
     {
         return work_turn(ctx, &vault, &examples);
     }
