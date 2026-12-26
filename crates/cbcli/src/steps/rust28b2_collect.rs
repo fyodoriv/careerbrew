@@ -593,6 +593,10 @@ fn set(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
     }
 }
 
+/// Python's decode of such output raises a `ValueError` whose text this does
+/// not spell: a turn only counts it, and `work collect` refuses.
+const NOT_UTF8: &str = "not UTF-8";
+
 /// `evidence._git`: Ok(stdout), or Err(the error text Python records) for a
 /// failing or missing `git`. None refuses.
 fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
@@ -606,8 +610,13 @@ fn run_git(repo: &str, args: &[&str]) -> Option<Result<String, String>> {
         Ok(output) => output,
         Err(error) => return Some(Err(spawn_error("git", &error)?)),
     };
-    let stdout = universal(&String::from_utf8(output.stdout).ok()?);
-    let stderr = universal(&String::from_utf8(output.stderr).ok()?);
+    let (Ok(stdout), Ok(stderr)) = (
+        String::from_utf8(output.stdout),
+        String::from_utf8(output.stderr),
+    ) else {
+        return Some(Err(NOT_UTF8.to_owned()));
+    };
+    let (stdout, stderr) = (universal(&stdout), universal(&stderr));
     if !output.status.success() {
         let tail: String = py_strip(&stderr).chars().take(160).collect();
         return Some(Err(format!(
@@ -710,17 +719,16 @@ fn cached_items(store: &careerbrew_vault::store::Store<'_>, file: &Path) -> Opti
     Some(items.clone())
 }
 
-/// `collect_git` for one source: Ok(rows), or Err(the error text Python
-/// records). A missed cache entry is added to `writes`, which the run writes
-/// once everything is read; `cache_dir` notes that `paths.sub` made the
-/// cache folder. None refuses.
-fn collect_git(
+/// The cache file of a source's `HEAD`, and its items when it is there.
+type CacheEntry = (PathBuf, Option<Vec<Canon>>);
+
+/// `rev-parse` and the cache read of one source. Err holds the error text
+/// Python records. None refuses.
+fn cache_entry(
     src: &GitSource,
     root: &Path,
     store: &careerbrew_vault::store::Store<'_>,
-    writes: &mut Vec<(PathBuf, Vec<Canon>)>,
-    cache_dir: &mut bool,
-) -> Option<Result<Vec<Canon>, String>> {
+) -> Option<Result<CacheEntry, String>> {
     let head = match run_git(&src.repo, &["rev-parse", "HEAD"])? {
         Ok(out) => py_strip(&out).to_owned(),
         Err(text) => return Some(Err(text)),
@@ -733,11 +741,29 @@ fn collect_git(
     ])
     .ok()?;
     let file = root.join("cache").join(format!("{key}.json"));
+    let cached = if file.exists() {
+        Some(cached_items(store, &file)?)
+    } else {
+        None
+    };
+    Some(Ok((file, cached)))
+}
+
+/// `collect_git` for one source: Ok(rows), or Err(the error text Python
+/// records). A missed cache entry is added to `writes`, which the run writes
+/// once everything is read; `cache_dir` notes that `paths.sub` made the
+/// cache folder. None refuses.
+fn collect_git(
+    src: &GitSource,
+    (file, cached): CacheEntry,
+    writes: &mut Vec<(PathBuf, Vec<Canon>)>,
+    cache_dir: &mut bool,
+) -> Option<Result<Vec<Canon>, String>> {
     *cache_dir = true;
     let items = if let Some((_, items)) = writes.iter().find(|(path, _)| *path == file) {
         items.clone()
-    } else if file.exists() {
-        cached_items(store, &file)?
+    } else if let Some(items) = cached {
+        items
     } else {
         let out = match run_git(
             &src.repo,
@@ -1153,6 +1179,109 @@ pub(super) fn evidence_sources(
     Some(items)
 }
 
+/// What the git sources of one watcher turn hold: the commit rows, the number
+/// of failed sources, and the cache entries the run saves.
+#[derive(Default)]
+pub(super) struct GitRead {
+    pub(super) rows: Vec<Canon>,
+    pub(super) failed: usize,
+    writes: Vec<(PathBuf, Vec<Canon>)>,
+    cache_dir: bool,
+}
+
+/// `evidence.collect`'s sources where each one is a local git repository.
+/// Reads only. None for any other source or a repository this cannot read
+/// as Python does.
+pub(super) fn git_sources(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+) -> Option<GitRead> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let items = evidence_sources(root, store, &plugins)?;
+    let mut read = GitRead::default();
+    if items.is_empty() {
+        return Some(read);
+    }
+    let base = super::unowned::repo_root()?;
+    if !absent(&base.join("knowledge").join("evidence_sources")) || !plain_root(root) {
+        return None;
+    }
+    // Every source is checked before git runs for the first one.
+    let sources = items
+        .iter()
+        .map(|(origin, item)| {
+            matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "git")
+                .then(|| git_source(item, origin))?
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // So is every cache entry, before the first log. An entry's name holds the
+    // commit id, so only `rev-parse` runs before this.
+    let entries = sources
+        .iter()
+        .map(|source| Some((source, cache_entry(source, root, store)?)))
+        .collect::<Option<Vec<_>>>()?;
+    for (source, entry) in entries {
+        let got = match entry {
+            Ok(entry) => collect_git(source, entry, &mut read.writes, &mut read.cache_dir)?,
+            Err(text) => Err(text),
+        };
+        match got {
+            Ok(rows) => read.rows.extend(rows),
+            Err(_) => read.failed += 1,
+        }
+    }
+    Some(read)
+}
+
+/// True when a source or a connector is configured.
+pub(super) fn any_source(root: &Path, store: &careerbrew_vault::store::Store<'_>) -> Option<bool> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    Some(!evidence_sources(root, store, &plugins)?.is_empty())
+}
+
+/// The cache entries of a collection, as `store.cached` saves them.
+fn save_cache(
+    root: &Path,
+    store: &careerbrew_vault::store::Store<'_>,
+    writes: &[(PathBuf, Vec<Canon>)],
+    cache_dir: bool,
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
+    if cache_dir {
+        std::fs::create_dir_all(root.join("cache"))?;
+    }
+    if !writes.is_empty() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        for (file, items) in writes {
+            let entry = map(vec![
+                ("at", Canon::Float(now)),
+                ("value", Canon::List(items.clone())),
+            ]);
+            store.write_json(file, &entry)?;
+        }
+    }
+    Ok(())
+}
+
+/// The cache entries and the `work.collect.error` rows of a turn's sources.
+pub(super) fn save_git(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store<'_>,
+    read: &GitRead,
+) -> Option<()> {
+    save_cache(&ctx.root, store, &read.writes, read.cache_dir).ok()?;
+    for _ in 0..read.failed {
+        emit(
+            ctx,
+            "work.collect.error",
+            &[("source_kind", F::S("git")), ("story", F::S("us-08"))],
+        );
+    }
+    Some(())
+}
+
 /// The usual `work collect`; None refuses.
 pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let mut refreshed = false;
@@ -1351,7 +1480,10 @@ fn collect(
             Want::Gh(src) => ("gh", collect_gh(src)?),
             Want::Git(src) => (
                 "git",
-                collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
+                match cache_entry(src, root, &store)? {
+                    Ok(entry) => collect_git(src, entry, &mut cache_writes, &mut cache_dir)?,
+                    Err(text) => Err(text),
+                },
             ),
             Want::Command(src) => ("command", collect_command(src, refreshed)),
             Want::Connector(kind, cfg) => {
@@ -1456,25 +1588,8 @@ fn collect(
         careerbrew_vault::atomic::StoreError::Io(e) => save_error(step, Some(e)),
         _ => save_error(step, None),
     };
-    if cache_dir {
-        if let Err(error) = std::fs::create_dir_all(root.join("cache")) {
-            return Some(save_error("the source cache", Some(error)));
-        }
-    }
-    if !cache_writes.is_empty() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs_f64();
-        for (file, items) in &cache_writes {
-            let entry = map(vec![
-                ("at", Canon::Float(now)),
-                ("value", Canon::List(items.clone())),
-            ]);
-            if let Err(error) = store.write_json(file, &entry) {
-                return Some(store_failure("the source cache", error));
-            }
-        }
+    if let Err(error) = save_cache(root, &store, &cache_writes, cache_dir) {
+        return Some(store_failure("the source cache", error));
     }
     // The source events, in the order Python writes them.
     for event in &source_events {

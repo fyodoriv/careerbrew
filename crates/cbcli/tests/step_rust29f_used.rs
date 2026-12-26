@@ -487,6 +487,120 @@ fn a_start_with_daily_settings_is_like_python() {
     same(&h, ARGS, false, "used settings");
 }
 
+const GIT_SOURCE: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n",
+);
+const TWO_AUTHORS: &str = "sources:\n- {kind: git, path: ~/sample-repo, authors: [other@example.invalid]}\n- {kind: git, path: ~/sample-repo, authors: [sample@example.invalid]}\n";
+const MISSING_REPO: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/no-such-repo}\n",
+);
+
+const TWO_GITS: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: git, path: ~/sample-repo}\n- {kind: git, path: ~nobody/repo}\n",
+);
+/// A later source that is Python's hands the start over before git has run
+/// for the earlier one.
+#[test]
+fn a_later_source_hands_over_before_git_runs() {
+    strict(NOW);
+    let mut h = used(
+        "rust29f-used-git-user",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, TWO_GITS],
+    );
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; exit 1",
+        )],
+    );
+    assert_refused_unwritten(&h, ARGS, "rust29f-used-git-user");
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap_or_default();
+    assert!(!calls.contains("sample-repo"), "{calls}");
+}
+
+/// A bad cache entry of a later source hands over before the log of an
+/// earlier one.
+#[test]
+fn a_bad_cache_entry_hands_over_before_any_git_log() {
+    strict(NOW);
+    let mut h = used(
+        "rust29f-used-git-cache",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, GIT_SOURCE],
+    );
+    git_home(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "printf '%s\\n' \"$*\" >> \"$HOME/git-calls\"; PATH=/usr/bin:/bin exec git \"$@\"",
+        )],
+    );
+    let first = observe(&h, ARGS, &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    for entry in std::fs::read_dir(h.data.join("cache")).unwrap() {
+        std::fs::write(entry.unwrap().path(), "{").unwrap();
+    }
+    std::fs::write(h.data.join("work/sources.yaml"), TWO_AUTHORS).unwrap();
+    std::fs::remove_file(h.home.join("git-calls")).unwrap();
+    age_cursors(&h);
+    assert_refused_unwritten(&h, ARGS, "rust29f-used-git-cache");
+    let calls = std::fs::read_to_string(h.home.join("git-calls")).unwrap();
+    assert!(calls.contains("rev-parse"), "{calls}");
+    assert!(!calls.contains("--no-merges"), "{calls}");
+}
+
+/// A home with no work still collects its repository at a start.
+#[test]
+fn a_start_with_a_git_source_and_no_work_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-git-no-work",
+        &[&["init"]],
+        &[PLAIN, GIT_SOURCE],
+    );
+    git_home(&h);
+    same(&h, ARGS, false, "rust29f-used-git-no-work");
+}
+
+/// A commit message that is not UTF-8 fails its source, as Python's decode
+/// does, and the start goes on.
+#[test]
+fn a_start_with_a_log_that_is_not_utf8_is_like_python() {
+    strict(NOW);
+    let h = used(
+        "rust29f-used-git-bytes",
+        &[&["init"]],
+        &[PLAIN, USED_TASKS, GIT_SOURCE],
+    );
+    git_home(&h);
+    commit_bytes(&h, b"fix: caf\xe9\n");
+    same(&h, ARGS, false, "rust29f-used-git-bytes");
+}
+
+/// The turn of a start collects a local repository, and counts one that fails.
+#[test]
+fn a_start_with_a_git_source_is_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        ("rust29f-used-git", &[PLAIN, USED_TASKS, GIT_SOURCE][..]),
+        (
+            "rust29f-used-git-missing",
+            &[PLAIN, USED_TASKS, MISSING_REPO][..],
+        ),
+    ] {
+        let h = used(id, &[&["init"]], files);
+        git_home(&h);
+        same(&h, ARGS, false, id);
+    }
+}
+
 const PAGES_OFF: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
 
 /// With `run_pages` off a start writes no page and prints its step lines.

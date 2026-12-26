@@ -789,6 +789,10 @@ fn plan_as(
             }
         }
     }
+    // A home with no work collects no source.
+    if quiet && crate::steps::rust28b2_collect::any_source(root, store)? {
+        return None;
+    }
     // A home with no work builds its plan without reading a calendar.
     if quiet && careerbrew_day::meetings::any_configured(store, root)? {
         return None;
@@ -1111,7 +1115,7 @@ impl Refresh {
                         root,
                         "work.collect",
                         &[
-                            ("errors", canon_int(0)),
+                            ("errors", canon_int(self.evidence.failed())),
                             ("new", canon_int(new)),
                             ("status", key("ok")),
                         ],

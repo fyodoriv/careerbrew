@@ -360,13 +360,28 @@ fn unedited(
             }
             _ => false,
         };
-        // A turn and a start read local calendar files as Python does.
-        let local = rel == "day/calendars.yaml" && local_calendars(held.as_deref()?);
+        // A turn and a start read local git repositories and local calendar
+        // files as Python does.
+        let local = (rel == "work/sources.yaml" && local_git(held.as_deref()?))
+            || (rel == "day/calendars.yaml" && local_calendars(held.as_deref()?));
         if !equivalent && !local {
             return None;
         }
     }
     Some((missing, own_profile))
+}
+
+/// Every source is a git repository on this machine.
+fn local_git(text: &str) -> bool {
+    let Ok(Canon::Map(top)) = careerbrew_vault::json_yaml::yaml_read(text) else {
+        return false;
+    };
+    top.iter().all(|(name, list)| {
+        matches!(name, Canon::Str(name) if name == "sources")
+            && matches!(list, Canon::List(rows) if rows.iter().all(|row| {
+                matches!(super::field(row, "kind"), Some(Canon::Str(kind)) if kind == "git")
+            }))
+    })
 }
 
 /// Every calendar is an `.ics` file on this machine.

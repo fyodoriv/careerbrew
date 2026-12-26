@@ -96,8 +96,101 @@ pub fn masked_files(h: &Home) -> Vec<String> {
             };
         }
     }
+    // A cache entry's name hashes the repository path, which differs on
+    // every run, and its text holds the time.
+    for line in files.iter_mut() {
+        let Some(rel) = line.strip_prefix("cache/") else {
+            continue;
+        };
+        let rel = rel.split(' ').next().unwrap();
+        let bytes = std::fs::read(h.data.join("cache").join(rel)).unwrap();
+        *line = if bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n") {
+            "cache/entry sealed".into()
+        } else {
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value.as_object_mut().unwrap().remove("at");
+            format!("cache/entry {value}")
+        };
+    }
     files.sort();
     files
+}
+
+/// A repository in the home with commits of today, by the wanted author and
+/// by another one, and a merge commit; then the snapshot each run restores.
+pub fn git_home(h: &Home) {
+    let repo = h.home.join("sample-repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let commit = |file: &str, message: &str, more: &[&str]| {
+        std::fs::write(repo.join(file), "x = 1\n").unwrap();
+        git(&repo, &["add", file]);
+        git(&repo, &[&["commit", "-qm", message], more].concat());
+    };
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    commit("parser.py", "feat: ship the parser cleanup (#7)", &[]);
+    commit(
+        "other.py",
+        "chore: another author's commit",
+        &["--author=other <other@example.invalid>"],
+    );
+    git(&repo, &["checkout", "-qb", "side"]);
+    commit("side.py", "fix: a side change", &[]);
+    git(&repo, &["checkout", "-q", "main"]);
+    commit("main.py", "docs: a main change", &[]);
+    git(
+        &repo,
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "side",
+            "-m",
+            "Merge the side branch",
+        ],
+    );
+    snapshot_home(h);
+}
+
+/// One more commit, with a message of these bytes.
+pub fn commit_bytes(h: &Home, message: &[u8]) {
+    let repo = h.home.join("sample-repo");
+    let file = h.home.join("message.txt");
+    std::fs::write(&file, message).unwrap();
+    git(
+        &repo,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-F",
+            file.to_str().unwrap(),
+        ],
+    );
+    snapshot_home(h);
+}
+
+/// `git` with a fixed identity and fixed dates, so each run has the same ids.
+fn git(repo: &std::path::Path, args: &[&str]) {
+    let done = Command::new("git")
+        .args(["-c", "user.name=fixture"])
+        .args(["-c", "user.email=sample@example.invalid"])
+        .args(args)
+        .current_dir(repo)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_DATE", "2026-11-30T08:00:00-05:00")
+        .env("GIT_COMMITTER_DATE", "2026-11-30T08:00:00-05:00")
+        .status()
+        .unwrap();
+    assert!(done.success(), "git {args:?}");
+}
+
+fn snapshot_home(h: &Home) {
+    let live = h.home.parent().unwrap();
+    let snap = live.with_file_name("snap");
+    std::fs::remove_dir_all(&snap).unwrap();
+    copy_tree(live, &snap);
 }
 
 /// An event row with the cycle's usage values masked: `*` for an integer,
