@@ -15167,3 +15167,11 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### Refused project sheet imports (#2157)
+
+When plugin policy blocks docs.google.com, native `work project import`
+keeps the Python error on stdout and adds a recovery step on stderr.
+Download the sheet as CSV and import the local file.
+A fetch failure without an HTTP status reports the error class and the same
+recovery step. Neither message includes the sheet link.

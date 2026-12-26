@@ -162,7 +162,9 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // Python's `http_get` stops here, before any request.
             args.accept(&["dry_run"]);
             under_lock(ctx, || ())?;
-            return command_error(ctx, "connectorerror", &blocked.message);
+            let mut refusal = command_error(ctx, "connectorerror", &blocked.message)?;
+            refusal.stderr = "The plugin policy blocks docs.google.com. To import locally, download the sheet as CSV and import the file.\n".to_owned();
+            return Some(refusal);
         }
         let transport = careerbrew_sources::transport::Transport::from_env();
         return import_locked(args.flag("dry_run"), ctx, || {
@@ -179,13 +181,10 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         parse_input_rows(&text, false)?
                     }
                 }
-                Err(error) if matches!(error.class, "URLError" | "TimeoutError") => {
-                    Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class))
-                }
-                Err(error) => {
-                    let status = error.status?;
-                    Err(format!("the sheet answered HTTP {status} ({SHARE})"))
-                }
+                Err(error) => match error.status {
+                    Some(status) => Err(format!("the sheet answered HTTP {status} ({SHARE})")),
+                    None => Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class)),
+                },
             };
             Some(rows)
         });

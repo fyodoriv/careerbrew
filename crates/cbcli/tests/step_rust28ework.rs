@@ -969,18 +969,43 @@ fn import_control(
 #[test]
 fn refused_sheet_names_the_host_and_csv_recovery() {
     strict(NOW);
-    let h = home("blocked-sheet", &[
-        ZONE, PLAIN,
-        ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\npolicy:\n  allowed_hosts: [example.invalid]\n"),
-    ]);
+    let h = home(
+        "blocked-sheet",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  allowed_hosts: [example.invalid]\n",
+            ),
+        ],
+    );
     restore(&h);
     let mut cmd = std::process::Command::new(BIN);
     base(&mut cmd, &h);
-    let got = cmd.args(["work", "project", "import", "https://docs.google.com/spreadsheets/d/synthetic/edit"]).output().unwrap();
+    let got = cmd
+        .args([
+            "work",
+            "project",
+            "import",
+            "https://docs.google.com/spreadsheets/d/synthetic/edit",
+        ])
+        .output()
+        .unwrap();
     assert_eq!(got.status.code(), Some(2));
     let out = String::from_utf8(got.stdout).unwrap();
-    assert!(out.contains("not in the plugin policy allowed_hosts"), "{out}");
+    assert!(
+        out.contains("not in the plugin policy allowed_hosts"),
+        "{out}"
+    );
     let err = String::from_utf8(got.stderr).unwrap();
-    assert!(err.contains("docs.google.com") && err.contains("download the sheet as CSV"), "{err}");
+    assert!(
+        err.contains("docs.google.com") && err.contains("download the sheet as CSV"),
+        "{err}"
+    );
     assert!(!h.data.join("work/projects.yaml").exists());
 }
