@@ -454,6 +454,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         [0, 0, 0, 0, 1],
         "writes a made-up profile level into a test home",
     ),
+    (
+        "crates/cbcli/tests/step_map_b.rs",
+        [0, 0, 0, 1, 5],
+        "writes a made-up profile and plugin lock into test homes",
+    ),
 ];
 
 /// Fixture writers: they make the inputs and read no term list.

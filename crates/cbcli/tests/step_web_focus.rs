@@ -640,6 +640,11 @@ fn check_focus_plans() {
     ] {
         assert!(today.contains(part), "{part}: {today}");
     }
+    let reasons = ["now", "today", "week", "month"]
+        .map(view)
+        .map(|horizon| horizon["items"].clone())
+        .map(|items| items.to_string())
+        .join("\n");
     for wrong in [
         "sqrt(0.1h)",
         "impact high",
@@ -647,7 +652,7 @@ fn check_focus_plans() {
         "due in -",
         "the most value per hour among",
     ] {
-        assert!(!today.contains(wrong), "{wrong}: {today}");
+        assert!(!reasons.contains(wrong), "{wrong}: {reasons}");
     }
     let tomorrow = view("tomorrow");
     let empty = tomorrow["empty"].as_str().unwrap();

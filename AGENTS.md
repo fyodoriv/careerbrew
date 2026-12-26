@@ -94,7 +94,7 @@ PRs use Linux only.
 The hosted `local-gate` includes public readiness.
 Markdown-only changes on the docs allowlist run the short checks.
 CI is Linux only: no PR or push job uses macOS (`xtask/tests/gate_parts.rs`).
-macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix with the Darwin resource tests ([`docs/ci.md`](docs/ci.md)).
+macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix ([`docs/ci.md`](docs/ci.md)).
 Keep one sentence per line in this section, so two PRs that edit different sentences do not conflict.
 
 ## Delivery
