@@ -1220,6 +1220,12 @@ fn run(
     ))
 }
 
+/// A local tool's stdout, whatever its exit status. The limit also covers a
+/// child of the tool that keeps the pipe open after the tool ends.
+pub fn tool_output(command: Command, limit: Duration) -> Option<String> {
+    Some(run(command, None, limit).ok()?.1)
+}
+
 /// Read a local tool's output under the caller's deadline.
 pub fn read_tool(command: Command, limit: Duration) -> Option<String> {
     match run(command, None, limit).ok()? {
@@ -1479,10 +1485,6 @@ fn user() -> Result<String> {
 /// A secret tool's answer, empty when it has none. A tool that cannot start
 /// (`OSError`) or does not answer in time (`TimeoutError`) is not a missing
 /// secret.
-fn tool(name: &str, args: &[&str]) -> Result<String> {
-    tool_within(name, args, SECRET_TOOL_LIMIT)
-}
-
 fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
     let mut command = Command::new(name);
     command.args(args);
@@ -1503,11 +1505,17 @@ fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
 /// `secrets.resolve`: an `env:`, `keychain:` or `op://` reference. The value
 /// reaches a request header only, never an error or a report.
 pub fn secret(reference: &str) -> Result<String> {
+    secret_within(reference, SECRET_TOOL_LIMIT)
+}
+
+/// `secret`, whose tool also ends within `left`.
+pub fn secret_within(reference: &str, left: Duration) -> Result<String> {
+    let limit = left.min(SECRET_TOOL_LIMIT);
     let kind = careerbrew_vault::secrets::backend_of(reference)?;
     check_backend(kind)?;
     let value = match kind {
         "env" => std::env::var(&reference[4..]).unwrap_or_default(),
-        "keychain" => tool(
+        "keychain" => tool_within(
             "security",
             &[
                 "find-generic-password",
@@ -1517,8 +1525,9 @@ pub fn secret(reference: &str) -> Result<String> {
                 &user()?,
                 "-w",
             ],
+            limit,
         )?,
-        _ => tool("op", &["read", reference])?,
+        _ => tool_within("op", &["read", reference], limit)?,
     };
     if value.is_empty() {
         return Err(SourceError::new(
