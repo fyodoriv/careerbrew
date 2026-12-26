@@ -639,7 +639,11 @@ fn the_policy_limits_connectors_secret_backends_and_hosts() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let said = text(&out);
+    // The line shows the first error; the run's report files hold all three.
+    let mut said = text(&out);
+    for entry in std::fs::read_dir(home.path("out/reports")).unwrap() {
+        said.push_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap());
+    }
     for want in [
         "connector slack is not allowed by plugin policy",
         "secret backend env is not allowed by plugin policy",
