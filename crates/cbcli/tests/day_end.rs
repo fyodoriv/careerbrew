@@ -463,7 +463,11 @@ fn a_refused_day_end_writes_no_data() {
     let draft = "day/pm-2026-11-05.md";
     let cases: [(&str, &str, &[u8]); 5] = [
         ("a damaged loop store", "day/loops.json", b"{"),
-        ("an edit history that is a folder", "day/pm-edits.jsonl/x", b""),
+        (
+            "an edit history that is a folder",
+            "day/pm-edits.jsonl/x",
+            b"",
+        ),
         ("a draft with CRLF line ends", draft, b"one\r\ntwo\r\n"),
         ("a draft that is not UTF-8", draft, b"\xff\xfe synthetic\n"),
         ("a draft that is a folder", "day/pm-2026-11-05.md/x", b""),
