@@ -245,13 +245,8 @@ fn a_rule_key_that_is_not_text_is_named() {
         ],
     );
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-    let log = std::env::temp_dir().join(format!("2088-number-key-{}", std::process::id()));
-    let got = observe_configured(&h, &["work", "feed", "pull"], &Side::Native, |cmd| {
-        cmd.stderr(std::fs::File::create(&log).unwrap());
-    });
-    let said = std::fs::read_to_string(&log).unwrap();
-    std::fs::remove_file(&log).unwrap();
-    assert_ne!(got.code, Some(0), "{said}");
-    assert!(said.contains("unknown key 1 in when"), "{said}");
+    let got = observe(&h, &["work", "feed", "pull"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(got.stdout.contains("unknown key 1 in when"), "{got:?}");
     assert!(!h.data.join("work/feed/events.jsonl").exists());
 }
