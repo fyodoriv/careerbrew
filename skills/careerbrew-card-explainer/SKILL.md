@@ -21,7 +21,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 - Change `prompts/card-explainer.md` only to raise the bar (process notes go in this skill). Its hash is stored on every card, so the next `explain-queue` lists every card written with the old prompt.
 - A card learners grade "again" 3 or more times comes back with "make it clearer".
 - A reader's report ("Report a problem" in the web app) comes back first, with the reader's note as the reason; human review is the last word on quality, so treat every report as a defect to fix.
-- `lint` in `src/careerbrew/tutor/public.py` holds the machine-checkable bar; add a rule there when a review finds a repeated defect.
+- `lint` in `crates/tutor/src/public.rs` holds the machine-checkable bar; add a rule there when a review finds a repeated defect.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
