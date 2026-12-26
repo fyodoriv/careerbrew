@@ -165,7 +165,7 @@ fn only_a_static_token_refusal_shows_how_to_connect() {
 }
 
 #[test]
-fn legacy_mail_scans_with_one_device_refresh_and_no_legacy_lookup() {
+fn legacy_mail_looks_up_one_device_credential_and_skips_the_legacy_one() {
     let (home, path) = refused_mail(true);
     home.write("mail.yaml", "accounts:\n- {name: work, kind: graph, token: 'keychain:careerbrew.graph', me: [self@example.com]}\n");
     home.write("work/connectors.yaml",
