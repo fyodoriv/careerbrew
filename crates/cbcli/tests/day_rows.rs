@@ -518,3 +518,41 @@ fn an_open_prep_gate_is_the_next_step_before_an_ask() {
     let plan: Value = serde_json::from_str(&std::fs::read_to_string(saved).unwrap()).unwrap();
     assert_eq!(plan["schedule"][0]["task"], "gate:demo:tool", "{plan}");
 }
+
+/// One manual turn counts a new work note, and the next turn counts none.
+#[test]
+fn a_manual_watch_turn_counts_a_new_work_note_once() {
+    let day = Day::new("day-watch-once");
+    day.run(&[
+        "work",
+        "note",
+        "shipped the synthetic export",
+        "--tags",
+        "delivery",
+    ]);
+    let first = day.run(&["day", "watch", "once"]);
+    assert!(first.starts_with("cycle: 1 new result(s), "), "{first}");
+    let status = day.run(&["day", "watch", "status"]);
+    assert!(status.contains("state: off"), "{status}");
+    assert!(status.contains("today: note=1"), "{status}");
+    let second = day.run(&["day", "watch", "once"]);
+    assert!(second.starts_with("cycle: 0 new result(s), "), "{second}");
+    let cursors = std::fs::read_to_string(day.home.data.join("day/cursors.json")).unwrap();
+    let cursors: Value = serde_json::from_str(&cursors).unwrap();
+    for source in ["evidence", "calendar"] {
+        assert!(!cursors[source].is_null(), "{source}: {cursors}");
+    }
+}
+
+/// A watcher turn saves no suggestion for an ask in the feed, so it sends no
+/// notification for it either.
+#[test]
+fn a_watch_turn_suggests_nothing_for_a_feed_ask() {
+    let day = feed("day-watch-ask", &[row("cli", "dm")]);
+    day.run(&["day", "watch", "once"]);
+    let said = day.run(&["day", "next"]);
+    assert_eq!(said, "next: Read and respond to this ask (5 min).\n");
+    let suggestions = day.home.data.join("day/suggestions.jsonl");
+    let saved = std::fs::read_to_string(suggestions).unwrap_or_default();
+    assert_eq!(saved, "");
+}

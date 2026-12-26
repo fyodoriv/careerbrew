@@ -1126,6 +1126,18 @@ mod tests {
             "{refused}"
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        // A bad quiet identity and a bad loop store refuse the same way.
+        let quiet = saved.replace("title: Billing", "quiet_generation: invalid");
+        std::fs::write(&path, &quiet).unwrap();
+        open_with(root, "billing", "first", || "b".repeat(32)).unwrap_err();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), quiet);
+        std::fs::write(&path, &saved).unwrap();
+        let loops = root.join("day/loops.json");
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(&loops, "[\"synthetic\"]").unwrap();
+        open_with(root, "billing", "first", || "b".repeat(32)).unwrap_err();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+        std::fs::remove_file(&loops).unwrap();
         // An identity of its own is saved with the session.
         open_with(root, "billing", "first", || "b".repeat(32)).unwrap();
         assert!(std::fs::read_to_string(&path)
