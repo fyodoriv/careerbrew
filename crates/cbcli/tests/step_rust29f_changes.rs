@@ -12,6 +12,7 @@ mod oracle;
 #[path = "common/refresh.rs"]
 mod refresh;
 
+use careerbrew_vault::canon::Canon;
 use common::*;
 use refresh::*;
 
@@ -540,6 +541,62 @@ const BARE_ROWS: &str = r#"{"id": "p:no-title", "at": "2026-11-30T08:00:00Z", "k
 {"id": "p:no-time", "title": "Sample", "origin": "plugin:p"}
 {"id": "p:id-only"}
 "#;
+
+/// A turn reads each saved time of the last good mail check as Python does: a
+/// time it cannot read fails the mail source and stays.
+#[test]
+fn a_work_turn_with_an_odd_mail_check_time_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-mail-time",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(&h, &[("work/tasks.yaml", TASKS)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for (step, last_good) in [
+        ("date", Canon::Str("2026-11-29".into())),
+        ("word", Canon::Str("yesterday".into())),
+        ("offset", Canon::Str("2026-11-29T09:00:00Z".into())),
+        ("number", Canon::Int(5.into())),
+    ] {
+        age_cursors(&h);
+        edit_mail_cursor(&h, last_good);
+        same_turn(&h, &format!("rust29f-work-mail-time-{step}"));
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+/// Set `last_good` of the mail cursor, sealed or not.
+fn edit_mail_cursor(h: &Home, last_good: Canon) {
+    use careerbrew_vault::canon::insert;
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let mut value = store.read_json(&path, Canon::Null, false).unwrap();
+    let Canon::Map(cursors) = &mut value else {
+        panic!("missing cursors")
+    };
+    let mail = cursors
+        .iter_mut()
+        .find(|(name, _)| *name == Canon::Str("mail".into()));
+    let Some((_, Canon::Map(fields))) = mail else {
+        panic!("no mail cursor")
+    };
+    insert(fields, Canon::Str("last_good".into()), last_good);
+    store.write_json(&path, &value).unwrap();
+}
 
 /// A `/work` step as a mapping, the two `jobs_*` lists and an unanswered
 /// telemetry question leave a turn writing what Python writes.

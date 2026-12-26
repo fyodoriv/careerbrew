@@ -449,16 +449,6 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a mail check time that is no time",
-            vec![
-                ("work/tasks.yaml", open.clone()),
-                (
-                    "day/cursors.json",
-                    r#"{"mail": {"last_good": "yesterday"}}"#.to_owned(),
-                ),
-            ],
-        ),
-        (
             "a saved plan with no schedule",
             vec![
                 ("day/plan-2026-12-03.json", r#"{"items": []}"#.to_owned()),

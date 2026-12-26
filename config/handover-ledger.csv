@@ -937,3 +937,4 @@ work.collect,A Slack or PagerDuty connector next to a feed rules file (work/feed
 day.log,"The home holds live feed records (work/live/state.json), which a feed cycle writes; Python writes the log.",crates/cbcli/src/steps/rust28c.rs::home,normal,port,#2088
 work.collect,A Slack or PagerDuty connector and a feed store that holds a row marked by the owner.,crates/cbcli/src/steps/rust28b2_collect.rs::collect,normal,port,#2088
 start;day.watch,"A start or a watcher turn in a home that holds records of daily work (sessions, team, growth days, machine or day work files), which the day log reads natively.",crates/cbcli/src/steps/rust28c_daylog.rs::save_for_watch,normal,port,#2456
+day.watch;POST /api/watch/on,A watcher turn with a saved time of the last good mail check in another shape,crates/cbcli/src/steps/rust29f_refresh.rs::mail_time_error,state,done,#2083

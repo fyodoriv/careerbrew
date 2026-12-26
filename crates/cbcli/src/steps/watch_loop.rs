@@ -384,15 +384,8 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
     let cursors = store
         .read_json(&root.join("day/cursors.json"), Canon::Null, false)
         .ok()?;
-    let checked_read = match field(&cursors, "mail").and_then(|mail| field(mail, "last_good")) {
-        None | Some(Canon::Null) => true,
-        Some(Canon::Str(at)) => {
-            at.is_empty()
-                || (at.len() == 19
-                    && chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%S").is_ok())
-        }
-        Some(_) => false,
-    };
+    let checked_read =
+        refresh::mail_last_good(&cursors).is_none_or(|at| refresh::mail_time_error(at).is_some());
 
     // Python walks the long-term goals; an empty `long_term:` stops it too.
     let goals = store

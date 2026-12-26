@@ -274,6 +274,32 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
 }
 
 /// Python's truth value of a JSON value.
+/// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
+/// the `at` of a check that did not fail.
+pub(super) fn mail_last_good(cursors: &Canon) -> Option<&Canon> {
+    let entry = crate::steps::rust14::get(cursors, "mail")?;
+    let field = |name| crate::steps::rust14::get(entry, name);
+    field("last_good")
+        .filter(|at| truthy(at))
+        .or_else(|| field("at").filter(|at| truthy(at) && field("ok").is_none_or(truthy)))
+}
+
+/// What `_mail_days` does with that time: `Some(None)` reads it, `Some(class)`
+/// raises. None for text only Python can judge.
+pub(super) fn mail_time_error(at: &Canon) -> Option<Option<&'static str>> {
+    let Canon::Str(text) = at else {
+        return Some(Some("TypeError"));
+    };
+    match careerbrew_vault::clock::parse(text) {
+        Ok((_, None)) => Some(None),
+        // Python takes no time with an offset from a time without one.
+        Ok(_) => Some(Some("TypeError")),
+        // The parser refuses some fractions and NULs that Python takes.
+        Err(_) if text.contains(['.', ',', '\0']) => None,
+        Err(_) => Some(Some("ValueError")),
+    }
+}
+
 fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
@@ -1217,6 +1243,17 @@ impl Refresh {
                 }
                 _ => {}
             }
+            // A last good time Python cannot read fails the mail source, and
+            // stays for the next check.
+            let mut kept = None;
+            if *name == "mail" {
+                if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+                    if let Some(class) = mail_time_error(at).ok_or("refresh")? {
+                        failed = Some(class.to_owned());
+                        kept = Some(at.clone());
+                    }
+                }
+            }
             if failed.is_none() {
                 touch(&results_lock).ok_or("refresh")?;
             }
@@ -1238,8 +1275,8 @@ impl Refresh {
                 cursor.push((key("error"), Canon::Str(class)));
             }
             if let Some(started) = mail_started {
-                let last_good = started.format("%Y-%m-%dT%H:%M:%S").to_string();
-                cursor.push((key("last_good"), Canon::Str(last_good)));
+                let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
+                cursor.push((key("last_good"), kept.unwrap_or(now)));
             }
             super::set_pair(&mut cursors, name, Canon::Map(cursor));
             store
