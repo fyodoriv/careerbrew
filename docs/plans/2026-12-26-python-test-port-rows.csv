@@ -1,4 +1,5 @@
 file,status,port_rows,other_blockers,confidence
+tests/unit/test_checkup.py,partly,,Only the wrapper forwarding checks remain. They retire with the wrapper in #1986,high
 tests/unit/test_daylog.py,partly,691 693 701 702 171 172 178 179 339 705 784 700 875 907,refuse rows: day.log day.inbox day.plan connect config.set; proof gap; py web routes,medium
 tests/unit/test_issue_259.py,partly,895 899 790,refuse rows: day.check day.update day.run plugin.add; bad plugin-manifest verify/timeout handover,medium
 tests/unit/test_issue_268.py,partly,903 700 875 907,refuse rows: day.inbox day.handoff work.promise; proof gap; py web promises view,low
