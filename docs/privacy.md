@@ -369,3 +369,10 @@ If the policy cannot load, check `plugins.lock.json` and the installed
 - **Success**: 0 requests and 0 tracebacks across both damaged files and three role inputs. Each damaged file gets a repair command.
 - **Pivot**: Stop on 1 request, 1 traceback or 1 disclosure of file contents.
 - **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).
+
+### Native note saves through links (#2458)
+
+An atomic save replaces the last path entry. In a sealed data folder, Rust
+encrypts a note at that location even if the old entry links to a missing
+file outside the folder. The outside file stays untouched. This applies to
+single and paired saves. Appends that follow links still use the target policy.

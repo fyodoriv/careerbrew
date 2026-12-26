@@ -153,7 +153,23 @@ impl<'a> Store<'a> {
     pub fn sealable(&self, path: &Path) -> bool {
         // The root and the path go through one function. A path that does not
         // resolve (a loop of links) is sealed: never plain text (#2431).
-        let (Some(root), Some(found)) = (on_disk(&self.root), on_disk(path)) else {
+        self.sealable_location(on_disk(path))
+    }
+
+    /// A rename replaces the last entry, even if it is a dangling link.
+    /// Resolve parent links only. Appends still follow the original path.
+    fn seal_replacement(&self, path: &Path) -> bool {
+        self.encryption_enabled()
+            && self.sealable_location(
+                path.parent()
+                    .and_then(on_disk)
+                    .zip(path.file_name())
+                    .map(|(dir, name)| dir.join(name)),
+            )
+    }
+
+    fn sealable_location(&self, location: Option<PathBuf>) -> bool {
+        let (Some(root), Some(found)) = (on_disk(&self.root), location) else {
             return true;
         };
         let Ok(relative) = found.strip_prefix(&root) else {
@@ -265,7 +281,7 @@ impl<'a> Store<'a> {
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
-        let seal = self.encryption_enabled() && self.sealable(path);
+        let seal = self.seal_replacement(path);
         let key = if seal { Some(self.key(true)?) } else { None };
         if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
             atomic::write_private_text(path, key.as_deref(), seal, text)?;
@@ -303,7 +319,7 @@ impl<'a> Store<'a> {
         second: (&Path, &str),
     ) -> Result<(), StoreError> {
         let encode = |path: &Path, text: &str| {
-            let seal = self.encryption_enabled() && self.sealable(path);
+            let seal = self.seal_replacement(path);
             let key = if seal { Some(self.key(true)?) } else { None };
             atomic::encode(key.as_deref(), seal, text)
         };
@@ -831,7 +847,9 @@ mod tests {
         for paired in [false, true] {
             std::os::unix::fs::symlink(&outside, &note).unwrap();
             if paired {
-                store.write_text_pair((&root.join("other.md"), "other"), (&note, "sample")).unwrap();
+                store
+                    .write_text_pair((&root.join("other.md"), "other"), (&note, "sample"))
+                    .unwrap();
             } else {
                 store.write_text(&note, "sample").unwrap();
             }
