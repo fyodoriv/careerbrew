@@ -2759,7 +2759,11 @@ fn review_asks_protect_sensitive_terms_with_an_installed_business_grant() {
         "ana-dev\nretry This PR needs\n",
     )
     .unwrap();
-    for side in [Side::Native, Side::Console] {
+    // A replay has no console script. The recording still holds it to the same rule.
+    let sides = [Side::Native, Side::Console]
+        .into_iter()
+        .filter(|side| matches!(side, Side::Native) || oracle::recording());
+    for side in sides {
         let out = observe(&home, &args, &side);
         assert_eq!(out.code, clean.code, "{out:?}");
         let without_terms = |files: &[String]| {
