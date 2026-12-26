@@ -189,7 +189,7 @@ impl Transport {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
                 let (code, reason, body) = request(
-                    url, headers, None, *deadline, allowed, None, false, true, true, false,
+                    url, headers, None, *deadline, allowed, None, false, true, page_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
