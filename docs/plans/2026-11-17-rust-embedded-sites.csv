@@ -85,8 +85,6 @@ embedded,tests/e2e/us-102-work-day-start.sh,"sh -c ""$helper"" | jq -e '. == {""
 embedded,tests/e2e/us-103-work-day-watch.sh,"- {step: /repo-watch, scope: repo, cycle: ""sh -c 'echo synthetic-cycle-output; echo x >> $SCRATCH/ran'"", watch: [""file:$SCRATCH/input.txt""]}",rust-27
 embedded,tests/e2e/us-103-work-day-watch.sh,"perl -MFcntl=:flock -e 'open(my $f, "">>"", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $h, "">"", $ARGV[1]) or die; close $h; sleep 20' \",rust-27
 embedded,tests/e2e/us-104-question-records.sh,"expect ""$(cb day question add /careerbrew 'x?' --recheck ""sh -c 'open"" 2>&1 || true)"" ""unclosed quote"" ""error case: a recheck a shell could not split""",rust-27
-embedded,web/e2e/pm-slack-fixture.ts,"const child = spawn(join(repo, "".venv/bin/python""), [""-I"", ""-B"", ""-c"", seed], {",rust-27
-embedded,web/e2e/signin.spec.ts,"const serverPid = () => Number(execFileSync(join(ROOT, "".venv/bin/python""), [""-c"", ""from careerbrew import server, store; print(store.read_json(server.web_state_path(), {})['pid'])""], { env: ENV, encoding: ""utf8"" }).trim());",rust-27
 git-hook,hooks/lefthook/pre-push/privacy.sh,hooks/lefthook/pre-push/privacy.sh,rust-27
 git-hook,hooks/pre-commit,hooks/pre-commit,rust-27
 git-hook,hooks/pre-push,hooks/pre-push,rust-27
