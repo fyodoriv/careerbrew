@@ -42,3 +42,5 @@ us-93-prep-readiness	day plan	no single row named (4 possible causes)
 us-95-standup-proofs	work standup	A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.
 us-96-work-day-stages	day run	no single row named (5 possible causes)
 us-97-live-feed	work live	The input path names another user's home directory, so pass an absolute path you can read.
+us-116-job-search-measure	jobs search	native gives no sentence
+us-61-work-feed	work feed	native gives no sentence
