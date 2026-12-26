@@ -672,7 +672,7 @@ career.gain.judge,"The model routes or the plugin policy cannot be read, so chec
 career.gain.judge,"The task list cannot be saved, so fix work/tasks.yaml with careerbrew data edit work/tasks.yaml and judge the gain again.",crates/cbcli/src/steps/rust28g_gains.rs::judge,rare,refuse,
 indie.dashboard,"The red pull request is read first, a bet has a GitHub origin, and a proxy applies to api.github.com",crates/web/src/work_rest/indie/local.rs::red_pull_request,state,done,#2035
 indie.dashboard,"The proxy settings cannot be used, so set HTTPS_PROXY to an http proxy address or unset them and retry.",crates/cbcli/src/steps/rust28g.rs::dashboard,state,refuse,
-work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
+work.standup,"A --rows input is invalid, so give every row a title and fix the key or group that the message names.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,done,#2088
 work.standup,"A --talk, --extra or --proof input is refused, so give each extra action a title, a kind and a time inside the standup window, and name a known row.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"The --rows input cannot be used, so pass a list of at most 300 rows, each with a title and valid keys and groups.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
 work.standup,"No standup rows are saved yet, so pass your rows with --rows before the other inputs.",crates/cbcli/src/steps/rust18.rs::standup_report,rare,refuse,
