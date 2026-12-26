@@ -107,7 +107,7 @@ fn at_least_one(number: &str) -> String {
 /// sign. None where Python raises ValueError: bad syntax, or more than 4300
 /// digits.
 fn py_int_digits(text: &str) -> Option<String> {
-    let t = text.trim_matches(|c| matches!(c, '\t'..='\r' | '\x1c'..=' '));
+    let t = text.trim_matches(|c| matches!(c, '\t'..='\r' | ' '));
     let (sign, digits) = match t.as_bytes().first() {
         Some(b'-') => ("-", &t[1..]),
         Some(b'+') => ("", &t[1..]),
@@ -302,6 +302,10 @@ mod tests {
         assert_eq!(py_int("abc"), None);
         assert_eq!(py_int(""), None);
         assert_eq!(py_int("_1"), None);
+        // `str.strip` drops \x1c to \x1f, but `int` refuses them.
+        assert_eq!(py_int_digits("\x0b3 ").as_deref(), Some("3"));
+        assert_eq!(py_int_digits("\x1c3"), None);
+        assert_eq!(py_int_digits("3\x1f"), None);
     }
 
     #[test]
