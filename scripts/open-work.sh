@@ -15,37 +15,39 @@ LANDED_PCT="${OPEN_WORK_LANDED_PCT:-90}"
 limit="${OPEN_WORK_SECONDS:-60}"
 [[ "$limit" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || limit=60
 umask 077
-state="$(git rev-parse --absolute-git-dir)/open-work" || exit 1
-mkdir -p "$state" || exit 1
-work="$(mktemp -d "$state/run.XXXXXX")" || exit 1
+work="$(mktemp -d)" || exit 1
+state="$work/state"
 result="$state/$mode"
-SECONDS=0
 
 # One writer per worktree, including linked checkouts. Only the owner removes its lock.
 cleanup() {
-  if [ "$(readlink "$state/lock")" = "$$" ]; then rm -f "$state/lock"; fi
+  if [ "$(readlink "$state/lock" 2>/dev/null)" = "$$" ]; then
+    rm -f "$state/cache.$$" "$state/lock"
+  fi
   rm -rf "$work"
 }
 trap cleanup EXIT
-while ! ln -s "$$" "$state/lock" 2>/dev/null; do
-  if [ "$SECONDS" -ge "$limit" ]; then
-    echo "(open-work: another scan is still running)"
-    exit 0
-  fi
-  owner="$(readlink "$state/lock")" || continue
-  if ! kill -0 "$owner" 2>/dev/null && mkdir "$state/recover" 2>/dev/null; then
-    [ "$(readlink "$state/lock")" != "$owner" ] || rm -f "$state/lock"
-    rmdir "$state/recover"
-  fi
-  sleep 0.2
-done
+lock_checkout() {
+  local gitdir
+  gitdir="$(git rev-parse --absolute-git-dir)" || return 1
+  mkdir -p "$gitdir/open-work" || return 1
+  ln -s "$gitdir/open-work" "$state" || return 1
+  while ! ln -s "$$" "$state/lock" 2>/dev/null; do
+    owner="$(readlink "$state/lock")" || continue
+    if ! kill -0 "$owner" 2>/dev/null && mkdir "$state/recover" 2>/dev/null; then
+      [ "$(readlink "$state/lock")" != "$owner" ] || rm -f "$state/lock"
+      rmdir "$state/recover"
+    fi
+    sleep 0.2
+  done
+}
 
 # Keep status live. A changed branch or archive tag invalidates the cached branch report.
 list_refs() {
   git for-each-ref --format='%(refname) %(objectname) %(committerdate:unix)' \
     refs/heads/ refs/remotes/origin/ refs/tags/archive/ >"$work/refs"
 }
-key() { { printf '%s\n' "$base" "$LANDED_PCT"; cat "$work/refs"; } | git hash-object --stdin; }
+key() { { printf '%s\n' "$base" "$LANDED_PCT" "$viewer"; cat "$work/refs"; } | git hash-object --stdin; }
 item() { echo "- $1"; }
 
 in_base() {
@@ -96,34 +98,47 @@ retired() {
   echo "(retired: branch $2 matches tag archive/$2; a new commit lists it again)"
 }
 scan() {
-  local now cutoff complete=1
+  local now cutoff viewer complete=1
   now="$(date +%s)"
   cutoff=$((now - 14*86400))
   [ "$mode" = all ] && cutoff=0
   list_refs || return 1
-  if [ -f "$result" ]; then
+  if ! viewer="$(gh api user --jq .login 2>/dev/null)" || [ -z "$viewer" ]; then
+    complete=0
+    viewer=""
+    item "open-work incomplete: could not identify GitHub account" >>"$work/open"
+  fi
+  if [ "$complete" = 1 ] && [ -f "$result" ]; then
     read -r stamp digest < "$result"
     if (( now >= stamp && now - stamp < 600 )) && [ "$digest" = "$(key)" ]; then
       tail -n +2 "$result" >"$work/report"
       return
     fi
   fi
-  if git fetch -q origin 2>/dev/null; then list_refs || return 1; fi
-  merged_into="origin/$base"
-  git rev-parse -q --verify "$merged_into" >/dev/null || merged_into="$base"
-  if ! gh pr list --state all --limit 5000 --json state,headRefOid,headRefName,number,isDraft,title,baseRefName \
-    --jq '.[] | [.state,.headRefOid,.headRefName,.number,.isDraft,.title,.baseRefName] | @tsv' >"$work/prs" 2>/dev/null; then
+  if git remote get-url origin >/dev/null 2>&1; then
+    if git fetch -q origin 2>/dev/null; then
+      list_refs || return 1
+    else
+      complete=0
+      item "open-work incomplete: could not fetch origin" >>"$work/open"
+    fi
+  fi
+  merged_into="refs/remotes/origin/$base"
+  git rev-parse -q --verify "$merged_into" >/dev/null || merged_into="refs/heads/$base"
+  if ! gh pr list --state all --limit 5000 --json state,headRefOid,headRefName,number,isDraft,title,baseRefName,author \
+    --jq '.[] | [.state,.headRefOid,.headRefName,.number,.isDraft,.title,.baseRefName,.author.login] | @tsv' >"$work/prs" 2>/dev/null; then
     complete=0
     : >"$work/prs"
-    item "open-work incomplete: could not list pull requests" >"$work/open"
+    item "open-work incomplete: could not list pull requests" >>"$work/open"
   fi
 
   # Match the exact tip, never a reused branch name. Read even an empty PR file correctly.
-  awk -v cutoff="$cutoff" -v base="$base" -v open="$work/open" '
+  awk -v viewer="$viewer" -v cutoff="$cutoff" -v base="$base" -v open="$work/open" '
     FILENAME == ARGV[1] {
       split($0, p, "\t")
       if (p[1] == "OPEN") {
         active[p[2]]=1
+        if (viewer=="" || p[8]!=viewer) next
         printf "- PR #%s (%s%s): %s\n", p[4], p[3], (p[5]=="true" ? ", draft" : ""), p[6] >> open
       } else if (p[1]=="MERGED" && p[7]==base) done[p[2]]=1
       else if (p[1]=="CLOSED") closed[p[2],p[3]]=p[4]
@@ -158,8 +173,8 @@ scan() {
   fi
   cat "$work/open" >>"$work/report"
   [ "$complete" = 1 ] || return 0
-  { echo "$now $(key)"; cat "$work/report"; } >"$work/cache"
-  mv "$work/cache" "$result"
+  { echo "$now $(key)"; cat "$work/report"; } >"$state/cache.$$"
+  mv "$state/cache.$$" "$result"
 }
 
 branches() {
@@ -167,13 +182,13 @@ branches() {
   while read -r kind name; do
     index=$((index+1))
     echo "$index" >"$work/current"
-    branch="$name"
+    branch="refs/heads/$name"
     against="$merged_into"
     case "$kind" in
       remote)
         case "$listed" in *" $name "*) continue ;; esac
-        branch="origin/$name" ;;
-      unpushed) against="origin/$name" ;;
+        branch="refs/remotes/origin/$name" ;;
+      unpushed) against="refs/remotes/origin/$name" ;;
     esac
     ahead="$(git rev-list --count "$against..$branch" 2>/dev/null)" || continue
     [ "$ahead" != 0 ] || continue
@@ -203,6 +218,7 @@ branches() {
 set -m
 (
   set +m
+  lock_checkout || exit 1
   status="$(git status --porcelain 2>/dev/null)"
   if [ -n "$status" ]; then
     item "uncommitted changes on $(git branch --show-current): $(wc -l <<<"$status" | tr -d ' ') file(s)" >"$work/status"
@@ -210,7 +226,7 @@ set -m
   scan
 ) &
 worker=$!
-( set +m; sleep "$((limit-SECONDS))"; kill -KILL -- "-$worker" 2>/dev/null ) &
+( set +m; sleep "$limit"; kill -KILL -- "-$worker" 2>/dev/null ) &
 timer=$!
 set +m
 trap 'kill -KILL -- "-$worker" "-$timer" 2>/dev/null; exit 1' HUP INT TERM

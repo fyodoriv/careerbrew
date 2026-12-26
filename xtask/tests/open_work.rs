@@ -42,12 +42,19 @@ fn repo() -> tempfile::TempDir {
         r#"#!/bin/sh
 case "$*" in
   "auth status") exit 0 ;;
+  "api user --jq .login") echo "${VIEWER:-fixture}" ;;
   *"state all"*)
     echo call >>.git/queries
+    if [ "$SLOW_GH" = 1 ]; then
+      echo $$ >.git/helper-pid
+      sleep 15 &
+      echo $! >.git/child-pid
+      wait
+    fi
     test "$FAIL_GH" = 1 && exit 1
     if [ -f .git/prs ]; then cat .git/prs; exit; fi
     test "$DRAFT" = 1 || exit 0
-    printf 'OPEN\told-tip\ttopic\t17\ttrue\tSynthetic change\n' ;;
+    printf 'OPEN\told-tip\ttopic\t17\ttrue\tSynthetic change\tmain\tfixture\n' ;;
   *"state open"*) test "$DRAFT" = 1 || exit 0
     printf '17\tSynthetic change\ttopic\ttrue\n' ;;
 esac
@@ -197,6 +204,34 @@ fn failed_lookup_is_incomplete_and_retried() {
 }
 
 #[test]
+fn failed_fetch_is_incomplete_and_retried() {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["remote", "add", "origin", "./missing-repository"]);
+    let report = output(&mut scan(root));
+    assert!(
+        report.contains("open-work incomplete: could not fetch origin") && !report.contains("none"),
+        "{report}"
+    );
+    git(root, &["remote", "remove", "origin"]);
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+}
+
+#[test]
+fn tag_on_main_does_not_hide_unpushed_topic() {
+    let dir = repo();
+    let root = dir.path();
+    fetched(root, "topic", "main");
+    commit_file(root, "pending", "new");
+    git(root, &["tag", "topic", "main"]);
+    let report = output(scan(root).arg("--all"));
+    assert!(
+        report.contains("branch topic: 1 unpushed commit(s)"),
+        "{report}"
+    );
+}
+
+#[test]
 fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
     use std::{io::Write, process::Stdio, time::Instant};
     let dir = history();
@@ -241,8 +276,9 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
         root.join(".git/prs"),
         format!(
             "CLOSED\t{closed}\tdone-0\t1\tfalse\tClosed\tmain\n\
-         MERGED\t{merged}\trecent\t2\tfalse\tMerged\tmain\n\
-         OPEN\tother-tip\treview\t3\ttrue\tReview\tmain\n\
+         MERGED\t{merged}\trecent\t2\tfalse\tMerged\tmain\tpeer\n\
+         OPEN\tother-tip\treview\t3\ttrue\tReview\tmain\tfixture\n\
+         OPEN\tpeer-tip\tpeer-work\t5\tfalse\tPeer\tmain\tpeer\n\
          MERGED\t{other}\tother\t4\tfalse\tOther\tstaging\n"
         ),
     )
@@ -280,6 +316,7 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
         assert!(report.contains(&format!("branch {name}:")), "{report}");
     }
     assert!(!report.contains("branch old:") && !report.contains("branch done-1:"));
+    assert!(!report.contains("PR #5"));
     assert_eq!(output(&mut scan(root)), report);
     assert_eq!(
         fs::read_to_string(root.join(".git/queries")).unwrap(),
@@ -297,6 +334,8 @@ fn bulk_filter_keeps_new_work_on_a_reused_name_and_shares_one_scan() {
     );
     git(root, &["tag", "archive/recent"]);
     assert!(output(&mut scan(root)).contains("retired: branch recent"));
+    let peer = output(scan(root).env("VIEWER", "peer"));
+    assert!(peer.contains("PR #5") && !peer.contains("PR #3"), "{peer}");
 }
 
 #[test]
@@ -310,12 +349,22 @@ fn stalled_git_preserves_finished_branches_and_counts_the_rest() {
     // Remove the unused topic from the synthetic history.
     git(root, &["branch", "-d", "topic"]);
     let shim = root.join("scripts/git");
-    fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..second) echo $$ >.git/stalled-pid; exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
+    fs::write(&shim, "#!/bin/sh\ncase \"$*\" in 'rev-list '*..refs/heads/second) echo $$ >.git/stalled-pid; exec sleep 15 ;; esac\nexec /usr/bin/git \"$@\"\n").unwrap();
     fs::set_permissions(shim, fs::Permissions::from_mode(0o755)).unwrap();
     let start = std::time::Instant::now();
     let report = output(scan(root).arg("--all").env("OPEN_WORK_SECONDS", "2"));
     assert!(start.elapsed().as_secs() < 10);
-    let pid = fs::read_to_string(root.join(".git/stalled-pid")).unwrap();
+    assert_stopped(root, "stalled-pid");
+    assert!(
+        report.contains("branch first:") && report.contains("2 branches not read"),
+        "{report}"
+    );
+    fs::remove_file(shim).unwrap();
+    assert!(output(scan(root).arg("--all")).contains("branch third:"));
+}
+
+fn assert_stopped(root: &Path, file: &str) {
+    let pid = fs::read_to_string(root.join(".git").join(file)).unwrap();
     let state = Command::new("ps")
         .args(["-o", "stat=", "-p", pid.trim()])
         .output()
@@ -324,12 +373,40 @@ fn stalled_git_preserves_finished_branches_and_counts_the_rest() {
         state.stderr.is_empty() && (state.stdout.is_empty() || state.stdout.starts_with(b"Z")),
         "{state:?}"
     );
-    assert!(
-        report.contains("branch first:") && report.contains("2 branches not read"),
-        "{report}"
+}
+
+#[test]
+fn deadline_stops_initial_git_and_slow_gh_with_its_child() {
+    let dir = repo();
+    let root = dir.path();
+    let shim = root.join("scripts/git");
+    fs::write(
+        &shim,
+        "#!/bin/sh\necho $$ >.git/initial-pid\nexec sleep 15\n",
+    )
+    .unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+    for slow in ["git", "gh"] {
+        let start = std::time::Instant::now();
+        let report = output(scan(root).env("OPEN_WORK_SECONDS", "2").env("SLOW_GH", "1"));
+        assert!(start.elapsed().as_secs() < 10);
+        assert!(
+            report.contains("open-work incomplete") && !report.contains("none"),
+            "{report}"
+        );
+        if slow == "git" {
+            assert_stopped(root, "initial-pid");
+            fs::remove_file(&shim).unwrap();
+        } else {
+            assert_stopped(root, "helper-pid");
+            assert_stopped(root, "child-pid");
+        }
+    }
+    assert!(output(scan(root).env("DRAFT", "1")).contains("PR #17"));
+    assert_eq!(
+        fs::read_to_string(root.join(".git/queries")).unwrap(),
+        "call\ncall\n"
     );
-    fs::remove_file(shim).unwrap();
-    assert!(output(scan(root).arg("--all")).contains("branch third:"));
 }
 
 #[test]
