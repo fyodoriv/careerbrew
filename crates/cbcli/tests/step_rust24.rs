@@ -3848,11 +3848,10 @@ fn corporate_guard_never_trusts_a_duplicate_role() {
     ] {
         let h = machine_telemetry_home(machine);
         let args = ["telemetry", "on"];
+        same_env(&h, &args, TRACK_NO_KEY, true, "duplicate role");
         let got = observe_env(&h, &args, &Side::Native, TRACK_NO_KEY);
-        assert_unreadable(&got);
-        let console = observe_env(&h, &args, &Side::Console, TRACK_NO_KEY);
-        assert_eq!(console.code, Some(2));
-        assert!(console.stdout.contains("check machine.yaml"));
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("no known role"), "{got:?}");
     }
 }
 
