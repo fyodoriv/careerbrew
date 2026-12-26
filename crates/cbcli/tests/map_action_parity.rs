@@ -28,7 +28,9 @@ fn name(row: &Value) -> &str {
 
 /// A home with a stored web token, so an owner action has its proof.
 fn owner(files: &[(&str, &str)]) -> Home {
-    let token = json!({"token": "synthetic-token-0000000000", "created": NOW}).to_string();
+    // The owner proof reads the real clock too, so the token must not expire.
+    let created = "2099-01-01T00:00:00+00:00";
+    let token = json!({"token": "synthetic-token-0000000000", "created": created}).to_string();
     let mut all = vec![("day/web-token.json", token.as_str())];
     all.extend_from_slice(files);
     let home = Home::new(&all);
