@@ -776,15 +776,6 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
             .count()
     };
     assert_eq!(shutdowns(), 1);
-    let clock = run("17:45", &["day", "loop", "pass", "--json"]);
-    assert!(
-        clock.status.code().is_some_and(|code| code <= 1),
-        "{clock:?}"
-    );
-    let clock: Value = serde_json::from_slice(&clock.stdout).unwrap();
-    assert_eq!(clock["phase"], "ended", "{clock}");
-    assert_eq!(home.day_file()["end"], first["end"]);
-    assert_eq!(shutdowns(), 1);
     let said = home.ok("17:50", &["day", "end"]);
     assert!(
         said.contains(&format!("already ended at {DAY}T17:40+00:00 (by owner)")),
@@ -795,7 +786,16 @@ fn a_second_day_end_changes_nothing_and_returns_the_first() {
     assert_eq!(data["already"], true, "{data}");
     assert_eq!(data["at"], format!("{DAY}T17:40+00:00"), "{data}");
     assert_eq!(data["by"], "owner", "{data}");
+    // An explicit pass re-arms the loop, then its clock sees the owner end.
+    let clock = run("17:57", &["day", "loop", "pass", "--json"]);
+    assert!(
+        clock.status.code().is_some_and(|code| code <= 1),
+        "{clock:?}"
+    );
+    let clock: Value = serde_json::from_slice(&clock.stdout).unwrap();
+    assert_eq!(clock["phase"], "ended", "{clock}");
     assert_eq!(home.day_file()["end"], first["end"]);
+    assert_eq!(shutdowns(), 1);
 }
 
 #[test]
