@@ -4500,7 +4500,9 @@ the notes of each project tree go, as Python does.
 A proposed task with a saved ID of any form is listed; a view without a
 business grant shows an ID only when it is `t` and digits (#2088).
 
-It still hands over with feed rules, connectors or signal resets. The
+It applies saved signal resets (#2088). A resets file or value that Rust
+cannot read as Python does hands over before any request.
+It still hands over with feed rules or connectors. The
 `day.inbox` rows of `config/handover-ledger.csv` name the other cases.
 
 It also hands over, before any write, each saved shape Python stops on (#1835):

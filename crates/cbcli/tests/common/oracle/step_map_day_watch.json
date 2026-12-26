@@ -1,0 +1,422 @@
+{
+  "cases": {
+    "a_plugin_reads_the_weight_of_its_next_suggestions#0": {
+      "args": [
+        "day",
+        "suggestions"
+      ],
+      "label": "day suggestions",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 626 4baf2a5c954e4d65",
+          "day/suggestions.jsonl 158 90dcce08a835dc4a",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "plugin-3d7d577c      demo           open       r9\n1 plugin suggestion(s)\ndemo: next suggestions rank with weight 0.667 (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
+      },
+      "served": true,
+      "start": "6b80900746f2e6a2f29b0eadd91be2a8ba64aeca1da7b4f469dd450b52c92da8"
+    },
+    "a_reset_signal_asks_again#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1216 09187224052ed356",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 151 b51ea78ab7ae8005"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "0eeec9946708a9431e77ee711d4bc780409ac0805cb86c0c4f462814885492f0"
+    },
+    "a_reset_signal_asks_again#1": {
+      "args": [
+        "signals",
+        "reset",
+        "memory",
+        "project:billing"
+      ],
+      "label": "signals reset memory project:billing",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 3;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1216 09187224052ed356",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/signal-resets.json 79 c26ce4a4f42685f2",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 151 b51ea78ab7ae8005"
+        ],
+        "stdout": "memory project:billing: 3 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
+      },
+      "served": true,
+      "start": "5498e2fb799a6b5cbd071e2f0a6043cd2756d8a9262e4f2d4609910b9ddbdaec"
+    },
+    "a_reset_signal_asks_again#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1510 fd59abdc367606d5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/signal-resets.json 79 c26ce4a4f42685f2",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 151 b51ea78ab7ae8005"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-13152431      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "5cbea48818ac04bc4dc58e4e97dd48e21deea288742f5dd032827f6ed9117ffd"
+    },
+    "each_decision_keeps_its_time#0": {
+      "args": [
+        "day",
+        "accept",
+        "plugin-b49eb357"
+      ],
+      "label": "day accept plugin-b49eb357",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 809 4aa9cdb91b39b1af",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "plugin-b49eb357 accepted\n"
+      },
+      "served": true,
+      "start": "1dc97ab93b7ce7e94f4ae5075433c04e7d1961ced1e89ab0c4bb8ff5dc27b63d"
+    },
+    "each_decision_keeps_its_time#1": {
+      "args": [
+        "day",
+        "dismiss",
+        "plugin-73eced0d"
+      ],
+      "label": "day dismiss plugin-73eced0d",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 863 2b05f7018fd4f052",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "plugin-73eced0d dismissed\n"
+      },
+      "served": true,
+      "start": "7ca9fa7f14992ce84f13a47c97f525855d0b3fccb5233f281b1c3469bc707ce9"
+    },
+    "each_decision_keeps_its_time#2": {
+      "args": [
+        "day",
+        "answer",
+        "note-eeee0000",
+        "a synthetic answer"
+      ],
+      "label": "day answer note-eeee0000 a synthetic answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 916 e874ab4a0279a167",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "note-eeee0000 answered\n"
+      },
+      "served": true,
+      "start": "9812bac4f3f4caa8b4872e8eebcfb4e2be546f00ce32c5da69daf709c762f94a"
+    },
+    "signals_without_decisions_change_nothing#0": {
+      "args": [
+        "signals"
+      ],
+      "label": "signals",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "no decisions yet: accept, dismiss, or answer items in the inbox (careerbrew day inbox, or Today in the web app)\n"
+      },
+      "served": true,
+      "start": "086cf64a00dd5b52f1ea6e58768dc0bcd685aee2f6681c2a790e6b9ad5600de6"
+    },
+    "signals_without_decisions_change_nothing#1": {
+      "args": [
+        "signals",
+        "reset"
+      ],
+      "label": "signals reset",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"signals\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "reset needs a kind and a source, as `careerbrew signals` names them: careerbrew signals reset plugin plugin:acme\n"
+      },
+      "served": true,
+      "start": "2f2a7c39fb5bf86e1f765d4af50e9429dc03129463c0855ece13af4b9d5fc421"
+    },
+    "signals_without_decisions_change_nothing#2": {
+      "args": [
+        "signals",
+        "reset",
+        "nope",
+        "x"
+      ],
+      "label": "signals reset nope x",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"signals\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "error: no signal for nope from x (see: careerbrew signals)\n"
+      },
+      "served": true,
+      "start": "41957ba28bdf23a94b3deaa347d1b8fb8844d2f13d4aa748e2ce6fde3df0746e"
+    },
+    "skipped_questions_of_one_tool_keep_the_other_tool#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-10-21.jsonl 104 4196dd39b70612b4",
+          "day/inbox.json 1549 83d33c2ee6deb41d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion impact-d7b16258      impact  (answer)\n"
+      },
+      "served": true,
+      "start": "fcb59ecc7859dd6d0b114fecbff2b85043bd6ddc70dad3280cd5de4237c6f1f0"
+    },
+    "skipped_questions_stop_for_that_project_only#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1508 1dec7c841c2b7a45",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 291 1f29a5feb5ba841f"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-5a79ef98      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "913189049501c25288bee591d0485781f2664157bf1e9a9a44024dad5674099e"
+    },
+    "skipped_questions_stop_for_that_project_only#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 2010 88d8bcf90f17ebdf",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 291 1f29a5feb5ba841f"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-5a79ef98      memory  (answer)\nquestion memory-13152431      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "e25a8c29edce3d3f659b143af122bda7576184d6b723d2aac278c8ee53592125"
+    },
+    "skipped_questions_stop_for_that_project_only#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1802 cfced91f7f19e49d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 40 ee9e9d8d37b89064",
+          "work/projects.yaml 291 1f29a5feb5ba841f"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion memory-5a79ef98      memory  (answer)\nquestion memory-13152431      memory  (answer)\n"
+      },
+      "served": true,
+      "start": "abc692271e8ad2738e4514c0a7f77a4190e5ec126058ff7977601ba1fd577699"
+    },
+    "terminal/signals_count_a_group_once_and_forget_old_decisions#0": {
+      "answer": {
+        "inputs": [
+          [
+            "signals"
+          ],
+          "signals over a group and old days"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 3179 2887e81c4679d008",
+            "settings.yaml 40 ee9e9d8d37b89064"
+          ],
+          "stdout": "1 signal(s) from your decisions; 1 change what careerbrew does now\n- plugin       from plugin:grouped: 0 accepted, 1 dismissed -> plugin items from plugin:grouped rank lower (weight 0.667) (undo: careerbrew signals reset plugin plugin:grouped)\n"
+        }
+      },
+      "start": "b5a8719f00fc3d9218b21ff5c2dc1fa013e35ab749c4f477997c384b9fe256a3"
+    },
+    "terminal/signals_name_the_lines_the_owner_adds#0": {
+      "answer": {
+        "inputs": [
+          [
+            "signals"
+          ],
+          "signals with added lines"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/pm-edits.jsonl 492 625e4ab15707f835",
+            "settings.yaml 40 ee9e9d8d37b89064"
+          ],
+          "stdout": "2 signal(s) from your decisions; 2 change what careerbrew does now\n- PM update  you add announcement lines the draft misses (2 days)\n- PM update  you add meeting lines the draft misses (2 days)\n"
+        }
+      },
+      "start": "447d9e0ece78112474d0a582f94674be20cd8fabc8260ab355c42ee1c762f54c"
+    },
+    "terminal/the_owner_reads_what_each_decision_changed#0": {
+      "answer": {
+        "inputs": [
+          [
+            "signals"
+          ],
+          "signals on a terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 941 461c543a6a1589fc",
+            "settings.yaml 40 ee9e9d8d37b89064"
+          ],
+          "stdout": "2 signal(s) from your decisions; 2 change what careerbrew does now\n- competency   from project:billing: 0 accepted, 3 dismissed -> no new competency questions about project:billing for 14 days after you skipped the last 3 (undo: careerbrew signals reset competency project:billing)\n- plugin       from plugin:noisy: 0 accepted, 4 dismissed -> plugin items from plugin:noisy rank lower (weight 0.333) (undo: careerbrew signals reset plugin plugin:noisy)\n"
+        }
+      },
+      "start": "baf1f78ad8b400779785b5f7b1a2baf3464893a99e99f1cd47af0d7e0c8affd6"
+    },
+    "the_owner_reads_what_each_decision_changed#1": {
+      "args": [
+        "signals",
+        "--json"
+      ],
+      "label": "signals --json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 941 461c543a6a1589fc",
+          "settings.yaml 40 ee9e9d8d37b89064"
+        ],
+        "stdout": "[\n  {\n    \"signal\": \"inbox\",\n    \"kind\": \"competency\",\n    \"accepted\": 0,\n    \"dismissed\": 3,\n    \"weight\": 0.4,\n    \"muted\": true,\n    \"source\": \"(hidden)\",\n    \"effect\": \"(hidden: run it in your terminal)\"\n  },\n  {\n    \"signal\": \"inbox\",\n    \"kind\": \"plugin\",\n    \"accepted\": 0,\n    \"dismissed\": 4,\n    \"weight\": 0.333,\n    \"muted\": false,\n    \"source\": \"(hidden)\",\n    \"effect\": \"(hidden: run it in your terminal)\"\n  }\n]\n"
+      },
+      "served": true,
+      "start": "cd3ac631c3acc2e4a918f2dfd0ed63a6b79ff00a44d3a6ee879f7523a633fdbe"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
