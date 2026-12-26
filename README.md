@@ -350,19 +350,7 @@ The commands live in `commands/` and `Agentfile.yaml` declares them, so `agentbr
 
 Litmus test: if it reads or writes the user's career data, it is careerbrew.
 
-## Native migration developer harness
-
-After local Rust and Python setup, developers can capture the bounded synthetic
-DATA contract with:
-
-```sh
-cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"
-```
-
-Use a new output path for every invocation. The receipt and raw sidecars stay
-local and include local source/runtime paths. This developer harness compares
-two fixed Python API trials with the frozen reference. It does not activate a
-Rust application route or prove resource improvements.
+## Native migration
 
 Careerbrew keeps shipping its native binary, and route ports to it resumed on 2026-12-14. A new action starts in Python until its port lands. [Rust ports resumed](docs/rust-migration.md#ports-resumed-2026-12-14) covers ports, live-route fixes and the evidence required to retire a slice.
 

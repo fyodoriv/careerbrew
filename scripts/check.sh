@@ -33,9 +33,6 @@ if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run 
   exec heavy-run ${browser_flag[@]+"${browser_flag[@]}"} "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
-# A run that heavy-run holds shares a loaded Mac and can pause, so the 30-second owned-command
-# cap of the capture tests grows 4 times (xtask/src/capture_actions.rs, owner_cap; #794).
-if [[ -n "${HEAVY_RUN_HELD:-}" ]]; then export CAREERBREW_TIME_SCALE="${CAREERBREW_TIME_SCALE:-4}"; fi
 # A git hook exports GIT_DIR and friends; tests that run git would then write to this repo.
 unset $(git rev-parse --local-env-vars)
 mode="${1:-full}"
@@ -264,6 +261,14 @@ if [ -f Cargo.toml ]; then
         fi
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
+        ;;
+      broken-inputs)
+        # Every share runs every command and takes its own damaged copies (#2073).
+        if ! [[ ${NATIVE_SHARD:-} =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+          echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '${NATIVE_SHARD:-}'" >&2
+          return 1
+        fi
+        BROKEN_INPUTS_SHARD="$NATIVE_SHARD" cargo nextest run -p careerbrew-cli --no-fail-fast --test broken_inputs --run-ignored all
         ;;
       workspace-libs)
         cargo build -p careerbrew-xtask --bins &&
