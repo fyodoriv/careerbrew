@@ -146,6 +146,37 @@ fn stale(registry_text: &str, routes_text: &str, fresh_text: &str, fresh: &Value
     found
 }
 
+/// Check the shape before indexing. A missing JSON key otherwise looks like null.
+fn validate_registry(registry: &Value) -> Result<(), String> {
+    for field in ["meta", "notes", "help", "exclusive"] {
+        if !registry[field].is_object() {
+            return Err(format!("invalid registry field: {field}"));
+        }
+    }
+    let names = regex::Regex::new(r"^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*$").unwrap();
+    for (i, row) in rows(registry).iter().enumerate() {
+        let name = name(row);
+        if !names.is_match(name)
+            || !row["command"].is_string()
+            || !row["help"].is_string()
+            || !row["args"].is_array()
+            || !row["ui"].is_boolean()
+            || ["terminal_only", "confirm", "agent_note"]
+                .iter()
+                .any(|field| !matches!(row.get(*field), Some(Value::Null | Value::String(_))))
+        {
+            return Err(format!("invalid action at rows[{i}]"));
+        }
+        if let Some(route) = row.get("route") {
+            let expected = format!("/api/actions/{name}");
+            if route != &expected || row["command"] != format!("POST {expected}") {
+                return Err(format!("invalid web route or command at rows[{i}]"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The parts of the committed files that do not agree with each other: names,
 /// never content.
 fn inconsistent(registry: &Value, routes_text: &str) -> Vec<String> {
@@ -165,6 +196,10 @@ fn inconsistent(registry: &Value, routes_text: &str) -> Vec<String> {
         if !names.insert(name) {
             found.push(format!("rows.{name} (twice)"));
         }
+        // Web actions carry their own notes and have no CLI parser entry.
+        if row.get("route").is_some() {
+            continue;
+        }
         for (field, table) in [
             ("terminal_only", "terminal_only"),
             ("confirm", "confirm"),
@@ -173,9 +208,6 @@ fn inconsistent(registry: &Value, routes_text: &str) -> Vec<String> {
             if row[field] != notes[table][name] {
                 found.push(format!("rows.{name}.{field}"));
             }
-        }
-        if row.get("route").is_some() {
-            continue;
         }
         let path = name.replace('.', " ");
         if row["command"].as_str() != Some(&format!("careerbrew {path}")) {
@@ -265,7 +297,8 @@ fn run(options: &Options) -> Result<String, String> {
     };
     let fresh: Value =
         serde_json::from_str(&fresh_text).map_err(|_| format!("{REGISTRY} is not JSON"))?;
-    if options.snapshot.is_some() {
+    validate_registry(&fresh)?;
+    if options.snapshot.is_some() || !options.check {
         let routes = render_routes(&cli_names(&fresh), &read_routes(&routes_text));
         verdict(&inconsistent(&fresh, &routes), "valid snapshot")?;
     }

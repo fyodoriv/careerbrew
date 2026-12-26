@@ -107,17 +107,69 @@ fn an_invalid_snapshot_preserves_both_files() {
     fs::write(root.path().join(REGISTRY), "saved").unwrap();
     fs::write(root.path().join(ROUTES), "init native\n").unwrap();
     let source = root.path().join("broken.json");
-    fs::write(&source, r#"{"rows":[]}"#).unwrap();
-    let out = xtask(&[
-        "gen-registry",
-        "--root",
-        root.path().to_str().unwrap(),
-        "--from",
-        source.to_str().unwrap(),
-    ]);
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(read(root.path().join(REGISTRY)), "saved");
-    assert_eq!(read(root.path().join(ROUTES)), "init native\n");
+    let import = || {
+        xtask(&[
+            "gen-registry",
+            "--root",
+            root.path().to_str().unwrap(),
+            "--from",
+            source.to_str().unwrap(),
+        ])
+    };
+    let reject = |bad: &serde_json::Value| {
+        fs::write(&source, bad.to_string()).unwrap();
+        let out = import();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert_eq!(read(root.path().join(REGISTRY)), "saved");
+        assert_eq!(read(root.path().join(ROUTES)), "init native\n");
+    };
+    use serde_json::json;
+    reject(&json!({"rows":[]}));
+    reject(&json!({"meta":{"rows":1},"rows":[{"route":null}]}));
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&read(repo().join(REGISTRY))).unwrap();
+    let web = json!({
+        "name":"web.sample", "route":"/api/actions/web.sample", "command":"POST /api/actions/web.sample",
+        "help":"Sample", "args":[], "ui":true, "terminal_only":null, "confirm":null, "agent_note":"Sample"
+    });
+    let rows = snapshot["rows"].as_array_mut().unwrap();
+    let last = rows.len();
+    rows.push(web.clone());
+    snapshot["meta"]["rows"] = (last + 1).into();
+    for field in [
+        "name",
+        "command",
+        "help",
+        "args",
+        "ui",
+        "terminal_only",
+        "confirm",
+        "agent_note",
+    ] {
+        let mut broken = web.clone();
+        broken.as_object_mut().unwrap().remove(field);
+        snapshot["rows"][last] = broken;
+        reject(&snapshot);
+    }
+    for (field, value) in [
+        ("route", json!(null)),
+        ("route", json!(42)),
+        ("route", json!("")),
+        ("name", json!(false)),
+        ("name", json!("")),
+        ("command", json!([])),
+        ("command", json!("POST /api/actions/other")),
+    ] {
+        snapshot["rows"][last] = web.clone();
+        snapshot["rows"][last][field] = value;
+        reject(&snapshot);
+    }
+    snapshot["rows"][last] = web;
+    fs::write(&source, snapshot.to_string()).unwrap();
+    let out = import();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read(root.path().join(REGISTRY)), snapshot.to_string());
+    assert!(!read(root.path().join(ROUTES)).contains("web.sample"));
 }
 
 #[test]
