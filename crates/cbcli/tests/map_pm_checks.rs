@@ -96,23 +96,24 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
     use std::os::unix::fs::PermissionsExt;
     let home = Home::new(&[
         ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/sources.yaml", "sources:\n- kind: gh\n  author: synthetic\n"),
         (
             "work/tasks.yaml",
             "tasks:\n- id: t1\n  title: Sample task\n  status: open\n  impact: 4\n  est: 2\n  source: user\n",
         ),
     ]);
-    home.ok(NOW, &["start", "--no-watch", "--no-web"]);
-    // Added after `start`, so that no `gh` of the machine is ever asked.
-    home.write(
-        "work/sources.yaml",
-        "sources:\n- kind: gh\n  author: synthetic\n",
-    );
-    let mut watch: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
-    watch["state"] = json!("on");
-    home.write("day/watch.json", &watch.to_string());
+    fs::create_dir_all(home.data.join("day")).unwrap();
+    home.write("day/watch.json", r#"{"state":"on","version":2}"#);
     let bin = home.base.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let path = format!("{}:/usr/bin:/bin", bin.display());
+    // The checkout this test was built from: a turn reads its step files.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = repo.canonicalize().unwrap().display().to_string();
+    let envs = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_NATIVE_REPO", repo.as_str()),
+    ];
     for (draft, state, flagged) in [
         (true, "open", true),
         (false, "open", false),
@@ -127,13 +128,13 @@ fn a_collected_draft_pull_request_reaches_the_pm_check() {
         fs::write(&gh, format!("#!/bin/sh\necho '{found}'\n")).unwrap();
         fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
         let turn = ["__day-watch", "--interval=1", "--turns=1"];
-        let (code, out, err) = home.run_with(NOW, &[("PATH", &path)], &turn);
+        let (code, out, err) = home.run_with(NOW, &envs, &turn);
         assert_eq!(code, 0, "{state}: {out}{err}");
         let rows = home.read(&format!("day/{DAY}.jsonl"));
         assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
         assert!(rows.contains(&format!("\"draft\": {draft}")), "{rows}");
         let line = ["day", "send", "--text", "shop: Build sample dashboard."];
-        let (code, out, err) = home.run(NOW, &line);
+        let (code, out, err) = home.run_with(NOW, &envs, &line);
         assert_eq!(code, 2, "{state}: {out}{err}");
         assert_eq!(out.contains("draft-state"), flagged, "{state}: {out}{err}");
     }
