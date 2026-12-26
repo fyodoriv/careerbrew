@@ -101,7 +101,9 @@ fn a_failed_write_keeps_the_old_file_and_leaves_no_temporary() {
         let base = PathBuf::from(base);
         let parent = base.join("external");
         let error = write_private_export(&parent, NAME, &base.join("records"), "{}").unwrap_err();
-        assert_eq!(error.raw_os_error(), Some(libc::EFBIG), "{error}");
+        // The temporary-file library adds the path, which drops the raw code.
+        let cause = format!("os error {}", libc::EFBIG);
+        assert!(error.to_string().contains(&cause), "{error}");
         return;
     }
     let scratch = tempfile::tempdir().unwrap();
