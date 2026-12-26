@@ -1902,3 +1902,5 @@ tests/unit/test_hot_reload.py,test_broken_update_keeps_old_code_running,Python i
 tests/unit/test_outlook_connector.py,test_legacy_mail_uses_the_device_sign_in_once,crates/cbcli/tests/map_c_sign_in.rs::legacy_mail_looks_up_one_device_credential_and_skips_the_legacy_one
 tests/unit/test_run_pages.py,test_page_is_self_contained_with_done_blockers_next_in_light_and_dark,crates/cbcli/tests/map_2531_run_pages.rs::a_page_from_a_log_escapes_text_and_keeps_its_look
 tests/unit/test_run_pages.py,test_summary_is_content_free_and_detail_stays_on_the_page,crates/cbcli/tests/map_2531_run_pages.rs::a_checkup_log_line_stays_on_the_page
+tests/unit/test_issue_141.py,test_840_a_sign_in_error_answers_500_and_logs_an_error_event,Python internal: injected exception message. crates/web/src/token.rs:305-313 yields a static class and crates/web/src/server.rs:272-280 and 927-929 use a fixed response and the class only.
+tests/unit/test_slow_start.py,test_a_bind_never_waits_for_a_reverse_name_lookup,not carried over: reverse lookup timing only. The native listener checks numeric loopback and port assignment.
