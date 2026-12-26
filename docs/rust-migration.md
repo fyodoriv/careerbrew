@@ -7754,13 +7754,12 @@ See [the prediction and commands](agent-hosts-development.md#repository-checkup-
 
 #### Python source checks (#303, 2026-12-19)
 
-The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
-and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
-file reader. They replace `scripts/tests_affected.py`,
-`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
-exercise seven Git histories, including invalid inputs and cancellation.
-The clock check counts the direct reads by function and reports any
-new read with its line number. The selected tests still run in Python.
+`xtask/tests/clock_reads.rs` reads the public Python sources with a Ruff
+parser. It replaces `test_clock_reads.py`, counts the direct clock reads by
+function and reports any new read with its line number. The affected-test
+selector that shared its reader is removed,
+because it only listed Python tests and tests run on hosted CI (#2463).
+See [the prediction and command](agent-commands.md#python-source-checks-in-rust-303-2026-12-19).
 
 #### Installer and doctor tests (#303, 2026-12-16)
 
