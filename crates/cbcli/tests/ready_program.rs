@@ -397,6 +397,22 @@ fn an_older_release_does_not_replace_a_program_built_here() {
 }
 
 #[test]
+fn a_personal_machine_file_allows_the_download() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let data = machine.checkout.join("private");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("machine.yaml"), "role: personal\n").unwrap();
+    ok(machine.command("bash").arg("scripts/native-program.sh"));
+    assert!(machine
+        .checkout
+        .join("target/release/careerbrew-native")
+        .exists());
+}
+
+#[test]
 fn a_corporate_machine_downloads_only_after_a_yes() {
     if triple().is_none() {
         return;

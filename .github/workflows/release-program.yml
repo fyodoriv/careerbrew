@@ -118,7 +118,10 @@ jobs:
         run: |
           set -euo pipefail
           have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          # Only the files the release lacks: a second run adds the platform that failed.
-          for file in "$RUNNER_TEMP"/program/careerbrew-*; do
-            grep -qxF "${file##*/}" <<<"$have" || gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$file"
+          # An archive and its checksum always come from one build. A complete pair stays; a second
+          # run adds a failed platform, and replaces both files of a half-uploaded one.
+          for archive in "$RUNNER_TEMP"/program/careerbrew-*.tar.gz; do
+            name="${archive##*/}"
+            if grep -qxF "$name" <<<"$have" && grep -qxF "$name.sha256" <<<"$have"; then continue; fi
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
           done

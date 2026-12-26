@@ -805,7 +805,7 @@ Resource measurements wait for the hosted migration batch.
 ### The ready program
 
 After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
-That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release, and never replaces a file. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
+That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
 A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
