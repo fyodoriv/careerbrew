@@ -252,6 +252,8 @@ pub(super) fn questions_in(
                 }
                 continue;
             }
+            // `open_items` lists only the open ones.
+            _ if wide => continue,
             _ => return None,
         }
         open.extend(open_question(fields, wide)?);

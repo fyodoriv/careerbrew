@@ -10,6 +10,7 @@ fernet = { version = "=0.2.2", default-features = false, features = ["rustcrypto
 base64 = "=0.22.1"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 serde = { version = "=1.0.229", features = ["derive"] }
+libyaml-safer = "=0.3.0"
 yaml-rust2 = { version = "=0.13.0", default-features = false }
 num-bigint = "=0.5.1"
 careerbrew-policy = { path = "../policy" }

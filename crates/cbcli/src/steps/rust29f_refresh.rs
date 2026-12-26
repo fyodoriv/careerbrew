@@ -526,7 +526,7 @@ pub(super) fn plan_work(
     // As `_rebuild`: a missing log, or a row the cycle adds. A connector's
     // rows are not known yet, so its turn gets these checks too.
     if cycle.added > 0
-        || cycle.evidence.connectors()
+        || cycle.evidence.collects()
         || absent(&ctx.root.join(format!("day/log-{day}.md")))
     {
         let wall = crate::steps::rust28c::wall_now(ctx)?;
@@ -1172,7 +1172,7 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    if self.evidence.connectors() {
+                    if self.evidence.collects() {
                         // The step logs its own rows.
                         crate::steps::rust28b2_collect::collect_turn(ctx).ok_or("refresh")?;
                     } else {

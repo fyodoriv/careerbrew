@@ -78,6 +78,9 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
@@ -552,6 +555,7 @@ fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
         ("open", pr(false, "open"), Some(r#""draft": false"#)),
         ("merged", pr(false, "merged"), Some(r#""state": "merged""#)),
         ("failing", "exit 4".to_owned(), None),
+        ("not-json", "echo 'sample text'".to_owned(), None),
     ] {
         fake_tools(&mut h, &[("gh", &gh)]);
         age_cursors(&h);
@@ -2137,6 +2141,31 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
     }
 }
 
+/// A home with no work whose only kept record is the evidence file takes the
+/// work turn too, and today's row joins today's results.
+#[test]
+fn a_turn_with_no_work_reads_kept_evidence_alone_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-evidence",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+    plant(&h, &[("work/evidence.jsonl", KEPT_ALONE)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "kept evidence alone");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Resolved a sample incident"), "{rows}");
+}
+
+const KEPT_ALONE: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident", "url": "https://example.invalid/e1"}
+"#;
+
 /// A home with no work that has today's log but no saved plan: the turn
 /// builds the plan, also where the watcher already announced today's.
 #[test]
@@ -2264,6 +2293,47 @@ fn a_work_turn_runs_a_configured_connector_like_python() {
             age_cursors(&h);
         }
         connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A pull request a connector finds moves from draft to open to merged, and
+/// each turn saves the new state.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-states", CONNECTOR);
+    for (step, state, draft, merged, fact) in [
+        ("draft", "open", true, "null", r#""draft": true"#),
+        ("open", "open", false, "null", r#""draft": false"#),
+        (
+            "merged",
+            "closed",
+            false,
+            "\"2026-11-30T08:30:00Z\"",
+            r#""state": "merged""#,
+        ),
+    ] {
+        let found = FOUND
+            .replace("\"closed\"", &format!("\"{state}\""))
+            .replace("\"draft\": false", &format!("\"draft\": {draft}"))
+            .replace("\"2026-11-30T08:30:00Z\"}", &format!("{merged}}}"));
+        replies(&mut h, &found);
+        age_cursors(&h);
+        connector_turn(
+            &h,
+            &format!("rust29f-connector-{step}"),
+            "connector.run",
+            true,
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains(fact), "{step}: {rows}");
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
     }
 }
 

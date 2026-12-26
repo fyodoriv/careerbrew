@@ -1200,15 +1200,16 @@ pub(super) struct GitRead {
     pub(super) rows: Vec<Canon>,
     /// The kind of each source that failed, in the order they ran.
     pub(super) failed: Vec<&'static str>,
-    /// A connector the turn runs is configured: the whole step collects.
-    pub(super) connectors: bool,
+    /// A connector the turn runs or a `gh` source is configured: the whole
+    /// step collects, after every check of the plan.
+    pub(super) collects: bool,
     writes: Vec<(PathBuf, Vec<Canon>)>,
     cache_dir: bool,
 }
 
 /// `evidence.collect`'s sources where each one is a local git repository, a
-/// `gh` search or a connector the turn runs. Writes nothing and sends no
-/// connector request. None for any other source, or one this cannot read as
+/// `gh` search or a connector the turn runs. Runs `git` only: no `gh` and no
+/// connector request. Writes nothing. None for any other source, or one this cannot read as
 /// Python does.
 pub(super) fn git_sources(
     root: &Path,
@@ -1228,7 +1229,6 @@ pub(super) fn git_sources(
     let (connectors, items): (Vec<_>, Vec<_>) = items
         .iter()
         .partition(|(origin, item)| super::rust29b_connectors::turn_ready(item, origin));
-    read.connectors = !connectors.is_empty();
     let sources = items
         .into_iter()
         .map(|(origin, item)| match get(item, "kind") {
@@ -1237,17 +1237,16 @@ pub(super) fn git_sources(
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
+    // A `gh` request cannot be taken back, so no plan sends one.
+    read.collects =
+        !connectors.is_empty() || sources.iter().any(|wanted| matches!(wanted, Want::Gh(_)));
     for wanted in &sources {
-        // Beside a connector the whole step runs `gh`: here it is only checked.
-        if read.connectors && matches!(wanted, Want::Gh(_)) {
-            continue;
-        }
         let (kind, got) = match wanted {
             Want::Git(src) => (
                 "git",
                 collect_git(src, root, store, &mut read.writes, &mut read.cache_dir)?,
             ),
-            Want::Gh(src) => ("gh", collect_gh(src, true)?),
+            Want::Gh(_) => continue,
             _ => return None,
         };
         match got {
