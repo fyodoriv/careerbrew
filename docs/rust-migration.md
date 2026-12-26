@@ -2618,6 +2618,14 @@ unexpectedly accepted destination.
     storage routes remain Python; activation still needs the complete native
     closure, fresh acceptance records and rollback evidence.
 
+#### Recorded transfer, work and policy inputs (#2247)
+
+The transfer suite records the opened synthetic bundle bytes and the Python
+archive tar stream. The unpinned export checks the live UTC stamp and saves
+the rest of the bundle verbatim. The work and plugin suites replay parity
+receipts. The Outlook proxy case checks both HTTP operations against a Rust
+loopback TLS fixture.
+
 ### rust-07: Port plugin, machine and account setup
 
 **Hypothesis.** Shared plugins can flag personal values for a second

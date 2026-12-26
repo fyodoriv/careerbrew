@@ -75,7 +75,8 @@ pub fn write_legacy_fixture(
 
 /// Write and verify already assembled tar.gz bytes. The synthetic differential
 /// workload uses this to supply malformed member names and link entries.
-fn write_legacy_raw(
+/// CLI parity tests use it to replay a tar stream produced by the Python writer.
+pub fn write_legacy_raw(
     raw: &[u8],
     root: &Path,
     key_path: &Path,
