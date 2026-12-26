@@ -473,6 +473,12 @@ fn send_rates_the_saved_level_without_project_priority() {
             files: Box::leak(Box::new([(".plaintext", ""), ("settings.yaml", settings)])),
         });
         let args = ["day", "send", "--via", "email"];
+        // Temporary, for #2391: the two logs differ by one byte.
+        for side in [Side::Python, Side::Native] {
+            observe(&home, &args, &side);
+            let log = home.data.join("day/log-2026-11-30.md");
+            eprintln!("LOG {id} {:?}", std::fs::read_to_string(log));
+        }
         assert!(assert_same(&home, &args, true, id));
     }
 }
