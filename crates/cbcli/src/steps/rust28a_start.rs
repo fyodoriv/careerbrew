@@ -1162,7 +1162,6 @@ const START_KEYS: &[&str] = &[
     "feed_tool_sources",
     "project_priority",
     "notify_min_priority",
-    "stt_command",
 ];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
@@ -1200,8 +1199,7 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             ("telemetry", Canon::Bool(_)) => true,
             // Saved by daily use; a start reads none of them.
             ("pm_send_via", Canon::Str(value)) => matches!(value.as_str(), "slack" | "email"),
-            // Only voice practice reads the command.
-            ("pm_email" | "stt_command", Canon::Str(_)) => true,
+            ("pm_email", Canon::Str(_)) => true,
             ("work_steps" | "feed_tool_sources" | "project_priority", value) => {
                 watch_loop::text_list(value)
             }

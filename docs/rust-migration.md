@@ -14214,14 +14214,13 @@ A start and a watcher turn collect a `work/sources.yaml` that lists only local g
 A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
 A `~user` that the machine does not know fails that source.
 `authors` that are a number or a map still use Python.
-A start also serves settings that hold `stt_command`, which only voice practice reads.
 A start or a watcher turn also runs your own GitHub connector natively.
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
-The census home `used` still hands over (see "The start path on 2026-12-26" below).
+A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
