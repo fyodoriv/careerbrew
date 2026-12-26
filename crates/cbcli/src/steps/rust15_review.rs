@@ -406,10 +406,16 @@ fn inventory(command: &str, deadline: Instant) -> Option<Vec<Value>> {
         }
     }
     // Stop the whole group: a step must not leave a child behind.
-    if let Ok(group) = libc::pid_t::try_from(child.id()) {
-        unsafe { libc::killpg(group, libc::SIGKILL) };
-    }
-    let _ = child.wait();
+    let group = libc::pid_t::try_from(child.id()).ok()?;
+    crate::review_inventory::stop_owned_group(&mut child, false, &mut || {
+        // SAFETY: killpg reads two integers and touches no memory.
+        if unsafe { libc::killpg(group, libc::SIGKILL) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    })
+    .ok()?;
     if !status?.success() {
         return None;
     }

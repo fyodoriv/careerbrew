@@ -83,9 +83,14 @@ fn test_tls(dir: &Path) -> Arc<rustls::ServerConfig> {
     Arc::new(server.with_single_cert(vec![cert], key).unwrap())
 }
 
-/// An HTTPS GitHub that answers each pull request read after `delay`, with a
+/// An HTTPS GitHub that answers the first two pull request reads after `first`
+/// and each later one after `later`, with a
 /// 403 (one request per question, state unknown). Other paths answer at once.
-fn slow_github(tls: Arc<rustls::ServerConfig>, delay: Duration, pulls: Arc<AtomicUsize>) -> String {
+fn slow_github(
+    tls: Arc<rustls::ServerConfig>,
+    [first, later]: [Duration; 2],
+    pulls: Arc<AtomicUsize>,
+) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
@@ -95,16 +100,16 @@ fn slow_github(tls: Arc<rustls::ServerConfig>, delay: Duration, pulls: Arc<Atomi
                 let connection = rustls::ServerConnection::new(tls).unwrap();
                 let mut stream = rustls::StreamOwned::new(connection, stream);
                 let mut reader = BufReader::new(&mut stream);
-                let (mut first, mut line) = (String::new(), String::new());
+                let (mut request, mut line) = (String::new(), String::new());
                 while reader.read_line(&mut line).unwrap_or(0) > 2 {
-                    if first.is_empty() {
-                        first = line.clone();
+                    if request.is_empty() {
+                        request = line.clone();
                     }
                     line.clear();
                 }
-                if first.contains("/pulls/") {
-                    pulls.fetch_add(1, Ordering::SeqCst);
-                    std::thread::sleep(delay);
+                if request.contains("/pulls/") {
+                    let read = pulls.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(if read < 2 { first } else { later });
                 }
                 // The client may be gone by now.
                 let _ = stream.write_all(
@@ -118,10 +123,12 @@ fn slow_github(tls: Arc<rustls::ServerConfig>, delay: Duration, pulls: Arc<Atomi
     address
 }
 
-/// Three review questions on a step with a 1-minute budget. `github` delays each
-/// pull request read; `op` delays each token read, when the token is in `op`.
-/// The budget must cut the third recheck short, as Python does.
-fn the_cycle_ends_within_the_budget(github: Duration, op: Option<u64>) {
+/// Three review questions on a step with a 1-minute budget. `github` delays the
+/// pull request reads; with `op` the token is in `op`, which takes its first
+/// number of seconds twice and then its second. The first two rechecks end
+/// 16 s before the budget does, and the budget must cut the third one short, as
+/// Python does. The pass must end within `limit` seconds.
+fn the_cycle_ends_within_the_budget(github: [Duration; 2], op: Option<[u64; 2]>, limit: u64) {
     let certs = tempfile::tempdir().unwrap();
     let pulls = Arc::new(AtomicUsize::new(0));
     let api = slow_github(test_tls(certs.path()), github, pulls.clone());
@@ -155,10 +162,14 @@ fn the_cycle_ends_within_the_budget(github: Duration, op: Option<u64>) {
     ]);
     let bin = home.base.join("bin");
     fs::create_dir(&bin).unwrap();
-    if let Some(seconds) = op {
+    if let Some([first, later]) = op {
+        let calls = home.base.join("op.calls");
         program(
             &bin.join("op"),
-            &format!("sleep {seconds}\necho SYNTHETIC-HANG-2321"),
+            &format!(
+                "echo x >> '{calls}'\n[ \"$(wc -l < '{calls}')\" -gt 2 ] && exec sleep {later}\nsleep {first}\necho SYNTHETIC-HANG-2321",
+                calls = calls.display()
+            ),
         );
     }
     let out = home.base.join("pass.json");
@@ -188,7 +199,7 @@ fn the_cycle_ends_within_the_budget(github: Duration, op: Option<u64>) {
     assert!(!listed.exists(), "the listing ran after the deadline");
     assert!(pulls.load(Ordering::SeqCst) >= 2, "the slow reads began");
     assert!(
-        took < Duration::from_secs(72),
+        took < Duration::from_secs(limit),
         "a 60 s budget took {took:?}"
     );
 }
@@ -199,16 +210,18 @@ fn program(path: &Path, script: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// #2321: a slow read gets only the time that is left.
+/// #2321: a slow read gets only the time that is left. Without that, the third
+/// read ends at its own 30 s limit, 74 s after the start.
 #[test]
 fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
-    the_cycle_ends_within_the_budget(Duration::from_secs(28), None);
+    let github = [22, 45].map(Duration::from_secs);
+    the_cycle_ends_within_the_budget(github, None, 70);
 }
 
 /// #2321: so does a slow token tool.
 #[test]
 fn the_review_cycle_ends_within_the_step_budget_over_a_slow_token_tool() {
-    the_cycle_ends_within_the_budget(Duration::ZERO, Some(28));
+    the_cycle_ends_within_the_budget([Duration::ZERO; 2], Some([22, 90]), 72);
 }
 
 /// Kills `pid` when its command line holds `want`. macOS has no `/proc`.
