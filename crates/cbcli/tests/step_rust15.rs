@@ -3527,6 +3527,45 @@ fn the_day_commands_serve_hand_written_shapes() {
     }
 }
 
+/// The goal day prints the title, and the block sizes multiply the minutes.
+/// What native cannot do as Python does stays with Python, before any write.
+#[test]
+fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
+    strict(NOW);
+    let prepared = |fields: &str| {
+        let home = prepare_setup(&Setup {
+            id: "goal-day",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        let row = format!("queue:\n- {{id: g1, kind: custom, {fields}}}\n");
+        plant(&home, "goals.yaml", &row);
+        home
+    };
+    for fields in [
+        "title: Learn, date: '2026-11-20'",
+        "title: 7, date: '2026-11-20'",
+    ] {
+        for command in ["next", "plan", "log"] {
+            assert_same(&prepared(fields), &["day", command], true, fields);
+        }
+    }
+    for fields in [
+        "date: '2026-11-20'",
+        "title: true, date: '2026-11-20'",
+        "title: null, date: '2026-11-22'",
+        "title: Learn, minutes_per_day: 1.0e+19",
+        "title: Learn, minutes_per_day: '2000000'",
+        "title: Learn, minutes_per_day: .nan",
+        "title: Learn, minutes_per_day: .inf",
+    ] {
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(64), "{fields}: {command}");
+        }
+    }
+}
+
 /// An inbox that the log cannot list hands over before a calendar is fetched.
 #[test]
 fn the_day_log_hands_over_an_unread_inbox_before_any_request() {
