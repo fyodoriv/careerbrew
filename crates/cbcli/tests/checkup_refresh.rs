@@ -1082,13 +1082,14 @@ fn invalid_utf8_inside_the_data_folder_hands_over_before_any_request() {
 /// sends anything.
 #[test]
 fn a_connector_only_python_sends_hands_over_before_any_request() {
-    let (_, asked) = proxy(|_| PAGE);
+    let (address, asked) = proxy(|_| PAGE);
     let home = with_source("url", "http://pages.example.net/plan");
     jira(&home, "http://jira.example.invalid");
     // `urllib` tunnels to this proxy through `HTTPS_PROXY`.
+    let secure = address.replace("http://", "https://");
     let env = [
-        ("http_proxy", "https://proxy.example.net"),
-        ("HTTPS_PROXY", "http://127.0.0.1:9"),
+        ("http_proxy", secure.as_str()),
+        ("HTTPS_PROXY", address.as_str()),
         ("SYNTH_TOKEN", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);

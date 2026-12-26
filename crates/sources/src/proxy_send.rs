@@ -233,6 +233,7 @@ fn exchange(
             .as_deref()
             .or(route.tunnel.as_deref())
             .unwrap_or(netloc);
+        let name = name.strip_suffix(':').unwrap_or(name);
         let host = name.rsplit_once('@').map_or(name, |(_, host)| host);
         let port = if host.rfind(':') > host.rfind(']') {
             ""
@@ -250,26 +251,24 @@ fn exchange(
         }
         stream = secure(answer.into_inner(), &format!("{name}{port}"))?;
     }
-    let mut head = String::from("\r\n");
-    head.push_str("Accept-Encoding: identity\r\nConnection: close\r\n");
+    let mut head = b"\r\nAccept-Encoding: identity\r\nConnection: close\r\n".to_vec();
     if !headers.iter().any(|(name, _)| *name == "User-Agent") {
-        head.push_str("User-Agent: careerbrew\r\n");
+        head.extend(b"User-Agent: careerbrew\r\n");
     }
     for (name, value) in headers {
-        if value.contains(['\r', '\n']) {
-            return Err(SourceError::new("ValueError", "invalid header value"));
-        }
-        head.push_str(&format!("{name}: {value}\r\n"));
+        head.extend(format!("{name}: ").into_bytes());
+        head.extend(crate::odd_host::line(value)?);
+        head.extend(b"\r\n");
     }
     // A tunnel already took the proxy's password.
     if route.tunnel.is_none() {
-        head.push_str(signs_in.as_deref().unwrap_or_default());
+        head.extend(signs_in.as_deref().unwrap_or_default().bytes());
     }
-    head.push_str("\r\n");
+    head.extend(b"\r\n");
     // The `Host` line is Latin-1, not UTF-8.
     let mut wire = format!("GET {target} HTTP/1.1\r\nHost: ").into_bytes();
     wire.extend(host_line);
-    wire.extend(head.into_bytes());
+    wire.extend(head);
     send(&mut stream, &wire)?;
     read(&mut BufReader::new(stream), false)
 }

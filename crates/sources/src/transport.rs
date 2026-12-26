@@ -129,16 +129,7 @@ impl Transport {
                     }
                 }
                 let (code, reason, body) = request(
-                    url,
-                    &all,
-                    None,
-                    *deadline,
-                    allowed,
-                    None,
-                    review,
-                    Plain::Refused,
-                    own_proxy,
-                    false,
+                    url, &all, None, *deadline, allowed, None, review, false, own_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -161,7 +152,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    Plain::Refused,
+                    false,
                     own_proxy,
                     false,
                 )?;
@@ -187,7 +178,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    Plain::Allowed,
+                    true,
                     own_proxy,
                     false,
                 )?;
@@ -207,16 +198,7 @@ impl Transport {
             Self::Network { deadline } => {
                 let headers = [("User-Agent", agent.to_owned())];
                 let (code, reason, body) = request(
-                    url,
-                    &headers,
-                    None,
-                    *deadline,
-                    allowed,
-                    None,
-                    false,
-                    Plain::Refused,
-                    page_proxy,
-                    false,
+                    url, &headers, None, *deadline, allowed, None, false, false, page_proxy, false,
                 )?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
@@ -250,59 +232,23 @@ impl Transport {
                 let target = urllib_url(url);
                 http::check_host(&target.clean, allowed)?;
                 // A user name makes `urllib` fail only with no proxy to take it.
-                let route = match target.failure {
-                    None | Some("URLError") => raw_route(url, false),
-                    Some(_) => None,
-                };
-                if let Some(route) = route {
-                    return self.through_route(&route, url, headers, allowed, *deadline, hops);
+                if matches!(target.failure, None | Some("URLError")) {
+                    if let Some(route) = raw_route(url) {
+                        return self.through_route(&route, url, headers, allowed, *deadline, hops);
+                    }
                 }
                 if let Some(class) = target.failure {
                     return Err(SourceError::new(class, "the address cannot be requested"));
                 }
-                let mut signed = headers.to_vec();
-                signed.extend(urllib_login(&target.clean)?);
-                let answer = request(
-                    &target.clean,
-                    &signed,
-                    None,
-                    *deadline,
-                    allowed,
-                    None,
-                    false,
-                    Plain::Urllib,
-                    signed_proxy,
-                    false,
-                );
-                let (code, reason, body) = match answer {
-                    Err(error) if error.class == REDIRECTED => {
-                        if hops >= http::MAX_REDIRECTS {
-                            return Err(SourceError::connector("too many redirects"));
-                        }
-                        // The caller's headers: the next address signs in anew.
-                        let next = &error.message;
-                        return self.follow_as_urllib(next, headers, allowed, hops + 1);
-                    }
-                    Err(error) if error.class == UNREAD => {
-                        let next = &error.message;
-                        return match raw_route(next, true) {
-                            Some(route) => {
-                                self.through_route(&route, next, headers, allowed, *deadline, hops)
-                            }
-                            None => Err(SourceError::connector(PROXY_UNREAD)),
-                        };
-                    }
-                    other => other?,
-                };
-                if !(200..300).contains(&code) {
-                    return Err(status_error(code, &reason));
-                }
-                Ok(body)
+                // No route: the proxy stops `urllib`, or only Python reads it.
+                urllib_stops(&target.clean)?;
+                Err(SourceError::connector(PROXY_UNREAD))
             }
         }
     }
 
-    /// One hop `ureq` cannot send. A redirect picks its route again.
+    /// One hop, read by this client so that a header keeps its bytes. A
+    /// redirect picks its route again.
     fn through_route(
         &self,
         route: &proxy_send::Route,
@@ -314,7 +260,13 @@ impl Transport {
     ) -> Result<Vec<u8>> {
         // `urllib` sends a proxy the fragment too.
         let url = url.trim();
-        let answer = proxy_send::get(route, url, headers, deadline)?;
+        let answer = proxy_send::get(route, url, headers, deadline).map_err(|error| {
+            if deadline.is_some_and(|end| Instant::now() >= end) {
+                timed_out()
+            } else {
+                error
+            }
+        })?;
         if (200..300).contains(&answer.code) {
             return Ok(answer.body);
         }
@@ -355,7 +307,7 @@ impl Transport {
             return false;
         }
         let sent = url.trim().split('#').next().unwrap_or_default();
-        matches!(urllib_login(sent), Err(error) if error.class == "ConnectorError")
+        matches!(urllib_stops(sent), Err(error) if error.class == "ConnectorError")
     }
 
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
@@ -415,7 +367,7 @@ impl Transport {
                     allowed,
                     Some(page),
                     false,
-                    Plain::Refused,
+                    false,
                     own_proxy,
                     false,
                 )?;
@@ -535,7 +487,7 @@ impl Transport {
             allowed,
             None,
             false,
-            Plain::Refused,
+            false,
             rule,
             true,
         )?;
@@ -590,11 +542,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    if plain_http {
-                        Plain::Allowed
-                    } else {
-                        Plain::Refused
-                    },
+                    plain_http,
                     rule,
                     false,
                 )?;
@@ -641,7 +589,7 @@ impl Transport {
                     allowed,
                     None,
                     false,
-                    Plain::Refused,
+                    false,
                     own_proxy,
                     false,
                 )?;
@@ -729,6 +677,8 @@ fn timed_out() -> SourceError {
 /// True when `NO_PROXY` names the host: `*`, the host itself, or a domain
 /// above it.
 fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
+    let authority = authority.to_lowercase();
+    let authority = authority.as_str();
     let host = authority
         .rsplit_once(':')
         .filter(|(_, port)| !port.is_empty() && port.bytes().all(|c| c.is_ascii_digit()))
@@ -741,7 +691,7 @@ fn bypassed(env: &dyn Fn(&str) -> Option<String>, authority: &str) -> bool {
         return true;
     }
     list.split(',').map(str::trim).any(|entry| {
-        let entry = entry.trim_start_matches('.').to_ascii_lowercase();
+        let entry = entry.trim_start_matches('.').to_lowercase();
         if entry.is_empty() {
             return false;
         }
@@ -1089,12 +1039,6 @@ fn page_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq:
     if scheme != "https" && plain_route(authority).is_ok_and(signs_in) {
         return Err(());
     }
-    signed_proxy(scheme, authority)
-}
-
-/// `page_proxy` for a caller that sends the proxy's password header itself
-/// (`urllib_login`).
-fn signed_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ureq::Proxy>, ()> {
     if scheme != "https" {
         let route = plain_route(authority).map_err(|_| ())?;
         return route
@@ -1110,25 +1054,19 @@ fn signed_proxy(scheme: &str, authority: &str) -> std::result::Result<Option<ure
 const PROXY_UNREAD: &str =
     "careerbrew cannot read this proxy setting; set HTTPS_PROXY or HTTP_PROXY to http://host:port.";
 
-/// The route of an address only `proxy_send` can send: a plain request to a
-/// TLS proxy, an address with a user name that some proxy takes, or one
-/// `ureq` would change. The user name stays in the host that `NO_PROXY` is
-/// matched against, as in `urllib`.
-fn raw_route(url: &str, forced: bool) -> Option<proxy_send::Route> {
+/// The route `urllib` takes to an address, for `proxy_send`. The user name
+/// stays in the host that `NO_PROXY` is matched against, as in `urllib`.
+/// None when a proxy setting stops it, or only Python reads it.
+fn raw_route(url: &str) -> Option<proxy_send::Route> {
     let url = url.trim();
     let url = url.split_once('#').map_or(url, |(sent, _)| sent);
     let (scheme, rest) = url.split_once("://")?;
     let netloc = rest.split(['/', '?', '#']).next()?;
     // `NO_PROXY` is matched against the decoded host.
-    let authority = unquoted(netloc).to_ascii_lowercase();
+    let authority = unquoted(netloc).to_lowercase();
     let named = netloc.contains('@');
-    // `ureq` does not send an odd host as `urllib` does.
-    let changed = forced || http::rewritten(url) || decodes_host(url);
     let https = scheme.eq_ignore_ascii_case("https");
     let (address, login, tls) = if https {
-        if !named && !changed {
-            return None;
-        }
         match tunnel_for(&authority).ok()? {
             Some(address) => {
                 let (address, login) = split_login(&address);
@@ -1138,8 +1076,8 @@ fn raw_route(url: &str, forced: bool) -> Option<proxy_send::Route> {
         }
     } else {
         match plain_route(&authority) {
-            Ok(Some((address, login))) if named || changed => (address, login, false),
-            Ok(None) if changed => return direct_route(netloc, https, named),
+            Ok(Some((address, login))) => (address, login, false),
+            Ok(None) => return direct_route(netloc, https, named),
             Err(PlainProblem::Tls(value)) => {
                 if behind_a_proxy(&value) {
                     return None;
@@ -1147,7 +1085,7 @@ fn raw_route(url: &str, forced: bool) -> Option<proxy_send::Route> {
                 let (address, login) = split_login(&tunnel_address(&value, 443).ok()?);
                 (address, login, true)
             }
-            _ => return None,
+            Err(_) => return None,
         }
     };
     let server = address.strip_prefix("http://").unwrap_or(&address);
@@ -1174,6 +1112,8 @@ fn direct_route(netloc: &str, https: bool, named: bool) -> Option<proxy_send::Ro
     if named {
         return None;
     }
+    // An empty port is the default one.
+    let netloc = netloc.strip_suffix(':').unwrap_or(netloc);
     let port = if netloc.rfind(':') > netloc.rfind(']') {
         ""
     } else if https {
@@ -1209,13 +1149,12 @@ fn split_login(address: &str) -> (String, Option<String>) {
 }
 
 /// Stop as `urllib` stops on the proxy of this address, before any request.
-/// Some holds the header that signs in to a proxy of a plain request.
-fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
+fn urllib_stops(url: &str) -> Result<()> {
     let Some((scheme, rest)) = url.split_once("://") else {
-        return Ok(None);
+        return Ok(());
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = unquoted(authority).to_ascii_lowercase();
+    let authority = unquoted(authority).to_lowercase();
     let problem = |problem| match problem {
         ProxyProblem::Stops(_) => SourceError::new("InvalidURL", "the proxy port is no number"),
         ProxyProblem::NoRequest => SourceError::new("ValueError", "the proxy has no address"),
@@ -1227,7 +1166,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
     };
     if scheme.eq_ignore_ascii_case("https") {
         tunnel_for(&authority).map_err(problem)?;
-        return Ok(None);
+        return Ok(());
     }
     let route = match plain_route(&authority) {
         // `proxy_send` speaks to this one.
@@ -1236,11 +1175,11 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
             if behind_a_proxy(&value) {
                 return Err(SourceError::connector(PROXY_UNREAD));
             }
-            return Ok(None);
+            return Ok(());
         }
         other => other,
     };
-    let route = route.map_err(|why| match why {
+    route.map_err(|why| match why {
         PlainProblem::Scheme(kind) => SourceError::new(
             "URLError",
             format!("<urlopen error unknown url type: {kind}>"),
@@ -1248,11 +1187,7 @@ fn urllib_login(url: &str) -> Result<Option<(&'static str, String)>> {
         PlainProblem::Tls(_) => SourceError::connector(PROXY_UNREAD),
         PlainProblem::Other(other) => problem(other),
     })?;
-    Ok(route.and_then(|(_, login)| login).map(|login| {
-        use base64::Engine as _;
-        let coded = base64::engine::general_purpose::STANDARD.encode(login);
-        ("Proxy-Authorization", format!("Basic {coded}"))
-    }))
+    Ok(())
 }
 
 /// Why a plain request has no route here.
@@ -1790,21 +1725,6 @@ fn urllib_reason(error: &ureq::Transport) -> &'static str {
     "OSError"
 }
 
-/// Whether a request may use plain HTTP.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Plain {
-    Refused,
-    /// A calendar link, or a posted body.
-    Allowed,
-    /// `get_as_urllib`, which takes back a redirect that `ureq` would change.
-    Urllib,
-}
-
-/// The class of the error that carries such a redirect to `follow_as_urllib`.
-const REDIRECTED: &str = "Redirected";
-/// The class of the error for a redirect whose target `ureq` does not show.
-const UNREAD: &str = "UnreadRedirect";
-
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 #[allow(clippy::too_many_arguments)]
@@ -1816,7 +1736,7 @@ fn request(
     allowed: Option<&[String]>,
     public: Option<PublicPage>,
     no_redirect: bool,
-    plain: Plain,
+    plain_http: bool,
     rule: ProxyRule,
     keep_partial: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
@@ -1838,7 +1758,7 @@ fn request(
             })?
         };
         if public.is_none()
-            && plain == Plain::Refused
+            && !plain_http
             && parsed.scheme != "https"
             && !matches!(http::policy_host(host), "127.0.0.1" | "localhost" | "::1")
         {
@@ -1897,28 +1817,10 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if plain == Plain::Urllib && matches!(code, 301..=303 | 307 | 308) {
-            // `ureq` shows no header with a byte outside ASCII, so the other
-            // sender asks this address once more and reads it.
-            if response.header("location").is_none()
-                && response.headers_names().iter().any(|n| n == "location")
-            {
-                return Err(SourceError::new(UNREAD, url));
-            }
-            if let Some(next) = response.header("location").and_then(|location| {
-                // One character for each byte, as `http.client` reads it.
-                let location: String = location.bytes().map(char::from).collect();
-                proxy_send::redirected(&url, &location)
-                    .filter(|next| http::rewritten(next) || decodes_host(next))
-            }) {
-                http::redirect(&url, &urllib_url(&next).clean, &names, allowed)?;
-                return Err(SourceError::new(REDIRECTED, next));
-            }
-        }
         if (300..400).contains(&code) && body.is_none() && !no_redirect {
             if let Some(next) = response.header("location").and_then(|location| {
                 // A calendar link follows a relative target, as `urllib` does.
-                if public.is_some() || plain != Plain::Refused {
+                if public.is_some() || plain_http {
                     return ::url::Url::parse(&url)
                         .ok()?
                         .join(location)

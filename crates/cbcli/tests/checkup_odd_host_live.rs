@@ -16,8 +16,11 @@ const ADDED: &str = "http://pages.example.net/added";
 const HELLO: &str =
     "HTTP/1.1 200 OK\r\nContent-Length: 17\r\nConnection: close\r\n\r\ndecided: chunked\n";
 const NO_TUNNEL: &str = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n";
+/// `{proxy}` is the address of the side's own server.
+const PLAIN: &[(&str, &str)] = &[("http_proxy", "http://{proxy}")];
+const TUNNEL: &[(&str, &str)] = &[("https_proxy", "http://{proxy}")];
 
-/// The request line and the `Host` line of each request, byte for byte.
+/// The request line, `Host` and authorization lines of each request.
 type Asked = Arc<Mutex<Vec<Vec<Vec<u8>>>>>;
 
 /// A loopback server. It answers in turn and then repeats the last answer.
@@ -37,17 +40,20 @@ fn server(answers: Vec<String>) -> (u16, Asked) {
                 if reader.read_until(b'\n', &mut line).unwrap_or(0) == 0 || line == b"\r\n" {
                     break;
                 }
-                if number == 0 || line.to_ascii_lowercase().starts_with(b"host:") {
+                let lower = line.to_ascii_lowercase();
+                let kept_names: [&[u8]; 3] = [b"host:", b"authorization:", b"proxy-authorization:"];
+                if number == 0 || kept_names.iter().any(|name| lower.starts_with(name)) {
                     kept.push(line);
                 }
             }
-            // The same request gets the same answer.
+            // A connection with no request takes no answer of its own.
             let at = {
                 let mut seen = seen.lock().unwrap();
                 seen.push(kept);
-                let mut different = seen.clone();
-                different.dedup();
-                different.len() - 1
+                seen.iter()
+                    .filter(|lines| !lines.is_empty())
+                    .count()
+                    .saturating_sub(1)
             };
             let answer = &answers[at.min(answers.len() - 1)];
             let _ = link.write_all(answer.replace("{port}", &port.to_string()).as_bytes());
@@ -62,6 +68,11 @@ fn repo() -> PathBuf {
 
 /// A project whose one saved `url` source is `saved`.
 fn home(saved: &str) -> Home {
+    home_with("url", ADDED, saved)
+}
+
+/// A project whose one source of `kind` is added as `added` and reads `saved`.
+fn home_with(kind: &str, added: &str, saved: &str) -> Home {
     let home = Home::new(&[SETTINGS]);
     let plugin = home.base.join("policy-plugin");
     std::fs::create_dir_all(&plugin).unwrap();
@@ -73,10 +84,10 @@ fn home(saved: &str) -> Home {
     .unwrap();
     home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
     home.ok(NOW, &["work", "project", "add", "billing"]);
-    home.ok(NOW, &["work", "project", "source", "billing", "url", ADDED]);
+    home.ok(NOW, &["work", "project", "source", "billing", kind, added]);
     let ledger = home.read(LEDGER);
-    assert!(ledger.contains(ADDED), "{ledger}");
-    home.write(LEDGER, &ledger.replace(ADDED, saved));
+    assert!(ledger.contains(added), "{ledger}");
+    home.write(LEDGER, &ledger.replace(added, saved));
     home
 }
 
@@ -123,17 +134,19 @@ fn checkup(home: &Home, python: bool, env: &[(&str, &str)]) -> String {
 
 /// Run both sides against their own server. `saved` and the proxy take its
 /// port. Returns the row and the requests, which are equal.
-fn same(saved: &str, proxy: Option<&str>, answers: &[&str]) -> (String, Vec<Vec<Vec<u8>>>) {
+fn same(saved: &str, env: &[(&str, &str)], answers: &[&str]) -> (String, Vec<Vec<Vec<u8>>>) {
     let [python, native] = [true, false].map(|python| {
         let (port, asked) = server(answers.iter().map(|a| (*a).to_owned()).collect());
         let home = home(&saved.replace("{port}", &port.to_string()));
-        let address = format!("http://127.0.0.1:{port}");
-        let env = proxy.map(|name| [(name, address.as_str())]);
-        let row = checkup(&home, python, env.as_ref().map_or(&[], |env| env));
+        let address = format!("127.0.0.1:{port}");
+        let env: Vec<(&str, String)> = env
+            .iter()
+            .map(|(name, value)| (*name, value.replace("{proxy}", &address)))
+            .collect();
+        let env: Vec<(&str, &str)> = env.iter().map(|(n, v)| (*n, v.as_str())).collect();
+        let row = checkup(&home, python, &env);
         // Each side has its own port.
         let mut asked = asked.lock().unwrap().clone();
-        // Native asks twice for a `Location` that `ureq` does not show.
-        asked.dedup();
         // Python 3.12 opens the proxy before it refuses a tunnel host.
         asked.retain(|lines| !lines.is_empty());
         let asked = asked
@@ -147,7 +160,7 @@ fn same(saved: &str, proxy: Option<&str>, answers: &[&str]) -> (String, Vec<Vec<
             .collect::<Vec<Vec<Vec<u8>>>>();
         (row, asked)
     });
-    assert_eq!(native, python, "{saved} {proxy:?}");
+    assert_eq!(native, python, "{saved} {env:?}");
     native
 }
 
@@ -173,7 +186,7 @@ fn an_odd_host_with_no_proxy_is_reached_as_python_reaches_it() {
         ("http://b\u{fc}cher.invalid/plan", 0),
         ("http://a.invalid%3Ax/plan", 0),
     ] {
-        let (row, asked) = same(saved, None, &[HELLO]);
+        let (row, asked) = same(saved, &[], &[HELLO]);
         assert_eq!(asked.len(), sent, "{saved}: {row} {asked:?}");
     }
 }
@@ -188,7 +201,7 @@ fn an_odd_host_through_a_proxy_is_asked_as_python_asks() {
         ("http://a%0D%0Ab.example.net/plan", 0),
         ("http://a%FF.example.net/plan", 0),
     ] {
-        let (row, asked) = same(saved, Some("http_proxy"), &[HELLO]);
+        let (row, asked) = same(saved, PLAIN, &[HELLO]);
         assert_eq!(asked.len(), sent, "{saved}: {row} {asked:?}");
     }
 }
@@ -204,45 +217,131 @@ fn a_tunnel_to_an_odd_host_is_asked_as_python_asks() {
         ("https://a%FF.example.net/plan", 0),
         ("https://%C2%80.example.net/plan", 0),
     ] {
-        let (row, asked) = same(saved, Some("https_proxy"), &[NO_TUNNEL]);
+        let (row, asked) = same(saved, TUNNEL, &[NO_TUNNEL]);
         assert_eq!(asked.len(), sent, "{saved}: {row} {asked:?}");
     }
 }
 
+fn redirect(location: &str) -> String {
+    format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n")
+}
+
 #[test]
 fn a_redirect_to_an_odd_or_changed_address_is_followed_as_python_follows_it() {
-    let to = |location: &str| {
-        format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n")
-    };
-    for (first, location, proxy, sent) in [
+    let first: &[u8] = b"GET /start HTTP/1.1\r\n";
+    let local: &[u8] = b"Host: 127.0.0.1:PORT\r\n";
+    let proxied: &[u8] = b"GET http://start.example.net/start HTTP/1.1\r\n";
+    let started: &[u8] = b"Host: start.example.net\r\n";
+    let cases: [(&str, &str, &[(&str, &str)], Vec<[&[u8]; 2]>); 5] = [
         (
             "http://127.0.0.1:{port}/start",
             "http://%6Cocalhost:{port}/next",
-            None,
-            2,
+            &[],
+            vec![
+                [first, local],
+                [b"GET /next HTTP/1.1\r\n", b"Host: localhost:PORT\r\n"],
+            ],
         ),
-        ("http://127.0.0.1:{port}/start", "/a/{next}", None, 2),
+        (
+            "http://127.0.0.1:{port}/start",
+            "/a/{next}",
+            &[],
+            vec![[first, local], [b"GET /a/{next} HTTP/1.1\r\n", local]],
+        ),
         (
             "http://127.0.0.1:{port}/start",
             "http://a%20b.invalid/",
-            None,
-            1,
+            &[],
+            vec![[first, local]],
         ),
         (
             "http://start.example.net/start",
             "http://b\u{fc}cher.example.net/next",
-            Some("http_proxy"),
-            2,
+            PLAIN,
+            vec![
+                [proxied, started],
+                [
+                    b"GET http://b%C3%BCcher.example.net/next HTTP/1.1\r\n",
+                    b"Host: b\xfccher.example.net\r\n",
+                ],
+            ],
         ),
         (
             "http://start.example.net/start",
             "http://%70ages.example.net/next",
-            Some("http_proxy"),
-            2,
+            PLAIN,
+            vec![
+                [proxied, started],
+                [
+                    b"GET http://%70ages.example.net/next HTTP/1.1\r\n",
+                    b"Host: pages.example.net\r\n",
+                ],
+            ],
         ),
-    ] {
-        let answer = to(location);
-        let (row, asked) = same(first, proxy, &[&answer, HELLO]);
-        assert_eq!(asked.len(), sent, "{location}: {row} {asked:?}");
+    ];
+    for (saved, location, env, want) in cases {
+        let (row, asked) = same(saved, env, &[&redirect(location), HELLO]);
+        assert_eq!(asked, want, "{location}: {row}");
     }
+}
+
+/// `NO_PROXY` names the host in another case, outside ASCII: both sides go
+/// to the host itself, which does not resolve, and the proxy gets nothing.
+#[test]
+fn a_bypassed_odd_host_never_reaches_the_proxy() {
+    let env = [PLAIN[0], ("NO_PROXY", "b\u{fc}cher.invalid")];
+    for saved in [
+        "http://B\u{dc}CHER.invalid/plan",
+        "http://B%C3%9CCHER.invalid/plan",
+    ] {
+        let (row, asked) = same(saved, &env, &[HELLO]);
+        assert!(asked.is_empty(), "{saved}: {row} {asked:?}");
+    }
+}
+
+/// A redirect that would take a proxy password elsewhere is refused.
+#[test]
+fn a_refused_redirect_sends_the_proxy_password_nowhere_else() {
+    let env = [("http_proxy", "http://someone:made-up@{proxy}")];
+    let (row, asked) = same(
+        "http://start.example.net/start",
+        &env,
+        &[&redirect("http://other.example.net/next"), HELLO],
+    );
+    assert_eq!(asked.len(), 1, "{row} {asked:?}");
+    assert!(
+        asked[0]
+            .iter()
+            .any(|line| line.starts_with(b"Proxy-Authorization: Basic ")),
+        "{asked:?}"
+    );
+}
+
+/// A redirect that would take a connector's token to another server is
+/// refused: that server gets no connection.
+#[test]
+fn a_refused_redirect_sends_the_token_nowhere_else() {
+    let rows = [true, false].map(|python| {
+        let (other, followed) = server(vec![HELLO.to_owned()]);
+        let (port, asked) = server(vec![redirect(&format!("http://127.0.0.1:{other}/next"))]);
+        let home = home_with("tracker", "ABC-1", "ABC-1");
+        home.write(
+            "work/connectors.yaml",
+            &format!(
+                "connectors:\n- kind: jira\n  base_url: http://127.0.0.1:{port}\n  email: you@example.com\n  token: env:SYNTH_TOKEN\n"
+            ),
+        );
+        let row = checkup(&home, python, &[("SYNTH_TOKEN", "made-up")]);
+        let asked = asked.lock().unwrap();
+        assert!(!asked.is_empty(), "python={python}: {row}");
+        for lines in asked.iter() {
+            assert!(
+                lines.iter().any(|line| line.starts_with(b"Authorization: ")),
+                "python={python}: {lines:?}"
+            );
+        }
+        assert!(followed.lock().unwrap().is_empty(), "python={python}: {row}");
+        row
+    });
+    assert_eq!(rows[1], rows[0]);
 }
