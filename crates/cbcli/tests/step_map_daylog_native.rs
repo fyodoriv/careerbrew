@@ -357,7 +357,7 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     assert_eq!(events, [&json!("added by agent"), &json!("due")]);
 
     let inbox = web_get(&h, "/api/inbox");
-    let items = find(&inbox, "items").unwrap().as_array().unwrap();
+    let items = inbox["inbox"].as_array().unwrap();
     let proposals: Vec<&Value> = items
         .iter()
         .filter(|item| item["type"] == "proposal")
