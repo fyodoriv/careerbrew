@@ -452,8 +452,8 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A refused first end hands over before the day is claimed: Python then runs
-/// the whole command. Reading may leave empty lock files, which hold no data.
+/// A refused first end stops before the day is claimed, and Python runs the
+/// whole command when it hands over. Reading may leave empty lock files, which hold no data.
 #[test]
 fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
@@ -483,9 +483,17 @@ fn a_refused_day_end_writes_no_data() {
         }
         let before = folder(&root);
         let out = native(&root, &base, busy).output().unwrap();
-        assert_eq!(out.status.code(), Some(64), "{name}");
-        assert!(out.stdout.is_empty(), "{name}");
-        assert_eq!(folder(&root), before, "{name}");
+        // Python stops on a damaged loop store, so native refuses it by name.
+        let refused = file == "day/loops.json";
+        let code = if refused { 2 } else { 64 };
+        assert_eq!(out.status.code(), Some(code), "{name}");
+        assert_eq!(out.stdout.is_empty(), !refused, "{name}");
+        let mut after = folder(&root);
+        // A refusal writes its `cli.run` row, and no user data.
+        if refused {
+            after.retain(|(path, _)| !path.starts_with(root.join("logs")));
+        }
+        assert_eq!(after, before, "{name}");
     }
 }
 

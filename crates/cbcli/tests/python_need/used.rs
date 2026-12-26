@@ -65,6 +65,9 @@ fn repository(dir: &Path) {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .args(["-c", "user.name=fixture"])
             .args(["-c", "user.email=sample@example.invalid"])
+            // Background maintenance would remove its lock file while the
+            // home is copied, and the copy would fail.
+            .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
             .args(args)
             .status()
             .unwrap();

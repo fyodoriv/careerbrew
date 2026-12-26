@@ -1,7 +1,7 @@
 //! Publish uses a synthetic vault in this test process.
 use careerbrew_tutor::public;
 use serde_json::json;
-use std::{collections::BTreeSet, fs, path::Path, process::Command};
+use std::{collections::BTreeSet, fs, path::Path};
 
 #[test]
 fn public_company_guard_refuses_the_whole_batch() {
@@ -26,41 +26,21 @@ fn public_company_guard_refuses_the_whole_batch() {
 }
 
 #[test]
-fn public_company_samples_match_python() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+fn public_company_samples_use_yaml_stems_and_only_string_names() {
     let temp = tempfile::tempdir().unwrap();
     let companies = temp.path().join("knowledge/companies");
     fs::create_dir_all(&companies).unwrap();
     fs::write(
-        companies.join("alias.yaml"),
-        "name: 'Example Alias' # note\n",
+        companies.join("ALIAS.yaml"),
+        "name: 'Example Straße' # note\n",
     )
     .unwrap();
     fs::write(companies.join("number.yaml"), "name: 42\n").unwrap();
-    for root in [repo.as_path(), temp.path()] {
-        let output = Command::new(repo.join(".venv/bin/python"))
-            .args([
-                "-c",
-                r#"
-import json
-import sys
-from pathlib import Path
-from careerbrew.tutor import public
-
-public.paths.REPO_ROOT = Path(sys.argv[1])
-print(json.dumps(sorted(public._sample_companies())))
-"#,
-            ])
-            .env("CAREERBREW_HOME", temp.path())
-            .env("HOME", temp.path())
-            .arg(root)
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        let expected: BTreeSet<String> = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(
-            public::sample_companies(&root.join("knowledge/companies")).unwrap(),
-            expected
-        );
-    }
+    fs::write(companies.join("empty.yaml"), "name: ''\n").unwrap();
+    fs::write(companies.join("nested.yaml"), "alias:\n  name: Hidden\n").unwrap();
+    fs::write(companies.join("ignored.txt"), "name: Ignored\n").unwrap();
+    assert_eq!(
+        public::sample_companies(&companies).unwrap(),
+        BTreeSet::from(["alias", "empty", "example strasse", "nested", "number"].map(String::from)),
+    );
 }
