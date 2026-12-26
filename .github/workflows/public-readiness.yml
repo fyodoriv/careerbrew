@@ -39,12 +39,13 @@ jobs:
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: hashFiles('uv.lock') != ''
         with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
+          enable-cache: false
 
-      - name: Python packages (the licence check reads their metadata)
-        run: uv sync --locked
+      - name: Install locked runtime wheels for S10
+        if: hashFiles('uv.lock') != ''
+        run: uv sync --locked --no-install-project --no-dev --no-build
 
       - name: Restore locked Cargo downloads
         id: cargo-cache

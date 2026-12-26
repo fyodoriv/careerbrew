@@ -719,7 +719,7 @@ fn a_failed_connector_or_reply_overrides_only_its_pending_source() {
     assert_eq!(fx.mark()["not_stored"], json!(["chat"]));
 }
 
-/// `tests/unit/test_issue_267.py`: the live cycle's evidence verdict and the
+/// The live cycle's evidence verdict and the
 /// feed rows that `work collect` gives the PM draft are the same set.
 #[test]
 fn the_cycle_verdict_and_the_collected_evidence_agree() {
@@ -771,8 +771,7 @@ fn the_cycle_verdict_and_the_collected_evidence_agree() {
     assert_eq!(collected, [json!("tickets:PROJ-7")]);
 }
 
-/// `tests/unit/test_issue_267.py`: the program itself decides that a pipe
-/// sees the class of a failed connector read and not its text.
+/// A pipe sees only the class of a failed connector read.
 #[test]
 fn a_piped_live_cycle_hides_the_text_of_a_failed_connector_read() {
     let fx = setup(&[]);
@@ -804,8 +803,7 @@ fn a_piped_live_cycle_hides_the_text_of_a_failed_connector_read() {
     assert!(!err.contains("HTTP status 503"), "{err}");
 }
 
-/// `tests/unit/test_issue_408.py`, the running-loop case: a watcher pass on an
-/// unchanged reply reports no failure and moves no cursor.
+/// A watcher pass on an unchanged reply reports no failure and moves no cursor.
 #[test]
 fn a_watcher_pass_on_an_unchanged_reply_keeps_the_cursors() {
     let fx = setup(&[]);

@@ -15,7 +15,7 @@ fn prepare_setup(setup: &Setup) -> Home {
 }
 #[path = "common/terminal.rs"]
 mod terminal;
-use terminal::assert_same_tty;
+use terminal::{assert_same_tty, observe_tty};
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
@@ -1150,6 +1150,74 @@ fn day_inbox_reads_jira_and_github_connectors() {
     }
 }
 
+/// A Jira connector is asked before a plugin's Jira source (#2517).
+#[test]
+fn day_inbox_asks_a_jira_connector_before_a_plugin_source() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-connector-before-plugin",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", JIRA_CONNECTOR),
+            PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources:\n- {kind: jira, base_url: 'https://other.example.invalid', token: 'env:SYNTH_JIRA'}\n",
+            ),
+            CONNECTOR_TICKET,
+            OTHER_TICKET,
+        ],
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox connector before plugin");
+    assert_same_tty(&home, &args, "day.inbox connector before plugin");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(out.stdout.contains("ABC-7"), "{out:?}");
+    assert!(!out.stdout.contains("XYZ-1"), "{out:?}");
+}
+
+/// A GitHub connector gives a proposed repository its link.
+#[test]
+fn day_inbox_links_a_proposed_repo_from_a_gh_connector() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-gh-connector-link",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "work/connectors.yaml",
+                "connectors:\n- {kind: gh, host: git.example.invalid}\n",
+            ),
+            (
+                "work/projects.yaml",
+                "projects:\n  synth:\n    memory: /synthetic/notes.md\n    sources: []\n    proposed:\n    - {kind: repo, ref: sample/demo}\n",
+            ),
+        ],
+    });
+    let args = ["day", "inbox"];
+    assert_same(&home, &args, true, "day.inbox gh connector link");
+    assert_same_tty(&home, &args, "day.inbox gh connector link");
+    let out = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        out.stdout
+            .contains("https://git.example.invalid/sample/demo"),
+        "{out:?}"
+    );
+}
+
 /// One `day inbox` asks a Jira connector for assigned tickets one time.
 #[test]
 fn day_inbox_asks_a_jira_connector_once() {
@@ -1836,7 +1904,7 @@ const ADD_FIRST: &[&str] = &["work", "task", "First synthetic task", "--why", "s
 fn work_task_matches_python() {
     strict(NOW);
     let fresh = plain("task-fresh", &[]);
-    let served: [&[&str]; 6] = [
+    let served: [&[&str]; 9] = [
         &[
             "work",
             "task",
@@ -1873,6 +1941,26 @@ fn work_task_matches_python() {
         &["work", "task", "No why", "--link", "plain-note"],
         &["work", "task", "Mine", "--source", "user"],
         &["work", "task", "Empty due", "--why", "x", "--due", ""],
+        // Python takes every ISO form, and names what is no date.
+        &[
+            "work",
+            "task",
+            "Short date",
+            "--why",
+            "x",
+            "--due",
+            "20261201",
+        ],
+        &[
+            "work",
+            "task",
+            "Week date",
+            "--why",
+            "x",
+            "--due",
+            "2026-W49-2",
+        ],
+        &["work", "task", "No date", "--why", "x", "--due", "tomorrow"],
     ];
     for args in served {
         assert_same(&fresh, args, true, "work.task");
@@ -1989,9 +2077,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);
-    let refused: [&[&str]; 5] = [
-        &["work", "task", "T", "--why", "x", "--due", "20261201"],
-        &["work", "task", "T", "--why", "x", "--due", "tomorrow"],
+    let refused: [&[&str]; 3] = [
         &[
             "work",
             "task",
@@ -4179,5 +4265,55 @@ fn day_inbox_asks_jira_once() {
             requests,
             "{id}"
         );
+    }
+}
+
+#[test]
+fn day_inbox_skips_a_denied_jira_connector() {
+    strict(NOW);
+    for (id, allowed, expected) in [
+        ("inbox-denied-jira", "[github]", 0),
+        ("inbox-allowed-jira", "[jira]", 1),
+    ] {
+        let (port, asked) = counting_jira(
+            r#"{"issues": [{"key": "ABC-1", "fields": {"summary": "Synthetic ticket"}}]}"#,
+        );
+        let connector = format!(
+            "connectors:\n- {{kind: jira, base_url: 'http://127.0.0.1:{port}', token: 'op://synthetic/item/field'}}\n"
+        );
+        let manifest =
+            format!("name: demo\nversion: '1'\npolicy:\n  allowed_connectors: {allowed}\n");
+        let files = [
+            PLAIN,
+            PLUGIN_LOCK,
+            (
+                "work/connectors.yaml",
+                Box::leak(connector.into_boxed_str()),
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                Box::leak(manifest.into_boxed_str()),
+            ),
+        ];
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: Box::leak(Box::new(files)),
+        });
+        fake_tools(
+            &mut home,
+            &[("op", r#"echo read >> "$HOME/token-reads"; echo synthetic"#)],
+        );
+        let got = observe(&home, &["day", "inbox"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        assert_eq!(
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            expected,
+            "{id}"
+        );
+        let reads = std::fs::read_to_string(home.home.join("token-reads")).unwrap_or_default();
+        assert_eq!(reads.lines().count(), expected, "{id}");
+        let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+        assert_eq!(saved.contains("new-task"), expected == 1, "{id}: {saved}");
     }
 }

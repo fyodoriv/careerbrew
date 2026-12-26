@@ -5,12 +5,14 @@ seed_jobs
 cb data encrypt >/dev/null
 printf 'connectors:\n  - {kind: jira, token: "keychain:careerbrew.jira", base_url: "https://projectzebra.example", port: 443}\n' | data_write work/connectors.yaml
 printf 'projects:\n  projectzebra: {created_at: "2026-10-01T09:00:00Z", stale_after_days: 7}\n' | data_write work/projects.yaml
-snapshot() { "$ROOT/.venv/bin/python" -c 'import hashlib, sys
-from pathlib import Path
-root = Path(sys.argv[1])
-for p in sorted(root.rglob("*")):
-    if p.is_file() and p.relative_to(root).parts[0] != "logs":
-        print(p.relative_to(root), hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)' "$CAREERBREW_HOME"; }
+snapshot() { # each data file with its hash and change time
+  local file hash changed
+  (cd "$CAREERBREW_HOME" && find . -type f ! -path './logs/*' | sort | while IFS= read -r file; do
+    hash="$(sha256sum "$file" 2>/dev/null || shasum -a 256 "$file")" || fail "cannot hash ${file#./}"
+    changed="$(stat -c %y "$file" 2>/dev/null || stat -f %Fm "$file")" || fail "cannot read the change time of ${file#./}"
+    printf '%s %s %s\n' "${file#./}" "${hash%% *}" "$changed"
+  done)
+}
 before="$(snapshot)"
 expect "$before" "work/connectors.yaml" "the fixture file exists"
 out="$(cb data status)"; refute "$out" "still plaintext" "every file is encrypted before show"
@@ -48,6 +50,9 @@ out="$(cb data set profile.yaml --name SYNTHETIC-USER --employer SYNTHETIC-EMPLO
 expect "$out" "saved profile.yaml fields" "profile fields can be set without a terminal"
 refute "$out" "SYNTHETIC-USER" "the result hides the name"
 refute "$out" "SYNTHETIC-EMPLOYER" "the result hides the employer"
-"$ROOT/.venv/bin/python" -c 'import sys; from pathlib import Path; from careerbrew import store, vault; p = Path(sys.argv[1]); d = store.read_yaml(p); assert d["name"] == "SYNTHETIC-USER" and d["employer"] == "SYNTHETIC-EMPLOYER" and vault.is_sealed(p.read_bytes())' "$CAREERBREW_HOME/profile.yaml"
+saved="$(data_cat profile.yaml)"
+grep -qE "^name: ['\"]?SYNTHETIC-USER['\"]?$" <<<"$saved" || fail "the name is saved"
+grep -qE "^employer: ['\"]?SYNTHETIC-EMPLOYER['\"]?$" <<<"$saved" || fail "the employer is saved"
+[ "$(head -c 4 "$CAREERBREW_HOME/profile.yaml")" = CBV1 ] || fail "the profile stays encrypted"
 event_seen data.set
 echo "ok US-43 data show"

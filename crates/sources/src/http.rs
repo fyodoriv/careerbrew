@@ -65,7 +65,7 @@ pub fn parse_url(url: &str) -> Result<Url> {
     }
     Ok(Url {
         scheme,
-        host: host.to_ascii_lowercase(),
+        host: host.to_lowercase(),
         port,
         path: path.to_owned(),
     })
@@ -121,7 +121,7 @@ pub fn check_host(url_or_host: &str, allowed: Option<&[String]>) -> Result<()> {
     let host = if url_or_host.contains("://") {
         parse_url(url_or_host)?.host
     } else {
-        url_or_host.to_ascii_lowercase()
+        url_or_host.to_lowercase()
     };
     if host_allowed(&host, allowed) {
         Ok(())
@@ -240,7 +240,11 @@ pub fn get_json(root: &Path, url: &str, allowed: Option<&[String]>) -> Result<Va
     let bytes = bounded_read(&narrowed(&path, url).unwrap_or(path))?;
     let value: Value = serde_json::from_slice(&bytes)?;
     if let Some(status) = value.get("__status").and_then(Value::as_u64) {
-        return Err(SourceError::http(status.clamp(100, 599) as u16));
+        let mut error = SourceError::http(status.clamp(100, 599) as u16);
+        if let Some(reason) = value.get("__reason").and_then(Value::as_str) {
+            error.message = reason.to_owned();
+        }
+        return Err(error);
     }
     Ok(value)
 }

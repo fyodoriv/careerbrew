@@ -1,9 +1,20 @@
-//! Team files that Python reads, compared with live Python (#2128, #2381).
+//! Team files that Python reads, compared with pinned Python answers (#2128, #2381).
 //! They are apart from `step_owner_gate.rs`, whose tests prove unit test map
 //! rows and so start no Python.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
-use common::{assert_same, observe, prepare_setup, strict, Setup, Side};
+use common::{observe, strict, Setup, Side};
+use oracle::{assert_same, prepare_setup};
+use serde_json::json;
+
+fn python_exit(home: &common::Home, args: &[&str]) -> Option<i32> {
+    let code = oracle::answer(&oracle::next_case(), oracle::start(home, args), || {
+        json!(observe(home, args, &Side::Python).code)
+    });
+    serde_json::from_value(code).unwrap()
+}
 
 /// The native program with stdin closed and both outputs in pipes.
 fn piped(home: &common::Home, args: &[&str]) -> std::process::Output {
@@ -81,8 +92,7 @@ fn a_team_file_that_only_pyyaml_reads_is_handed_over() {
     ] {
         let home = team_home(id, teams);
         let show = &["config", "show"][..];
-        let python = observe(&home, show, &Side::Python).code;
-        assert_eq!(python, Some(0), "{id}");
+        assert_eq!(python_exit(&home, show), Some(0), "{id}");
         for args in [show, &["settings", "team", "team-a"]] {
             let got = piped(&home, args);
             let stderr = String::from_utf8_lossy(&got.stderr);
@@ -98,7 +108,7 @@ fn a_team_file_that_pyyaml_refuses_is_named() {
     strict("2026-11-20T09:00:00");
     let home = team_home("collection-key", "team-a: {extra: {[1]: 2}}\n");
     let show = &["config", "show"][..];
-    assert_ne!(observe(&home, show, &Side::Python).code, Some(0));
+    assert_ne!(python_exit(&home, show), Some(0));
     for args in [show, &["settings", "team", "team-a"]] {
         let got = piped(&home, args);
         let stderr = String::from_utf8_lossy(&got.stderr);

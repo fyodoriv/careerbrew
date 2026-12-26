@@ -76,7 +76,14 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 
 /// None for a saved event or evidence row Python would read another way.
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
-    let mut saved = saved(ctx, store)?;
+    // One row per id, the last copy, as the upsert leaves the file.
+    let mut saved: Vec<Value> = Vec::new();
+    for row in self::saved(ctx, store)? {
+        match saved.iter_mut().find(|held| held["id"] == row["id"]) {
+            Some(held) => *held = row,
+            None => saved.push(row),
+        }
+    }
     // The saved events and results are read before `git` starts.
     found(ctx, store, &[])?;
     let held = results::load(&ctx.root, day).ok()?;
@@ -123,10 +130,8 @@ impl Evidence {
             return Some(0);
         }
         crate::steps::rust28b2_collect::save_git(ctx, store, &self.git)?;
+        // Python writes with no new row too: an id stored twice collapses.
         let found = found(ctx, store, &self.git.rows)?;
-        if found.is_empty() {
-            return Some(0);
-        }
         let (new, _) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
         Some(new)
     }

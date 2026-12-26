@@ -3120,7 +3120,7 @@ fn the_day_commands_serve_hand_written_shapes() {
 }
 
 /// The goal day prints the title, and the block sizes multiply the minutes.
-/// What native cannot do as Python does stays with Python, before any write.
+/// Damaged titles and minutes stop before any write.
 #[test]
 fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
     strict(NOW);
@@ -3147,17 +3147,28 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         let ended = observe(&prepared(fields), &["day", "end"], &Side::Native);
         assert_eq!(ended.code, Some(0), "{fields}: {}", ended.stdout);
     }
+    for minutes in ["1_000", "'1_000'"] {
+        let fields = format!("title: Learn, minutes_per_day: {minutes}");
+        for command in ["next", "plan", "log", "end"] {
+            let got = observe(&prepared(&fields), &["day", command], &Side::Native);
+            assert_eq!(got.code, Some(0), "{fields}: {command}: {}", got.stdout);
+        }
+    }
     for fields in [
         "title: true, date: '2026-11-20'",
         "title: null, date: '2026-11-22'",
         "title: Learn, minutes_per_day: 1.0e+19",
         "title: Learn, minutes_per_day: '2000000'",
-        "title: Learn, minutes_per_day: '1_000'",
         "title: Learn, company: .nan",
     ] {
         for command in ["next", "plan", "log", "end"] {
             let got = observe(&prepared(fields), &["day", command], &Side::Native);
-            assert_eq!(got.code, Some(64), "{fields}: {command}");
+            if fields.contains("company:") {
+                assert_eq!(got.code, Some(64), "{fields}: {command}");
+            } else {
+                assert_eq!(got.code, Some(1), "{fields}: {command}");
+                assert!(got.stdout.is_empty());
+            }
         }
     }
 }
@@ -3219,12 +3230,18 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
             restore(&home);
             let before = data(&home);
             let got = observe_current(&home, &["day", command], &Side::Native);
-            let code = if *command == "log" { 1 } else { 2 };
+            let damaged =
+                rel == "work/tasks.yaml" || (rel == "goals.yaml" && !text.contains("kind:"));
+            let code = if damaged || *command == "log" { 1 } else { 2 };
             assert_eq!(got.code, Some(code), "{case}");
-            assert!(
-                got.stdout.contains(&format!("cannot read {rel};")),
-                "{case}"
-            );
+            if damaged {
+                assert!(got.stdout.is_empty(), "{case}");
+            } else {
+                assert!(
+                    got.stdout.contains(&format!("cannot read {rel};")),
+                    "{case}"
+                );
+            }
             assert_eq!(data(&home), before, "{case}");
             // Python's end saves timed files before it reads this title, so
             // two recordings of it differ.
@@ -3237,10 +3254,9 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
     }
 }
 
-/// On a day off, `day log` and `day end` plan the next workday only, so the
-/// goal of today does not stop them. They hand it over.
+/// The whole queue needs kinds, even on a day off.
 #[test]
-fn a_day_off_hands_over_a_goal_that_only_today_reads() {
+fn a_day_off_still_checks_a_goal_missing_its_kind() {
     strict(NOW);
     for command in ["log", "end"] {
         let home = prepare_setup(&Setup {
@@ -3261,12 +3277,12 @@ fn a_day_off_hands_over_a_goal_that_only_today_reads() {
         );
         restore(&home);
         let got = observe_current(&home, &["day", command], &Side::Native);
-        assert_eq!(got.code, Some(64), "{command}: {}", got.stdout);
+        assert_eq!(got.code, Some(1), "{command}: {}", got.stdout);
+        assert!(got.stdout.is_empty());
     }
 }
 
-/// In a meeting Python answers before it reads goals or ranks tasks, so
-/// `day next` hands these files over.
+/// Check damaged ids and kinds before fetching the meeting calendar.
 #[test]
 fn a_meeting_hands_over_the_files_day_next_does_not_read() {
     strict(NOW);
@@ -3301,7 +3317,12 @@ fn a_meeting_hands_over_the_files_day_next_does_not_read() {
         }
         restore(&home);
         let got = observe_current(&home, &["day", "next"], &Side::Native);
-        assert_eq!(got.code, Some(64), "{text}: {}", got.stdout);
+        if rel == "work/tasks.yaml" || !text.contains("kind:") {
+            assert_eq!(got.code, Some(1), "{text}: {}", got.stdout);
+            assert!(got.stdout.is_empty());
+        } else {
+            assert_eq!(got.code, Some(64), "{text}: {}", got.stdout);
+        }
         let python = control(&home, &["day", "next"]);
         assert_eq!(python.code, Some(0), "{text}: {}", python.stdout);
     }

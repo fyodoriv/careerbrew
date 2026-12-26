@@ -1,4 +1,3 @@
-tests/oracles/rust14.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-14 differential gate
 crates/live/Cargo.toml,keep-native,rust-00,Component-only live crate manifest
 crates/live/src/lib.rs,port,rust-14,Component-only storage clock event and typed provider boundary
 crates/live/src/live.rs,port,rust-14,Live source config one-lock cycles verdicts and acquisition receipts

@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_project_link_rows.rs,keep-native,rust-00,Saved link and IPv6 refresh comparisons (#1835)
+crates/cbcli/tests/common/oracle/step_project_link_rows.json,keep-native,rust-00,Pinned Python answers for saved links and IPv6 refresh (#1835)
