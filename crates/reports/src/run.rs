@@ -1,6 +1,6 @@
 //! `review.run()`: measure, label and record. None means Python has to answer.
 
-use crate::funnel::{application_rows, practice_pass_rate, score_separation};
+use crate::funnel::{application_rows, calibrate_readable, practice_pass_rate, score_separation};
 use crate::review::{
     goals, learning, status, untimed_evidence, upkeep, Clock, Metrics, Num, Pairs, Reader,
 };
@@ -30,6 +30,16 @@ impl Review {
 
 /// `review.measure(at)`: every metric in measure order, None for no data.
 pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
+    measure_as(r, vault, clock, repo, true)
+}
+
+fn measure_as(
+    r: &Reader,
+    vault: &Context,
+    clock: &Clock,
+    repo: &Path,
+    run_programs: bool,
+) -> Option<Metrics> {
     let mut out = Metrics::new();
     out.extend(learning(r, vault, clock, repo)?);
     out.push((
@@ -39,7 +49,12 @@ pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Optio
     out.extend(upkeep(r, clock)?);
     out.extend(story_metrics(r, vault, clock, repo)?);
     // Node runs last: an input Rust cannot read forwards before it starts.
-    out.insert(0, ("score_separation", score_separation(&r.root, repo)?));
+    let separation = if run_programs {
+        score_separation(&r.root, repo)?
+    } else {
+        calibrate_readable(&r.root, repo).then_some(None)?
+    };
+    out.insert(0, ("score_separation", separation));
     Some(out)
 }
 
@@ -57,8 +72,24 @@ pub fn stops_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, rep
 
 /// `review.run()` up to its writes: every read and every refusal.
 pub fn evaluate(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Review> {
+    evaluate_as(r, vault, clock, repo, true)
+}
+
+/// `evaluate` as a check before the first write: it starts no program, so the
+/// score separation has no value.
+pub fn preflight(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Review> {
+    evaluate_as(r, vault, clock, repo, false)
+}
+
+fn evaluate_as(
+    r: &Reader,
+    vault: &Context,
+    clock: &Clock,
+    repo: &Path,
+    run_programs: bool,
+) -> Option<Review> {
     let goals = goals(r, repo)?;
-    let values = measure(r, vault, clock, repo)?;
+    let values = measure_as(r, vault, clock, repo, run_programs)?;
     let mut rows = Vec::new();
     for (metric, goal) in goals {
         let value = values

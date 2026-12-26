@@ -15519,3 +15519,16 @@ surrogate. Structured snapshots use Python JSON spelling before conversion,
 so non-finite numbers do not become null. A non-finite round is invalid.
 In a snapshot object or list, a lone surrogate stays a JSON escape such as
 `\ud800`. Literal backslashes remain doubled in the saved JSON text.
+
+## Null evidence times, and no program in the weekly preflight (#1835)
+
+A kept evidence row with `at: ""` has no time, as in Python.
+The watcher turn now reads it natively.
+A row with `at: null` still goes to Python.
+The weekly review skips it too, but Python's inbox and day log fail on it with `AttributeError`.
+
+The watcher checks the weekly numbers before its first write.
+That check started career-ops' `calibrate.mjs`, so the program ran twice, or ran before a hand-over.
+The check now only reads where the program is.
+The write step starts it once.
+Output that is not valid JSON is no calibration data, and the weekly report is still written.
