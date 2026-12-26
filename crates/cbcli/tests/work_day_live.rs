@@ -652,3 +652,19 @@ fn opening_a_session_uses_the_plugin_business_policy() {
         ));
     }
 }
+
+#[test]
+fn a_day_end_with_an_empty_session_file_matches_python() {
+    strict("2026-12-03T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "plan-shapes",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
+    });
+    assert!(assert_same(
+        &home,
+        &["day", "end"],
+        true,
+        "empty session file"
+    ));
+}

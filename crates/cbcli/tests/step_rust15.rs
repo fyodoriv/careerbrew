@@ -175,36 +175,60 @@ fn work_session_handoff_matches_python() {
 }
 
 /// `work project add` and `work session open` give each home new random ids.
-/// Replace them with one fixed id, so that a recording and its replay start from the same files.
+/// Replace them with one fixed id, so that a recording and its replay start
+/// from the same files. Most homes here are sealed, so go through the store.
 fn fix_ids(home: &Home) {
-    let live = home.home.parent().unwrap();
+    let keys =
+        |create| careerbrew_vault::synthetic::key_for_data(&home.data, home.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let mut changed = false;
     for rel in ["day/loops.json", "work/projects.yaml", "work/sessions.json"] {
-        for root in [live.to_path_buf(), live.with_file_name("snap")] {
-            let path = root.join("data").join(rel);
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let mut out = String::new();
-            let mut run = String::new();
-            for c in text.chars().chain(['\0']) {
-                if c.is_ascii_hexdigit() {
-                    run.push(c);
-                    continue;
-                }
-                if run.len() == 32 {
-                    // One fixed id in the UUID version 4 form that the app accepts.
-                    out.push_str("11111111111141118111111111111111");
-                } else {
-                    out.push_str(&run);
-                }
-                run.clear();
-                if c != '\0' {
-                    out.push(c);
-                }
-            }
-            std::fs::write(path, out).unwrap();
+        let path = home.data.join(rel);
+        let Ok(raw) = std::fs::read(&path) else {
+            continue;
+        };
+        let sealed = raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA");
+        let text = if sealed {
+            store.read_text(&path, None, false).unwrap().unwrap()
+        } else {
+            String::from_utf8(raw).unwrap()
+        };
+        let fixed = with_fixed_ids(&text);
+        if fixed == text {
+            continue;
+        }
+        changed = true;
+        if sealed {
+            store.write_text(&path, &fixed).unwrap();
+        } else {
+            std::fs::write(&path, fixed).unwrap();
         }
     }
+    if changed {
+        keep(home);
+    }
+}
+
+fn with_fixed_ids(text: &str) -> String {
+    let mut out = String::new();
+    let mut run = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_ascii_hexdigit() {
+            run.push(c);
+            continue;
+        }
+        if run.len() == 32 {
+            // One fixed id in the UUID version 4 form that the app accepts.
+            out.push_str("11111111111141118111111111111111");
+        } else {
+            out.push_str(&run);
+        }
+        run.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
 }
 
 #[test]
@@ -2834,12 +2858,6 @@ fn the_plan_commands_refuse_shapes_the_app_never_writes() {
             None => assert!(!assert_same(&home, &args, false, "plan shapes"), "{rel}"),
         }
     }
-    let home = prepare_setup(&Setup {
-        id: "plan-shapes",
-        cli: &[],
-        files: &[(".plaintext", ""), ("work/sessions.json", "{}")],
-    });
-    assert_same(&home, &["day", "end"], true, "empty session file");
 }
 
 /// Python stops on job search settings it cannot read, so this goes to it.
