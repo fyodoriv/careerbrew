@@ -505,7 +505,8 @@ fn an_open_prep_gate_is_the_next_step_before_an_ask() {
         "--kind",
         "prep",
         "--event-on",
-        "2026-11-03",
+        // On the event day a gate needs the start time.
+        "2026-11-03T16:00",
     ]);
     let said = day.run(&["day", "next"]);
     assert!(
