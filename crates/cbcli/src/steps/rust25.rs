@@ -4230,7 +4230,6 @@ pub(crate) struct Prepared {
     found: Vec<Found>,
     at: String,
     stdout: String,
-    marks: Canon,
     ladder: Option<LadderPivot>,
     strategy: Option<SaveStrategy>,
     /// The answer in place of every write.
@@ -4238,6 +4237,14 @@ pub(crate) struct Prepared {
 }
 
 type SaveStrategy = Box<dyn Fn(&Ctx, &careerbrew_vault::transfer::Context) -> Result<(), Stop>>;
+
+fn prep_marks(store: &careerbrew_vault::store::Store<'_>, stale: &Path) -> Option<Canon> {
+    let marks = store.read_json(stale, Canon::Null, false).ok()?;
+    if falsy(&marks) {
+        return Some(Canon::Map(Vec::new()));
+    }
+    plain_map(&marks).then_some(marks)
+}
 
 /// `also`: the files the caller serves besides the re-plan's own.
 fn prepare_pivots(
@@ -4287,15 +4294,8 @@ fn prepare_pivots(
             .ok()?;
         store.read_text(&log, None, false).ok()?;
     }
-    let mut marks = Canon::Map(Vec::new());
     if changes.iter().any(|c| !c.names.is_empty()) {
-        let old = store.read_json(&stale, Canon::Null, false).ok()?;
-        if !falsy(&old) {
-            if !plain_map(&old) {
-                return None;
-            }
-            marks = old;
-        }
+        prep_marks(&store, &stale)?;
     }
     let ladder = if changes.iter().any(|c| replans(c.kind)) {
         // A sealed replan reads settings with the key: a lost key refuses
@@ -4353,7 +4353,6 @@ fn prepare_pivots(
         found,
         at,
         stdout,
-        marks,
         ladder,
         strategy,
         stop: None,
@@ -4366,7 +4365,6 @@ impl Prepared {
             found: Vec::new(),
             at: String::new(),
             stdout: String::new(),
-            marks: Canon::Map(Vec::new()),
             ladder: None,
             strategy: None,
             stop: Some(message),
@@ -4388,7 +4386,13 @@ impl Prepared {
         let stale = ctx.root.join("prep/stale.json");
         let snapshot_path = ctx.root.join("changes/snapshot.json");
         let at = &self.at;
-        let mut marks = self.marks.clone();
+        // The watcher previews these records before it takes the lock.
+        // Keep any marks saved by a check that did not advance the snapshot.
+        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?
+        } else {
+            Canon::Map(Vec::new())
+        };
         let mut rows = Vec::new();
         let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
         if !marks_first {
@@ -4846,37 +4850,9 @@ fn change_snapshot(
 }
 
 /// The changes directory inode keeps the same lock across snapshot replacement.
-/// The explicit command and the watcher both hold it while they read and save
-/// the snapshot and prep marks.
-fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
+/// Both writers hold it while they read back and save the snapshot and marks.
+pub(super) fn lock_changes(root: &Path) -> std::io::Result<std::fs::File> {
     careerbrew_vault::lock::acquire_parent(&root.join("changes/snapshot.json"))
-}
-
-/// Planning may still hand over, so leave an absent changes folder alone.
-fn lock_existing_changes(root: &Path) -> std::io::Result<Option<std::fs::File>> {
-    match std::fs::File::open(root.join("changes")) {
-        Ok(directory) => {
-            directory.lock()?;
-            Ok(Some(directory))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-/// The watcher planned a first baseline without a lock. A check may have
-/// written its own baseline meanwhile. Keep it if it did.
-pub(super) fn initialize_snapshot(
-    root: &Path,
-    store: &careerbrew_vault::store::Store<'_>,
-    snapshot: &str,
-) -> Result<(), careerbrew_vault::atomic::StoreError> {
-    let _lock = lock_changes(root)?;
-    let path = root.join("changes/snapshot.json");
-    if store.read_text(&path, None, false)?.is_none() {
-        store.write_text(&path, snapshot)?;
-    }
-    Ok(())
 }
 
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
@@ -4972,7 +4948,6 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
 /// the text to store (written only when they differ), and the pivots of the
 /// changes.
 pub(crate) struct Checked {
-    pub(crate) lock: Option<std::fs::File>,
     pub(crate) old: Option<String>,
     pub(crate) text: String,
     pub(crate) pivots: Option<Prepared>,
@@ -4994,14 +4969,9 @@ pub(crate) fn snapshot_check(
     let ladders = ladder_hashes(files, &plugins)?;
     let companies = company_hashes(&plugins)?;
     let trees = plugin_hashes(&plugins)?;
-    let lock = lock_existing_changes(root).ok()?;
     let path = files.root.join("changes/snapshot.json");
     let store = files.vault.store();
-    let old_text = if lock.is_some() {
-        store.read_text(&path, None, false).ok()?
-    } else {
-        None
-    };
+    let old_text = store.read_text(&path, None, false).ok()?;
     let prev = match &old_text {
         None => Canon::Null,
         Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
@@ -5028,7 +4998,6 @@ pub(crate) fn snapshot_check(
         Some(pivots)
     };
     Some(Checked {
-        lock,
         old: old_text,
         text,
         pivots,
