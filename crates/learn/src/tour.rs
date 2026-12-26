@@ -284,8 +284,15 @@ pub(crate) fn changed_files(
         .map_err(|_| std::io::Error::other("invalid Git index path"))?;
     let dir = tempfile::tempdir()?;
     let copy = dir.path().join("index");
-    match std::fs::copy(repo.join(path.trim_end_matches(['\n', '\r'])), &copy) {
-        Ok(_) => {}
+    match std::fs::File::open(repo.join(path.trim_end_matches(['\n', '\r']))) {
+        Ok(mut source) => {
+            // Git rechecks contents for files as new as the index. Take the
+            // time and bytes from the same open file even if Git replaces it.
+            let modified = source.metadata()?.modified()?;
+            let mut target = std::fs::File::create(&copy)?;
+            std::io::copy(&mut source, &mut target)?;
+            target.set_modified(modified)?;
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
