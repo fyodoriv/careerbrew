@@ -56,6 +56,11 @@ const MENTIONS: &[(&str, &str)] = &[
         "crates/cbcli/tests/common/oracle/step_rust28b2.json",
         "TASKS.md",
     ),
+    // Recorded `indie` answers for a made-up bet without a task file.
+    (
+        "crates/cbcli/tests/common/oracle/step_rust25.json",
+        "TASKS.md",
+    ),
     // Recorded `indie` answers for a made-up project without a task file.
     (
         "crates/cbcli/tests/common/oracle/step_rust28g.json",
