@@ -90,7 +90,10 @@ fn machine() -> Machine {
     std::fs::create_dir_all(&machine.fake).unwrap();
     // Any use of Python fails the run.
     for name in ["python", "python3"] {
-        script(&machine.fake.join(name), "echo 'python ran' >&2; exit 97");
+        script(
+            &machine.fake.join(name),
+            "echo \"$0 $*\" >>\"$HOME/python-calls\"; echo 'python ran' >&2; exit 97",
+        );
     }
     for args in [
         &["init", "-q"][..],
@@ -367,7 +370,7 @@ fn the_installer_asks_for_the_role_before_it_downloads() {
         .exists());
 }
 
-/// A program built from a commit that no release holds yet is the newer one.
+/// A program built from a commit of main that no release holds yet is the newer one.
 #[test]
 fn an_older_release_does_not_replace_a_program_built_here() {
     if triple().is_none() {
@@ -379,6 +382,10 @@ fn an_older_release_does_not_replace_a_program_built_here() {
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(["-c", "core.hooksPath=/dev/null"])
         .args(["commit", "-q", "--allow-empty", "-m", "after the release"]));
+    ok(machine
+        .command("git")
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["push", "-q", "origin", "HEAD:main"]));
     let head = ok(machine.command("git").args(["rev-parse", "HEAD"]));
     let release = machine.checkout.join("target/release");
     std::fs::create_dir_all(&release).unwrap();
@@ -449,4 +456,220 @@ fn a_corporate_machine_downloads_only_after_a_yes() {
     let done = get();
     assert!(done.status.success(), "{}", text(&done));
     assert!(program.exists());
+}
+
+/// A program that answers `--version`, as a build here leaves it.
+fn built_here(machine: &Machine) -> PathBuf {
+    let release = machine.checkout.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    let program = release.join("careerbrew-native");
+    script(&program, "echo built-here");
+    program
+}
+
+/// A release tagged on a commit of the given time.
+fn release_at(machine: &Machine, tag: &str, time: &str) {
+    ok(machine
+        .command("git")
+        .env("GIT_COMMITTER_DATE", time)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["commit", "-q", "--allow-empty", "-m", tag]));
+    ok(machine.command("git").args(["tag", tag]));
+    machine.publish(tag);
+}
+
+/// A commit that is not on main is in no release. A release made after the
+/// build still replaces it.
+#[test]
+fn a_build_from_a_branch_does_not_block_later_releases() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let branch = ok(machine
+        .command("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "branch"]));
+    let program = built_here(&machine);
+    std::fs::write(program.with_extension("commit"), branch).unwrap();
+    release_at(&machine, "v9.9.10", "2100-01-01T00:00:00Z");
+    ok(machine.command("bash").arg("scripts/native-program.sh"));
+    assert_eq!(
+        std::fs::read_to_string(program.with_extension("release")).unwrap(),
+        "v9.9.10\n"
+    );
+}
+
+/// A build that saved no commit is kept against a release made before it.
+#[test]
+fn a_build_without_a_commit_file_is_not_replaced_by_an_older_release() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let program = built_here(&machine);
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(3), "{}", text(&done));
+    assert!(std::fs::read_to_string(&program)
+        .unwrap()
+        .contains("built-here"));
+}
+
+/// No program can read a sealed role, so the answer names that, not a
+/// corporate machine.
+#[test]
+fn a_sealed_machine_file_is_not_called_corporate() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let data = machine.checkout.join("private");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("machine.yaml"), "sealed bytes\n").unwrap();
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(text(&done).contains("cannot be read"), "{}", text(&done));
+    assert!(text(&done).contains("--role personal"), "{}", text(&done));
+    assert!(
+        !text(&done).contains("a corporate machine takes"),
+        "{}",
+        text(&done)
+    );
+    assert!(!machine
+        .checkout
+        .join("target/release/careerbrew-native")
+        .exists());
+}
+
+#[test]
+fn a_bad_or_missing_download_keeps_the_program_there_is() {
+    let Some(triple) = triple() else {
+        return;
+    };
+    let machine = machine();
+    machine.install();
+    let program = machine.checkout.join("target/release/careerbrew-native");
+    let before = std::fs::read(&program).unwrap();
+    let kept = || {
+        assert_eq!(std::fs::read(&program).unwrap(), before);
+        assert_eq!(
+            std::fs::read_to_string(program.with_extension("release")).unwrap(),
+            format!("{TAG}\n")
+        );
+    };
+    release_at(&machine, "v9.9.10", "2100-01-01T00:00:00Z");
+    let file = format!("careerbrew-{triple}.tar.gz");
+    std::fs::write(
+        machine
+            .releases
+            .join("v9.9.10")
+            .join(format!("{file}.sha256")),
+        format!("{}  {file}\n", "0".repeat(64)),
+    )
+    .unwrap();
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
+            .unwrap()
+    };
+    let done = get();
+    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+    assert!(text(&done).contains("checksum"), "{}", text(&done));
+    kept();
+    // The download fails, and no older release stands in for it.
+    ok(machine.command("git").args(["tag", "-d", TAG]));
+    std::fs::remove_dir_all(&machine.releases).unwrap();
+    let done = get();
+    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+    assert!(text(&done).contains("stays"), "{}", text(&done));
+    kept();
+    machine.works_without_python();
+}
+
+/// A downloaded program does not hide a broken Python install that still
+/// answers. It does when the launcher starts the program.
+#[test]
+fn doctor_checks_python_while_python_answers() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    script(&machine.fake.join("uv"), "exit 1");
+    let doctor = || {
+        text(
+            &machine
+                .command("bash")
+                .arg("scripts/doctor.sh")
+                .output()
+                .unwrap(),
+        )
+    };
+    let native = doctor();
+    assert!(!native.contains("python deps"), "{native}");
+    ok(machine
+        .command("bash")
+        .args(["scripts/install-launcher.sh", "--python"]));
+    let python = doctor();
+    assert!(python.contains("FAIL  python deps missing"), "{python}");
+}
+
+/// The count for "no command needs Python" (#1236): what a normal install, on a
+/// machine that has uv, still runs through uv. Shorten this list as each goes.
+#[test]
+fn a_normal_install_still_runs_these_through_uv() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    let log = machine.fake.join("uv-calls");
+    script(
+        &machine.fake.join("uv"),
+        &format!("echo \"$*\" >>'{}'", log.display()),
+    );
+    machine.install();
+    assert_eq!(
+        std::fs::read_to_string(log)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        [
+            "sync --quiet",
+            "run --quiet careerbrew machine set personal",
+            "run --quiet careerbrew init",
+            "run --quiet careerbrew plugin list",
+            "run --quiet careerbrew machine show",
+            "run --quiet careerbrew --version",
+        ]
+    );
+}
+
+/// The plain start on a clean home, through the native launcher. The web app is
+/// left out: the test would leave its server running.
+#[test]
+fn a_start_on_a_clean_home_runs_no_python() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    machine.careerbrew(&["start", "--no-web"]);
+    machine.careerbrew(&["day", "watch", "off"]);
+    let calls = machine.home.join("python-calls");
+    assert!(
+        !calls.exists(),
+        "{}",
+        std::fs::read_to_string(&calls).unwrap_or_default()
+    );
 }
