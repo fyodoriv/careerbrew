@@ -14263,6 +14263,7 @@ The native route counts `work/sources.yaml`, `work/connectors.yaml` and plugin s
 It reads them on every request.
 The calendar loader reads the two own files too, and hands over on a file it cannot read, for any channel.
 `crates/cbcli/tests/step_daylog_slack.rs` compares 4 homes with Python's recorded answers.
+
 The console keeps the real streams for `connect` on a terminal, so the prompts show with the normal `careerbrew` command.
 An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
@@ -14278,3 +14279,14 @@ Input typed or pasted after the token line is dropped.
 `exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
 Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
 `argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
+
+## Record the ported input suite (#2247)
+
+`ported_inputs` compares with recorded Python answers, so its replay starts no Python command.
+Its terminal cases run on a pseudo-terminal that the test opens in Rust.
+Three comparisons mask what differs between the recording and a later run.
+The daily send compares that `app_version`, `os` and `arch` are there, not their values.
+`day watch once` compares the day log with each run of digits as one `#`.
+The record-install case compares the events without the duration digits, as before.
+`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
+They read every command of the registry, so they are deleted with #304 too.

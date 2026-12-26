@@ -292,3 +292,145 @@ fn every_command_reads_its_arguments_as_argparse_does() {
         "parsed, errors, help: {counts:?}"
     );
 }
+
+/// A parse error reads as argparse words it, at any terminal width.
+#[test]
+fn parser_errors_match_python_at_other_widths() {
+    let h = common::prepare_setup(&common::Setup {
+        id: "handover-parser",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let reg = careerbrew_cli::registry::Registry::load().unwrap();
+    let mut cases: Vec<Vec<String>> = Vec::new();
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let words: Vec<String> = name.split('.').map(str::to_owned).collect();
+        cases.push(words.clone());
+        for arg in row.get("args").and_then(|a| a.as_array()).unwrap() {
+            let kind = arg.get("kind").and_then(|k| k.as_str());
+            let flag = arg.get("flag").and_then(|k| k.as_str());
+            if let Some(flag) = flag {
+                if kind == Some("int") || kind == Some("choice") {
+                    let mut case = words.clone();
+                    case.extend([flag.to_owned(), "zz".to_owned()]);
+                    cases.push(case);
+                }
+            }
+        }
+    }
+    // A switch with a value, a prefix of two flags, a wrong positional.
+    cases.push(["checkup", "--offline=yes"].map(str::to_owned).to_vec());
+    cases.push(["indie", "review", "--json=1"].map(str::to_owned).to_vec());
+    cases.push(["start", "--no-w"].map(str::to_owned).to_vec());
+    // Every command whose one positional lists choices.
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let args = row.get("args").and_then(|a| a.as_array()).unwrap();
+        let positional: Vec<_> = args.iter().filter(|a| a.get("flag").is_none()).collect();
+        if positional.len() == 1 && positional[0].get("choices").is_some() {
+            let mut case: Vec<String> = name.split('.').map(str::to_owned).collect();
+            case.push("zz".to_owned());
+            cases.push(case);
+        }
+    }
+    // A flag with no value after it.
+    cases.push(["indie", "review", "--weeks"].map(str::to_owned).to_vec());
+    cases.push(
+        ["indie", "review", "--weeks", "--json"]
+            .map(str::to_owned)
+            .to_vec(),
+    );
+    // A number outside a list of numbers.
+    cases.push(
+        ["indie", "review", "--weeks", "30"]
+            .map(str::to_owned)
+            .to_vec(),
+    );
+    let mut served = 0;
+    let mut wrong = Vec::new();
+    for (at, case) in cases.iter().enumerate() {
+        let columns = ["120", "50"][at % 2];
+        let mut native = Command::new(common::BIN);
+        native.args(case);
+        common::base(&mut native, &h);
+        let native = native.env("COLUMNS", columns).output().unwrap();
+        // Only a parse error is compared: a command that runs is another test.
+        let said = String::from_utf8_lossy(&native.stderr).into_owned();
+        if native.status.code() != Some(2) || !said.starts_with("usage: ") {
+            continue;
+        }
+        let args: Vec<&str> = case.iter().map(String::as_str).collect();
+        let want = common::python(&h, &args)
+            .env("COLUMNS", columns)
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        let want = String::from_utf8_lossy(&want.stderr).into_owned();
+        served += 1;
+        if said != want {
+            wrong.push(format!("{case:?} at {columns}:\n{said}---\n{want}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {served}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(served > 30, "only {served} errors served");
+}
+
+/// A word that names no command of its group, at every group.
+#[test]
+fn unknown_commands_match_python() {
+    let h = common::prepare_setup(&common::Setup {
+        id: "handover-unknown-command",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let reg = careerbrew_cli::registry::Registry::load().unwrap();
+    let mut groups: Vec<String> = Vec::new();
+    for row in &reg.rows {
+        let name = row.get("name").and_then(|n| n.as_str()).unwrap();
+        let words: Vec<&str> = name.split('.').collect();
+        for taken in 1..=words.len() {
+            let path = words[..taken].join(" ");
+            let group = reg
+                .help(&path)
+                .is_some_and(|page| page.split("\n\n").next().unwrap().contains("} ..."));
+            if group && !groups.contains(&path) {
+                groups.push(path);
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    for (at, group) in groups.iter().enumerate() {
+        let columns = ["80", "120", "50"][at % 3];
+        let mut args: Vec<&str> = group.split_whitespace().collect();
+        args.push("zz");
+        let mut native = Command::new(common::BIN);
+        native.args(&args);
+        common::base(&mut native, &h);
+        native
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
+            .env("COLUMNS", columns);
+        let native = native.output().unwrap();
+        let mut want = common::python(&h, &args);
+        want.env("CAREERBREW_NATIVE", "off").env("COLUMNS", columns);
+        let want = want.output().unwrap();
+        let said = String::from_utf8_lossy(&native.stderr).into_owned();
+        let want_said = String::from_utf8_lossy(&want.stderr).into_owned();
+        if said != want_said || native.status.code() != want.status.code() {
+            wrong.push(format!("{args:?}:\n{said}---\n{want_said}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}:\n{}",
+        wrong.len(),
+        groups.len(),
+        wrong.join("\n")
+    );
+    assert!(groups.len() > 30, "only {} groups", groups.len());
+}
