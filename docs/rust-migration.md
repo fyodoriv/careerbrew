@@ -7416,6 +7416,14 @@ attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
 detail that leaves with Python. A reviewer checks the assertion and the reason.
 
+The unassigned #2088 rows include the native Dashboard 404 and the interview
+blank-name usage error, including when the caller passes display options.
+The native task add and done routes return HTTP 400 for malformed bodies and
+invalid lengths before they write a task or a metric.
+They accept a leading UTF-8 byte-order mark. Nonstandard constants such as
+`NaN` and `Infinity`, and bodies beyond the JSON parser's nesting limit,
+receive the same error.
+
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
 It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
