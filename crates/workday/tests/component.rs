@@ -556,6 +556,28 @@ const DEFAULTS: &str = "commands: [./commands]\nskillDirectories: [./skills]\n";
 /// A declared folder that is missing makes every own source unavailable.
 const PUBLISHED: &str = "skills/careerbrew-supported/SKILL.md";
 
+/// On hosted Linux, watch the target inode even when a link leads to it.
+/// A rejected result alone cannot rule out reading the body before rejection.
+#[cfg(target_os = "linux")]
+fn watch_body(path: &Path) -> impl FnOnce() {
+    use rustix::fs::inotify::{add_watch, init, CreateFlags, WatchFlags};
+    let fd = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).unwrap();
+    add_watch(&fd, path, WatchFlags::ACCESS).unwrap();
+    let target = path.to_owned();
+    move || {
+        assert_eq!(
+            rustix::io::read(&fd, &mut [0_u8; 512][..]),
+            Err(rustix::io::Errno::WOULDBLOCK),
+            "read unselected body {target:?}"
+        );
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn watch_body(_path: &Path) -> impl FnOnce() {
+    || {}
+}
+
 #[test]
 fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
     let _guard = ENV_LOCK.lock().unwrap();
@@ -574,7 +596,9 @@ fn declared_own_sources_resolve_without_mirrors_and_do_not_widen() {
     let skill = repo.join("agent-skills/careerbrew-extra/SKILL.md");
     assert_eq!(found("/careerbrew-extra", &repo).unwrap(), skill);
     assert_eq!(found("/extra", &repo).unwrap(), skill, "the old short name");
+    let unread = watch_body(&repo.join("entrypoints/other.md"));
     assert_eq!(found("/other", &repo), None, "an undeclared sibling");
+    unread();
 
     // The declared file now points outside the checkout.
     let outside = scratch.path().join("unrelated.md");
@@ -598,7 +622,9 @@ fn a_declared_source_outside_the_checkout_is_not_used() {
     );
     let inside = [PUBLISHED, "commands/regular.md"];
     let repo = own_repo(scratch.path(), &agentfile, &inside);
+    let unread = watch_body(&outside);
     assert_eq!(found("/outside", &repo), None);
+    unread();
     // The same checkout with a declared folder inside does resolve.
     std::fs::write(repo.join("Agentfile.yaml"), DEFAULTS).unwrap();
     let regular = repo.join("commands/regular.md");
@@ -682,6 +708,13 @@ fn an_unsafe_step_name_reads_no_file() {
     let raw = format!(":{}", raw.display()).replace('/', ":");
     let skill = scratch.path().join("elsewhere-skill/SKILL.md");
     put(&skill);
+    let unread = [
+        repo.join("unselected.md"),
+        repo.join("unselected/SKILL.md"),
+        absolute,
+        skill.clone(),
+    ]
+    .map(|path| watch_body(&path));
     let skill = skill.parent().unwrap().display().to_string();
     let skill = format!(":{skill}").replace('/', ":");
     for step in ["/team:..:..:unselected", raw.as_str(), skill.as_str(), ""] {
@@ -691,6 +724,9 @@ fn an_unsafe_step_name_reads_no_file() {
             direct.map_or(true, |value| value["path"].is_null()),
             "{step}"
         );
+    }
+    for check in unread {
+        check();
     }
 }
 
@@ -710,7 +746,9 @@ fn a_linked_folder_cannot_leave_the_declared_source() {
     };
     link("unselected/explicit.md", "commands/alias.md");
     link("unselected", "commands/team");
+    let unread = watch_body(&repo.join("unselected/review.md"));
     assert_eq!(found("/team:review", &repo), None);
+    unread();
     // A link that the folder publishes itself stays usable.
     let alias = repo.join("commands/alias.md");
     assert_eq!(found("/alias", &repo).unwrap(), alias);
@@ -745,7 +783,9 @@ fn a_linked_skill_folder_cannot_leave_the_declared_source() {
     std::os::unix::fs::symlink(explicit, &alias).unwrap();
     let team = repo.join("skills/team");
     std::os::unix::fs::symlink(repo.join("unselected"), &team).unwrap();
+    let unread = watch_body(&repo.join("unselected/review/SKILL.md"));
     assert_eq!(found("/team:review", &repo), None);
+    unread();
     // A link that the folder publishes itself stays usable.
     assert_eq!(found("/careerbrew-alias", &repo).unwrap(), alias);
     std::fs::remove_file(&team).unwrap();
@@ -766,7 +806,9 @@ fn retargeted(repo: &Path, source: &str, file: &str) {
     std::fs::rename(source.join("team"), source.join("kept")).unwrap();
     std::os::unix::fs::symlink(repo.join("unselected"), source.join("team")).unwrap();
     assert!(source.join(file).is_file());
+    let unread = watch_body(&source.join(file));
     assert!(!read(), "a retargeted folder was read");
+    unread();
 }
 
 /// A saved step ID from before the `careerbrew-` names still finds its skill.
@@ -787,6 +829,37 @@ fn an_old_step_name_finds_the_namespaced_own_skill() {
         "{found}"
     );
     assert_eq!(path("/learn-project"), path("/careerbrew-learn-project"));
+}
+
+/// A pointer that moves after the selection and before the body read reads
+/// nothing: the reader resolves it again (the second half of Python's
+/// retarget cases).
+#[test]
+fn a_source_retargeted_before_the_body_read_is_not_read() {
+    use careerbrew_setup::workflow;
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().canonicalize().unwrap();
+    let repo = root.join("own-repo");
+    let selected = repo.join("commands/team/review.md");
+    put(&selected);
+    put(&repo.join("unselected/review.md"));
+    put(&root.join("outside.md"));
+    let scope = repo.join("commands");
+    assert!(workflow::read(&selected, &repo, Some(&scope)).is_ok());
+
+    // The folder now points at a tree of the checkout that is not selected.
+    std::fs::rename(repo.join("commands/team"), repo.join("commands/kept")).unwrap();
+    std::os::unix::fs::symlink(repo.join("unselected"), repo.join("commands/team")).unwrap();
+    assert!(workflow::read(&selected, &repo, Some(&scope)).is_err());
+
+    // The file itself now points outside the checkout.
+    let kept = repo.join("commands/kept/review.md");
+    assert!(workflow::read(&kept, &repo, None).is_ok());
+    std::fs::remove_file(&kept).unwrap();
+    std::os::unix::fs::symlink(root.join("outside.md"), &kept).unwrap();
+    let unread = watch_body(&root.join("outside.md"));
+    assert!(workflow::read(&kept, &repo, None).is_err());
+    unread();
 }
 
 #[test]

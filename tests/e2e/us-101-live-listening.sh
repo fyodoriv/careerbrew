@@ -20,13 +20,8 @@ mkdir -p "$SCRATCH/inbox"
 sed "s#@DIR@#$SCRATCH/inbox#g" "$FIX/live/listen/sources.yaml" > "$SCRATCH/sources.yaml"
 cb work live start --sources "$SCRATCH/sources.yaml" >/dev/null
 cp "$FIX/live/listen/chat.json" "$SCRATCH/inbox/chat.json"
-"$ROOT/.venv/bin/python" - "$SCRATCH/inbox/chat.json" <<'PYTHON'
-import os
-import sys
-from careerbrew.calendar import now_utc
-at = now_utc().timestamp()
-os.utime(sys.argv[1], (at, at))
-PYTHON
+# The reply is as new as the pinned clock (2026-10-25 16:00 at UTC-4).
+touch -d 2026-10-25T20:00:00Z "$SCRATCH/inbox/chat.json"
 out="$(cb work live cycle)" || fail "the cycle must pass: $out"
 expect "$out" "cycle 1 ok: 6 event(s) stored" "the cycle stores the reply"
 expect "$out" "needs you     answer   chat: reply draft saved: chat:a1" "a direct ask gets a reply draft"
@@ -47,13 +42,8 @@ refute "$(data_cat work/live/cycles.jsonl)" "LISTENZEBRA" "the cycle record hold
 expect "$(cb work feed links --pending)" "link(s) not researched yet" "the cycle's reasons stay pending for the agent"
 # 5. The same events again are no new events: no work is done twice.
 printf ' ' >> "$SCRATCH/inbox/chat.json"
-"$ROOT/.venv/bin/python" - "$SCRATCH/inbox/chat.json" <<'PYTHON'
-import os
-import sys
-from careerbrew.calendar import now_utc
-at = now_utc().timestamp()
-os.utime(sys.argv[1], (at, at))
-PYTHON
+# The reply is as new as the pinned clock (2026-10-25 16:00 at UTC-4).
+touch -d 2026-10-25T20:00:00Z "$SCRATCH/inbox/chat.json"
 out="$(cb work live cycle)" || fail "the second cycle must pass: $out"
 refute "$out" "reply draft saved" "an event is followed up once"
 # 6. Wrap-up: stop ends the listening.

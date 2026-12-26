@@ -11,6 +11,10 @@ expect_tests "$out" native_session_cookies_do_not_authorize_other_api_routes the
   a_corporate_machine_blocks_the_job_cards_and_library_views a_task_is_added_and_finished_and_bad_requests_say_so \
   a_view_needs_the_token_and_this_machines_host an_api_answer_and_a_page_are_never_cached_or_framed the_week_view_plans_ahead_without_writing_a_plan \
   serve_prints_no_token_into_a_pipe
+# The native card fixture covers both reporting an explanation and a missing card.
+card_case=the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_map_b -- --exact "$card_case" 2>&1)" || { echo "$out"; fail "report a card explanation"; }
+expect_tests "$out" "$card_case"
 # Real servers on a free port from the OS (never 8765), each stopped in teardown.
 if command -v lsof >/dev/null 2>&1 && command -v ps >/dev/null 2>&1; then
   out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-cli --test step_map_c6_serve &&

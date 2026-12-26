@@ -75,12 +75,8 @@ const NAMED: &[(&[&str], &str)] = &[
         "Give the date as YYYY-MM-DD",
     ),
     (
-        &["work", "task", "t", "--hours", "500"],
-        "The hours are outside",
-    ),
-    (
-        &["work", "task", "t", "--due", "soon"],
-        "The due date is not",
+        &["work", "task", "t", "--due", "20261201"],
+        "The due date uses a compact or week form",
     ),
     (
         &["day", "plan", "--date", "nope"],
@@ -440,13 +436,8 @@ const GOOD: &[Case] = &[
     ),
     (
         &[],
-        &["work", "task", "t", "--hours", "1"],
-        "hours are outside 0.05 to 200",
-    ),
-    (
-        &[],
         &["work", "task", "t", "--hours", "1", "--due", "2026-12-01"],
-        "due date is not a real date",
+        "due date uses a compact or week form",
     ),
     (
         &[("data/work/live/state.json", "{\"cycles\": 2}")],

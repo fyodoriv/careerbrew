@@ -5,6 +5,14 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 
 New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
 
+## Follow-up audit of native tests (#2276)
+
+- Hypothesis: Checking the actual launch, returned values, saved state and request order catches regressions that a final count misses.
+- Measurement: Run the changed suites on hosted Linux and compare each assertion with the two reviews of #2730 and #2721.
+- Success: 0 missed owner-visible assertions in the independent review.
+- Pivot: Keep a file at partly for 1 missing assertion. The original sample exceeded the limit of 2 wrong rows. Keep every Python file until the separate full audit.
+- Anchor: Feathers (2004), Working Effectively with Legacy Code.
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Record and replay step answers on hosted Linux only.** Follow
@@ -360,7 +368,7 @@ home got records under the ids that the census arguments use. The rows of
 #1995.
 
 **The seeded home (#2144).** The fifth home, `seeded`, is the one the browser
-tests use. The census runs `tests/e2e/web_seed.py` to build it
+tests use. The census runs the Rust `web-seed` to build it
 (`crates/cbcli/tests/python_need/seeded.rs`), then runs each command with most
 of the settings of the browser server and its clock pinned to the minute
 (`CAREERBREW_NOW=2026-10-19T09:00`). It does not set
@@ -4664,6 +4672,7 @@ A dismissed notice with an event name that is not text still hands over.
 It writes no run page and no `report.write` event.
 It prints each step, the open promises count, the getting started line, the first five inbox items and the stale sources as text.
 It hands over before any write when it cannot read one of these lists.
+With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instead stops it where Python stops.
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
@@ -7518,7 +7527,7 @@ They also check the existing plugin path and the two shell warnings.
   the Python tests and group the gaps by risk for later ports.
 - **Anchor**: Feathers (2004), [Working Effectively with Legacy Code](https://www.oreilly.com/library/view/working-effectively-with/0131177052/).
 
-The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
+The [unit test map](plans/unit-test-map.csv) covers all tracked Python
 files in `tests/unit`, including three pytest support files. Run
 `cargo xtask check-unit-test-map` to check that each Python file in the Git
 index has exactly one row and each row names an indexed file. Each name in
@@ -7534,6 +7543,16 @@ function or a Rust test that does not exist, or when a Rust name has no test
 attribute, is ignored, or has a `cfg` other than `cfg(test)`. Use
 `Python internal: <reason>` in a proof line for a test of an implementation
 detail that leaves with Python. A reviewer checks the assertion and the reason.
+For a detail omitted from the required behaviour, add a separate line
+for the same file and function with `not carried over: <reason>` in the
+third column. The reason must be nonempty. This line does not count as proof.
+
+For #2276, keep each Python file until its native fixes land on main and a
+second, independent audit checks every assertion in that file. A sample cannot
+clear a file for deletion. When Python checks that a refusal opens no file,
+observe file opens in the native test too. An error alone cannot prove that
+the program refused before reading. Keep files with callers and retire at most
+10 Python files per pull request.
 
 The unassigned #2088 rows include the native Dashboard 404 and the interview
 blank-name usage error, including when the caller passes display options.
@@ -7593,6 +7612,53 @@ Its new command and web cases are in `crates/cbcli/tests/open_rows_2064.rs`.
 
 The third open-row pass (#2075) closed five more rows with tests only, and narrowed the gap text of seven others.
 The next open-row pass (#2075) closed the teacher steps row with tests only, and narrowed the teach drills row to one gap.
+
+#### Retire covered Python tests (#2276)
+
+- **Hypothesis**: Removing duplicate tests leaves the same behaviour checked by Rust.
+- **Measurement**: Run `git ls-files '*.py' | wc -l`, compare 30 random
+  proof rows with the assertions in both languages and check hosted Linux CI.
+- **Success**: At least 60 fewer files than the original 392 across all batches,
+  at most 2 wrong rows in 30 and a green hosted gate.
+- **Pivot**: If more than 2 rows are wrong, delete nothing and report the gaps.
+  Keep any file with a disputed proof or a caller outside normal pytest collection.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
+
+**Audit result (26 December 2026).** Keep the Python files. At least 3 of
+30 random rows in the proof file (`docs/plans/unit-test-proofs.csv` at commit `ad8f142cf`)
+missed an assertion. The sample used lines 40, 68, 80, 94, 249, 260, 289, 296,
+313, 378, 402, 524, 738, 768, 817, 852, 904, 923, 950, 1086, 1408, 1444,
+1450, 1586, 1593, 1597, 1599, 1708, 1761 and 2060.
+
+| Proof line | What the native test could miss |
+|---|---|
+| 950 | `six_companies_take_two_calls` supplies a token. It cannot catch an authorization header sent when no token was supplied. |
+| 1586 | `declared_own_sources_resolve_without_mirrors_and_do_not_widen` checks that lookup returns no path. The resolver could still read the undeclared sibling before returning. |
+| 1593 | `a_linked_folder_cannot_leave_the_declared_source` rejects the linked folder. Even the companion test for a changed link checks only the error. A read of the target before rejection would go undetected. |
+
+Before retrying, check the request headers without a token and observe which
+files the resolver opens. Repeat the sample against the updated proofs.
+
+**Review of the first three audit groups (#2276).** Classify each missing
+assertion before changing a proof. A needs a native test of the result,
+saved data, owner policy or privacy boundary. B drops a detail of the old
+check. C describes a Python implementation detail.
+
+| Group | A | B | C | Total |
+|---|---:|---:|---:|---:|
+| Watcher, signals, day end, sources, job search, mail and proof pack | 32 | 0 | 3 | 35 |
+| Actions, Indie, sign-in, links, quiet projects, learning, clocks and corrections | 16 | 5 | 0 | 21 |
+| Cache, work steps, profile, Levels, backup and public cards | 6 | 4 | 0 | 10 |
+| Total | 54 | 9 | 3 | 66 |
+
+- **Hypothesis**: A separate reason for a dropped detail lets reviewers see
+  what was omitted without giving an unproved function a covered verdict.
+- **Measurement**: Run `cargo xtask check-unit-test-map` in hosted checks and
+  the proof checker tests in the hosted `xtask` part.
+- **Success**: All 9 omissions have a reason and a companion proof. Accept
+  0 empty reasons and 0 covered functions supported only by an omission.
+- **Pivot**: If 1 omission can replace a proof, keep the file partly covered.
+- **Anchor**: Feathers, *Working Effectively with Legacy Code* (2004).
 
 #### Developer tool parity
 
@@ -12900,8 +12966,9 @@ The `web_server` setting takes `native` alone, and a saved `python` value is ign
   Python in one synthetic team home.
 - With no built web app, or with a taken port, `serve` says so and ends.
 
-`day/web.json` keeps `kind`.
-A tracked server of another kind than `native`, or of none, was started by an older version.
+`day/web.json` keeps `kind` and `build`, the size and change time of the server program.
+A tracked server of another kind than `native`, or with no saved build, or with a build changed before this program's, was started by an older version (#2011).
+A newer server stays.
 The next start names it on stderr, stops it and starts the Rust one, only after the new server answered on a spare port.
 Python's `server.start_background` launches the same binary.
 It starts Python's own server only in a checkout with no built binary or web app.
@@ -13571,6 +13638,7 @@ A personal feed rule can start with an unmatched opening bracket. It matches the
 A single Slack or PagerDuty connector with an environment reference and the default API can ingest into an existing feed.
 The CLI checks the stored rows, policy, batch and team inputs before starting the pull.
 It uses the live source declaration, tracks promises from new rows and runs project memory sync.
+Known difference (#2599): when the native sync imports a changed memory file, it loads and saves `projects.yaml` under `work/.projects.yaml.lock`, and can leave that empty lock file behind. Python's sync step does not create the project lock file.
 Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
 Once a pull starts, an error ends that attempt without another pull.
 
@@ -14235,13 +14303,16 @@ A start and a watcher turn serve `jobs/search.json`, the file of an active job s
 
 
 A start and a watcher turn collect a `work/sources.yaml` that lists only local git repositories, with the same commit rows, cache entries and `work.collect.error` rows as Python.
+A repository path may be relative, `~` or `~user`, and `authors` may be a text or a list, as Python reads them.
+A `~user` that the machine does not know fails that source.
+`authors` that are a number, `true` or a date still use Python, as do ones that hold a map with a key that is not text.
 A start or a watcher turn also runs your own GitHub connector natively.
 Any other source or connector, and a watcher turn in a home with no work, still use Python.
 Every source is checked before git runs, so such a home hands over with no git call.
 Every repository's cache entry is read before the first `git log`, so a bad entry hands over after `rev-parse` only.
 Git output that is not UTF-8 fails its source in a start or a watcher turn; `work collect` prints the reason, so it hands over.
 Python also reads it for a job-search goal with a switch plan, for a pace warning that neither run shows.
-The census home `used` still hands over (see "The start path on 2026-12-26" below).
+A start and a watcher turn in the census home `used` run without Python (hosted census, run 51950875010).
 A start and a watcher turn read calendars that are all local `.ics` files, as the watcher's calendar step does.
 Each busy meeting that ended today becomes one result, and a missing file logs `calendar.error`.
 A `start` in a home with no work takes the same path.
@@ -14304,27 +14375,30 @@ It names the file, the key or line number, what is wrong and the fix.
 They serve, among other forms, an extra key, a missing optional key, an empty file or `null` where Python reads `or {}`, a number as a teammate name, and a JSON schema or a `type`, `id`, `name` or `text` key in the input of a tool call.
 
 Both commands also serve the forms that the app does not write, and count them as Python does (#2380).
-`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, reads a `level` only where `_mastered` does, and reads `learn/<short form>` for a folder of another name.
-`work feed transcript` reads a line with a cut emoji (a lone surrogate) unless a reply that it stores holds one.
+`learn list` compares a number, `true` or `null` id as a Python `dict` key, reads every card deck, and reads `learn/<short form>` for a folder of another name.
+It writes a card id as `str()` does, reads YAML as PyYAML does (merge keys too), and takes `NaN`, `Infinity` and a lone surrogate in JSON.
+`work feed transcript` takes those values in a line that it does not store, and a line time of any size.
+It reads a roster with a bool or decimal teammate or `team` as a mapping, `feed_tool_sources` as a mapping and any `feed_keep_days` that `int()` takes.
+With `--since`, it names a damaged line or saved feed file.
+
+Where Python stops with a traceback, the command says so in one sentence:
+
+- a `level` that `learn list` reads is missing or not known, or a YAML file names an alias that it never defines (other broken YAML still goes to Python);
+- a mapped reply holds a list or mapping as the `type` of a block;
+- the run stores an event or finds a quiet source, and `work/team.yaml` is damaged or `feed_keep_days` is not a number of days.
 
 Python reads each of these forms and this app does not yet.
 They go to Python before any write (`port` rows, #2380):
 
 | Form | Example |
 |---|---|
-| YAML that only PyYAML reads | `deck: {<<: *base}` |
-| A card id that is a list, a mapping or a date | `id: 2026-01-01` |
-| `NaN` or `Infinity` | `{"n": NaN}` |
-| A lone surrogate in a learn file, or in a reply that the transcript stores | a cut emoji |
-| A list or mapping as the `type` of a content block that the transcript does not map | `{"type": ["a"]}` |
-| A line time or a reply number of 9.2e18 or more | `{"n": 1e20}` |
-| A roster with a bool or decimal teammate, or `team` as a mapping | `team: {sam: 1}` |
-| `feed_tool_sources` as a mapping | |
-| `feed_keep_days` that is not a whole number from 1 to 365 | `"30"`, `400` |
-| A damaged `work/memory-sync.json`, or a damaged saved feed file or transcript line in a run with `--since` | `[1]` |
+| A card id that is a list or mapping holding a date | `id: [2026-01-01]` |
+| A YAML form that the YAML reader refuses, or JSON nested too deep | a time as a key |
+| `NaN`, `Infinity`, a lone surrogate or a number of 9.2e18 or more in a reply, or a Codex line with `NaN` | `{"n": NaN}` |
+| A teammate value that is a list or mapping | `name: [sam]` |
+| A damaged `work/memory-sync.json`, or a damaged file in a run that stores no event | `[1` |
 
-Python itself stops when a `level` that it reads is missing or not known, when `learn` is a file, or when a saved feed row has a number as its time, and says so.
-A broken YAML file goes to Python too: this app cannot tell it from YAML that only PyYAML reads.
+Python itself also stops when `learn` is a file, or when a saved feed row has a number as its time, and says so.
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
 
@@ -14380,11 +14454,9 @@ These are still handed over:
 
 A proxy is read as in `changes --fetch` (#2274): a SOCKS scheme is used as `urllib` uses it, and `ALL_PROXY` alone is ignored.
 A proxy port that is not a number ends the run with exit 2 and names the setting, after the token is read and before any request, but only when a batch will be requested; a cached answer is printed.
-A saved pay-band file with a lone surrogate is read and shown as Python does it (#2127).
-With a company to fetch, such a file goes to Python, before the token is read and before any request.
+A saved pay-band file or levels.fyi reply with a lone surrogate is read, shown, merged and rewritten as Python does it (#2127, #2562).
 A number such as `1e400` or a very big integer was already read natively.
-A saved levels.fyi reply with a lone surrogate still goes to Python, before the token is read and before any request.
-So does a band file with a lone surrogate inside a list or a map, or beside a character from U+E000 up (#2562).
+A saved band file or reply nested too deeply for the native reader still goes to Python, before the token is read and before any request (#2562).
 No other saved file, folder or proxy goes to Python (#2274).
 A band of an odd shape is printed with `str()` of its values, as Python prints it.
 A `cache` or `jobs` folder that cannot be made or written stops the run, as in Python.
@@ -14445,6 +14517,9 @@ A start counts the open promises, as Python does.
 A start takes a `settings.yaml` that holds `stt_command` or `stt_model`: only voice practice reads them.
 `day watch once` beside a project file takes the work turn's plan, so the first cycle of a day is native too.
 Text outside printable ASCII in a name or a ref, a link whose host holds `%`, and `stale_after_days` saved as text are read as Python reads them.
+A link's host is compared with each `allowed_hosts` entry as Python compares it, for odd characters too.
+An IPv6 address in brackets still hands over.
+So does a reading refresh of a host with text outside ASCII, or with a character that is no letter, digit, `.`, `-` or `_`.
 `checkup` and a refresh that reads sources take them too.
 With source reading on, a tracker, chat or repo ref, or a doc ref that is no local file, still holds only the characters its reader takes: a `port` row in `config/handover-ledger.csv`, under #1835.
 With `PYTHONIOENCODING` set, `checkup` hands over a home whose projects hold text outside ASCII.
@@ -14745,8 +14820,11 @@ The macOS test runs in the nightly workflow only.
 `day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
 `exercise_practice` runs the solutions with the interpreter that the product finds: the checkout's `.venv` if it is there, else `python3` from `PATH`.
-Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
-`argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
+The model guard suite keeps the Rust source check for flags that bypass the Python recorder's model guard.
+`argparse_parity` generates cases from a fixed copy of the pinned parser's inputs.
+Extend that list and record again only when the pinned Python parser supports the new input.
+The replay still checks the original options when native adds an optional flag.
+When a command group grows, its diagnostic must list every choice in the live group.
 
 ### Project notes after a plugin command (#2189)
 
@@ -14813,10 +14891,8 @@ In a checkout with a built web app, the rounding-tie checkup case compares less:
 The replay without a built web app compares it whole.
 The `day_end` cases that start from Python's plan get cut files: `updated_at` is empty and event rows hold only the compared fields.
 The record-install case compares the events without the duration digits, as before.
-`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
-They read every command of the registry, so they are deleted with #304 too.
-The pinned Python predates the error lines of a failed save at the telemetry question.
-So the Python half of that case stays live in `argparse_parity`, and the native half needs no recording.
+`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` replay from `argparse_parity`.
+The native test for a failed save at the telemetry question asserts the expected error text and checks that consent was never saved.
 `consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
 Its Python half is deleted with #304.
 Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
@@ -14863,7 +14939,8 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `day inbox` reads `work/feed-rules.yaml` natively (#1835).
 A merge key, a key written twice and an alias read as PyYAML reads them.
-Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+`day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
+Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
@@ -14951,7 +15028,7 @@ Each step is one `careerbrew` command, run by the release program.
 Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
 A release build of other sources stops the seed: `scripts/build-native.sh --check` must pass first.
 `web_seed.py` keeps the two Python servers of the suite.
-The `python_need` census still seeds with Python, so its homes do not change.
+The `python_need` census seeds with the Cargo-built test binary and fails if a seed command hands over.
 
 - **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
 - **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
@@ -15038,6 +15115,13 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
 
+## Task hours refusals (#2088)
+
+`work task`, `work task-set` and `work done` refuse hours outside 0.05 to 200 natively, with Python's words and event.
+That includes a negative number, `nan` and `inf`.
+`work task` still hands over when `--link` is given, because Python warns about links before it refuses.
+A value from 0.00001 to 0.0001 is handed over, because Python and Rust write it differently.
+
 ### `day inbox` with a Jira or GitHub connector (#2517)
 
 `day inbox` now serves a `jira`, `github` or `gh` entry of `work/connectors.yaml`, which `careerbrew connect` writes.
@@ -15054,6 +15138,13 @@ A missing secret writes `secret.missing`, and no hand-over follows the password 
 - Success: exit 0 natively, 0 differences from Python and 1 request for assigned tickets.
 - Pivot: more than 1 connector field reads differently from the source: port the Jira kind first.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Odd calendar `me` values (#1995)
+
+A start and a watcher turn now read a `me` value that is a text, a map, or a list of plain items, as Python walks it.
+A file where a second top-level component closes is noted as `ValueError`, as in Python.
+Nested calendars, and lines after the calendar that close no second one, go to Python before the first write.
+A `me` value that is a non-zero number, true or a date, or a list or map that holds a decimal number, a date or a nested value, still goes to Python.
 
 ## A feed import next to an odd project file (#2496)
 
@@ -15095,3 +15186,72 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Remove live Python from eight CLI test suites (#2247, #2632)
+
+The parser suite records generated parses, errors at different terminal widths, and unknown command replies from the pinned Python recorder.
+The Connect terminal test waits for each native prompt before supplying its answer, including the hidden token.
+The install doctor test checks that the native launcher skips Python dependency checks even when a synthetic uv is on its path.
+The day and peer, gate, and storage tests continue to assert their expected values directly.
+The telemetry key-file check scans the native CLI source and config even after the legacy package folder is removed.
+
+- **Hypothesis**: The eight assigned suites can run without a live Python interpreter while retaining their product behavior checks.
+- **Measurement**: Hosted `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=argparse_parity` and focused `part=native-cli` runs covering the eight suites.
+- **Success**: 0 of 8 assigned suites require live Python.
+- **Pivot**: At least 1 suite still requires live Python. Isolate its dependence and replace it with a recorded or native fixture before retiring its live case.
+- **Anchor**: Michael Feathers, Working Effectively with Legacy Code (2004).
+
+## The last delete: second dry run (#304)
+
+Measured on 26 December 2026 with hosted run 51966036579.
+The tree was train BV with #2594 and #2611, and with `src/careerbrew`, `tests/unit`, `pyproject.toml`, `uv.lock` and every `.py` file deleted.
+The first list is [2026-12-26-no-python-breaks.csv](plans/2026-12-26-no-python-breaks.csv) (#2487).
+
+Raw counts of each run:
+
+| Part | First dry run | Second dry run |
+|---|---|---|
+| `native`, failed tests | did not compile | 2 |
+| `native-cli` without the replay job, failed of run | 746 of 5,035 | 532 of 2,478 |
+| `native-cli` replay job, failed of run | 5 of 2,748 | 19 of 3,399 |
+| `e2e`, failed of 135 story files | 82 | 76 |
+| `xtask`, failed of 876 | stopped early | 2 |
+
+The two CLI runs cover different test sets, so their totals do not compare.
+2,135 tests ran in both runs outside the replay job: 467 failed in the first and 468 in the second (+0.2%).
+So the CLI tests show no improvement yet.
+The story files that fail went from 82 to 76 (-7%).
+
+### Repaired
+
+- The code compiles without Python files (C-N1).
+
+### Still breaks, with an owner
+
+| What breaks | Size | Owner |
+|---|---|---|
+| CLI tests compare with a live `.venv` Python, mostly through `crates/cbcli/tests/common/mod.rs` | most of the 551 failed CLI tests | #2247 |
+| Story files start Python | 76 of 135 files; causes not split | #2246 |
+| `repo_monitor` checkup tests: `repo-checkup` asks for a Python interpreter | 2 tests | #2463 |
+
+### Still breaks, found with no owner
+
+| What breaks | Size | Issue |
+|---|---|---|
+| The daily update has no `dependencies` step | 14 tests | #2630 |
+| Exercise checks need `python3` | 5 tests | #2633 |
+| Tests that read deleted files or start `.venv` | 5 tests | #2632 |
+| A bare `careerbrew start` still hands a home to Python | 2 tests | #2631 |
+
+### Not measured
+
+- The `checks` part stopped at its `merges` step, because of how the scratch branch was built. Every later step is unmeasured: S-G02, S-G04, S-G11 to S-G13.
+- Deleting all of `tests/` (S-G01, C-C1): the scratch tree kept `tests/fixtures`.
+- The release scripts without `pyproject.toml` (S-G22): their own tests cover #2611, this run does not.
+- Public readiness, the installer, the launcher, `doctor.sh`, the evals, the hooks and the CI workflows did not run.
+- #2249, #2251 and #2355 are closed. The run does not show that each of their points is repaired.
+
+## Feed rules with a YAML merge key (#2088)
+
+`work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
+Other forms that the new reader refuses still go to Python.

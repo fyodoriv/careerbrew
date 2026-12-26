@@ -193,6 +193,37 @@ fn install(h: &Home) {
     store.write_text(&path, &lock.to_string()).unwrap();
 }
 
+/// Makes a `snapshot(true)` home sign the same inputs in each run, so that an answer
+/// recorded for it stays valid. It changes the clean snapshot only.
+#[allow(dead_code)]
+pub fn stable_release(h: &mut Home) {
+    h.aliases.push((h.home.display().to_string(), "<home>"));
+    h.aliases.push((
+        h._dir.path().canonicalize().unwrap().display().to_string(),
+        "<root>",
+    ));
+    let snap = h.data.parent().unwrap().with_file_name("snap");
+    let root = snap.join("records");
+    // The rows of the setup hold clock times. A refusal is also checked for no events.
+    fs::remove_file(root.join("logs/events.jsonl")).unwrap();
+    let key = snap.join(
+        Path::new(&h.key)
+            .strip_prefix(h.data.parent().unwrap())
+            .unwrap(),
+    );
+    let keys = |create| key_for_data(&root, &key, create);
+    let store = Store::new(&root, true, &keys);
+    // The setup verifies the real synthetic tag before it installs the plugin.
+    // Each run makes a new signing key and commit: keep these two fields still.
+    let lock = root.join("plugins.lock.json");
+    let mut value: serde_json::Value =
+        serde_json::from_str(&store.read_text(&lock, None, false).unwrap().unwrap()).unwrap();
+    let entry = &mut value["plugins"]["demo"];
+    entry["tag_oid"] = "0123456789abcdef0123456789abcdef01234567".into();
+    entry["signer_fingerprint"] = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
+    store.write_text(&lock, &value.to_string()).unwrap();
+}
+
 fn terminal() -> (File, File) {
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: both output pointers are valid, the optional inputs may be null.

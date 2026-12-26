@@ -96,6 +96,32 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
             .count(),
         6
     );
+
+    // Keep the directory selection and refresh as files appear and disappear.
+    fs::write(
+        &manifest,
+        "name: map-commands\nversion: '1'\nprovides: {commands: commands}\n",
+    )
+    .unwrap();
+    run(&add, 0);
+    let added = source.join("commands/extra.md");
+    assert!(!fragment().contains("commands/extra.md"));
+    fs::write(&added, "# Another synthetic command\n").unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(installed.join("commands/extra.md").is_file());
+    assert!(fragment().contains("commands/extra.md"));
+    fs::remove_file(&added).unwrap();
+    run(&["plugin", "refresh"], 0);
+    assert!(!installed.join("commands/extra.md").exists());
+    assert!(!fragment().contains("commands/extra.md"));
+    assert!(fragment().contains("commands/new.md"));
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        9
+    );
 }
 
 #[test]

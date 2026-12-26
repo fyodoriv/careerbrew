@@ -253,6 +253,22 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 cmd.stdin(fs::File::open(&input).unwrap());
             }
         });
+        if flow.name == "355-owner"
+            && argv == ["day", "run", "--json"]
+            && matches!(side, Side::Native)
+        {
+            let plan: Value = serde_json::from_str(&got.stdout).unwrap();
+            let steps = plan["steps"].as_array().unwrap();
+            let mut rows = [
+                json!({"step":"/careerbrew","status":"done"}),
+                json!({"step":"/refresh","status":"waiting"}),
+                json!({"step":"/external-checkup","status":"waiting"}),
+            ];
+            let ready = careerbrew_workday::stages::ready;
+            assert_eq!(ready(steps, &rows), ["/refresh"]);
+            rows[1]["status"] = json!("done");
+            assert_eq!(ready(steps, &rows), ["/external-checkup"]);
+        }
         let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
         if let Some(id) = shown.into_iter().find(|word| hex_id(word)) {
             last = id.into();

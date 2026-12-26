@@ -38,11 +38,11 @@ cb config set work_checkouts "$SCRATCH/app, $SCRATCH/dirty" >/dev/null
 cb config set work_signin_probe false >/dev/null
 
 plan="$(cb day run --json)"
-first="$(python3 -c 'import json,sys; print(next(iter(json.load(sys.stdin))))' <<<"$plan")"
+first="$(jq -r 'keys_unsorted[0]' <<<"$plan")"
 expect "$first" "start_of_day" "the plan JSON starts with the refresh and preflight"
 expect "$plan" '"command": "careerbrew day start"' "the plan names the start command"
-sed_warning="$(python3 -c 'import json,sys; rows=json.load(sys.stdin)["start_of_day"]["preflight"]; r=next(x for x in rows if x["check"] == "sed"); print(r["ok"], r["status"])' <<<"$plan")"
-expect "$sed_warning" "True warn" "nonblocking shell advice is a warning"
+sed_warning="$(jq -r 'first(.start_of_day.preflight[] | select(.check == "sed")) | "\(.ok) \(.status)"' <<<"$plan")"
+expect "$sed_warning" "true warn" "nonblocking shell advice is a warning"
 expect "$plan" '"source": {"path": "' "each step lists its resolved source"
 
 out="$(cb day start)"
@@ -60,8 +60,8 @@ expect "$out" "1 question(s)" "one sign-in question for the day"
 event_seen workday.start
 
 plan="$(cb day run --json)"
-stages="$(python3 -c 'import json,sys; p=json.load(sys.stdin); s={x["step"]: x["stage"] for x in p["steps"]}; print(len(p["start_of_day"]["questions"]), s["/synthetic-review"] > s["/synthetic-notes"])' <<<"$plan")"
-expect "$stages" "1 True" "one question record, and the sign-in step runs after the others"
+stages="$(jq -r '([.steps[] | {(.step): .stage}] | add) as $s | "\(.start_of_day.questions | length) \(($s["/synthetic-review"] // error("no review step")) > ($s["/synthetic-notes"] // error("no notes step")))"' <<<"$plan")"
+expect "$stages" "1 true" "one question record, and the sign-in step runs after the others"
 expect "$plan" '"status": "fast-forwarded"' "the plan shows today's refresh"
 expect "$(cb day render && cb report latest --run work-day)" "next 1. Sign in once for today's sign-in steps" "the page asks the sign-in question first"
 
@@ -127,15 +127,10 @@ printf '#!/bin/sh\nprintf "%%s\\n" "synthetic-header-canary-7"\n' >"$SCRATCH/rep
 chmod +x "$SCRATCH/repair-bin/launchctl" "$SCRATCH/repair-bin/gh"
 export PATH="$SCRATCH/repair-bin:$PATH"
 export CAREERBREW_CLAUDE_CONFIG="$SCRATCH/claude.json"
-uv run python - "$CAREERBREW_CLAUDE_CONFIG" <<'MCP_SETTINGS'
-import json, sys
-from pathlib import Path
-link = Path(sys.argv[1])
-target = link.with_name("real-settings.json")
-target.write_text(json.dumps({"keep": True, "mcpServers": {"fixture": {"type": "http", "url": "https://api.githubcopilot.com/mcp", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}", "X-Test": "keep"}}}}))
-target.chmod(0o640)
-link.symlink_to(target)
-MCP_SETTINGS
+settings_target="$(dirname "$CAREERBREW_CLAUDE_CONFIG")/real-settings.json"
+printf '%s' '{"keep": true, "mcpServers": {"fixture": {"type": "http", "url": "https://api.githubcopilot.com/mcp", "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}", "X-Test": "keep"}}}}' >"$settings_target"
+chmod 640 "$settings_target"
+ln -s "$settings_target" "$CAREERBREW_CLAUDE_CONFIG"
 set +e
 out="$(cb day start --fix 2>&1)"; repair_rc=$?
 set -e
@@ -143,19 +138,14 @@ set -e
 expect "$out" "--yes" "the repair requires explicit owner approval"
 expect "$(cb day start --fix --yes --json)" '"changed": 1' "an approved repair writes the helper"
 expect "$(cb day start --fix --yes --json)" '"changed": 0' "the second repair changes nothing"
-uv run python - "$CAREERBREW_CLAUDE_CONFIG" <<'MCP_PROOF'
-import json, stat, subprocess, sys
-from pathlib import Path
-link = Path(sys.argv[1])
-assert link.is_symlink()
-assert stat.S_IMODE(link.resolve().stat().st_mode) == 0o640
-data = json.loads(link.read_text())
-assert data["keep"] and data["mcpServers"]["fixture"]["headers"] == {"X-Test": "keep"}
-assert "synthetic-header-canary-7" not in link.read_text()
-helper = data["mcpServers"]["fixture"]["headersHelper"]
-result = subprocess.run(helper, shell=True, capture_output=True, text=True, check=True)
-assert json.loads(result.stdout) == {"Authorization": "Bearer synthetic-header-canary-7"}
-MCP_PROOF
+config="$CAREERBREW_CLAUDE_CONFIG"
+[ -L "$config" ] || fail "the settings stay a link"
+mode="$(stat -c %a "$settings_target" 2>/dev/null || stat -f %Lp "$settings_target")"
+[ "$mode" = 640 ] || fail "the settings keep their mode, not $mode"
+jq -e '.keep == true and .mcpServers.fixture.headers == {"X-Test": "keep"}' "$config" >/dev/null || fail "only the token header is removed"
+if grep -q synthetic-header-canary-7 "$config"; then fail "the token is written into the settings"; fi
+helper="$(jq -er .mcpServers.fixture.headersHelper "$config")"
+sh -c "$helper" | jq -e '. == {"Authorization": "Bearer synthetic-header-canary-7"}' >/dev/null || fail "the helper gives the token"
 browser_story
 (cd "$ROOT/web" && env -u CAREERBREW_HOME -u CAREERBREW_NOW npx playwright test e2e/mcp-repair.spec.ts)
 echo "ok US-102 work day start"

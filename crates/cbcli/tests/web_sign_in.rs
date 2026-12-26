@@ -24,7 +24,7 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     let home = home(&format!("serve_port: {port}\n"));
     let (browser, links) = fake_browser(&home);
     let open = || {
-        let out = command(&home, NOW, &["open"])
+        let out = command(&home, NOW, &["open", "--view", "today"])
             .env("BROWSER", &browser)
             .env(
                 "CAREERBREW_SERVE_TOKEN",
@@ -37,6 +37,10 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
         assert!(
             !said.contains(TOKEN),
             "an agent's stdout got the token: {said}"
+        );
+        assert!(
+            said.contains(&format!("http://127.0.0.1:{port}/#/today")),
+            "{said}"
         );
     };
     let pid = || {
@@ -101,9 +105,8 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     assert_eq!(overview(&tab, &stored(&home)).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
-    assert!(opened
-        .iter()
-        .all(|link| link.ends_with(&format!("token={TOKEN}"))));
+    let want = format!("http://127.0.0.1:{port}/#/today&token={TOKEN}");
+    assert_eq!(opened, [want.clone(), want]);
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");
@@ -593,7 +596,15 @@ fn a_token_age_with_a_separator_control_is_the_default_age() {
 
 #[test]
 fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
-    let home = home("synthetic_unknown_setting: 1\n");
+    let home = home("");
+    // Work reads the quiet date. The other warm views only need project links.
+    let work = home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("projects.yaml"),
+        "projects:\n  synthetic: {sources: [], quiet_until: synthetic-bad-date}\n",
+    )
+    .unwrap();
     let server = serve(&home, NOW);
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while ask(&server, "GET", "/api/ping", &[token(TOKEN)], "").json()["warm"] != "done" {
@@ -604,10 +615,17 @@ fn a_warmed_view_that_fails_before_writing_is_one_failed_view_and_a_500() {
         .into_iter()
         .filter(|row| row["event"] == "web.warm")
         .collect();
-    assert!(
-        warms.len() == 1 && warms[0]["status"] == "fail" && warms[0]["failed"].as_u64() > Some(0),
-        "{warms:?}"
-    );
-    let reply = ask(&server, "GET", "/api/today", &[token(TOKEN)], "");
+    assert_eq!(warms.len(), 1, "{warms:?}");
+    assert_eq!(warms[0]["status"], "fail");
+    assert_eq!(warms[0]["failed"], 1);
+    assert!(!warms[0].to_string().contains("synthetic-bad-date"));
+    let warm = warms[0].as_object().unwrap();
+    assert!(warm.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "ts" | "v" | "event" | "status" | "views" | "rebuilt" | "failed" | "ms"
+        )
+    }));
+    let reply = ask(&server, "GET", "/api/work", &[token(TOKEN)], "");
     assert_eq!(reply.status, 500, "{}", reply.body);
 }

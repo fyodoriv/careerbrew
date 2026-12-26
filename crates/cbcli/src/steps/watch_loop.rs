@@ -43,7 +43,7 @@ const BASE_INTERVAL: u64 = 300;
 /// its default, a key the turn reads holds the type `config set` writes, and
 /// no other key could change what the turn reads. Some(false) and None
 /// refuse.
-fn turn_settings(store: &Store<'_>) -> Option<bool> {
+pub(super) fn turn_settings(store: &Store<'_>) -> Option<bool> {
     let Canon::Map(held) = careerbrew_vault::settings::read_settings(store).ok()? else {
         return Some(false);
     };
@@ -268,14 +268,15 @@ struct Settings {
     weekends: bool,
 }
 
-/// `planner.settings()`. None with team defaults or a value of another
-/// type: Python then decides the turn.
+/// `planner.settings()`: the saved settings over the plugin and team
+/// defaults. None with layers Rust cannot read or a value of another type:
+/// Python then decides the turn.
 fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
-    if ctx.team_defaults_present() {
-        return None;
-    }
+    let layers = ctx.team_layers()?;
     let saved = careerbrew_vault::settings::read_settings(store).ok()?;
-    let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name) {
+    let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name)
+        .or_else(|| layers.get(name).map(|(value, _)| value))
+    {
         None => Some(default.to_owned()),
         Some(Canon::Str(s)) => Some(s.clone()),
         Some(_) => None,
@@ -601,7 +602,7 @@ fn work_turn(
     };
     // An unreadable term list hands over before any write.
     ctx.say_terms()?;
-    let cycle = refresh::plan_work(ctx, &store, vault, false, &extra)?;
+    let cycle = refresh::plan_work(ctx, &store, vault, false, true, &extra)?;
     // One day for the whole turn, so midnight cannot split it.
     let today = cycle.day();
     // Every refusal of the plan and the next step comes before the first
@@ -802,10 +803,10 @@ fn prepare_cycle(
     unedited(&store, &ctx.root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     if work_home(ctx)? {
-        return refresh::plan_work(ctx, &store, vault, false, extra);
+        return refresh::plan_work(ctx, &store, vault, false, true, extra);
     }
-    crate::steps::rust28c::prepare_save(ctx, extra)?;
-    refresh::plan(ctx, &store, vault, false)
+    crate::steps::rust28c::prepare_save(ctx, true, extra)?;
+    refresh::plan(ctx, &store, vault, false, true)
 }
 
 fn work_home(ctx: &Ctx) -> Option<bool> {

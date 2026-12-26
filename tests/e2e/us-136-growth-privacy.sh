@@ -9,7 +9,7 @@ $1"; }
 # the whole answer /work reads, plain and with a refused word: `mode.refused` alone may name it
 whole() {
   say "$(cb day run --json)"
-  say "$(CAREERBREW_WORK_ARGS=interview cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; got=json.load(sys.stdin); assert got["mode"].pop("refused"), "not refused"; print(json.dumps(got))')"
+  say "$(CAREERBREW_WORK_ARGS=interview cb day run --json | jq -c 'if .mode.refused then del(.mode.refused) else error("not refused") end')"
 }
 
 # no goal yet
@@ -61,39 +61,37 @@ for word in interview recruiter hiring résumé portfolio "job search" "job hunt
 done
 
 # no job-search word in anything the lane can show: its messages, lessons, exercises, cards, drills and moves
-"$ROOT/.venv/bin/python" - "$ROOT/knowledge" > "$SCRATCH/lane-text" <<'PY'
-import pathlib, re, sys
-import yaml
-from careerbrew.tutor import exercises
-
-knowledge = pathlib.Path(sys.argv[1])
-course = knowledge / "curricula" / "ai-engineering"
-# Sources are addresses, not words the lane shows. A corporate machine renames the card heading.
-# Ids are names, not sentences.
-skip = {"id", "prereqs", "url", "cites", "repo", "source", "guides"}
-
-def show(value):
-    if isinstance(value, dict):
-        for key, child in value.items():
-            if key not in skip:
-                show(child)
-    elif isinstance(value, list):
-        for child in value:
-            show(child)
-    elif isinstance(value, str):
-        print(value.replace("## In the interview", "## When you explain it to your team"))
-
-def load(path):
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-drills = [i for i in load(knowledge / "topics.yaml")["items"] if i["id"].startswith(("ai-sd-", "ai-debug-"))]  # the lane never serves the others at work
-rubrics = {i.get("rubric") for i in drills}
-show([load(knowledge / "cards" / "ai-engineering.yaml"), load(course / "concepts.yaml"), load(course / "work.yaml")])
-show([[area["title"], area.get("check")] for area in load(course / "areas.yaml")["areas"]])
-show(drills)
-show([load(p) for p in sorted((knowledge / "rubrics").glob("*.yaml")) if p.stem in rubrics])
-show([e for e in exercises.load() if e["pattern"] in exercises.AI_PATTERNS])
-PY
+for tool in yq jq; do command -v "$tool" >/dev/null || fail "$tool is needed to read the lane texts"; done
+# `lane_text ... || fail` switches `set -e` off inside, so each read stops the story itself.
+lane_text() {
+  local knowledge="$ROOT/knowledge" course="$ROOT/knowledge/curricula/ai-engineering" file rubrics patterns
+  # Every text value. Sources are addresses and ids are names, so neither is shown. A corporate
+  # machine renames the card heading.
+  local show='def show: if type == "object" then to_entries[] | select(.key as $k
+      | ["id", "prereqs", "url", "cites", "repo", "source", "guides"] | index($k) | not) | .value | show
+    elif type == "array" then .[] | show
+    elif type == "string" then gsub("## In the interview"; "## When you explain it to your team")
+    else empty end;'
+  words_of() { yq -o=json '.' "$1" | jq -r "$show ${2:-.} | show" || fail "cannot read the lane text of ${1#"$ROOT"/}"; }
+  # The lane never serves the other drills at work.
+  local drills='.items |= map(select(.id | startswith("ai-sd-") or startswith("ai-debug-")))'
+  words_of "$knowledge/cards/ai-engineering.yaml"
+  words_of "$course/concepts.yaml"
+  words_of "$course/work.yaml"
+  words_of "$course/areas.yaml" '[.areas[] | [.title, .check]]'
+  words_of "$knowledge/topics.yaml" "($drills | .items)"
+  rubrics="$(yq -o=json '.' "$knowledge/topics.yaml" | jq -r "$drills | .items[].rubric // empty" | sort -u)" || fail "cannot read the drill rubrics"
+  for file in $rubrics; do
+    [ ! -f "$knowledge/rubrics/$file.yaml" ] || words_of "$knowledge/rubrics/$file.yaml"
+  done
+  patterns="$(sed -n '/pub const AI_PATTERNS/,/^];/p' "$ROOT/crates/exercises/src/decide.rs" | sed -n 's/^ *"\(.*\)",$/\1/p' | jq -R . | jq -cs .)" || fail "cannot read the AI exercise patterns"
+  [ "$patterns" != "[]" ] || fail "no AI exercise patterns found"
+  for file in "$knowledge"/exercises/*.yaml; do
+    yq -o=json '.' "$file" | jq -r --argjson patterns "$patterns" "$show select(.pattern as \$p | \$patterns | index(\$p)) | show" ||
+      fail "cannot read the lane text of ${file#"$ROOT"/}"
+  done
+}
+lane_text >"$SCRATCH/lane-text" || fail "the lane texts cannot be read"
 printf '%s\n' "$seen" >> "$SCRATCH/lane-text"
 [ "$(wc -l < "$SCRATCH/lane-text")" -gt 1000 ] || fail "the word scan read too little"
 # the shared list is config/work-safe-words.yaml; its checker prints each word it finds
