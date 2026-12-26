@@ -14366,6 +14366,7 @@ These are still handed over:
 
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
 - two of the promotion document, the metrics file, the evidence file and `goals.yaml` that are one file, for example two links to one target;
+- a promotion document link to the file of yesterday's plan;
 - a `logs` folder, log or metrics lock link to a missing target (a broken `work/.evidence.jsonl.lock` link is served);
 - a ladder text field that is a mapping of two or more keys with one that is no text;
 - a decimal competency id, an unquoted date or a number that is not finite in a ladder;

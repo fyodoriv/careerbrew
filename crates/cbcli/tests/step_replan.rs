@@ -542,6 +542,8 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
         std::fs::remove_dir_all(&logs).unwrap();
     }
     std::os::unix::fs::symlink("../kept/logs", logs).unwrap();
+    // With `out` there, only the link decides.
+    std::fs::create_dir_all(snap.join("data/out")).unwrap();
     let args: &[&str] = &["changes"];
     let want = oracle::answer("a broken logs link", oracle::start(&home, args), || {
         let seen = oracle::result(&observe(&home, args, &Side::Python));
@@ -588,4 +590,21 @@ fn changes_replan_with_one_target_for_two_outputs_goes_to_python() {
     assert_ne!(want["seen"]["code"], 0, "Python stops: {want}");
     assert_refused_unwritten(&home, args, "one target for two outputs");
     assert!(!made(&home, "kept/one"), "native wrote the shared target");
+}
+
+/// Python writes the document through the link and then cannot read
+/// yesterday's plan, so the run is handed over before any write.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_a_document_on_yesterdays_plan_goes_to_python() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    let snap = home._dir.path().join("snap");
+    for folder in ["data/out", "data/day"] {
+        std::fs::create_dir_all(snap.join(folder)).unwrap();
+    }
+    let link = snap.join("data/out/promo-synthetic-ladder-two.md");
+    std::os::unix::fs::symlink("../day/plan-2026-11-19.json", link).unwrap();
+    assert_refused_unwritten(&home, &["changes"], "a document on yesterday's plan");
 }

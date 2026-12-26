@@ -3321,6 +3321,8 @@ fn prepare_replan(
             "cannot write into out, so remove the file or broken link of that name in the data folder and run `careerbrew changes` again".to_owned(),
         ));
     }
+    let yesterday = today.parse::<chrono::NaiveDate>().ok()?.pred_opt()?;
+    let yesterday = format!("day/plan-{yesterday}.json");
     // Python makes `logs` before its first event and stops on a broken link.
     if ![
         ("out", true),
@@ -3339,7 +3341,8 @@ fn prepare_replan(
         .iter()
         .all(|path| file_or_new(&files.root.join(path)))
         // Python reads back what it wrote, so two outputs that are one file
-        // stop it after its first writes.
+        // stop it after its first writes. So does a document that lands on
+        // yesterday's plan.
         || shared_target(
             &files.root,
             &[
@@ -3347,6 +3350,7 @@ fn prepare_replan(
                 "metrics.jsonl",
                 "work/evidence.jsonl",
                 "goals.yaml",
+                yesterday.as_str(),
             ],
         )
     {
@@ -4179,9 +4183,11 @@ fn shared_target(root: &Path, outputs: &[&str]) -> bool {
             Ok(target) => path.parent().unwrap_or(root).join(target),
             Err(_) => path,
         };
-        let real = end.canonicalize().ok().or_else(|| {
-            let folder = end.parent()?.canonicalize().ok()?;
-            Some(folder.join(end.file_name()?))
+        // Parts that are not there yet keep their names below the nearest
+        // folder that is.
+        let real = end.ancestors().find_map(|base| {
+            let real = base.canonicalize().ok()?;
+            Some(real.join(end.strip_prefix(base).ok()?))
         });
         real.is_none_or(|real| seen.insert(real))
     })
