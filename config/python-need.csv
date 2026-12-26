@@ -1622,7 +1622,7 @@ secret.set,seeded,native,handled
 serve,seeded,native,handled
 settings.team,seeded,native,handled
 signals,seeded,native,handled
-start,seeded,native,handled
+start,seeded,python,python-exec
 sync.export,seeded,native,handled
 sync.import,seeded,native,handled
 teach.complete,seeded,native,handled
@@ -1798,4 +1798,4 @@ POST /api/jobs/profession,seeded,native,ported
 POST /api/approvals/*,seeded,native,ported
 POST /api/cards/*,seeded,native,ported
 POST /api/explanations/*,seeded,native,ported
-watcher,seeded,native,handled
+watcher,seeded,python,python-exec
