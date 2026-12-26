@@ -249,6 +249,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
         }
         inputs.as_array_mut().unwrap().push(json!(files));
     }
+    note_start(&inputs);
     digest(&inputs)
 }
 
@@ -256,7 +257,45 @@ fn digest(inputs: &Value) -> String {
     careerbrew_day::sha256_hex(&inputs.to_string())
 }
 
+// What this test signed, one line for each input. Each test runs on its own thread.
+thread_local!(static SIGNED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) });
+
+/// Keeps each input under its name with a short hash, never its value (#2485).
+fn note(name: &str, value: &Value) {
+    let line = format!("  {name} {}", &digest(value)[..12]);
+    SIGNED.with_borrow_mut(|lines| lines.push(line));
+}
+
+/// The parts of one `start`: the fixture, each data file, each variable, the arguments and
+/// each tool script or outside file.
+fn note_start(inputs: &Value) {
+    for (at, part) in inputs.as_array().into_iter().flatten().enumerate() {
+        match (at, part) {
+            (0, _) => note("fixture", part),
+            (2, Value::Array(env)) => {
+                for pair in env {
+                    note(
+                        &format!("env {}", pair[0].as_str().unwrap_or("?")),
+                        &pair[1],
+                    );
+                }
+            }
+            (3, _) => note("args", part),
+            (_, Value::Object(files)) => {
+                for (name, file) in files {
+                    note(&format!("file {name}"), file);
+                }
+            }
+            _ => note("input", part),
+        }
+    }
+}
+
 fn check_start(case: &Value, start: &str, key: &str) {
+    if case["start"] != start {
+        eprintln!("{key}: the signed inputs of this run, by name and short hash:");
+        SIGNED.with_borrow(|lines| lines.iter().for_each(|line| eprintln!("{line}")));
+    }
     assert_eq!(case["start"], start, "{key}: stale inputs, record again");
 }
 
@@ -334,10 +373,17 @@ pub fn checkup_fixture(h: &mut Home) {
     ));
 }
 
+#[allow(dead_code)]
 pub fn prepare_setup(setup: &Setup) -> Home {
     // A clock pin without an offset takes the machine's zone. The answers
     // must not depend on where they were recorded.
     std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
+    isolated_setup(setup)
+}
+
+/// `prepare_setup` that leaves the process variables alone, for the self-tests: they run
+/// inside every suite, beside its cases.
+fn isolated_setup(setup: &Setup) -> Home {
     // Sealed plugin locks contain the canonical home path. Its length
     // changes ciphertext size. Keep the same path length on Linux and
     // macOS (where /tmp is a symlink), with a fresh random name per case.
@@ -904,7 +950,7 @@ pub fn job_case_renamed(
 fn replay_signs_files_arguments_and_environment() {
     // Other tests of this binary set the shared clock while this one runs.
     let scenario = |files| {
-        let mut home = prepare_setup(&Setup {
+        let mut home = isolated_setup(&Setup {
             id: "signature",
             cli: &[],
             files,
