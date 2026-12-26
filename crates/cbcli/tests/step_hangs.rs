@@ -118,26 +118,25 @@ fn slow_github(tls: Arc<rustls::ServerConfig>, delay: Duration, pulls: Arc<Atomi
     address
 }
 
-/// #2321: the step's 1-minute budget must cut the third recheck short, as
-/// Python does, instead of waiting for its whole answer.
-#[test]
-fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
+/// Three review questions on a step with a 1-minute budget. `github` delays each
+/// pull request read; `op` delays each token read, when the token is in `op`.
+/// The budget must cut the third recheck short, as Python does.
+fn the_cycle_ends_within_the_budget(github: Duration, op: Option<u64>) {
     let certs = tempfile::tempdir().unwrap();
     let pulls = Arc::new(AtomicUsize::new(0));
-    let api = slow_github(
-        test_tls(certs.path()),
-        Duration::from_secs(28),
-        pulls.clone(),
-    );
+    let api = slow_github(test_tls(certs.path()), github, pulls.clone());
+    let token = match op {
+        Some(_) => "op://synthetic/item/token",
+        None => "env:FIXTURE_REVIEW_AUTH",
+    };
     // The mark shows a listing that starts after the shared deadline.
     let listed = certs.path().join("listed");
     let settings = format!(
         "timezone: Etc/UTC\nnotify_events: false\nwork_steps:\n- step: /owner-review\n  review_ask_cycle: /usr/bin/touch {}\n  timeout: 1\n",
         listed.display()
     );
-    let connectors = format!(
-        "connectors:\n- {{kind: github, api: 'https://{api}', token: 'env:FIXTURE_REVIEW_AUTH'}}\n"
-    );
+    let connectors =
+        format!("connectors:\n- {{kind: github, api: 'https://{api}', token: '{token}'}}\n");
     let questions: Vec<Value> = [41, 42, 43]
         .iter()
         .map(|n| {
@@ -154,6 +153,14 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
         ("work/connectors.yaml", &connectors),
         ("day/work-2026-11-04.json", &day.to_string()),
     ]);
+    let bin = home.base.join("bin");
+    fs::create_dir(&bin).unwrap();
+    if let Some(seconds) = op {
+        program(
+            &bin.join("op"),
+            &format!("sleep {seconds}\necho SYNTHETIC-HANG-2321"),
+        );
+    }
     let out = home.base.join("pass.json");
     let mut command = native(
         &home,
@@ -161,6 +168,7 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
         &["day", "loop", "pass", "--json"],
     );
     command
+        .env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin", bin.display()))
         .env("SSL_CERT_FILE", certs.path().join("ca.pem"))
         .env("NO_PROXY", "*")
         .env("FIXTURE_REVIEW_AUTH", "SYNTHETIC-HANG-2321")
@@ -183,6 +191,24 @@ fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
         took < Duration::from_secs(72),
         "a 60 s budget took {took:?}"
     );
+}
+
+/// An executable shell script.
+fn program(path: &Path, script: &str) {
+    fs::write(path, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// #2321: a slow read gets only the time that is left.
+#[test]
+fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
+    the_cycle_ends_within_the_budget(Duration::from_secs(28), None);
+}
+
+/// #2321: so does a slow token tool.
+#[test]
+fn the_review_cycle_ends_within_the_step_budget_over_a_slow_token_tool() {
+    the_cycle_ends_within_the_budget(Duration::ZERO, Some(28));
 }
 
 /// Kills `pid` when its command line holds `want`. macOS has no `/proc`.
@@ -235,42 +261,34 @@ fn web(home: &Home, args: &[&str]) -> Command {
     command
 }
 
-/// Runs `open` over an untracked server while the first `lsof` runs `first`.
-/// Python gives a lookup 10 s, then asks again and replaces the server.
-fn open_replaces_the_old_server_after(first: &str) {
-    let real = ["/usr/bin/lsof", "/usr/sbin/lsof"]
+fn real_lsof() -> &'static str {
+    ["/usr/bin/lsof", "/usr/sbin/lsof"]
         .into_iter()
         .find(|path| Path::new(path).is_file())
-        .expect("lsof is installed");
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let other = web_home(port);
-    let mut serve = web(&other, &["serve", "--port", &port.to_string()]);
-    serve.stdout(Stdio::null()).stderr(Stdio::null());
-    let mut old = Kill(serve.spawn().unwrap());
-    let until = Instant::now() + Duration::from_secs(20);
-    while TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(Instant::now() < until, "the old server did not start");
-        std::thread::sleep(Duration::from_millis(100));
-    }
+        .expect("lsof is installed")
+}
 
-    let home = web_home(port);
+fn free_port() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// `open` in `home` with an `lsof` whose first run is `first`: its exit status
+/// within 45 s, and what it said on stderr.
+fn open_with_a_first_lookup(home: &Home, first: &str) -> (ExitStatus, String) {
     let bin = home.base.join("bin");
     fs::create_dir(&bin).unwrap();
     let asked = home.base.join("asked");
-    let lsof = bin.join("lsof");
-    let script = format!(
-        "#!/bin/sh\n[ -e '{asked}' ] && exec {real} \"$@\"\necho $$ > '{asked}'\n{first}\n",
-        asked = asked.display()
+    let real = real_lsof();
+    program(
+        &bin.join("lsof"),
+        &format!(
+            "[ -e '{asked}' ] && exec {real} \"$@\"\necho $$ > '{asked}'\n{first}",
+            asked = asked.display()
+        ),
     );
-    fs::write(&lsof, script).unwrap();
-    fs::set_permissions(&lsof, fs::Permissions::from_mode(0o755)).unwrap();
-    let _leftovers = Leftovers(home.data.clone(), port, asked.clone());
     let errors = home.base.join("open.err");
-    let mut command = web(&home, &["open"]);
+    let mut command = web(home, &["open"]);
     command
         .env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin", bin.display()))
         .env("BROWSER", "/bin/echo")
@@ -283,6 +301,40 @@ fn open_replaces_the_old_server_after(first: &str) {
     let said = fs::read_to_string(&errors).unwrap();
     assert!(asked.is_file(), "the lookup was not reached: {said}");
     let status = ended.unwrap_or_else(|| panic!("open did not end in 45 s: {said}"));
+    (status, said)
+}
+
+/// Runs `open` over an old server while the first `lsof` runs `first`. Python
+/// gives a lookup 10 s, then asks again and replaces the server. A `hung` old
+/// server is the tracked one and answers nothing.
+fn open_replaces_the_old_server_after(first: &str, hung: bool) {
+    let real = real_lsof();
+    let port = free_port();
+    let other = web_home(port);
+    let mut serve = web(&other, &["serve", "--port", &port.to_string()]);
+    serve.stdout(Stdio::null()).stderr(Stdio::null());
+    let mut old = Kill(serve.spawn().unwrap());
+    let until = Instant::now() + Duration::from_secs(20);
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(Instant::now() < until, "the old server did not start");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    let home = web_home(port);
+    if hung {
+        fs::create_dir_all(home.data.join("day")).unwrap();
+        let state = json!({"pid": old.0.id(), "port": port});
+        fs::write(home.data.join("day/web.json"), state.to_string()).unwrap();
+        // Stopped, it still holds the port and answers nothing.
+        let stop = ["-STOP", &old.0.id().to_string()];
+        assert!(Command::new("/bin/kill")
+            .args(stop)
+            .status()
+            .unwrap()
+            .success());
+    }
+    let _leftovers = Leftovers(home.data.clone(), port, home.base.join("asked"));
+    let (status, said) = open_with_a_first_lookup(&home, first);
     assert!(status.success(), "{said}");
     assert!(old.0.try_wait().unwrap().is_some(), "the old server runs");
     let new = tracked_pid(&home.data).expect("a tracked server");
@@ -309,11 +361,40 @@ fn open_replaces_the_old_server_after(first: &str) {
 /// #2323: a lookup that never answers gets a time limit and a second try.
 #[test]
 fn open_outlasts_a_listener_lookup_that_hangs() {
-    open_replaces_the_old_server_after("exec sleep 60");
+    open_replaces_the_old_server_after("exec sleep 60", false);
+}
+
+/// #2323: the limit also holds when a child of the lookup keeps its output open.
+#[test]
+fn open_outlasts_a_lookup_whose_child_keeps_the_pipe() {
+    let asked = "\"${0%/bin/lsof}/asked\"";
+    let first = format!("sleep 60 &\necho $! > {asked}\nexit 0");
+    open_replaces_the_old_server_after(&first, false);
 }
 
 /// #2323: a lookup that fails is asked again while the port stays taken.
 #[test]
 fn open_retries_a_listener_lookup_that_fails() {
-    open_replaces_the_old_server_after("exit 1");
+    open_replaces_the_old_server_after("exit 1", false);
+}
+
+/// #2323: the second try replaces a tracked server that no longer answers.
+#[test]
+fn open_retries_and_replaces_a_tracked_server_that_hangs() {
+    open_replaces_the_old_server_after("exit 1", true);
+}
+
+/// #2323: the second try names a program that is not a careerbrew server.
+#[test]
+fn open_retries_and_names_a_program_that_is_not_careerbrew() {
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let home = web_home(port);
+    let (status, said) = open_with_a_first_lookup(&home, "exit 1");
+    assert!(!status.success(), "{said}");
+    let want = format!(
+        "pid {} uses it and is not a careerbrew server",
+        std::process::id()
+    );
+    assert!(said.contains(&want), "{said}");
 }
