@@ -726,6 +726,8 @@ fn a_corporate_restore_writes_nothing_into_a_cloud_folder_or_through_a_link() {
     std::os::unix::fs::symlink(&real, &via).unwrap();
     let (code, out) = restore_on_corporate(&corporate, &from, &archive, &via);
     assert_eq!(code, 0, "{out}");
+    let typed = format!("to {}\n", via.display());
+    assert!(out.contains(&typed), "{out}");
     assert!(real.join("work/note.md").is_file());
     assert!(via.is_symlink());
 }
