@@ -578,6 +578,20 @@ pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
         return match setting_values::check(key, raw)? {
             Checked::Value(value) => Some(SetPlan::Write(value)),
             Checked::Refused(message) => {
+                // Python reports the missing comma or closing bracket at EOF.
+                // Only translate a list that one closing bracket repairs.
+                let message = if key == "work_steps"
+                    && raw.trim_start().starts_with('[')
+                    && serde_json::from_str::<Vec<serde_json::Value>>(&format!("{raw}]"))
+                        .is_ok_and(|items| !items.is_empty())
+                {
+                    let line = raw.matches('\n').count() + 1;
+                    let column = raw.rsplit('\n').next()?.chars().count() + 1;
+                    let offset = raw.chars().count();
+                    format!("Expecting ',' delimiter: line {line} column {column} (char {offset})")
+                } else {
+                    message
+                };
                 Some(SetPlan::Raised("ValueError", format!("{key}: {message}")))
             }
             Checked::Unknown => None,

@@ -15167,3 +15167,11 @@ The story files that fail went from 82 to 76 (-7%).
 
 `work collect` and `work feed pull` read `work/feed-rules.yaml` as PyYAML does, so a `<<` merge key works natively.
 Other forms that the new reader refuses still go to Python.
+
+### Native refusal messages (#2453)
+
+A nonempty JSON work step list missing its final bracket reports the
+delimiter and position. Other malformed lists keep the general syntax error.
+A failed plugin command sync names the failed operation and the refresh
+command. A failed archive check names the preserved copy. The read-back
+test also verifies that the original command remains in place.

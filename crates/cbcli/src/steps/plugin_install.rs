@@ -29,6 +29,8 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
 
+const INSTALL_FAILED: &str = "could not finish installing the plugin; check the installed copy and settings before retrying";
+
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
 }
@@ -640,11 +642,16 @@ impl Prepared {
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
-        plugins::migrate_legacy_commands(&self.name).ok()?;
+        self.apply_checked(ctx).ok()
+    }
+
+    fn apply_checked(&self, ctx: &Ctx) -> Result<(), &'static str> {
+        plugins::migrate_legacy_commands(&self.name).map_err(|_| INSTALL_FAILED)?;
         if let Some(checkout) = &self.checkout {
-            return self.apply_git(
+            return self.apply_source(
                 ctx,
                 &checkout.source,
+                Canon::Null,
                 checkout.release_fields.iter().cloned(),
             );
         }
@@ -675,7 +682,7 @@ impl Prepared {
         source: &str,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
     ) -> Option<()> {
-        self.apply_source(ctx, source, Canon::Null, release_fields)
+        self.apply_source(ctx, source, Canon::Null, release_fields).ok()
     }
 
     fn stage_copy(
@@ -727,7 +734,22 @@ impl Prepared {
         source: &str,
         local: Canon,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
-    ) -> Option<()> {
+    ) -> Result<(), &'static str> {
+        let lock = self.save_source(ctx, source, local, release_fields).ok_or(INSTALL_FAILED)?;
+        if let Some(deployment) = &self.deployment {
+            deployment.write_fragment(ctx, &lock)?;
+        }
+        emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
+        Ok(())
+    }
+
+    fn save_source(
+        &self,
+        ctx: &Ctx,
+        source: &str,
+        local: Canon,
+        release_fields: impl Iterator<Item = (Canon, Canon)>,
+    ) -> Option<Canon> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = vault.store();
         let plugins = ctx.root.join("plugins");
@@ -807,11 +829,7 @@ impl Prepared {
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
         drop(telemetry_lock);
-        if let Some(deployment) = &self.deployment {
-            deployment.write_fragment(ctx, &lock)?;
-        }
-        emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
-        Some(())
+        Some(lock)
     }
 }
 
@@ -823,19 +841,19 @@ fn write_command_sources(lock: &Canon) -> careerbrew_setup::Result<()> {
 }
 
 impl Deployment {
-    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Option<()> {
-        write_command_sources(lock).ok()?;
-        self.sync(&ctx.root.join("agentbrew"))
-    }
-
-    fn sync(&self, folder: &Path) -> Option<()> {
+    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Result<(), &'static str> {
+        write_command_sources(lock).map_err(|_| INSTALL_FAILED)?;
+        let folder = &ctx.root.join("agentbrew");
         run_agentbrew(
             &self.tool,
             folder,
             &["sync", "--only", "commands"],
             std::process::Stdio::null(),
-        )
-        .ok()?;
+        )?;
+        self.check_clients(folder).ok_or(INSTALL_FAILED)
+    }
+
+    fn check_clients(&self, folder: &Path) -> Option<()> {
         if self.clients.is_empty() {
             return Some(());
         }
@@ -1146,10 +1164,8 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if allow_exec { "True" } else { "False" }
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    if prepared.apply(ctx).is_none() {
-        return Some(super::recovery(
-            "could not finish installing the plugin; check the installed copy and settings before retrying",
-        ));
+    if let Err(message) = prepared.apply_checked(ctx) {
+        return Some(super::recovery(message));
     }
     super::unowned::ok(text, 0)
 }

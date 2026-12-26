@@ -186,12 +186,19 @@ fn step_syntax_and_command_deployment_refusals() {
     use std::fs;
     strict(NOW);
     let mut h = home("command-refusals", &[(".plaintext", "")]);
-    fake_tools(&mut h, &[("agentbrew", "echo SYNTH-PRIVATE-PAYLOAD; exit 7")]);
+    fake_tools(
+        &mut h,
+        &[("agentbrew", "echo SYNTH-PRIVATE-PAYLOAD; exit 7")],
+    );
     let legacy = h.home.join("legacy");
     with_env(&mut h, "CAREERBREW_COMMANDS_DIR", legacy.to_str().unwrap());
     let source = h._dir.path().join("snap/home/source");
     fs::create_dir_all(source.join("commands")).unwrap();
-    fs::write(source.join("careerbrew-plugin.yaml"), "name: demo\nversion: '1'\nprovides: {commands: commands/}\n").unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: '1'\nprovides: {commands: commands/}\n",
+    )
+    .unwrap();
     let body = "# Synthetic checkup\n";
     fs::write(source.join("commands/checkup.md"), body).unwrap();
     let syntax = ["config", "set", "work_steps", r#"[{"step":"/x"}"#];
@@ -212,15 +219,24 @@ fn step_syntax_and_command_deployment_refusals() {
         fs::create_dir_all(&legacy).unwrap();
         let leaf = legacy.join("checkup.md");
         fs::write(&leaf, body).unwrap();
-        let archive = h.data.join("command-archive/demo/46810527530562240c1737314ba215b739eb21516f6effb9e8cb8f0ebe0635de");
+        let archive = h.data.join(
+            "command-archive/demo/46810527530562240c1737314ba215b739eb21516f6effb9e8cb8f0ebe0635de",
+        );
         fs::create_dir_all(&archive).unwrap();
         fs::write(archive.join("checkup.md"), "wrong").unwrap();
         let verification = check(&remove);
         assert_eq!(fs::read_to_string(leaf).unwrap(), body);
-        assert_eq!(fs::read_to_string(archive.join("checkup.md")).unwrap(), "wrong");
+        assert_eq!(
+            fs::read_to_string(archive.join("checkup.md")).unwrap(),
+            "wrong"
+        );
         serde_json::json!([steps, sync, verification])
     };
-    let inputs = serde_json::json!([oracle::start(&h, &syntax), oracle::portable_args(&h, &add), remove]);
+    let inputs = serde_json::json!([
+        oracle::start(&h, &syntax),
+        oracle::portable_args(&h, &add),
+        remove
+    ]);
     let expected = oracle::answer(&oracle::next_case(), inputs, || run(&Side::Python));
     assert_eq!(run(&Side::Native), expected);
 }
