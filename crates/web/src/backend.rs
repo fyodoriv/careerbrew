@@ -51,6 +51,17 @@ struct Slot {
     retry_at: Option<Instant>,
 }
 
+// The slot owns the handler for the lifetime of this backend. Dropping a
+// Child only closes its handles, so a handler can outlive the server.
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Some((mut child, _)) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 impl Backend {
     pub(crate) fn python(&self) -> &std::path::Path {
         &self.python
