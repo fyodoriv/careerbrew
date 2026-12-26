@@ -277,6 +277,8 @@ const ANY_TIME: &str = "2000-01-01T00:00:00Z";
 
 /// The data folder as text that does not depend on the machine or the run.
 /// The event log keeps the fields this suite compares, at one fixed time.
+/// Native then starts from these cut files, not from Python's as written:
+/// `updated_at` is empty and event rows hold only the compared fields.
 fn saved(root: &Path, base: &Path) -> Value {
     let mut out = Map::new();
     for (path, bytes) in folder(root) {

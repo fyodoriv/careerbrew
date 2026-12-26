@@ -179,19 +179,25 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
     // Every side reads git history from the synthetic index's repository
     // (`GIT_DIR`), so the commit to collect goes there.
     let repo = h._dir.path().join("scan");
-    let done = Command::new("git")
-        .arg("--git-dir")
-        .arg(repo.join(".git"))
-        .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
-        .args(["commit", "--quiet", "--no-verify", "--allow-empty"])
-        .args(["-m", "feat: synthetic change"])
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
-        .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
-        .status()
-        .unwrap();
-    assert!(done.success(), "git commit");
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .arg("--git-dir")
+            .arg(repo.join(".git"))
+            .args(["-c", "user.name=Sample", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_DATE", "2026-11-29T10:00:00+00:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-29T10:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+        String::from_utf8(done.stdout).unwrap().trim().to_owned()
+    };
+    // The empty tree and no parent: the commit id is the same in every checkout.
+    let tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    let sha = git(&["commit-tree", tree, "-m", "feat: synthetic change"]);
+    git(&["update-ref", "HEAD", &sha]);
     std::fs::create_dir_all(h.data.join("work")).unwrap();
     std::fs::write(
         h.data.join("work/sources.yaml"),
@@ -212,7 +218,7 @@ fn checkup_counts_collected_evidence_on_a_rounding_tie_like_python() {
         seen
     };
     // The commit is outside the data folder, so it is named as an input.
-    let commit = json!(["feat: synthetic change", "2026-11-29T10:00:00+00:00"]);
+    let commit = json!(sha);
     let want = recorded(&h, commit, || oracle::result(&run(&Side::Python)));
     let native = run(&Side::Native);
     // A built web app changes its own row only.
@@ -681,7 +687,7 @@ fn changes_fetch_with_no_page_to_download_matches_python() {
 }
 
 /// A cycle on a home with the owner's own profile: the same answer and the
-/// same day log as Python's. CPU time and memory differ by run.
+/// same day log as Python's.
 #[test]
 fn watch_once_with_an_own_profile_matches_python() {
     strict(NOW);
@@ -698,18 +704,6 @@ fn watch_once_with_an_own_profile_matches_python() {
     });
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     with_env(&mut h, "CAREERBREW_NOTIFY", "off");
-    // Figures differ by run and in length, so each run of digits is one `#`.
-    let digits = |text: String| {
-        let mut out = String::new();
-        for c in text.chars() {
-            if !c.is_ascii_digit() {
-                out.push(c);
-            } else if !out.ends_with('#') {
-                out.push('#');
-            }
-        }
-        out
-    };
     let run = |side: &Side| {
         let out = observe(&h, &["day", "watch", "once"], side);
         let answer = out.stdout.split(", ").next().unwrap().to_owned();
@@ -720,8 +714,7 @@ fn watch_once_with_an_own_profile_matches_python() {
             .filter(|name| name.starts_with("log-"))
             .map(|name| {
                 let text = std::fs::read_to_string(h.data.join("day").join(&name)).unwrap();
-                // Times and resource figures differ by run.
-                (name, digits(common::portable(text, &h.aliases)))
+                (name, common::portable(text, &h.aliases))
             })
             .collect();
         logs.sort();
@@ -1024,7 +1017,12 @@ fn a_native_command_makes_the_daily_send() {
             }
             let (_, again) = call(native, args, events);
             assert!(again.is_empty(), "{native} {case}: one try a day");
-            let sent: Vec<_> = bodies.iter().map(|body| stable(body)).collect();
+            let root = if native {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+            } else {
+                common::repo()
+            };
+            let sent: Vec<_> = bodies.iter().map(|body| stable(body, &root)).collect();
             // `start` writes the same `telemetry.json` keys in both programs.
             let mut keys = Vec::new();
             if args == start_args {
@@ -1052,7 +1050,9 @@ enum Saved {
 
 /// A request body without what differs between two runs: the install id, the
 /// times and the durations.
-fn stable(body: &str) -> serde_json::Value {
+/// `root` is the checkout the sender was built from: its version file says
+/// which release it must send.
+fn stable(body: &str, root: &std::path::Path) -> serde_json::Value {
     let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
     for event in body["batch"].as_array_mut().unwrap() {
         let event = event.as_object_mut().unwrap();
@@ -1061,11 +1061,32 @@ fn stable(body: &str) -> serde_json::Value {
         let properties = event["properties"].as_object_mut().unwrap();
         properties.remove("duration_ms");
         // The release and the machine differ between the recording and a
-        // later run: each must be there, and its value is not compared.
-        for name in ["app_version", "os", "arch"] {
+        // later run, so the right value becomes one word. Any other stays.
+        let project = std::fs::read_to_string(root.join("pyproject.toml")).unwrap();
+        let version = project
+            .lines()
+            .find_map(|line| line.strip_prefix("version = "))
+            .unwrap()
+            .trim_matches('"')
+            .to_owned();
+        let os = match std::env::consts::OS {
+            "macos" => "darwin",
+            other => other,
+        };
+        let arch = match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            "x86_64" => "x64",
+            other => other,
+        };
+        for (name, own) in [
+            ("app_version", version.as_str()),
+            ("os", os),
+            ("arch", arch),
+        ] {
             if let Some(value) = properties.get_mut(name) {
-                assert!(value.as_str().is_some_and(|text| !text.is_empty()));
-                *value = json!("<machine>");
+                if value.as_str() == Some(own) {
+                    *value = json!("<machine>");
+                }
             }
         }
     }

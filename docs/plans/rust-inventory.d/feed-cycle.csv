@@ -1,1 +1,1 @@
-crates/cbcli/tests/step_feed_cycle.rs,keep-native,rust-00,live CLI comparisons for stored acquisition cycles and result rows
+crates/cbcli/tests/step_feed_cycle.rs,keep-native,rust-00,Stored acquisition cycles and result rows held to recorded Python answers (#2247)
