@@ -479,6 +479,17 @@ fn a_relative_folder_is_made_and_saved_as_typed() {
     let (code, text) = home.run_in(&repo, &["work", "project", "memory", "demo", "notes/"]);
     assert_eq!(code, Some(0), "{text}");
     assert!(repo.join("notes/demo-research-log.md").is_file());
+    // Typed from inside the data root, the log is sealed.
+    let work = home.root.join("work");
+    std::fs::create_dir_all(work.join("synthetic-notes")).unwrap();
+    let done = home
+        .command_in(Command::new(BIN), &repo)
+        .current_dir(&work)
+        .args(["work", "project", "memory", "demo", "synthetic-notes/"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert!(sealed(&work.join("synthetic-notes/demo-research-log.md")));
 }
 
 /// Python makes the log under the project lock, so a lock that cannot be
