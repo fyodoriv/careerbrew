@@ -45,12 +45,7 @@ pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Optio
 
 /// Whether `measure` reads everything before the evidence freshness, and
 /// Python's `review.measure` then raises ValueError on rows with no time.
-pub fn raises_on_untimed_evidence(
-    r: &Reader,
-    vault: &Context,
-    clock: &Clock,
-    repo: &Path,
-) -> bool {
+pub fn raises_on_untimed_evidence(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> bool {
     goals(r, repo).is_some()
         && score_separation(&r.root, repo).is_some()
         && learning(r, vault, clock, repo).is_some()
