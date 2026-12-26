@@ -33,6 +33,11 @@ fi
 was=python
 if [ -e "$launcher" ] && grep -qx 'mode=native' "$launcher"; then was=native; fi
 mode="${asked:-$was}"
+# Whether a person asked for this mode: a new default must not move a chosen one. Native was always asked for.
+chosen=no
+if [ -n "$asked" ] || [ "$was" = native ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher"; }; then
+  chosen=yes
+fi
 # Only an explicit switch needs the program now: a refresh must not fail while a build is replacing it.
 if [ "$asked" = native ] && [ ! -x "$root/target/release/careerbrew-native" ]; then
   echo "not installed: no program $root/target/release/careerbrew-native; run scripts/build-native.sh first" >&2
@@ -55,6 +60,7 @@ cat >"$tmp" <<EOF
 $marker
 root='$root'
 mode=$mode
+chosen=$chosen
 EOF
 # Quoted: nothing below is expanded at install time.
 cat >>"$tmp" <<'EOF'

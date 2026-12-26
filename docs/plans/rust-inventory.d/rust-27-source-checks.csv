@@ -1,7 +1,3 @@
 xtask/src/python_source.rs,keep-native,rust-00,Public Python source reads and parsing
-xtask/src/bin/tests-affected/main.rs,keep-native,rust-00,Select affected Python modules from Git changes
-xtask/src/bin/tests-affected/references.rs,keep-native,rust-00,Static Python and shell references
-xtask/src/bin/tests-affected/runner.rs,keep-native,rust-00,Run selected pytest children in isolated sessions
-xtask/tests/affected.rs,keep-native,rust-00,Selection and child cleanup controls
 xtask/tests/browser_queue.rs,keep-native,rust-00,Queue flags of the gate scripts
 xtask/tests/clock_reads.rs,keep-native,rust-00,Wall clock read rules and alias controls

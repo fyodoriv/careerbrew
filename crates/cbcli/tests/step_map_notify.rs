@@ -436,11 +436,8 @@ fn a_terminal_notifier_click_runs_notify_open_without_a_token() {
         .status();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let opened = std::fs::read_to_string(base.join("opened")).unwrap();
-    let want = format!("http://127.0.0.1:{port}/#");
-    assert!(
-        opened.starts_with(&want) && opened.contains(&format!("notifications/{id}")),
-        "{opened}"
-    );
+    let want = format!("http://127.0.0.1:{port}/#/notifications/{id}");
+    assert!(opened.starts_with(&want), "{opened}");
     assert_eq!(desk.items()[0]["status"], "read");
 }
 
@@ -569,7 +566,7 @@ fn the_list_and_the_event_log_keep_titles_out() {
         &[ev(
             "slack:C1:1.0",
             "dm",
-            json!({"title": "CANARYTITLE words"}),
+            json!({"title": "CANARYTITLE words", "channel": "CANARYCHANNEL", "from": "CANARYSENDER"}),
         )],
     );
     let on = [("CAREERBREW_EVENTS", "on")];
@@ -600,6 +597,11 @@ fn the_list_and_the_event_log_keep_titles_out() {
     assert_eq!(check["status"], "sent");
     assert_eq!((&check["sent"], &check["new"]), (&json!(1), &json!(1)));
     assert_eq!(check["source_kind"], "alerter");
+    // No pop-up argument holds the title, the channel or the sender.
+    let shown = desk.log();
+    for canary in ["CANARYTITLE", "CANARYCHANNEL", "CANARYSENDER"] {
+        assert!(!shown.contains(canary), "{shown}");
+    }
     let calls = desk.calls();
     assert_eq!(arg(&calls[0], "-subtitle"), DM);
     let next = "Why: it was sent to you directly and you have not replied. Next: reply in Slack.";
