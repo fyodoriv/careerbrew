@@ -14729,9 +14729,10 @@ On the port with the refusal rules it gave 0.
 The guard of the native web front reads `machine.yaml` with `careerbrew_vault::pyyaml_read::read`.
 Merge keys, anchors and explicit tags give the role that Python gives.
 A file that Python fails on gets one sentence with the status Python sends (500, or 400 for a POST with a list or non-UTF-8 text), and no guarded request is answered.
-Only a text that the reader leaves to PyYAML still goes to Python, also a broken text inside brackets.
+A POST with a file that PyYAML rejects goes to Python before any write, as Python's status then depends on the error type.
+A text that the reader leaves to PyYAML also goes to Python, for example a broken text inside brackets.
 Without Python that request is refused, so a corporate block stays in force.
-The old ledger row stays `port` for those forms only; its other forms have their own `done` and `refuse` rows.
+The old ledger row is `done`; a narrower `port` row holds the two cases that still go to Python.
 
 - Hypothesis: the shared reader makes the guard native for every file except the forms it refuses.
 - Measurement: the hosted `step_web_guard` suite.
