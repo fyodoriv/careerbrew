@@ -736,8 +736,16 @@ fn py_num(value: Option<&Value>, default: f64) -> Option<f64> {
     if value.is_null() || value.is_array() || value.is_object() {
         return Some(default);
     }
-    if value.is_string() {
-        return None;
+    if let Some(text) = value.as_str() {
+        // Python also reads digits outside ASCII. This does not, so it says so.
+        if text.chars().any(|c| c.is_numeric() && !c.is_ascii()) {
+            return None;
+        }
+        // As Python's `float`: other text is the default.
+        let number = super::rust25::py_float(text)
+            .filter(|number| number.is_finite())
+            .unwrap_or(default);
+        return (number.abs() <= 1e15).then_some(number);
     }
     if (value.is_i64() || value.is_u64()) && value.as_f64()?.abs() > 1e15 {
         return None;

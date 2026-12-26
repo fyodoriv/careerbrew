@@ -269,11 +269,26 @@ fn init_on_a_corporate_root_writes_the_work_profile() {
 }
 
 #[test]
-fn a_task_with_text_impact_is_refused_by_name() {
-    let tasks = "tasks:\n- id: t001\n  title: a\n  impact: high\n  urgency: .nan\n  estimate_h: 1\n  competencies: []\n  status: open\n";
-    let home = Home::new(&[QUIET, ("work/tasks.yaml", tasks)]);
-    let plan = ["work", "plan"];
-    ledger_refused(&home, &[], &plan, "impact or urgency needs a number");
+fn old_tasks_with_text_impact_or_nan_urgency_still_rank() {
+    let task = |id: &str, impact: &str, urgency: &str| {
+        format!("- id: {id}\n  title: a\n  impact: {impact}\n  urgency: {urgency}\n  estimate_h: 1\n  competencies: []\n  status: open\n")
+    };
+    let tasks = format!(
+        "tasks:\n{}{}{}",
+        task("t001", "high", ".nan"),
+        task("t002", "3", "3"),
+        task("t003", "' 5 '", "'3'"),
+    );
+    let home = Home::new(&[QUIET, ("work/tasks.yaml", &tasks)]);
+    let out = home.ok(NOW, &["work", "plan"]);
+    let score = |id: &str| -> f64 {
+        let line = out.lines().find(|line| line.contains(id)).expect(id);
+        let after = line.split(" score ").nth(1).expect(line);
+        after.split(' ').next().unwrap().parse().expect(line)
+    };
+    // Text that is no number counts as 3, and text that is one counts as it.
+    assert_eq!(score("t001"), score("t002"), "{out}");
+    assert_eq!(score("t003"), score("t002") + 2.0, "{out}");
     assert_eq!(home.read("work/tasks.yaml"), tasks);
 }
 

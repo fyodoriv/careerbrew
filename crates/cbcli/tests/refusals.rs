@@ -319,7 +319,7 @@ const CASES: &[Case] = &[
     (
         &[(
             "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: high\n",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  urgency: ４\n",
         )],
         &["work", "plan"],
         "impact or urgency needs a number",
@@ -327,7 +327,7 @@ const CASES: &[Case] = &[
     (
         &[(
             "data/work/tasks.yaml",
-            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: high\n",
+            "tasks:\n- id: t\n  title: t\n  status: open\n  impact: ４\n",
         )],
         &["work", "plan"],
         "impact or urgency needs a number",
