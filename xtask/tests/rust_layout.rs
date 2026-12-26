@@ -704,6 +704,10 @@ fn the_launcher_prints_its_checkout_and_runs_careerbrew_there() {
 
 #[test]
 fn the_console_script_prints_its_checkout_from_another_directory() {
+    // Retired with Python (#304): it runs the Python console script.
+    if careerbrew_xtask::project::retired_here() {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let root = root();
     let data = tmp.path().join("data");
