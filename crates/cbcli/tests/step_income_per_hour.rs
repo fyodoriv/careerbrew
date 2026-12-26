@@ -121,3 +121,64 @@ fn the_careerbrew_bet_adds_its_lines_and_baseline() {
         assert_same(&home, &["indie", "bet", "careerbrew"], true, id);
     }
 }
+
+/// Prints what Python does, then fails on purpose.
+#[test]
+fn zz_probe_python_odd_income_inputs() {
+    strict(NOW);
+    let args: &[&str] = &["jobs", "metric", "income-per-hour", "--json"];
+    let mut seen = Vec::new();
+    let mut probe = |label: &str, preferences: Option<&[u8]>, readings: &str| {
+        let home = prepare_setup(&Setup {
+            id: "income-probe",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "indie/bets.yaml",
+                    "bets:\n  careerbrew:\n    state: active\n    measure: careerbrew jobs metric income-per-hour\n    success: 2\n    pivot: 1.0\n",
+                ),
+            ],
+        });
+        for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+            std::fs::create_dir_all(data.join("jobs")).unwrap();
+            match preferences {
+                Some(bytes) => std::fs::write(data.join(PREFERENCES), bytes).unwrap(),
+                None => std::fs::create_dir_all(data.join(PREFERENCES)).unwrap(),
+            }
+            std::fs::write(data.join("indie/measures.jsonl"), readings).unwrap();
+        }
+        let got = observe(&home, args, &Side::Python);
+        seen.push(format!(
+            "PROBE {label}: exit {:?} out {:?} events {:?}",
+            got.code, got.stdout, got.events
+        ));
+    };
+    let good: &[u8] = b"current_pay_cad_year: 48\ncurrent_hours_week: 1\n";
+    for value in [
+        "null", "\"\"", "[]", "{}", "false", "true", "\"abc\"", "[1]", "1e999",
+    ] {
+        let row = format!("{{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"value\":{value},\"baseline\":true}}\n");
+        probe(value, Some(good), &row);
+    }
+    let row = "{\"bet\":\"careerbrew\",\"at\":\"2026-11-03T10:00:00+00:00\",\"baseline\":true}\n";
+    probe("no value", Some(good), row);
+    probe("not utf-8", Some(b"current_pay_cad_year: \xff\n"), "");
+    probe("a folder", None, "");
+    let huge = format!(
+        "current_pay_cad_year: 1{}\ncurrent_hours_week: 40\n",
+        "0".repeat(400)
+    );
+    probe("10**400", Some(huge.as_bytes()), "");
+    probe(
+        "2**60",
+        Some(b"current_pay_cad_year: 1152921504606846976\ncurrent_hours_week: 40\n"),
+        "",
+    );
+    probe(
+        "-2**60",
+        Some(b"current_pay_cad_year: 48\ncurrent_hours_week: -1152921504606846976\n"),
+        "",
+    );
+    panic!("{}", seen.join("\n"));
+}
