@@ -1872,7 +1872,9 @@ fn request(
             return Err(SourceError::connector("a review recheck needs HTTPS"));
         }
         if let Some(proxy) = proxy {
-            builder = builder.proxy(proxy);
+            let tls = proxy_send::TunnelTls::new()
+                .map_err(|error| SourceError::new("URLError", error.to_string()))?;
+            builder = builder.proxy(proxy).tls_connector(std::sync::Arc::new(tls));
         }
         let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);

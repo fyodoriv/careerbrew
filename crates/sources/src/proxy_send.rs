@@ -105,21 +105,91 @@ fn connect(server: &str, tls: bool, end: Instant) -> Result<Box<dyn Stream>> {
     secure(socket, server)
 }
 
-/// TLS over `stream`, with the certificate checked for the host of `server`.
-fn secure(stream: impl Read + Write + 'static, server: &str) -> Result<Box<dyn Stream>> {
-    // The system's trust roots, as `ureq` and Python's `ssl` take them.
+/// The system's trust roots, as `ureq` and Python's `ssl` take them.
+fn trust() -> std::result::Result<rustls::ClientConfig, rustls::Error> {
     let mut roots = rustls::RootCertStore::empty();
     for certificate in rustls_native_certs::load_native_certs().unwrap_or_default() {
         // A root this library cannot read is left out.
         let _ = roots.add(certificate);
     }
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
-    .with_safe_default_protocol_versions()
-    .map_err(unreached)?
+    .with_safe_default_protocol_versions()?
     .with_root_certificates(roots)
-    .with_no_client_auth();
+    .with_no_client_auth())
+}
+
+/// The TLS of a `ureq` request through a proxy. `ureq` writes the whole
+/// address in the request line inside the tunnel too; the server at its end
+/// gets the path only, as `urllib` sends it.
+pub(crate) struct TunnelTls(Arc<rustls::ClientConfig>);
+
+impl TunnelTls {
+    pub(crate) fn new() -> std::result::Result<Self, rustls::Error> {
+        Ok(Self(Arc::new(trust()?)))
+    }
+}
+
+impl ureq::TlsConnector for TunnelTls {
+    fn connect(
+        &self,
+        name: &str,
+        io: Box<dyn ureq::ReadWrite>,
+    ) -> std::result::Result<Box<dyn ureq::ReadWrite>, ureq::Error> {
+        Ok(Box::new(TunnelEnd {
+            stream: self.0.connect(name, io)?,
+            started: false,
+        }))
+    }
+}
+
+#[derive(Debug)]
+struct TunnelEnd {
+    stream: Box<dyn ureq::ReadWrite>,
+    started: bool,
+}
+
+/// The request line `METHOD https://host/path ...` as its two parts around
+/// `https://host`. `ureq` writes the line and the headers in one call.
+fn around_origin(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let method = line.iter().position(|byte| *byte == b' ')? + 1;
+    let rest = line[method..].strip_prefix(b"https://")?;
+    let path = rest.iter().position(|byte| *byte == b'/')?;
+    Some((&line[..method], &rest[path..]))
+}
+
+impl Read for TunnelEnd {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read(into)
+    }
+}
+
+impl Write for TunnelEnd {
+    fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+        if !std::mem::replace(&mut self.started, true) {
+            if let Some((method, path)) = around_origin(from) {
+                self.stream.write_all(&[method, path].concat())?;
+                return Ok(from.len());
+            }
+        }
+        self.stream.write(from)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+impl ureq::ReadWrite for TunnelEnd {
+    fn socket(&self) -> Option<&TcpStream> {
+        self.stream.socket()
+    }
+}
+
+/// TLS over `stream`, with the certificate checked for the host of `server`.
+fn secure(stream: impl Read + Write + 'static, server: &str) -> Result<Box<dyn Stream>> {
+    let config = trust().map_err(unreached)?;
     let host = server.rsplit_once(':').map_or("", |(host, _)| host);
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let name = rustls::pki_types::ServerName::try_from(certified(host)).map_err(unreached)?;

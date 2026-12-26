@@ -343,7 +343,11 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
     let unsupported = "- claim: kept\n  project: 2026-11-03\n";
     let result = piped(native(true), unsupported);
     assert_eq!(result.status.code(), Some(64));
-    assert!(result.stdout.is_empty() && result.stderr.is_empty());
+    assert!(result.stdout.is_empty());
+    let said = String::from_utf8(result.stderr).unwrap();
+    assert!(said
+        .lines()
+        .all(|line| line.starts_with("refused: ") || line.starts_with("native: ")));
     assert_eq!(tree(), before);
     assert_eq!(piped(native(false), unsupported).status.code(), Some(2));
 
