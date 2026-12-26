@@ -1,4 +1,4 @@
-//! Unit test map (#2088): the notification cases of `test_issue_74.py` that
+//! Unit test map (#2088): the notification cases that
 //! no other Rust test holds. A fake notifier logs each call and answers with a click, so no real pop-up
 //! shows. All data is made up. No Python runs.
 
@@ -131,12 +131,26 @@ impl Desk {
 
     fn task_status(&self) -> String {
         let text = self.home.read("work/tasks.yaml");
-        for status in ["proposed", "open", "dismissed"] {
-            if text.contains(&format!("status: {status}")) {
-                return status.to_owned();
-            }
-        }
-        panic!("{text}")
+        let saved: Value = careerbrew_setup::value::yaml_read(&text).unwrap();
+        let task = saved["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "t1")
+            .unwrap();
+        task["status"].as_str().unwrap().to_owned()
+    }
+
+    fn inbox_status(&self) -> Value {
+        let saved: Value = serde_json::from_str(&self.home.read("day/inbox.json")).unwrap();
+        let item = saved["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "in-1")
+            .unwrap();
+        assert_eq!(item["data"]["task"], "t1");
+        item["status"].clone()
     }
 }
 
@@ -307,7 +321,8 @@ fn an_accept_click_plans_the_task() {
     );
     assert_eq!(arg(&calls[0], "-actions"), "Accept,Dismiss,Snooze");
     assert_eq!(desk.task_status(), "open");
-    assert!(desk.home.read("day/inbox.json").contains("accepted"));
+    assert_eq!(desk.inbox_status(), "accepted");
+    assert_eq!(desk.items()[0]["status"], "done");
     assert_eq!(desk.items()[0]["resolved"], "accepted");
 }
 
@@ -818,7 +833,7 @@ fn a_batch_pop_up_takes_snooze_and_no_accept() {
             "{click}: {items:?}"
         );
         assert_eq!(desk.task_status(), "proposed");
-        assert!(desk.home.read("day/inbox.json").contains("\"open\""));
+        assert_eq!(desk.inbox_status(), "open");
     }
 }
 
@@ -937,6 +952,10 @@ fn a_capped_notification_stays_in_the_list_and_never_pops_later() {
     let calls = desk.calls();
     assert_eq!(calls.len(), 2);
     assert_eq!(arg(&calls[1], "-subtitle"), DM);
+    let popups = desk.rows("popups");
+    let refs = popups.last().unwrap()["refs"].as_object().unwrap();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs.values().next().unwrap(), &json!(["slack:C3:3.0"]));
 }
 
 /// `test_the_watcher_cycle_checks_notifications`: a watcher turn runs the

@@ -490,12 +490,13 @@ fn accept(home: &Home) -> Value {
     serde_json::from_str(&item).unwrap()
 }
 
-fn rule_names(text: &str) -> Vec<&str> {
-    text.match_indices("name: ")
-        .map(|(at, key)| {
-            let rest = &text[at + key.len()..];
-            rest.split(['\n', ',', '}']).next().unwrap()
-        })
+fn rule_names(text: &str) -> Vec<String> {
+    let saved: Value = careerbrew_setup::value::yaml_read(text).unwrap();
+    saved["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|rule| rule["name"].as_str().map(str::to_owned))
         .collect()
 }
 
@@ -506,6 +507,9 @@ fn three_marks_in_one_channel_propose_an_fyi_rule_and_two_do_not() {
     mark(&home, "slack:C1:1", "not-ask");
     assert_eq!(inbox_rules(&home), [] as [Value; 0]);
     mark(&home, "slack:C1:2", "not-ask");
+    let found = proposals(&home, &[]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].count, 3);
     let item = accept_from_inbox(&home);
     assert_eq!(
         item["text"],
@@ -535,9 +539,10 @@ fn an_accepted_rule_goes_first_and_keeps_the_owners_rules_and_comments() {
     let home = three_marks();
     home.put(
         "work/feed-rules.yaml",
-        "# my rules: keep this note\nrules:\n  # pages are noise\n  - name: wide\n    when: {source: pagerduty}\n    triage: noise\n",
+        "# my rules: keep this note\nrules:\n  # pages are noise\n  - name: wide\n    when: {source: slack}\n    triage: noise\n",
     );
     accept(&home);
+    assert_eq!(row(&home, "slack:C1:3")["triage"], "fyi");
     let rules = home.read("work/feed-rules.yaml");
     assert!(
         rules.contains("# my rules: keep this note") && rules.contains("# pages are noise"),
@@ -574,6 +579,9 @@ fn three_personal_marks_from_one_sender_propose_a_personal_rule() {
     for n in 1..4 {
         mark(&home, &format!("slack:D9:{n}"), "personal");
     }
+    let found = proposals(&home, &[]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].kind, "personal");
     let item = accept_from_inbox(&home);
     assert_eq!(item["data"]["rule"]["name"], "personal-from-pat");
     assert_eq!(
@@ -594,6 +602,12 @@ fn dismissed_ask_notices_count_as_not_an_ask() {
                     "status": "dismissed"})
             })
             .collect();
+        let found = proposals(&home, &notices);
+        assert_eq!(found.len(), proposed);
+        if proposed == 1 {
+            assert_eq!(found[0].value, "release-bot");
+            assert_eq!(found[0].count, 3);
+        }
         let saved = json!({"items": notices, "popups": []}).to_string();
         home.put("day/notifications.json", &saved);
         let out = home.ok(&["day", "inbox"]);
