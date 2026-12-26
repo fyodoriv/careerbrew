@@ -14526,7 +14526,7 @@ Input typed or pasted after the token line is dropped.
 `day_end` still reads `fixtures/day_end.json` for its first case; the two other comparisons with live Python are now recorded.
 `day_end` after `day plan` records the files that Python's `day plan` leaves, because native `day plan` refuses that home.
 `owner_proof` runs its own setup commands with the native binary and records nothing.
-`exercise_practice` runs the solutions with the Python 3 that the product finds, not with the `.venv` of the checkout.
+`exercise_practice` runs the solutions with the interpreter that the product finds: the checkout's `.venv` if it is there, else `python3` from `PATH`.
 Two tests end with the Python code and are deleted with #304: the Python model guard case in `model_guard`, and `argparse_parity`.
 `argparse_parity` reads every command of the registry, so a recording would fail on each new argument.
 
@@ -14552,7 +14552,6 @@ Without a business-read grant the list prints no such ID.
 - Success: 0 differences from Python in 3 cases, piped and on the owner terminal.
 - Pivot: 1 difference remains: keep the hand-over for that ID form.
 - Anchor: McKeeman, "Differential Testing for Software", 1998.
-
 
 ## Four hand-overs of a normal day (#1835, #2330)
 
@@ -14583,3 +14582,20 @@ Known difference on the wire: the `User-Agent` is `careerbrew`, not the `urllib`
 - **Pivot**: 1 difference after 2 fix rounds; then that row stays `port`.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Record the ported input suite (#2247)
+
+`ported_inputs` compares with recorded Python answers, so its replay starts no Python command.
+Its terminal cases run on a pseudo-terminal that the test opens in Rust.
+Some comparisons differ between the recording and a later run.
+The daily send replaces `app_version`, `os` and `arch` by one word only when each holds the value the test works out from `pyproject.toml` and the machine.
+In a checkout with a built web app, the rounding-tie checkup case compares less: file names, event count and pass or fail rows.
+The replay without a built web app compares it whole.
+The `day_end` cases that start from Python's plan get cut files: `updated_at` is empty and event rows hold only the compared fields.
+The record-install case compares the events without the duration digits, as before.
+`parser_errors_match_python_at_other_widths` and `unknown_commands_match_python` moved to `argparse_parity`.
+They read every command of the registry, so they are deleted with #304 too.
+The pinned Python predates the error lines of a failed save at the telemetry question.
+So the Python half of that case stays live in `argparse_parity`, and the native half needs no recording.
+`consent_covers_after` is not recorded: it checks that each program itself honours consent, so a recorded Python answer would check nothing in Python.
+Its Python half is deleted with #304.
+Recorded answers of the current pin are now compared whole: the US-133 mask applies to answers of an older pin only.
