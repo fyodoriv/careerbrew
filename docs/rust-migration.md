@@ -7508,6 +7508,7 @@ receive the same error.
 
 A proof must outlive the Python code (#2037).
 The check also fails when a line names a test file that starts Python and has no `mod oracle;`.
+The web replay (`xtask/tests/web_answers.rs`) counts as a proof: it names no Python, because `scripts/web-oracle.sh record` passes the recorder in `CB_WEB_PYTHON`.
 It looks for a Python side, a harness helper that runs one, a `cli` setup command or the interpreter path (`LIVE_PYTHON` in `check_unit_test_map.rs`).
 A native-only test may use the harness.
 In a file under `tests/`, one live test makes the check refuse every test of that file.
