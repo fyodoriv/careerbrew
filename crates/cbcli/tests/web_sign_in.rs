@@ -411,3 +411,43 @@ fn web_token_events_are_content_free() {
     let text = serde_json::to_string(&rows).unwrap();
     assert!(!text.contains(&first) && !text.contains(&stored(&home)));
 }
+
+#[test]
+fn a_token_that_cannot_be_saved_answers_500_and_logs_an_error_event() {
+    let home = home("");
+    let (browser, opened) = fake_browser(&home);
+    let errors = home.home.join("server-errors.log");
+    let mut serving = command(&home, NOW, &["serve", "--port", "0"]);
+    serving
+        .env("BROWSER", &browser)
+        .stderr(std::fs::File::create(&errors).unwrap());
+    let server = start(serving);
+    // A folder where the token file belongs: the next token cannot be saved.
+    std::fs::remove_file(token_file(&home)).unwrap();
+    std::fs::create_dir(token_file(&home)).unwrap();
+
+    let same = [site("same-origin")];
+    let reply = ask(&server, "POST", "/api/session/open", &same, "");
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    let said = reply.json()["error"].as_str().unwrap().to_owned();
+    assert!(said.starts_with("server error: "), "{said}");
+    assert_eq!(lines(&opened), Vec::<String>::new());
+    let failures: Vec<(String, String, String)> = events(&home)
+        .iter()
+        .filter(|row| row["status"] == "error")
+        .map(|row| {
+            let text = |key: &str| row[key].as_str().unwrap_or("").to_owned();
+            (text("event"), text("route"), text("error"))
+        })
+        .collect();
+    assert_eq!(
+        failures,
+        [("web.api".into(), "session".into(), "oserror".into())]
+    );
+    let printed = std::fs::read_to_string(&errors).unwrap();
+    assert!(
+        printed.contains("session open failed: OSError"),
+        "{printed}"
+    );
+    assert!(!printed.contains(TOKEN), "{printed}");
+}

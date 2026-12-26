@@ -655,10 +655,11 @@ impl State {
 
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
     pub fn web_token(&self) -> String {
-        self.web_token_at(token::now(&self.ctx))
+        self.web_token_at(token::now(&self.ctx)).0
     }
 
-    fn web_token_at(&self, now: DateTime<FixedOffset>) -> String {
+    /// The token, and false when a new one could not be saved.
+    fn web_token_at(&self, now: DateTime<FixedOffset>) -> (String, bool) {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -671,7 +672,7 @@ impl State {
             unsafe { libc::flock(fd, libc::LOCK_EX) };
         }
         let reason = match token::stored_token(&self.ctx) {
-            Some((tok, created)) if now < token::expires(&self.ctx, created) => return tok,
+            Some((tok, created)) if now < token::expires(&self.ctx, created) => return (tok, true),
             Some(_) => "age",
             None => "first",
         };
@@ -681,16 +682,19 @@ impl State {
             (Canon::Str("token".into()), Canon::Str(tok.clone())),
             (Canon::Str("created".into()), Canon::Str(created)),
         ]);
-        let _ = self
+        let saved = self
             .ctx
             .store()
-            .write_json(&token::web_token_path(root), &record);
-        emit(
-            root,
-            "web.token",
-            vec![("status", Canon::Str(reason.into()))],
-        );
-        tok
+            .write_json(&token::web_token_path(root), &record)
+            .is_ok();
+        if saved {
+            emit(
+                root,
+                "web.token",
+                vec![("status", Canon::Str(reason.into()))],
+            );
+        }
+        (tok, saved)
     }
 
     fn open_tab(&self, req: &Request, raw_body: &[u8]) -> Result<u16, Result<ApiError, String>> {
@@ -712,7 +716,15 @@ impl State {
             .filter(|v| (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase()))
             .unwrap_or("today");
         let token = if self.tokens.pinned.is_empty() {
-            self.web_token()
+            // A tab with a token the server never saved could not sign in.
+            let (token, saved) = self.web_token_at(token::now(&self.ctx));
+            if !saved {
+                return Err(Ok(api_error(
+                    500,
+                    "server error: the sign-in token cannot be saved, so check the data folder",
+                )));
+            }
+            token
         } else {
             self.tokens.pinned.clone()
         };
@@ -737,6 +749,7 @@ impl State {
             _ => return send_json(404, &json::error("no such endpoint"), &[]),
         };
         let had_cookie = !self.cookie_token(req).is_empty();
+        let started = Instant::now();
         let result: SessionResult = (|| {
             if !self.host_ok(req) {
                 return Err(Ok(api_error(403, "bad host")));
@@ -779,6 +792,12 @@ impl State {
                     ],
                 );
                 send_json(200, &data, &extra)
+            }
+            // Python logs a broken token file as an API error (#840).
+            Err(Ok(e)) if e.status == 500 => {
+                self.api_error(started, "session", "oserror");
+                eprintln!("session {action} failed: OSError");
+                send_json(e.status, &json::error(e.message), &[])
             }
             Err(Ok(e)) => {
                 emit(

@@ -240,12 +240,12 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
     let body = json!({"values": {"file": folder.to_str().unwrap()}});
     let (code, output) = ran(&server, "ladder.import", body);
     assert_ne!(code, 0, "{output}");
-    assert!(
-        !output.is_empty() && !output.contains("panicked"),
-        "{output}"
-    );
+    assert!(output.contains("that is a folder"), "{output}");
     let logged = events(&home).iter().any(|row| {
-        row["event"] == "cli.error" && row["command"] == "ladder.import" && row["via"] == "ui"
+        row["event"] == "cli.error"
+            && row["command"] == "ladder.import"
+            && row["error"] == "isadirectoryerror"
+            && row["via"] == "ui"
     });
     assert!(logged, "{:?}", events(&home));
 }
@@ -296,6 +296,20 @@ fn the_owners_web_app_shows_titles_a_piped_command_does_not() {
     assert!(!said.contains("Ship the invoice export"), "{said}");
 }
 
+/// True when a child of `parent` has `word` in its command line.
+fn runs_child(parent: u32, word: &str) -> bool {
+    let out = std::process::Command::new("ps")
+        .args(["-A", "-ww", "-o", "ppid=,args="])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).lines().any(|line| {
+        line.trim_start()
+            .split_once(' ')
+            .is_some_and(|(ppid, args)| ppid == parent.to_string() && args.contains(word))
+    })
+}
+
 /// One action that waits for the task lock holds up no other request, and
 /// each answer has only its own output.
 #[test]
@@ -311,6 +325,13 @@ fn a_waiting_action_does_not_block_or_mix_with_another() {
             let body = json!({"values": {"title": "Synthetic task"}, "confirm": true});
             ran(&server, "work.task", body)
         });
+        // The slow action must be running before the fast one is sent, or a
+        // server that runs one action at a time would pass too.
+        let started = (0..300).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            runs_child(server.0.id(), "Synthetic task")
+        });
+        assert!(started, "the slow action never started");
         let fast = json!({"values": {"key": "work_end", "value": "18:00"}});
         let (code, output) = ran(&server, "config.set", fast);
         assert!(!slow.is_finished(), "the lock did not hold the slow action");
@@ -342,12 +363,8 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
                     .any(|a| a["required"] == true)
         })
         .map(|row| row["name"].as_str().unwrap())
-        // `day.watch` needs an argument to do anything (Python skips it too).
-        // `exercises.check` runs every solution, for minutes; step_rust22.rs
-        // runs the same command.
-        .filter(|name| !["day.watch", "exercises.check"].contains(name))
         .collect();
-    assert!(free.len() >= 115, "{}", free.len());
+    assert!(free.len() >= 121, "{}", free.len());
     let mut failed = Vec::new();
     for name in free {
         // As in Python, the home has no settings of its own: the day actions
@@ -374,7 +391,11 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
         let server = serve_with(&home, NOW.trim_end_matches("+00:00"), &envs);
         // A read past its time limit panics; the other actions still run.
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run(&server, name, json!({"values": {}}))
+            // `exercises.check` runs every reference solution.
+            let seconds = if name == "exercises.check" { 240 } else { 60 };
+            let path = format!("/api/actions/{name}");
+            let body = json!({"values": {}}).to_string();
+            ask_within(&server, seconds, "POST", &path, &[token(TOKEN)], &body)
         }));
         if name == "work.live.start" {
             let _ = command(&home, NOW, &["work", "live", "stop"]).output();

@@ -76,10 +76,13 @@ pub fn command(home: &Home, now: &str, args: &[&str]) -> Command {
 /// `careerbrew serve --port 0` with `envs`; keeps the first line it prints.
 pub fn serve_with(home: &Home, now: &str, envs: &[(&str, &str)]) -> Server {
     let mut command = command(home, now, &["serve", "--port", "0"]);
-    command
-        .envs(envs.iter().copied())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped());
+    command.envs(envs.iter().copied());
+    start(command)
+}
+
+/// Starts a `serve` command and keeps the first line it prints.
+pub fn start(mut command: Command) -> Server {
+    command.stdin(Stdio::null()).stdout(Stdio::piped());
     let mut server = Server(command.spawn().unwrap(), 0, String::new());
     let stdout = server.0.stdout.take().unwrap();
     let (send, receive) = std::sync::mpsc::channel();
@@ -126,6 +129,18 @@ impl Reply {
 /// One request. `headers` are `Name: value` lines; a `Host` line replaces the
 /// server's own.
 pub fn ask(server: &Server, method: &str, path: &str, headers: &[String], body: &str) -> Reply {
+    ask_within(server, 60, method, path, headers, body)
+}
+
+/// `ask` for an answer that may take up to `seconds`.
+pub fn ask_within(
+    server: &Server,
+    seconds: u64,
+    method: &str,
+    path: &str,
+    headers: &[String],
+    body: &str,
+) -> Reply {
     let port = server.1;
     let mut lines: String = headers.iter().map(|line| format!("{line}\r\n")).collect();
     if !headers.iter().any(|line| line.starts_with("Host:")) {
@@ -133,7 +148,7 @@ pub fn ask(server: &Server, method: &str, path: &str, headers: &[String], body: 
     }
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(60)))
+        .set_read_timeout(Some(Duration::from_secs(seconds)))
         .unwrap();
     let length = body.len();
     write!(
