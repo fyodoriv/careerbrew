@@ -218,7 +218,7 @@ fn only_a_declared_workflow_of_the_repository_is_public() {
     }
 }
 
-/// `test_issue_271.py`: a proof file of the wrong shape writes no notes.
+/// A proof file of the wrong shape writes no notes (#271).
 #[test]
 fn a_bad_proof_file_writes_no_notes() {
     let rows = r#"[{"title": "Order export", "owner": "me"}]"#;
@@ -237,6 +237,12 @@ fn a_bad_proof_file_writes_no_notes() {
     std::fs::write(&file, rows).unwrap();
     home.ok(now, &["work", "standup", "--rows", path]);
     let notes = home.data.join("work/standup-notes.json");
+    let saved = home.read("work/standup.json");
+    std::fs::write(&file, "").unwrap();
+    let (code, out, err) = home.run(now, &["work", "standup", "--rows", path]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no rows"), "{out}{err}");
+    assert_eq!(home.read("work/standup.json"), saved);
     let proof = "A --talk, --extra or --proof input is refused";
     let no_rows = "The --rows input cannot be used";
     for (flag, bad, said, unsaid) in [

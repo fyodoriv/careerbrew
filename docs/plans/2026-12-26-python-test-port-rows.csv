@@ -18,7 +18,6 @@ tests/unit/test_issue_72.py,partly,171 172 178 179 855 856 871 907 700,refuse ro
 tests/unit/test_issue_73.py,partly,172 178 179,refuse rows: day.watch day.log; proof gap; no Rust parity record for component_parity,medium
 tests/unit/test_memory_sync.py,partly,172 439 864 865 866 867 868 869 900 907,refuse rows: work.collect work.project.sync checkup; proof gap; checkup refresh handover; py web changes view,medium
 tests/unit/test_notion_import.py,covered,,refuse rows: import.notion; refused bundle/store runs Python count check,medium
-tests/unit/test_proof_store.py,partly,,refuse rows: work.proofs.save work.proofs.import; proof gap; non-JSON save file and unreadable index handover,medium
 tests/unit/test_connect_wizard.py,covered,,refuse rows: connect; connect prompts run in Python when native declines before prompting,medium
 tests/unit/test_corporate_exits.py,covered,,refuse rows: sync.export sync.import pair.init plugin.new machine.set checkup; CLI refusals only;  checkup cloud step in Python checkup,low
 tests/unit/test_corporate_ready.py,covered,801,refuse rows: plugin.add plugin.refresh machine.set machine.ready,medium
@@ -29,7 +28,6 @@ tests/unit/test_issue_199.py,partly,172 829,refuse rows: connect day.pm-grade; p
 tests/unit/test_issue_238.py,covered,171 172 178 179 801 844,refuse rows: day.send day.pm-sent day.watch; listed in tests/safety/issue373-sources.txt (pm-proof),low
 tests/unit/test_issue_261.py,partly,895 899,refuse rows: day.question.add day.question.close day.update plugin.add; proof gap,medium
 tests/unit/test_issue_266.py,covered,171 172 178 179 750,refuse rows: work.live.status draft.show draft.replace work.project; handed-over live feed/turns,low
-tests/unit/test_issue_271.py,partly,,refuse rows: work.standup; proof gap (only refuse inputs left); py web standup view,medium
 tests/unit/test_issue_312.py,partly,705 853,refuse rows: day.start; proof gap; day start --update-only and host-config preflight in Python,medium
 tests/unit/test_issue_356.py,partly,895,refuse rows: day.run day.update; proof gap,medium
 tests/unit/test_issue_423_metrics_output.py,partly,,refuse rows: metrics.weekly; proof gap; tests replace Python functions,medium
@@ -65,7 +63,6 @@ tests/unit/test_issue_385.py,covered,,refuse rows: day.run; day start --update-o
 tests/unit/test_issue_394.py,partly,172,refuse rows: day.question.recheck connect; proof gap; Python HTTP handler used by all Python connectors,medium
 tests/unit/test_issue_409.py,partly,,refuse rows: work.session.ask notify.act notify.open; proof gap; Python notify delivery in watch turns,medium
 tests/unit/test_mcp_fix.py,partly,,refuse rows: day.start; day start --update-only always Python (console.py); proof gap; web action in-process,high
-tests/unit/test_pm_send.py,partly,801 844,refuse rows: day.send; proof gap; Python sender on hand-over path; py web pm routes,medium
 tests/unit/test_pm_sent_reconciliation.py,partly,172 178 801 844,refuse rows: day.pm-sent day.send; proof gap; Python learner in watch turns,medium
 tests/unit/test_project_research.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.sync work.project.absorb work.project.source; checkup refresh runs Python research; native proof reuses its constants,medium
 tests/unit/test_project_since.py,covered,864 865 866 867 868 869 900,refuse rows: work.project.source work.project.absorb,medium

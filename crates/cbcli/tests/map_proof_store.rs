@@ -1,4 +1,4 @@
-//! `tests/unit/test_proof_store.py` in native form (#2088 Part A): the durable
+//! Native proof store checks (#2088 Part A): the durable
 //! store of judged proofs (US-129). The expected values are the ones the Python
 //! tests assert. Synthetic data only.
 mod port_home;
@@ -189,6 +189,7 @@ fn a_judge_pass_saves_one_record_with_its_fields_and_snapshot() {
     ] {
         assert_eq!(rec[key], value, "{key}");
     }
+    assert_eq!(rec["sources"].as_array().unwrap().len(), 1);
     let source = &rec["sources"][0];
     assert_eq!(
         (&source["url"], &source["fetched_at"]),
@@ -417,8 +418,7 @@ fn the_use_views_show_only_judged_proofs_in_their_groups() {
     assert_eq!(size(&promo), [("led".into(), 1), ("executed".into(), 2)]);
     assert_eq!(promo["count"], 3);
     let monthly = fx.view(&["monthly", "--month", "2026-11"]);
-    assert_eq!(groups(&monthly).len(), 1);
-    assert_eq!(groups(&monthly)[0].1.len(), 2);
+    assert_eq!(size(&monthly), [("parser".into(), 2)]);
     let linkedin = fx.view(&["linkedin"]);
     let rows = linkedin["groups"][0]["rows"].as_array().unwrap().clone();
     let mut statuses = field(&rows, "status");
@@ -743,6 +743,7 @@ fn the_cli_refuses_with_exit_2_and_the_story() {
     let (code, out, _) = fx.run(&["import", folder.to_str().unwrap()]);
     assert_eq!(code, 2);
     assert!(out.contains("does not exist"), "{out}");
+    assert!(out.contains("(breaks US-129)"), "{out}");
 }
 
 #[test]
