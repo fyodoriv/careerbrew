@@ -176,3 +176,22 @@ fn day_plan_reads_a_text_estimate_as_python_does() {
         assert_same(&home, args, true, &args.join(" "));
     }
 }
+
+const EMPTY_UTC: Setup = Setup {
+    id: "day-offset-pin",
+    cli: &[],
+    files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+};
+
+/// A test clock may hold the offset of the local zone (#2450).
+#[test]
+fn day_plan_and_next_read_a_pin_with_the_local_offset() {
+    for pin in ["2026-11-20T09:00:00+00:00", "2026-11-20T09:00:00Z"] {
+        strict(pin);
+        for args in [&["day", "plan"][..], &["day", "next"]] {
+            let home = prepare_setup(&EMPTY_UTC);
+            let label = format!("{pin} {}", args.join(" "));
+            assert_same(&home, args, false, &label);
+        }
+    }
+}
