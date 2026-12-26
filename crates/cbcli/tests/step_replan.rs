@@ -6,8 +6,8 @@ mod model;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{
-    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe, strict,
-    with_env, Home, Setup, Side,
+    assert_ended_unwritten, assert_refused_unwritten, assert_stopped_unwritten, observe,
+    observe_current, restore, strict, with_env, Home, Setup, Side,
 };
 use oracle::{assert_same, prepare_setup};
 
@@ -571,6 +571,31 @@ fn changes_replan_with_a_broken_logs_link_goes_to_python() {
 /// Whether the run left something at `rel`, a path beside the data folder.
 fn made(home: &Home, rel: &str) -> bool {
     home.data.parent().unwrap().join(rel).exists()
+}
+
+/// A hard link has no other path, so the file itself has to tell. The link is
+/// made after `restore`, because the copy of a home does not keep it.
+#[cfg(unix)]
+#[test]
+fn changes_replan_with_an_output_hard_linked_to_the_task_list_is_refused() {
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    restore(&home);
+    let tasks = home.data.join("work/tasks.yaml");
+    let before = std::fs::read(&tasks).unwrap();
+    std::fs::create_dir_all(home.data.join("out")).unwrap();
+    let document = home.data.join("out/promo-synthetic-ladder-two.md");
+    std::fs::hard_link(&tasks, document).unwrap();
+    let seen = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
+    let named = "out/promo-synthetic-ladder-two.md and work/tasks.yaml lead to one file";
+    assert!(seen.stdout.contains(named), "{}", seen.stdout);
+    assert_eq!(
+        std::fs::read(&tasks).unwrap(),
+        before,
+        "the task list changed"
+    );
 }
 
 /// The promotion document and the metrics file link to one missing file.

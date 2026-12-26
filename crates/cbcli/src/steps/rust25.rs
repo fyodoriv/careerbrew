@@ -4225,11 +4225,23 @@ fn output_on_input<'a>(
     outputs: &[&'a str],
     inputs: &[&'a str],
 ) -> Option<(&'a str, &'a str)> {
+    // A hard link has a path of its own, so files that are there compare by
+    // device and inode.
+    let inode = |rel: &str| {
+        use std::os::unix::fs::MetadataExt;
+        let meta = root.join(rel).metadata().ok()?;
+        Some((meta.dev(), meta.ino()))
+    };
     outputs.iter().find_map(|&output| {
         let end = landing(root, output)?;
+        let file = inode(output);
         inputs
             .iter()
-            .find(|&&input| input != output && landing(root, input).as_ref() == Some(&end))
+            .find(|&&input| {
+                input != output
+                    && (file.is_some() && inode(input) == file
+                        || landing(root, input).as_ref() == Some(&end))
+            })
             .map(|&input| (output, input))
     })
 }
