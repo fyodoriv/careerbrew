@@ -10903,6 +10903,14 @@ source must all fail.
 **Pivot.** Keep the affected comparison live if one fault passes.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Recorded web and promotion inputs (#2247)
+
+The renamed web input suites record server responses and saved settings.
+Promotion tests replay output from synthetic ladder and local model cases.
+The three Python refresh tests have the same assertions as their
+`native_refresh_*` counterparts in `web_build.rs`. Those native tests remain.
+`storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -13958,11 +13966,3 @@ Where native differs from Python:
 - Outside work hours, with a damaged file and a project file, `day next` still goes to Python.
 - Some files that Python reads still go to Python, so two rows of `config/handover-ledger.csv` stay open:
   a damaged file that the command does not read, an inbox with items, an empty list as the goals or projects file, a plan step without a title, and a check list that cannot be read at `day end`.
-
-### Recorded web and promotion inputs (#2247)
-
-The renamed web input suites record server responses and saved settings.
-Promotion tests replay output from synthetic ladder and local model cases.
-The three Python refresh tests have the same assertions as their
-`native_refresh_*` counterparts in `web_build.rs`. Those native tests remain.
-`storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.
