@@ -3145,3 +3145,61 @@ fn feed_transcript_reads_good_files_as_python_does() {
         "work.feed.transcript good",
     );
 }
+
+/// Python saves another value than this crate for these types (`str()` of a
+/// bool is `True`, `None or []` is a list), so Python saves the event (#2140).
+#[test]
+fn feed_transcript_hands_over_a_wrong_typed_event_field() {
+    strict(NOW);
+    let (home, session) = transcript_home("transcript-damaged");
+    let args = ["work", "feed", "transcript", session.as_str()];
+    let line = |id: &str, extra: &str| {
+        let event =
+            format!(r#"{{"at":"2026-11-20T08:00:00Z","id":"e2","title":"Synthetic",{extra}}}"#);
+        // A later key replaces an earlier one.
+        let content = serde_json::to_string(&format!("[{event}]")).unwrap();
+        format!(
+            "{}\n{}\n",
+            format_args!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":{id},"name":"mcp__chat__search"}}]}}}}"#
+            ),
+            format_args!(
+                r#"{{"type":"user","timestamp":"2026-11-20T08:00:00Z","message":{{"content":[{{"type":"tool_result","tool_use_id":{id},"content":{content}}}]}}}}"#
+            ),
+        )
+    };
+    let fields = [
+        r#""id":true"#,
+        r#""id":1.5"#,
+        r#""title":false"#,
+        r#""title":["a"]"#,
+        r#""at":true"#,
+        r#""at":-1.5"#,
+        r#""at":"inf""#,
+        r#""kind":true"#,
+        r#""actor_id":["a"]"#,
+        r#""url":{}"#,
+        r#""thread":false"#,
+        r#""channel":1.0"#,
+        r#""from":true"#,
+        r#""status":[]"#,
+        r#""importance":{}"#,
+        r#""to_me":"no""#,
+        r#""personal":1"#,
+        r#""tags":null"#,
+        r#""tags":0"#,
+        r#""project":true"#,
+        r#""project":{"name":5}"#,
+    ];
+    let path = std::path::PathBuf::from(&session);
+    for field in fields {
+        assert_hands_over_damaged(&home, &args, field, || {
+            std::fs::write(&path, line(r#""t2""#, field)).unwrap();
+        });
+    }
+    for id in [r#""""#, "0", "false"] {
+        assert_hands_over_damaged(&home, &args, id, || {
+            std::fs::write(&path, line(id, r#""kind":"event""#)).unwrap();
+        });
+    }
+}

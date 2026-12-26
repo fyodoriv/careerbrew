@@ -237,5 +237,14 @@ mod resolve_tests {
         // A later `..` leaves the link's target.
         assert_eq!(resolve(&base.join("link/../x")), Some(base.join("real/x")));
         assert_eq!(resolve(&base.join("loop")), None);
+        // A missing relative inbox is absolute, as in Python (#2091).
+        assert_eq!(
+            resolve(std::path::Path::new("no-such-folder/inbox.json")),
+            Some(
+                std::env::current_dir()
+                    .unwrap()
+                    .join("no-such-folder/inbox.json")
+            )
+        );
     }
 }

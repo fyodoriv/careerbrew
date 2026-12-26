@@ -64,6 +64,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() {
         return None;
     }
+    // Python reads `settings.yaml` for the clock and stops on a damaged one
+    // (#2139). This comes before any write.
+    super::rust16::zone_settings(&ctx.root)?;
     // Python prints each text through `privacy.redact` (`say`). The terms
     // are read first, so a refusal here comes before any write.
     let terms = ctx.say_terms()?;

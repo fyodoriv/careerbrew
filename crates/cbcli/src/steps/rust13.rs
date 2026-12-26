@@ -2143,7 +2143,9 @@ fn transcript_stop(store: &Store, root: &Path, session: &Path, name: &str) -> Re
             let problem = format!("line {line} holds a tool reply the app cannot read");
             damaged(name, problem)
         }
-        None => Ok(()),
+        None if transcript::plain_types(session, &pairs).map_err(|_| Stop::HandOver)? => Ok(()),
+        // Python saves another value for some types, so it saves the event.
+        None => Err(Stop::HandOver),
     }
 }
 
