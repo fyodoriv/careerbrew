@@ -8,6 +8,7 @@ pub mod args;
 pub mod events;
 mod handover;
 pub use careerbrew_reports::handovers;
+pub mod checkup_output;
 pub mod help;
 mod interrupt;
 pub mod linkedin_mcp;

@@ -164,6 +164,17 @@ so a clock set by another test is unavailable.
 
 ### Saved project links and checkup output (#1835)
 
+`step_project_link_rows` compares the three ledger entries with pinned Python.
+The source check selects tracker aliases using the cleaned URL, but sends the
+saved text to the connector. It redacts each complete row, including embedded
+line breaks. Checkup and the two day commands use the bare IPv6 host for
+policy decisions and keep the brackets and port in the request.
+
+Checkup writes reports in UTF-8. Its terminal encoding applies only to the
+redacted output. If a print fails, earlier output and saved results survive
+and the command returns 2. The recorder checks ASCII and Latin-1 failures
+and replacement. `step_rust28a_checkup` checks the raw Latin-1 bytes.
+
 - **Hypothesis**: Native checks can handle saved links and terminal encoding without repeating a request or write.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_project_link_rows` on hosted Linux against pinned Python answers.
 - **Success**: All 3 rows match output, exit codes and saved files with 0 late handovers.

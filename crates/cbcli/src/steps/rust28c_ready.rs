@@ -64,14 +64,6 @@ fn clean_text(text: &str, terms: &[String]) -> Json {
     Json::Str(red.chars().take(300).collect())
 }
 
-/// Python's `say` calls: each text redacted as one, so a line break inside
-/// it cannot split a private term.
-fn say_all(texts: &[String], terms: &[String]) -> String {
-    texts
-        .iter()
-        .map(|text| careerbrew_policy::outputs::redact(text, terms) + "\n")
-        .collect()
-}
 const AGAIN: &str = "careerbrew machine ready";
 const TITLE: &str = "Corporate readiness";
 
@@ -350,7 +342,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         pass: "ok  ",
         headline: format!("corporate readiness: {}/{total}", total - bad),
         terms: &terms,
-        utf8: super::unowned::utf8_stdout(),
+        output: None,
     };
     finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
         .ok()
@@ -374,14 +366,52 @@ pub(super) struct Checks<'a> {
     pub pass: &'a str,
     pub headline: String,
     pub terms: &'a [String],
-    /// Python's stdout takes text outside ASCII.
-    pub utf8: bool,
+    pub output: Option<&'a crate::checkup_output::Output>,
 }
 
 impl Checks<'_> {
-    /// The printed text, or None when Python could print it differently.
-    fn printed(&self, text: String) -> Option<String> {
-        (self.utf8 || text.is_ascii()).then_some(text)
+    // Preserve print boundaries even when a saved reference contains newlines.
+    // Defer reporting an encoding error until after the page has been saved.
+    fn printed(&self, lines: &[String]) -> Option<Printed> {
+        let mut stdout = String::new();
+        for line in lines {
+            let text = careerbrew_policy::outputs::redact(line, self.terms);
+            if let Some(output) = self.output {
+                match output.line(&text) {
+                    Ok(line) => stdout.push_str(&line),
+                    Err(error) => {
+                        return Some(Printed {
+                            stdout,
+                            error: Some(error),
+                        })
+                    }
+                }
+            } else {
+                stdout.push_str(&super::unowned::printable(text)?);
+            }
+            stdout.push('\n');
+        }
+        Some(Printed {
+            stdout,
+            error: None,
+        })
+    }
+}
+
+struct Printed {
+    stdout: String,
+    error: Option<String>,
+}
+
+impl Printed {
+    fn finish(self, ctx: &Ctx, code: i32) -> Option<Outcome> {
+        if let Some(message) = self.error {
+            let mut out = super::rust14::cli_error(ctx, "checkup", "unicodeencodeerror", &message);
+            out.stdout.insert_str(0, &self.stdout);
+            Some(out)
+        } else {
+            ok(self.stdout, code)
+        }
     }
 }
 
@@ -458,8 +488,8 @@ pub(super) fn finish_checks(
     );
     if !pages {
         return Ok(checks
-            .printed(say_all(&lines, checks.terms))
-            .and_then(|text| ok(text, code)));
+            .printed(&lines)
+            .and_then(|text| text.finish(ctx, code)));
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
@@ -483,7 +513,7 @@ pub(super) fn finish_checks(
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
-    let Some(stdout) = checks.printed(say_all(
+    let Some(stdout) = checks.printed(
         &[
             format!("page: {page_path}"),
             format!(
@@ -494,8 +524,7 @@ pub(super) fn finish_checks(
                 next[0].command
             ),
         ],
-        checks.terms,
-    )) else { return Ok(None); };
+    ) else { return Ok(None); };
     let run = Run {
         at,
         id,
@@ -541,5 +570,5 @@ pub(super) fn finish_checks(
             ("next", canon_int(run.next.len())),
         ],
     );
-    Ok(ok(stdout, code))
+    Ok(stdout.finish(ctx, code))
 }

@@ -234,6 +234,7 @@ dependencies = [
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
+ "encoding_rs",
  "htmlize",
  "libc",
  "proc-macro2",

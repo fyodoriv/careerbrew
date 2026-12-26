@@ -310,17 +310,6 @@ impl Transport {
         matches!(urllib_stops(sent), Err(error) if error.class == "ConnectorError")
     }
 
-    /// True when `get_as_urllib` ends this address with no request: a plain
-    /// proxy gets the whole address, which must be ASCII.
-    pub fn refuses_unsent(&self, url: &str) -> bool {
-        let sent = urllib_url(url);
-        matches!(self, Self::Network { .. })
-            && sent.failure.is_none()
-            && url.trim().starts_with("http://")
-            && !sent.clean.is_ascii()
-            && proxied(&sent.clean)
-    }
-
     /// `get_json` as `urllib` reads it (see `get_as_urllib`).
     pub fn get_json_as_urllib(
         &self,

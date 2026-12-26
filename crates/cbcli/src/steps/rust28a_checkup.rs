@@ -858,18 +858,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !root_text.is_ascii() {
         return None;
     }
-    // A stdout that may not take project text outside ASCII is Python's, so
-    // hand over before the first write.
-    let utf8 = super::super::unowned::utf8_print();
-    if !utf8 {
-        let every = super::super::rust24::load_projects(&store, &ctx.root)?;
-        for (name, project) in &every {
-            let text = serde_json::to_string(&value::from_canon(project)).ok()?;
-            if !name.is_ascii() || !text.is_ascii() {
-                return None;
-            }
-        }
-    }
+    let output = crate::checkup_output::Output::current()?;
 
     // Every input is read before any write, so a refusal leaves nothing.
     let arch = arch_row()?;
@@ -1072,7 +1061,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         pass: "pass",
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &terms,
-        utf8,
+        output: Some(&output),
     };
     // Coverage and the checkup event are already saved, even without
     // plugin commands. A retry would compute the delta against this run.

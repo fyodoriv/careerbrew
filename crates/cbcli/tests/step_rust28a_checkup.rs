@@ -599,26 +599,23 @@ fn checkup_reads_odd_names_under_a_utf8_io_encoding() {
     }
 }
 
-/// Another encoding cannot print every text, so such a name stays with
-/// Python and nothing is written.
+/// A representable project name must reach the terminal as Latin-1 bytes.
 #[test]
-fn checkup_hands_over_odd_names_under_another_io_encoding() {
+fn checkup_encodes_a_latin_name_once() {
     strict(NOW);
-    for (id, value) in [
-        ("rust28a-checkup-io-ascii", "ascii"),
-        ("rust28a-checkup-io-latin", "latin-1"),
-    ] {
-        let mut h = home(
-            id,
-            &[
-                (".plaintext", ""),
-                ("settings.yaml", "timezone: Etc/UTC\n"),
-                ODD_TEXT,
-            ],
-        );
-        with_env(&mut h, "PYTHONIOENCODING", value);
-        assert_refused_unwritten(&h, &["checkup", "--offline"], "io encoding");
-    }
+    let mut h = home("checkup-latin-name", &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ("work/projects.yaml", "projects:\n  café:\n    sources:\n      - {kind: url, ref: 'https://example.com/page'}\n"),
+    ]);
+    with_env(&mut h, "PYTHONIOENCODING", "latin-1");
+    restore(&h);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd.args(["checkup", "--offline"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.windows(4).any(|w| w == b"caf\xe9"));
+    assert!(h.data.join("checkup.json").is_file());
 }
 
 type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;

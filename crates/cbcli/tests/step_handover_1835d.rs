@@ -287,9 +287,12 @@ fn project_check_since_a_source_saved_as_a_link_matches_python() {
         .unwrap();
     assert!(made.success());
     const CHAT: &str = "      - {kind: chat, ref: 'https://chat.example.com/messages/C0SYNTH', checked_at: '2026-11-18T12:00:00+00:00'}\n";
-    const TWICE: &str = "      - {kind: doc, ref: 'https://example.com/a#b#c', checked_at: '2026-11-18T12:00:00+00:00'}\n";
+    const MALFORMED: &str = "      - {kind: doc, ref: 'https://[invalid]/a', checked_at: '2026-11-18T12:00:00+00:00'}\n";
     // The first run is the control: the served link alone does read the pipe.
-    for (sources, sent) in [(CHAT.to_owned(), true), (format!("{CHAT}{TWICE}"), false)] {
+    for (sources, sent) in [
+        (CHAT.to_owned(), true),
+        (format!("{CHAT}{MALFORMED}"), false),
+    ] {
         std::fs::write(
             answered.data.join("work/projects.yaml"),
             format!("projects:\n  alpha:\n    sources:\n{sources}"),

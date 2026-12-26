@@ -132,21 +132,6 @@ pub(super) fn utf8_stdout() -> bool {
     }
 }
 
-/// True when Python's stdout takes every text: [`utf8_stdout`], or a
-/// `PYTHONIOENCODING` that names UTF-8.
-pub(super) fn utf8_print() -> bool {
-    match std::env::var("PYTHONIOENCODING") {
-        Ok(value) if !value.is_empty() => {
-            let codec = value.split(':').next().unwrap_or_default();
-            matches!(
-                codec.to_ascii_lowercase().replace('-', "_").as_str(),
-                "utf_8" | "utf8"
-            )
-        }
-        _ => utf8_stdout(),
-    }
-}
-
 /// The printed text, or None when Python could print it differently.
 pub(super) fn printable(text: String) -> Option<String> {
     (text.is_ascii() || utf8_stdout()).then_some(text)
