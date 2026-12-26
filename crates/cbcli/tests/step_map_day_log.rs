@@ -7,7 +7,7 @@ mod oracle;
 pub mod seed;
 
 use common::{Home, Setup};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 const FRIDAY: &str = "2026-10-16T16:00:00";
 const FRIDAY_EVENING: &str = "2026-10-16T17:45:00";
