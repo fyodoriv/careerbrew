@@ -459,7 +459,7 @@ fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
-    // The last one is found by the draft, inside the day log save.
+    // "an edit history that is a folder" is found by the draft, inside the day log save.
     let draft = "day/pm-2026-11-05.md";
     let cases: [(&str, &str, &[u8]); 5] = [
         ("a damaged loop store", "day/loops.json", b"{"),
