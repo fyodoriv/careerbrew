@@ -1161,8 +1161,14 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         // Every source is opened before the first read spends one.
         let mut sources = Vec::new();
         for key in keys {
-            // A path that cannot be opened is left to Python, with nothing read.
-            sources.push((key, open_stream(args, &names, key)?));
+            match open_stream(args, &names, key) {
+                Ok(source) => sources.push((key, source)),
+                // Nothing is read yet, so Python can still take the call.
+                Err(None) => return None,
+                Err(Some((class, message))) => {
+                    return Some(standup_refusal(ctx, terms, class, &message))
+                }
+            }
         }
         let mut read = Vec::new();
         for (key, mut source) in sources {
@@ -1184,19 +1190,16 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .map(|(key, bytes)| (*key, bytes.as_slice()))
             .collect();
         let input = input.as_slice();
-        let refusal = if notes_without_rows(args, ctx, input) {
-            Some("no rows to report on yet (fix: pass them with --rows first)")
-        } else {
-            empty_note_refusal(args, ctx, input)
-        };
-        if let Some(refusal) = refusal {
-            super::rust04::error_row(ctx, "work.standup", "standuperror");
-            return Some(Outcome {
-                stdout: super::say_text(&format!("error: {refusal}"), terms),
-                stderr: String::new(),
-                code: 2,
-                emit_event: false,
-            });
+        if notes_without_rows(args, ctx, input) {
+            let message = "no rows to report on yet (fix: pass them with --rows first)";
+            return Some(standup_refusal(ctx, terms, "standuperror", message));
+        }
+        if let Some((message, rows)) = empty_note_refusal(args, ctx, input) {
+            // Python saves the rows before it reads the notes.
+            if rows.is_some_and(|rows| save_rows(ctx, &rows).is_none()) {
+                return None;
+            }
+            return Some(standup_refusal(ctx, terms, "standuperror", message));
         }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
@@ -1279,18 +1282,50 @@ fn stream_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
         return None;
     };
     let name = args.text(key)?;
-    let file = || std::fs::metadata(name).is_ok_and(|file| file.is_file());
-    (name == "-" || named_pipe(name) || file()).then_some(key)
+    let standard = || STDIN_PATHS.contains(&name) && !Path::new(name).is_dir();
+    (name == "-" || named_pipe(name) || standard()).then_some(key)
 }
 
-/// Whether every name is standard input, and that is a file or a pipe.
+/// Whether every name is standard input.
 fn on_one_input(args: &Parsed, names: &[&'static str]) -> bool {
-    use std::os::unix::fs::FileTypeExt;
     names.iter().all(|key| {
         args.text(key)
             .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
-    }) && std::fs::metadata("/dev/stdin")
-        .is_ok_and(|input| input.is_file() || input.file_type().is_fifo())
+    }) && !Path::new("/dev/stdin").is_dir()
+}
+
+/// The answer to an `error:` line that Python prints with exit 2.
+fn standup_refusal(ctx: &Ctx, terms: &[String], class: &str, message: &str) -> Outcome {
+    super::rust04::error_row(ctx, "work.standup", class);
+    Outcome {
+        stdout: super::say_text(&format!("error: {message}"), terms),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+/// An error class that Python logs, and its message.
+type Refusal = (&'static str, String);
+
+/// What Python says about a file it cannot open. None for another failure, or
+/// for a path that Python would spell another way.
+fn open_refusal(path: &str, error: &std::io::Error) -> Option<Refusal> {
+    use std::io::ErrorKind;
+    let same = Path::new(path).components().collect::<std::path::PathBuf>();
+    if !super::rust24::printable(path)
+        || path.starts_with("./")
+        || path.contains(['\'', '\\'])
+        || same.as_os_str() != path
+    {
+        return None;
+    }
+    let (class, what) = match error.kind() {
+        ErrorKind::NotFound => ("filenotfounderror", "[Errno 2] No such file or directory"),
+        ErrorKind::PermissionDenied => ("permissionerror", "[Errno 13] Permission denied"),
+        _ => return None,
+    };
+    Some((class, format!("{what}: '{path}'")))
 }
 
 /// Where standard input stands now, when it is a file that can be rewound.
@@ -1307,34 +1342,43 @@ fn stdin_mark() -> Option<(std::fs::File, u64)> {
 
 /// Python reads the inputs in this order and stops at the first that fails,
 /// so it opens a named pipe only after each earlier file was read.
-fn open_stream(args: &Parsed, streams: &[&str], stream: &str) -> Option<Box<dyn std::io::Read>> {
-    let name = args.text(stream)?;
+fn open_stream(
+    args: &Parsed,
+    streams: &[&str],
+    stream: &str,
+) -> Result<Box<dyn std::io::Read>, Option<Refusal>> {
+    let name = args.text(stream).ok_or(None)?;
     if name == "-" {
-        return Some(Box::new(std::io::stdin()));
+        return Ok(Box::new(std::io::stdin()));
     }
     for key in ["rows", "talk", "extra", "proof"] {
         if key == stream {
             break;
         }
         if let Some(earlier) = given(args, key).filter(|_| !streams.contains(&key)) {
-            let path = input_path(earlier)?;
-            if !Path::new(&path).is_file() || std::fs::read_to_string(path).is_err() {
-                return None;
-            }
+            let path = input_path(earlier).ok_or(None)?;
+            std::fs::read_to_string(&path).map_err(|error| open_refusal(&path, &error))?;
         }
     }
-    Some(Box::new(std::fs::File::open(input_path(name)?).ok()?))
+    let path = input_path(name).ok_or(None)?;
+    let file = std::fs::File::open(&path).map_err(|error| open_refusal(&path, &error))?;
+    Ok(Box::new(file))
 }
 
 /// The second name for standard input reads nothing from a pipe, and Python
-/// refuses an empty note. This is that refusal, when the notes before it pass.
-fn empty_note_refusal(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<&'static str> {
-    if stdin.len() < 2 || given(args, "rows").is_some() {
+/// refuses an empty note. This is that refusal, when the inputs before it pass,
+/// and the rows that Python saves first.
+fn empty_note_refusal(
+    args: &Parsed,
+    ctx: &Ctx,
+    stdin: &[(&str, &[u8])],
+) -> Option<(&'static str, Option<Value>)> {
+    if stdin.len() < 2 {
         return None;
     }
     // Python reads every input before it parses one.
     let mut texts = Vec::new();
-    for key in ["talk", "extra", "proof"] {
+    for key in ["rows", "talk", "extra", "proof"] {
         let Some(name) = given(args, key) else {
             continue;
         };
@@ -1348,14 +1392,15 @@ fn empty_note_refusal(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Opti
     let cfg = assembly::cfg(&ctx.root)?;
     let w = assembly::window(&ctx.root, &cfg)?;
     let read = |name: &str| careerbrew_career::read_json(&ctx.root.join(name), Value::Null).ok();
-    let saved = read("work/standup.json")?;
+    let mut saved = read("work/standup.json")?;
     let current = read("work/standup-notes.json")?;
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let mut earlier = serde_json::json!({});
+    let mut rows = None;
     for (key, empty, text) in texts {
-        if empty {
+        if empty && key != "rows" {
             standup::parse_notes(&w.range, &saved, &current, &earlier, &stamp)?;
-            return Some(match key {
+            let message = match key {
                 "talk" => {
                     r#"talk is a mapping of row title to talking point (fix: for example {"Order export": "Shipped the API. Next: the CSV format."})"#
                 }
@@ -1365,15 +1410,40 @@ fn empty_note_refusal(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Opti
                 _ => {
                     r#"proof is a mapping of row title to its check (fix: for example {"Order export": {"verdict": "pass", "proofs": [{"source": "github", "url": "https://github.example.com/acme/shop/pull/12", "checked_at": "2026-10-19T09:40", "quote": "Merged"}], "reason": "the PR merged on Friday"}})"#
                 }
-            });
+            };
+            return Some((message, rows));
         }
         let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
         if !super::rust16::plain_canon(&data) {
             return None;
         }
-        earlier[key] = careerbrew_setup::value::from_canon(&data);
+        let data = careerbrew_setup::value::from_canon(&data);
+        if key == "rows" {
+            saved = standup::parse_rows(&data, &stamp)?;
+            rows = Some(saved.clone());
+        } else {
+            earlier[key] = data;
+        }
     }
     None
+}
+
+/// The rows write of `work standup`, with its event.
+fn save_rows(ctx: &Ctx, saved: &Value) -> Option<()> {
+    let path = ctx.root.join("work/standup.json");
+    if std::fs::symlink_metadata(&path).is_ok_and(|file| !file.is_file()) {
+        return None;
+    }
+    std::fs::create_dir_all(ctx.root.join("work")).ok()?;
+    let fields = vec![
+        ("event", "\"work.standup.rows\"".into()),
+        ("status", "\"ok\"".into()),
+        ("rows", saved["rows"].as_array()?.len().to_string()),
+        ("groups", saved["groups"].as_array()?.len().to_string()),
+    ];
+    careerbrew_career::write_json(&path, saved).ok()?;
+    standup_emit(ctx, fields);
+    Some(())
 }
 
 /// Python's `save_notes` refuses notes for rows that were never saved. It
@@ -1490,7 +1560,8 @@ fn standup_report(
                     .replace('\r', "\n")
             } else {
                 let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
-                if !Path::new(&path).is_file() {
+                // Python reads the null device as an empty file.
+                if !Path::new(&path).is_file() && path != "/dev/null" {
                     return None;
                 }
                 std::fs::read_to_string(path).ok()?

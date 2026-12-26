@@ -1730,14 +1730,21 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
         &["--rows", missing.to_str().unwrap(), "--extra", path],
         std::process::Stdio::null(),
     );
-    assert_eq!(output.status.code(), Some(64), "{output:?}");
-    // A pipe that cannot be opened is Python's to report.
+    let said = |output: &std::process::Output, text: &str| {
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(text),
+            "{output:?}"
+        );
+    };
+    said(&output, "[Errno 2] No such file or directory");
+    // A pipe that cannot be opened gets Python's line.
     std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o000)).unwrap();
     let output = run(&["--extra", path], std::process::Stdio::null());
-    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    said(&output, "[Errno 13] Permission denied");
     // Two names for one input that native cannot serve: a refused file is
-    // rewound for Python, a refused pipe is replayed under the same names, and
-    // a device is never read.
+    // rewound for Python, and a refused pipe is replayed under the same names.
+    // The null device gives both nothing.
     let both = ["--talk", "/dev/stdin", "--extra", "/dev/stdin"];
     std::fs::write(&note, refused).unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
@@ -1753,7 +1760,7 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     kept.extend_from_slice(refused);
     assert_eq!(output.stdout, kept, "{output:?}");
     let output = run(&both, std::process::Stdio::null());
-    assert_eq!(output.status.code(), Some(64), "{output:?}");
+    said(&output, "talk is a mapping of row title");
     // Linux opens a redirected file again for each name, so both get all of it.
     if std::env::consts::OS == "linux" {
         std::fs::write(&note, "{}\n").unwrap();

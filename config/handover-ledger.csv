@@ -1007,10 +1007,7 @@ plugin.new,"A --dir that already holds files, not written as ./name",crates/cbcl
 work.standup,"--talk, --extra or --proof read from stdin or a pipe before any rows were saved",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
 work.standup,"--talk, --extra or --proof read from a pipe named by a path",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
 work.standup,"Two of --rows, --talk, --extra and --proof naming standard input by a path",crates/cbcli/src/steps/rust18.rs::work_standup,normal,done,#2440
-work.standup,"Two names for standard input that is a terminal or a device such as /dev/null",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
-work.standup,"--rows and a second name for standard input on a pipe, where Python saves the rows and refuses the empty input",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
-work.standup,"A named pipe that nobody may read",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
-work.standup,"An earlier input that is no readable plain file, such as /dev/null or ~user/file, before a named pipe",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
+work.standup,"An input before a named pipe that native cannot name as Python does: ~user/file, or a missing or locked path with unusual characters",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 work.standup,"Two of --rows, --talk, --extra and --proof naming two streams, one of them a named pipe",crates/cbcli/src/steps/rust18.rs::work_standup,normal,port,#2440
 plugin.new,A --dir written as ./name that already holds files,crates/cbcli/src/steps/rust28c_policy.rs::plugin_new,normal,done,#2440
 work.feed.pull,A pull while the feed rules file (work/feed-rules.yaml) holds a bad rule; Python names the key and the fix.,crates/cbcli/src/steps/rust09.rs::pull,state,done,#2088
