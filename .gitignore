@@ -443,7 +443,7 @@ __pycache__/
 !/crates/cbcli/tests/watch_signal.rs
 !/crates/cbcli/tests/startup_checks.rs
 !/crates/cbcli/tests/step_rust1249.rs
-!/crates/cbcli/tests/rust25_live.rs
+!/crates/cbcli/tests/step_rust25_live.rs
 !/crates/cbcli/tests/story_outcomes.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs

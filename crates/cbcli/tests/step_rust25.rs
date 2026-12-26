@@ -2,7 +2,7 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 //! Python answers are recorded (#2247). Cases that need `git` or a port are in
-//! `rust25_live.rs`.
+//! `step_rust25_live.rs`.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
