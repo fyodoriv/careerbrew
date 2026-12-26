@@ -25,6 +25,8 @@ const RESULTS: &str = concat!(
     "{\"id\": \"meeting:1\", \"at\": \"2026-10-16T10:00\", \"kind\": \"meeting\", \"title\": \"Billing sync\", \"source\": \"calendar\", \"origin\": \"user\"}\n",
 );
 const DAY_FILE: &str = "day/2026-10-16.jsonl";
+const JIRA_SOURCE: &str =
+    "sources:\n- {kind: jira, token: 'env:CB_T', base_url: 'https://jira.example.com', email: me@example.com}\n";
 
 fn task(title: &str) -> String {
     format!("tasks:\n- id: t001\n  title: {title}\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  status: open\n  source: user\n")
@@ -84,23 +86,6 @@ fn id_of(item: &Value) -> String {
     item["id"].as_str().unwrap().to_owned()
 }
 
-fn connect_jira(home: &Home) {
-    run(
-        home,
-        &[
-            "connect",
-            "jira",
-            "--ref",
-            "env:CB_T",
-            "--base-url",
-            "https://jira.example.com",
-            "--email",
-            "me@example.com",
-            "--no-verify",
-        ],
-    );
-}
-
 /// The log is sealed on disk, `day history` lists it, and the PM update that
 /// the owner's terminal shows names the shipped work and the next task.
 #[test]
@@ -121,10 +106,11 @@ fn the_log_is_sealed_listed_and_named_in_the_pm_update() {
     assert!(run(&h, &["day", "history"]).contains("2026-10-16"));
     seed::snapshot(&h);
     let shown = terminal::observe_tty(&h, &["day", "send"], &Side::Native).stdout;
+    let (sent, _own) = shown.split_once("Why it matters").expect(&shown);
     for part in ["backfill old invoices", "next: write the queue design doc"] {
-        assert!(shown.contains(part), "{part}: {shown}");
+        assert!(sent.contains(part), "{part}: {shown}");
     }
-    assert!(!shown.to_lowercase().contains("impact"), "{shown}");
+    assert!(!sent.to_lowercase().contains("impact"), "{shown}");
 }
 
 /// At 16:00 the one-hour task is for later today, not for tomorrow. The PM
@@ -161,9 +147,9 @@ fn accepted_jira_proposals_change_the_tasks_and_never_come_back() {
         &[
             (DAY_FILE, RESULTS.to_owned()),
             ("work/tasks.yaml", task("Backfill old invoices")),
+            ("work/sources.yaml", JIRA_SOURCE.to_owned()),
         ],
     );
-    connect_jira(&h);
     run(&h, &["day", "inbox"]);
     let done = id_of(&item(&h, "task-done"));
     run(&h, &["day", "accept", &done]);
@@ -318,11 +304,11 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
             (DAY_FILE, RESULTS.to_owned()),
             ("work/tasks.yaml", tasks.to_owned()),
             ("work/evidence.jsonl", evidence),
+            ("work/sources.yaml", JIRA_SOURCE.to_owned()),
         ],
     );
-    connect_jira(&h);
     run(&h, &["work", "project", "add", "billing"]);
-    run(&h, &["work", "project", "link", "billing", "t002"]);
+    run(&h, &["work", "project", "absorb", "billing", "t002"]);
     run(&h, &["day", "log"]);
     run(&h, &["day", "inbox"]);
     for (key, value) in [
