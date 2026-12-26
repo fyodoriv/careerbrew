@@ -1,0 +1,105 @@
+{
+  "cases": {
+    "an_unclosed_bracket_is_literal_in_a_personal_rule#0": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "literal opening bracket",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;count\": 1;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 70 13ec6eb6cc457764",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 493 acfad1e0b214ef69",
+          "work/feed/originals.jsonl 81 a3dec162d2dd56e0"
+        ],
+        "stdout": "triaged 1 event(s) with kept originals again: 1 changed\n"
+      },
+      "served": true,
+      "start": "773682d08d4dfa1084677a1c130525083d3f00cce18cf61e280ca56abdca8871"
+    },
+    "changed_rule_keeps_owner_decisions_links_and_review#0": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "changed rule",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;count\": 1;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 10 30fec38d96551e5b",
+          "work/feed-rules.yaml 57 f6a43e4b7376097d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 713 886ec56933fda2a2",
+          "work/feed/originals.jsonl 81 a3dec162d2dd56e0"
+        ],
+        "stdout": "triaged 1 event(s) with kept [REDACTED] again: 1 changed\n"
+      },
+      "served": true,
+      "start": "c99c12540436394e3d43a43b37275174563ffbeb5feec4694e805e3e6968a4c5"
+    },
+    "missing_original_leaves_rows_alone_and_broken_inputs_refuse#0": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "nothing retained",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 57 f6a43e4b7376097d",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 479 3331c1504e3be991"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true,
+      "start": "134ebe60278bea295e7ccc0810cefe7457c7b6eb8ac4ad91a791f0a3347fa679"
+    },
+    "repeated_stars_match_channels_and_meeting_notes_are_not_launches#0": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "channel and notes",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 2;count\": 2;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed-rules.yaml 69 c6eee9d7daf26966",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 921 ced99b01914c2a8f",
+          "work/feed/originals.jsonl 136 904b326ea7d023cf"
+        ],
+        "stdout": "triaged 2 event(s) with kept originals again: 2 changed\n"
+      },
+      "served": true,
+      "start": "b38cfd4bbbc8e3b04610031f004366552eb24644ce3e586c867e2f5be53ef6aa"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}
