@@ -561,6 +561,14 @@ fn a_work_turn_with_an_odd_mail_check_time_is_like_python() {
         ("word", Canon::Str("yesterday".into())),
         ("offset", Canon::Str("2026-11-29T09:00:00Z".into())),
         ("number", Canon::Int(5.into())),
+        ("true", Canon::Bool(true)),
+        ("list", Canon::List(vec![Canon::Int(1.into())])),
+        (
+            "map",
+            Canon::Map(vec![(Canon::Str("a".into()), Canon::Int(1.into()))]),
+        ),
+        // No saved time: the time of the last check that did not fail.
+        ("fallback", Canon::Null),
     ] {
         age_cursors(&h);
         edit_mail_cursor(&h, last_good);

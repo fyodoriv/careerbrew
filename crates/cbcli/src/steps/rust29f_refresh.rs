@@ -273,7 +273,6 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
     }
 }
 
-/// Python's truth value of a JSON value.
 /// The mail cursor's `last_good` as `run_cycle` reads it: the saved one, else
 /// the `at` of a check that did not fail.
 pub(super) fn mail_last_good(cursors: &Canon) -> Option<&Canon> {
@@ -300,6 +299,7 @@ pub(super) fn mail_time_error(at: &Canon) -> Option<Option<&'static str>> {
     }
 }
 
+/// Python's truth value of a JSON value.
 fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
@@ -876,6 +876,10 @@ fn plan_as(
         other if !truthy(&other) => Vec::new(),
         _ => return None,
     };
+    // A mail check time only Python can judge hands over before any write.
+    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+        mail_time_error(at)?;
+    }
     let now = wall_now();
     let mut runs = Vec::new();
     if !paused {
