@@ -1,5 +1,4 @@
-//! Vault and watch-state cases mapped from `tests/unit/test_vault.py` and
-//! `test_hot_reload.py`, compared with Python's recorded answers.
+//! Vault and watch-state cases compared with recorded Python answers.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;

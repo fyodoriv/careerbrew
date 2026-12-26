@@ -1360,7 +1360,7 @@ fn project_rules() {
     same(private);
 }
 
-// --- test_metrics_share.py ---
+// --- Weekly metrics sharing ---
 
 fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     let mut flow = flow(name, files, script)

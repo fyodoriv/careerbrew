@@ -183,7 +183,7 @@ fn the_owner_reads_what_each_decision_changed() {
     assert!(rows.contains("competency"), "{rows}");
 }
 
-/// test_issue_238.py: `signals` names the kinds of line the owner adds.
+/// `signals` names the kinds of line the owner adds (#238).
 #[test]
 fn signals_name_the_lines_the_owner_adds() {
     common::strict_here(NOW);
