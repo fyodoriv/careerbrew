@@ -123,16 +123,6 @@ impl Conn {
         })
     }
 
-    /// True when a request of this client would hand the run over for a
-    /// proxy, which `urllib` uses and this client does not.
-    pub(super) fn refuses_proxy(&mut self) -> bool {
-        self.fixtures.is_none()
-            && (PROXY_VARS
-                .iter()
-                .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
-                || *self.system_proxy.get_or_insert_with(system_proxy))
-    }
-
     /// `connectors.run` for one source (`origin` is "user").
     pub(super) fn run(&mut self, cfg: &Canon, kind: &str, refreshed: &mut bool) -> R<Vec<Canon>> {
         // `if "token" in cfg: secrets.backend_of(cfg["token"])`.
@@ -244,15 +234,12 @@ impl Conn {
         if parts.scheme != "https" && parts.scheme != "http" {
             return Err(Fail::Refuse);
         }
-        // urllib goes through a proxy the environment names, or on macOS
-        // one the system settings name; this client does not, so such a
-        // run stays with Python.
-        let proxy = PROXY_VARS
+        // A proxy the environment names, or on macOS one the system settings
+        // name, is read as `urllib` reads it, by the shared transport.
+        let proxied = PROXY_VARS
             .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
-        if proxy || *self.system_proxy.get_or_insert_with(system_proxy) {
-            return Err(Fail::Refuse);
-        }
+            .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
+            || *self.system_proxy.get_or_insert_with(system_proxy);
         let mut all: Vec<(&str, String)> = vec![
             ("Accept", "application/json".to_owned()),
             ("Content-Type", "application/json".to_owned()),
@@ -263,8 +250,14 @@ impl Conn {
                 None => all.push((name, value.clone())),
             }
         }
-        match net::get(url, &all, std::time::Duration::from_secs(TIMEOUT_SECONDS)) {
-            Got::Body(body) => serde_json::from_slice(&body).map_err(|_| Fail::Refuse),
+        let limit = std::time::Duration::from_secs(TIMEOUT_SECONDS);
+        let got = if proxied {
+            through_proxy(url, &all, limit)?
+        } else {
+            net::get(url, &all, limit)
+        };
+        match got {
+            Got::Body(body) => parsed(&body),
             Got::Status(code, why) => Err(Fail::Http(i64::from(code), why)),
             Got::Other => Err(Fail::Refuse),
         }
@@ -882,6 +875,66 @@ fn getuser() -> R<String> {
         return Err(Fail::Refuse);
     }
     Ok(user.to_owned())
+}
+
+/// `json.loads` over an answer. A sign-in page in place of JSON is the
+/// source's row, with Python's text: other requests may already be sent.
+fn parsed(body: &[u8]) -> R<Value> {
+    let text = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
+    serde_json::from_slice(text).map_err(|_| match careerbrew_web::pyjson::loads(body) {
+        Err(why) => Fail::Reason(why),
+        // Python reads it, such as `NaN`: nothing here can.
+        Ok(_) => Fail::Refuse,
+    })
+}
+
+/// One request by `urllib`'s proxy rule.
+fn through_proxy(url: &str, headers: &[(&str, String)], limit: std::time::Duration) -> R<Got> {
+    let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+    let transport = careerbrew_sources::transport::Transport::from_env().within(limit);
+    match transport.get_as_urllib(url, headers, allowed.as_deref()) {
+        Ok(body) => Ok(Got::Body(body)),
+        Err(error) => match error.status {
+            Some(code) => {
+                let prefix = format!("HTTP Error {code}: ");
+                let why = error
+                    .message
+                    .strip_prefix(&prefix)
+                    .unwrap_or(&error.message);
+                Ok(Got::Status(code, why.to_owned()))
+            }
+            // Said by `careerbrew`, or `urllib`'s own words.
+            None if error.class == "ConnectorError"
+                || error.message.starts_with("<urlopen error ") =>
+            {
+                Err(Fail::Reason(error.message))
+            }
+            // A dead proxy, a failed CONNECT, TLS or a time limit: Python
+            // records the source's row and goes on. Other requests may
+            // already be sent, so this run cannot hand over.
+            None => Err(Fail::Reason(format!("<urlopen error {}>", error.message))),
+        },
+    }
+}
+
+/// True when only Python can send this connector's requests with these proxy
+/// settings. `collect` asks before the first request.
+pub(super) fn needs_python(kind: &str, cfg: &Canon) -> bool {
+    let (key, default) = match kind {
+        "github" => ("api", "https://api.github.com"),
+        "jira" => ("base_url", ""),
+        "slack" => ("", "https://slack.com/"),
+        "gdocs" => ("", "https://www.googleapis.com/"),
+        "zoom" => ("", "https://api.zoom.us/"),
+        "pagerduty" => ("api", PAGERDUTY_API),
+        "outlook" => ("api", GRAPH_API),
+        _ => return false,
+    };
+    let address = match get(cfg, key) {
+        Some(Canon::Str(address)) => address,
+        _ => default,
+    };
+    careerbrew_sources::transport::Transport::from_env().urllib_needs_python(address)
 }
 
 /// urllib's `getproxies()` on macOS reads the system proxy settings
