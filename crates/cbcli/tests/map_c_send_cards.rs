@@ -84,6 +84,16 @@ fn an_unreadable_application_log_warns_once_and_publish_goes_on() {
 }
 
 #[test]
+fn a_jobs_path_that_is_a_file_warns_and_a_missing_log_is_silent() {
+    let home = Home::new(&[("jobs", "not a folder\n")]);
+    let (code, out, err) = publish(&home, &["What is a heap?"], &["--dry-run"]);
+    assert_eq!((code, err.as_str()), (0, UNREADABLE), "{out}");
+    let home = Home::new(&[]);
+    let (code, out, err) = publish(&home, &["What is a heap?"], &["--dry-run"]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+}
+
+#[test]
 fn a_sealed_application_log_with_no_key_warns_and_makes_no_key() {
     let home = sealed_home(&[]);
     let log = home.data.join("jobs/applications.jsonl");

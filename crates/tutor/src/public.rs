@@ -506,8 +506,12 @@ fn canon_field<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
 /// suffix. Read locally, never printed.
 fn applied_companies(root: &Path) -> Result<BTreeSet<String>> {
     let path = root.join("jobs/applications.jsonl");
-    if std::fs::symlink_metadata(&path).is_err() {
-        return Ok(BTreeSet::new());
+    // Only a missing log is silent. Any other failure warns, as in Python.
+    if let Err(error) = std::fs::metadata(&path) {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Ok(BTreeSet::new());
+        }
+        return Err(error.into());
     }
     let rows = crate::context()?.store().read_jsonl(&path, false)?;
     let suffix = regex::Regex::new(r"(?i),?\s+(?:inc|corp|corporation|llc|ltd|gmbh|co)\.?$")
