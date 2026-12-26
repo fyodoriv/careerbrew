@@ -88,7 +88,7 @@ pub(crate) fn write_private_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<
     std::fs::rename(&staged.0, path)
 }
 
-struct Staged(PathBuf);
+pub(crate) struct Staged(pub(crate) PathBuf);
 
 impl Drop for Staged {
     fn drop(&mut self) {
@@ -96,7 +96,7 @@ impl Drop for Staged {
     }
 }
 
-fn stage_bytes(
+pub(crate) fn stage_bytes(
     path: &Path,
     bytes: &[u8],
     mode: u32,

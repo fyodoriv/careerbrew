@@ -14361,6 +14361,20 @@ An answer this port cannot list, such as a ticket with no key, ends with `could 
 - Pivot: 1 or more refusals cannot move or be answered natively; then stop with a native error there.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+### IPv6 collector, the missing time zone and the #339 map row (#2375, #1995, #2088)
+
+The telemetry preview said it would send to `http://[::1]:<port>`, and the send then refused.
+The policy now reads the host of a bracketed address without its brackets and port, as Python does.
+A machine with no readable time zone already runs `review` natively, on UTC, and names the `timezone` setting once; a test now proves it.
+`map_2088_339.rs` proves the cases of `test_issue_339.py` that the row lacked, apart from the Python action runner.
+The send also posts to its collector over plain HTTP, as Python does, once the host policy allows the host.
+
+- Hypothesis: each open case of the three rows has a native proof or a named reason.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_map_b2_inputs step_map_2088_unowned_b map_2088_339"`.
+- Success: 1 request reaches the IPv6 collector, and at most 1 of the 23 cases stays unproven.
+- Pivot: 2 or more cases need a port; then leave them on Python and name each one.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
+
 ### `day inbox` in the browser-test home (#2165)
 
 `day inbox` now runs without Python in the seeded home.
@@ -14442,6 +14456,8 @@ A hand-over writes nothing (#2262):
 `day update` and `day question add` read a day file from two or more days ago that is not a map as empty, as Python does (#2110).
 `day run` and `day update` do the same for today's and yesterday's file (#2413); `day question add` still hands those two over.
 On a corporate machine the day commands never read `jobs/search.json`, so a damaged one stops nothing (#2411).
+`day check` and `day update` take every field of a settings work step, and both spellings of an aliased one (#2346).
+Python `day run` crashes on a refused installed plugin, so `day run` and `day start` stop with one line that names the repair (#2353).
 
 ## Stories run the native program (#2246)
 
@@ -14673,3 +14689,16 @@ The rest of the old startup row is two narrower rows: company team settings, and
 - Pivot: 1 difference that 2 fix rounds do not remove; then that home keeps its hand-over.
 - Anchor: Feathers, "Working Effectively with Legacy Code", 2004.
 
+## The browser seed is native (#2246)
+
+`xtask/src/bin/web-seed.rs` replaces the seeding part of `tests/e2e/web_seed.py`.
+Each step is one `careerbrew` command, run by the release program.
+Python runs a step only on a hand-over, without a release build, or with `CAREERBREW_NATIVE=off`.
+`web_seed.py` keeps the two Python servers of the suite.
+The `python_need` census still seeds with Python, so its homes do not change.
+
+- **Hypothesis**: the native steps build the same seed, so the approved browser pictures still match.
+- **Measurement**: `gh workflow run ci.yml --ref <branch> -f part=e2e` compares every picture.
+- **Success**: every story passes, and `scripts/e2e.sh` lists the seed steps that still start Python.
+- **Pivot**: more than 10 pictures differ.
+- **Anchor**: Humble and Farley, "Continuous Delivery", 2010.

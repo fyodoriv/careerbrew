@@ -448,7 +448,7 @@ fn loop_for(io: &Io, company: &str, level: i64) -> Option<(String, bool, Vec<Pai
 
 /// `paths.REPO_ROOT / "knowledge"` of the checkout this binary was built from.
 fn knowledge() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge")
+    careerbrew_vault::checkout::program().join("knowledge")
 }
 
 /// `interview.sources()`: id to source mapping, later files overriding.

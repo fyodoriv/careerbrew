@@ -710,10 +710,9 @@ pub(super) fn repo_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,
-        Err(std::env::VarError::NotPresent) => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .ok(),
+        Err(std::env::VarError::NotPresent) => {
+            careerbrew_vault::checkout::program().canonicalize().ok()
+        }
         Err(_) => None,
     }
 }

@@ -1623,6 +1623,48 @@ fn small_int(value: &Value) -> bool {
 }
 
 /// A work step with fields the native plan reads. Verify is checked before execution.
+const ALIASES: &[(&str, &str)] = &[
+    ("operator_turn", "operatorTurn"),
+    ("long_running", "longRunning"),
+];
+
+/// Where a settings step spells a field both ways, keeps the spelling written
+/// later, whose value Python takes (#2346).
+fn keep_later_aliases(root: &Path, settings: &mut Value) -> Option<()> {
+    let Some(steps) = settings.get_mut("work_steps").and_then(Value::as_array_mut) else {
+        return Some(());
+    };
+    let both = |step: &Value| {
+        ALIASES
+            .iter()
+            .any(|(a, b)| step.get(a).is_some() && step.get(b).is_some())
+    };
+    if !steps.iter().any(both) {
+        return Some(());
+    }
+    let written = super::rust14::read_yaml(root, "settings.yaml")?;
+    let written = list(get(&written, "work_steps"))?;
+    if written.len() != steps.len() {
+        return None;
+    }
+    for (step, written) in steps.iter_mut().zip(written) {
+        let (Some(step), Canon::Map(pairs)) = (step.as_object_mut(), written) else {
+            continue;
+        };
+        let at = |name: &str| {
+            pairs
+                .iter()
+                .position(|(key, _)| matches!(key, Canon::Str(key) if key == name))
+        };
+        for &(a, b) in ALIASES {
+            if step.contains_key(a) && step.contains_key(b) {
+                step.remove(if at(a)? < at(b)? { a } else { b });
+            }
+        }
+    }
+    Some(())
+}
+
 fn work_step_ok(item: &Value, opts: Opts) -> bool {
     if item.is_string() {
         return true;
@@ -1630,9 +1672,10 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     let Some(map) = item.as_object() else {
         return false;
     };
-    // Python resolves aliases in input order. A sorted map loses that order.
-    let both = |a, b| map.contains_key(a) && map.contains_key(b);
-    if both("operator_turn", "operatorTurn") || both("long_running", "longRunning") {
+    // Python resolves aliases in input order. A sorted map loses that order,
+    // so only a caller of `keep_later_aliases` takes both spellings.
+    let both = |(a, b): &(&str, &str)| map.contains_key(*a) && map.contains_key(*b);
+    if !opts.all_step_fields && ALIASES.iter().any(both) {
         return false;
     }
     map.get("step").is_some_and(Value::is_string)
@@ -1644,7 +1687,11 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
-            "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
+            "operator_turn" | "operatorTurn" => {
+                (opts.started || opts.all_step_fields) && value.is_boolean()
+            }
+            // `steps::declared` checks them, and words what is wrong.
+            "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -1982,6 +2029,9 @@ pub(super) struct Opts {
     /// A status file that is no map reads as empty on every day, as Python
     /// reads it: `day run` and `day update` (#2413).
     pub(super) empty_days: bool,
+    /// Settings work steps may declare every field: `day check` and `day
+    /// update` (#2346).
+    pub(super) all_step_fields: bool,
 }
 
 impl Opts {
@@ -2056,7 +2106,10 @@ fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::Result<Plan
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root)?;
     }
-    let settings = pin_clock(root)?;
+    let mut settings = pin_clock(root)?;
+    if opts.all_step_fields {
+        keep_later_aliases(root, &mut settings)?;
+    }
     if !plan_settings_ok(&settings, opts)
         || if opts.ending {
             !init_zone_ok(&settings)
@@ -2506,6 +2559,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let opts = Opts {
         team: true,
         step_errors: true,
+        all_step_fields: true,
         ..day_opts()
     };
     let plan = match plan_result(ctx, opts)? {
@@ -2752,6 +2806,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         linked_day: true,
         step_errors: true,
         empty_days: true,
+        all_step_fields: true,
         ..day_opts()
     };
     let Some(result) = plan_result(ctx, opts) else {
