@@ -248,7 +248,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 let upstream = manifest["upstream"].as_str()?;
                 fs::create_dir_all(&home).ok()?;
                 // From this write onward no exit may send the run to Python.
-                if let Err(message) = fetch_checkout(&home, upstream, pin) {
+                if let Err(message) = fetch_checkout(&home, upstream, pin, terms) {
                     return error(&message);
                 }
             }
@@ -262,7 +262,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                     return error("could not write the career-ops data marker");
                 }
                 // From the first write onward no exit may trigger a replay.
-                if let Err(message) = install_dependencies(&home, &data) {
+                if let Err(message) = install_dependencies(&home, &data, terms) {
                     return error(&message);
                 }
                 return status(None).or_else(|| error("could not read the installed status"));
@@ -820,13 +820,41 @@ fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     }))
 }
 
-fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
-    let exit = Command::new("npm")
-        .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
+/// One step of `career_ops.install`. On the web the reply holds what the child
+/// prints, so both its streams are read, redacted and printed here (#2535).
+/// Elsewhere the child writes its own.
+fn step_status(command: &mut Command, terms: &[String]) -> std::io::Result<ExitStatus> {
+    if !std::env::var("CAREERBREW_NATIVE_VIA").is_ok_and(|via| via == "ui") {
+        return command.status();
+    }
+    let mut sink = tempfile::tempfile()?;
+    let status = command
+        // The web server writes its token to our stdin: not the child's to read.
+        .stdin(Stdio::null())
+        .stdout(sink.try_clone()?)
+        .stderr(sink.try_clone()?)
+        .status()?;
+    let mut raw = Vec::new();
+    sink.seek(SeekFrom::Start(0))?;
+    sink.read_to_end(&mut raw)?;
+    let text = String::from_utf8_lossy(&raw)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    if !text.is_empty() {
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        let shown = careerbrew_policy::outputs::redact(text, terms);
+        // The child has run: a failed write must not send the step to Python.
+        let _ = writeln!(std::io::stdout(), "{shown}");
+    }
+    Ok(status)
+}
+
+fn install_dependencies(home: &Path, data: &Path, terms: &[String]) -> Result<(), String> {
+    let mut npm = Command::new("npm");
+    npm.args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
         .env("CAREER_OPS_ROOT", data)
-        .current_dir(home)
-        .status()
-        .map_err(|_| "could not run npm install")?;
+        .current_dir(home);
+    let exit = step_status(&mut npm, terms).map_err(|_| "could not run npm install")?;
     if !exit.success() {
         let code = exit.code().unwrap_or_else(|| -exit.signal().unwrap_or(1));
         return Err(format!("npm install failed with exit {code}"));
@@ -844,14 +872,11 @@ fn install_dependencies(home: &Path, data: &Path) -> Result<(), String> {
 }
 
 /// Fetch the exact pinned commit: it may be a fix that is ahead of the tag.
-fn fetch_checkout(home: &Path, upstream: &str, pin: &str) -> Result<(), String> {
+fn fetch_checkout(home: &Path, upstream: &str, pin: &str, terms: &[String]) -> Result<(), String> {
     let step = |what: &str, args: &[&str]| {
-        let exit = Command::new("git")
-            .arg("-C")
-            .arg(home)
-            .args(args)
-            .status()
-            .map_err(|_| format!("could not run {what}"))?;
+        let mut git = Command::new("git");
+        git.arg("-C").arg(home).args(args);
+        let exit = step_status(&mut git, terms).map_err(|_| format!("could not run {what}"))?;
         if exit.success() {
             return Ok(());
         }
