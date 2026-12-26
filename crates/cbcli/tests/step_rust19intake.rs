@@ -265,7 +265,7 @@ fn proof_files_are_read_as_python_reads_them() {
             "--verdict",
             "pass",
         ];
-        assert_same(&h, &args, false, name);
+        assert_same(&h, &args, true, name);
     };
     save("flow.yaml", FLOW.as_bytes());
     const WHOLE: &str = "- claim: x\n  status: merged\n  role: led\n";
@@ -273,7 +273,7 @@ fn proof_files_are_read_as_python_reads_them() {
     save("timed.yaml", timed.as_bytes());
     let measured = format!("{WHOLE}  date: 2026-11-03\n  metric: 2026-11-01\n  metric_scope: x\n");
     save("metric.yaml", measured.as_bytes());
-    // An address native does not take, which Python does.
+    // Keep an explicit port in the source URL.
     let local = FULL.replace("https://example.com/a", "http://localhost:8080/a");
     save("local.json", format!("[{local}]").as_bytes());
     let noted = FULL.replace(r#""role":"led""#, r#""role":"led","note":"\ud800""#);
@@ -290,7 +290,7 @@ fn proof_files_are_read_as_python_reads_them() {
     ] {
         let path = write(&format!("{folder}/{name}"), text.as_bytes());
         let dir = Path::new(&path).parent().unwrap().to_str().unwrap();
-        assert_same(&h, &["work", "proofs", "import", dir], false, folder);
+        assert_same(&h, &["work", "proofs", "import", dir], true, folder);
     }
 }
 
@@ -332,15 +332,15 @@ fn a_piped_proof_list_is_handed_over_only_with_a_kept_copy() {
         }
         command
     };
-    // Python reads a lone surrogate in a note, so native must not answer.
+    // An unused note cannot change a saved proof.
     let noted =
         r#"[{"claim":"kept","status":"merged","role":"led","date":"2026-11-03","note":"\ud800"}]"#;
-    assert_eq!(piped(native(true), noted).status.code(), Some(64));
-    assert_eq!(piped(native(false), noted).status.code(), Some(2));
-    // The same for a proof that only Python can build.
+    assert_eq!(piped(native(true), noted).status.code(), Some(0));
+    assert_eq!(piped(native(false), noted).status.code(), Some(0));
+    // A port is part of the source URL.
     let local = r#"[{"claim":"x","status":"merged","role":"led","date":"2026-11-03","url":"http://localhost:8080/a","fetched_at":"2026-11-03"}]"#;
-    assert_eq!(piped(native(true), local).status.code(), Some(64));
-    assert!(!h.data.join("work/proofs/records.jsonl").exists());
+    assert_eq!(piped(native(true), local).status.code(), Some(0));
+    assert!(h.data.join("work/proofs/records.jsonl").exists());
     let dated = "- claim: 2026-11-01\n  date: 2026-11-03\n";
     let refused = piped(native(true), dated);
     assert_eq!(refused.status.code(), Some(2));
