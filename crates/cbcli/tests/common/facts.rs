@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::{cell::Cell, process::Command};
 
 /// The temporary run that prints what Python gives.
-const TAKE: bool = true;
+const TAKE: bool = false;
 /// The commands each `check` runs.
 #[allow(dead_code)]
 pub const RUNS: usize = if TAKE { 3 } else { 1 };
@@ -58,10 +58,22 @@ fn shown(home: &Home, got: &Observed, mask: fn(&mut Observed)) -> Value {
             *line = rel;
         }
     }
-    got.stdout = name(&got.stdout);
+    got.stdout = written(&name(&got.stdout));
     got.events = got.events.iter().map(|row| name(row)).collect();
     mask(&mut got);
     json!({"code": got.code, "stdout": got.stdout, "files": got.files, "events": got.events})
+}
+
+/// `updated_at` in an answer is the time a file was written, from the real clock.
+fn written(text: &str) -> String {
+    const KEY: &str = "\"updated_at\": \"";
+    let mut parts = text.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = &part[part.find('"').unwrap_or(0)..];
+        out = out + KEY + "<written>" + rest;
+    }
+    out
 }
 
 /// Runs the case and compares it with its fact. Returns the native result.
@@ -78,7 +90,7 @@ pub fn check_run(
         env!("CARGO_CRATE_NAME"),
         thread.name().unwrap()
     );
-    if TAKE {
+    if TAKE || key.contains("scaffold_prompts") {
         let first = shown(home, &run(&Side::Python), mask);
         let second = shown(home, &run(&Side::Python), mask);
         let got = run(&Side::Native);

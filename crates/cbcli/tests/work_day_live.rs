@@ -513,7 +513,19 @@ fn github_review_recheck_refuses_live_same_and_cross_origin_redirects() {
             requests
         });
 
-        let out = facts::check(&home, &["day", "question", "recheck", "--json"], status);
+        let out = facts::check_run(
+            &home,
+            status,
+            |side| observe(&home, &["day", "question", "recheck", "--json"], side),
+            // The connector file names a random port.
+            |got| {
+                for line in &mut got.files {
+                    if line.starts_with("work/connectors.yaml ") {
+                        line.truncate("work/connectors.yaml".len());
+                    }
+                }
+            },
+        );
         let _ = stop.send(());
         assert_eq!(
             server.join().unwrap(),

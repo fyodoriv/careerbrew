@@ -159,13 +159,21 @@ fn answered(h: &Home, args: &[&str], response: &str) -> Observed {
     let (mut reader, terminal) = common::terminal_pair();
     let mut cmd = std::process::Command::new(common::BIN);
     common::base(&mut cmd, h);
-    let mut child = cmd
-        .args(args)
+    cmd.args(args)
         .stdin(terminal.try_clone().unwrap())
         .stdout(terminal.try_clone().unwrap())
-        .stderr(terminal)
-        .spawn()
-        .unwrap();
+        .stderr(terminal);
+    // SAFETY: this closure calls only async-signal-safe libc operations on
+    // the child's stdin, to give it the synthetic terminal as its own.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut cmd, || {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
     drop(cmd);
     let prompt = "token for samplekit (input hidden, Enter to skip): ";
     let (mut out, mut sent, mut chunk) = (Vec::new(), false, [0; 4096]);
