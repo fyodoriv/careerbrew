@@ -3153,17 +3153,12 @@ fn a_goal_day_serves_a_plain_title_and_hands_over_the_rest() {
         "title: Learn, minutes_per_day: 1.0e+19",
         "title: Learn, minutes_per_day: '2000000'",
         "title: Learn, minutes_per_day: '1_000'",
+        "title: Learn, company: .nan",
     ] {
         for command in ["next", "plan", "log", "end"] {
             let got = observe(&prepared(fields), &["day", command], &Side::Native);
             assert_eq!(got.code, Some(64), "{fields}: {command}");
         }
-    }
-    // Python ends and logs a goal day with no title.
-    for command in ["log", "end"] {
-        let home = prepared("date: '2026-11-20'");
-        let got = observe(&home, &["day", command], &Side::Native);
-        assert_eq!(got.code, Some(64), "{command}");
     }
 }
 
@@ -3204,13 +3199,8 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
     ] {
         cases.push(("goals.yaml", goal(fields), all));
     }
-    // Only a new plan reads the title of a goal on its day.
-    let planned: &[&str] = &["next", "plan"];
-    cases.push((
-        "goals.yaml",
-        goal("kind: custom, date: '2026-11-20'"),
-        planned,
-    ));
+    let titleless = goal("kind: custom, date: '2026-11-20'");
+    cases.push(("goals.yaml", titleless.clone(), all));
     let data = |home: &Home| {
         let mut rows = Vec::new();
         walk(&home.data, &home.data, &mut rows);
@@ -3236,9 +3226,84 @@ fn the_day_commands_refuse_a_file_that_stops_python() {
                 "{case}"
             );
             assert_eq!(data(&home), before, "{case}");
+            // Python's end saves timed files before it reads this title, so
+            // two recordings of it differ.
+            if *command == "end" && text == titleless {
+                continue;
+            }
             let python = control(&home, &["day", command]);
             assert_ne!(python.code, Some(0), "{case}");
         }
+    }
+}
+
+/// On a day off, `day log` and `day end` plan the next workday only, so the
+/// goal of today does not stop them. They hand it over.
+#[test]
+fn a_day_off_hands_over_a_goal_that_only_today_reads() {
+    strict(NOW);
+    for command in ["log", "end"] {
+        let home = prepare_setup(&Setup {
+            id: "goal-day-off",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "settings.yaml",
+                    "run_pages: false\nwork_days: [0, 1, 2, 3]\n",
+                ),
+            ],
+        });
+        plant(
+            &home,
+            "goals.yaml",
+            "queue:\n- {id: g1, date: '2026-11-20'}\n",
+        );
+        restore(&home);
+        let got = observe_current(&home, &["day", command], &Side::Native);
+        assert_eq!(got.code, Some(64), "{command}: {}", got.stdout);
+    }
+}
+
+/// In a meeting Python answers before it reads goals or ranks tasks, so
+/// `day next` hands these files over.
+#[test]
+fn a_meeting_hands_over_the_files_day_next_does_not_read() {
+    strict(NOW);
+    let meeting = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\n\
+                   DTSTART:20261120T083000Z\nDTEND:20261120T093000Z\nSUMMARY:Synthetic sync\n\
+                   END:VEVENT\nEND:VCALENDAR\n";
+    let goal = |fields: &str| format!("queue:\n- {{id: g1, {fields}}}\n");
+    for (rel, text) in [
+        ("work/tasks.yaml", "tasks:\n- title: Sample\n".to_owned()),
+        ("goals.yaml", goal("title: Learn")),
+        (
+            "goals.yaml",
+            goal("kind: custom, title: Learn, minutes_per_day: lots"),
+        ),
+        ("goals.yaml", goal("kind: custom, title: Learn, date: soon")),
+        ("goals.yaml", goal("kind: custom, date: '2026-11-20'")),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "meeting-stops",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")],
+        });
+        plant(
+            &home,
+            "day/calendars.yaml",
+            "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+        );
+        plant(&home, rel, &text);
+        let live = home.home.parent().unwrap();
+        for root in [live.to_path_buf(), live.with_file_name("snap")] {
+            std::fs::write(root.join("home/sample.ics"), meeting).unwrap();
+        }
+        restore(&home);
+        let got = observe_current(&home, &["day", "next"], &Side::Native);
+        assert_eq!(got.code, Some(64), "{text}: {}", got.stdout);
+        let python = control(&home, &["day", "next"]);
+        assert_eq!(python.code, Some(0), "{text}: {}", python.stdout);
     }
 }
 

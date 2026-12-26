@@ -569,7 +569,7 @@ fn finite_goals(file: &careerbrew_vault::canon::Canon) -> bool {
     let Canon::Map(pairs) = file else {
         return true;
     };
-    let read = ["date", "topics", "minutes_per_day"];
+    let read = ["company", "date", "topics", "minutes_per_day"];
     let goal = |goal: &Canon| match goal {
         Canon::Map(fields) => fields.iter().all(|(key, value)| {
             !matches!(key, Canon::Str(k) if read.contains(&k.as_str())) || finite(value)

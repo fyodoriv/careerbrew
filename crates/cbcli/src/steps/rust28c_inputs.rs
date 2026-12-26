@@ -6,6 +6,7 @@ use careerbrew_day::loader::DayPlan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::json_yaml;
 use careerbrew_vault::store::Store;
+use chrono::{Datelike, NaiveDate};
 use std::path::Path;
 
 use crate::steps::rust14::{get, read_yaml};
@@ -258,6 +259,7 @@ pub(in crate::steps) fn python_stops_on(
     root: &Path,
     day: &str,
     command: DayCommand,
+    workdays: Option<[bool; 7]>,
 ) -> Option<String> {
     // `day plan` does not look for stale sources, so it reads none.
     let project = |project: &Canon| {
@@ -288,8 +290,6 @@ pub(in crate::steps) fn python_stops_on(
     // It sorts every open task by its score and its id. After work hours it
     // builds no plan.
     let unplanned = ended || command == DayCommand::NextAfterHours;
-    // Only a new study block reads the title of a goal on its day.
-    let titled = matches!(command, DayCommand::Next | DayCommand::Plan);
     let tasks = |file: &Canon| {
         when_present(file, "tasks", |tasks| {
             items_are(tasks, |task| {
@@ -309,7 +309,7 @@ pub(in crate::steps) fn python_stops_on(
             })
     };
     if !mapping(store, root, "goals.yaml", goals)
-        || !unplanned && goal_stops(store, root, day, titled)
+        || !unplanned && goal_stops(store, root, day, command, workdays)
     {
         return Some("goals.yaml".into());
     }
@@ -413,10 +413,37 @@ fn no_number(value: &Canon) -> bool {
     }
 }
 
-/// The goal queue stops Python's study blocks: a date it cannot compare, or a
-/// picked goal with no kind, no number of minutes, no date, or, when `titled`,
+/// The days whose study blocks Python builds. `day log` and `day end` plan
+/// today, when it is a workday, and the next workday. The others build today.
+fn planned_days(day: &str, command: DayCommand, workdays: Option<[bool; 7]>) -> Vec<NaiveDate> {
+    let Ok(today) = day.parse::<NaiveDate>() else {
+        return Vec::new();
+    };
+    if !matches!(command, DayCommand::Log | DayCommand::End) {
+        return vec![today];
+    }
+    let Some(days) = workdays else {
+        return Vec::new();
+    };
+    let workday = |date: &NaiveDate| days[date.weekday().num_days_from_monday() as usize];
+    let next = today.iter_days().skip(1).take(7).find(workday);
+    [Some(today).filter(workday), next]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The goal queue stops Python's study blocks: a date it cannot compare, or
+/// the goal of a planned day with no kind, no number of minutes, no date, or
 /// no title on its day.
-fn goal_stops(store: &Store<'_>, root: &Path, day: &str, titled: bool) -> bool {
+fn goal_stops(
+    store: &Store<'_>,
+    root: &Path,
+    day: &str,
+    command: DayCommand,
+    workdays: Option<[bool; 7]>,
+) -> bool {
+    let planned = planned_days(day, command, workdays);
     let Some(file) = saved(store, root, "goals.yaml").flatten() else {
         return false;
     };
@@ -428,22 +455,35 @@ fn goal_stops(store: &Store<'_>, root: &Path, day: &str, titled: bool) -> bool {
         Some(Canon::List(rows)) => rows.iter().collect(),
         Some(_) => Vec::new(),
     };
-    // `_current` compares every date with today's text.
-    if queue.iter().any(|goal| {
-        get(goal, "date").is_some_and(|date| !falsy(date) && !matches!(date, Canon::Str(_)))
-    }) {
+    // `_current` compares every date with a planned day's text.
+    if !planned.is_empty()
+        && queue.iter().any(|goal| {
+            get(goal, "date").is_some_and(|date| !falsy(date) && !matches!(date, Canon::Str(_)))
+        })
+    {
         return true;
     }
-    let (Ok(today), Ok(role)) = (day.parse(), careerbrew_setup::machine::role()) else {
+    let Ok(role) = careerbrew_setup::machine::role() else {
         return false;
     };
     let rows: Vec<_> = queue
         .iter()
         .map(|goal| careerbrew_setup::value::from_canon(goal))
         .collect();
+    planned
+        .into_iter()
+        .any(|date| picked_goal_stops(&queue, &rows, date, role == "corporate"))
+}
+
+/// The goal `study_goal` picks for `today` stops its study blocks.
+fn picked_goal_stops(
+    queue: &[&Canon],
+    rows: &[serde_json::Value],
+    today: NaiveDate,
+    corporate: bool,
+) -> bool {
     let kind = |goal: &serde_json::Value| goal["kind"].as_str().unwrap_or_default().to_owned();
-    let mut picked = careerbrew_teacher::goals::current(&rows, today);
-    let corporate = role == "corporate";
+    let mut picked = careerbrew_teacher::goals::current(rows, today);
     if corporate
         && picked
             .as_ref()
@@ -473,7 +513,7 @@ fn goal_stops(store: &Store<'_>, root: &Path, day: &str, titled: bool) -> bool {
         Some(Canon::Str(date)) if !date.is_empty() => {
             // Every ISO form starts with the four digits of the year.
             !date.bytes().take(4).all(|b| b.is_ascii_digit())
-                || titled && date == day && get(goal, "title").is_none()
+                || *date == today.to_string() && get(goal, "title").is_none()
         }
         _ => false,
     };
@@ -556,6 +596,7 @@ pub(in crate::steps) fn python_may_skip(
     day: &str,
     rel: &str,
     command: DayCommand,
+    workdays: Option<[bool; 7]>,
 ) -> bool {
     if stray_mark(store, root, rel) {
         return true;
@@ -569,14 +610,10 @@ pub(in crate::steps) fn python_may_skip(
     let rated_only = match rel {
         "work/evidence.jsonl" => true,
         "goals.yaml" => {
-            !goal_stops(
-                store,
-                root,
-                day,
-                matches!(command, DayCommand::Next | DayCommand::Plan),
-            ) && saved(store, root, rel)
-                .flatten()
-                .is_some_and(|goals| goals_queue_reads(&goals))
+            !goal_stops(store, root, day, command, workdays)
+                && saved(store, root, rel)
+                    .flatten()
+                    .is_some_and(|goals| goals_queue_reads(&goals))
         }
         _ => false,
     };
@@ -585,7 +622,7 @@ pub(in crate::steps) fn python_may_skip(
 
 /// The day has a meeting, or a calendar that only Python reads.
 fn meets_on(store: &Store<'_>, root: &Path, day: &str) -> bool {
-    let Ok(date) = day.parse::<chrono::NaiveDate>() else {
+    let Ok(date) = day.parse::<NaiveDate>() else {
         return true;
     };
     let midnight = date.and_time(chrono::NaiveTime::MIN).and_utc();
