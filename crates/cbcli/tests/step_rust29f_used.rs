@@ -676,13 +676,13 @@ fn a_start_with_run_pages_off_and_a_failed_web_app_keeps_its_first_lines() {
         &[PLAIN, USED_TASKS, USED_QUESTION, HANDOFF],
     );
     fake_tools(&mut h, &[("front", "exit 3")]);
+    // The home is restored first: a restore would remove the page.
+    restore(&h);
     let dist = h.home.join("dist");
     std::fs::create_dir_all(&dist).unwrap();
     std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
     let front = h._dir.path().join("fake-bin/front");
     let args = &["start", "--no-watch", "--no-refresh"];
-    // `observe` restores the home, so the page goes into the live one.
-    restore(&h);
     let got = observe_configured(&h, args, &Side::Native, |cmd| {
         cmd.env("CAREERBREW_WEB_BIN", &front)
             .env("CAREERBREW_WEB_DIST", &dist)
