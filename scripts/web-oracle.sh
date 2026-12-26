@@ -24,7 +24,7 @@ binary=$(cargo test --locked --no-run -p careerbrew-xtask --test web_answers --m
     jq -er 'select(.reason == "compiler-artifact" and .target.name == "web_answers" and .profile.test) | .executable')
 bins="${CARGO_TARGET_DIR:-$PWD/target}/debug"
 if [[ $1 == record ]]; then
-    CB_WEB_REFERENCE="$scratch" CB_WEB_BINS="$bins" "$binary" web_answers::
+    CB_WEB_REFERENCE="$scratch" CB_WEB_PYTHON="$scratch/.venv/bin/python" CB_WEB_BINS="$bins" "$binary" web_answers::
     jq -e '.cases | type == "object" and length > 0' "$scratch/answers.json" >/dev/null
     cp "$scratch/answers.json" "$record"
 else
