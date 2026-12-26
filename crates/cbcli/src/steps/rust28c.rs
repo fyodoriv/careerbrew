@@ -2888,7 +2888,10 @@ fn day_log(
         text.push('\n');
     }
     let advice = parts.advice();
-    if !advice.is_empty() {
+    if advice.is_empty() {
+        // Python joins its lines, so the last section ends with one newline.
+        text.pop();
+    } else {
         text.push_str("## Focus\n\n");
         for line in advice {
             text.push_str(&format!("- {line}\n"));
