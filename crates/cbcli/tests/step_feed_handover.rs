@@ -1,7 +1,10 @@
 //! Native handover fixtures for a used feed home.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 
-use common::{compare_live, native_checkout, prepare_setup, strict, Setup};
+use common::{native_checkout, strict, Setup};
+use oracle::{compare_live, prepare_setup};
 
 const USED_FEED: &str = concat!(
     r#"{"id":"demo-existing","at":"2026-11-20T07:00:00Z","source":"chat","title":"Stored example","triage":"fyi","personal":false}"#,
@@ -260,13 +263,19 @@ fn feed_research_waits_for_the_first_import() {
         drop(lock);
         common::observation(&home, child.wait_with_output().unwrap())
     };
-    let mut python = common::python(&home, &args);
-    python.env("CAREERBREW_NATIVE", "off");
-    let want = run(python);
+    let inputs = serde_json::json!([
+        oracle::start(&home, &args),
+        oracle::portable_args(&home, &args)
+    ]);
+    let want = oracle::answer("research-waits-for-import", inputs, || {
+        let mut python = common::python(&home, &args);
+        python.env("CAREERBREW_NATIVE", "off");
+        oracle::result(&run(python))
+    });
     let mut native = std::process::Command::new(common::BIN);
     native.args(args);
     common::base(&mut native, &home);
     let got = run(native);
-    assert_eq!(want.code, Some(0), "{want:?}");
-    assert_eq!(got, want);
+    assert_eq!(want["code"], 0, "{want}");
+    assert_eq!(oracle::result(&got), want);
 }

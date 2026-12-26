@@ -104,8 +104,6 @@ const WALKS: &[&str] = &[
     "tests/e2e/us-43-data-show.sh",
     // Lists the files of its temporary repo.
     "tests/e2e/us-80-learn-project.sh",
-    // Globs one fixed path to find the esbuild binary.
-    "xtask/tests/fixtures/depvec/driver.py",
     // Walks one job-hunt data folder.
     "src/careerbrew/machine.py",
     // Reads docs of the repo given to `learn start --repo`; no story gives this one.

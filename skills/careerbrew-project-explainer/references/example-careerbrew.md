@@ -19,7 +19,7 @@
 
 | Container | Job | Deploys as | Source |
 |---|---|---|---|
-| Command-line app | every action, built from one argument parser [S3] | Python package run with `uv run careerbrew` [S1] | [S1] [S3] |
+| Command-line app | every action, built from one argument parser [S3] | Python package run with `careerbrew` [S1] | [S1] [S3] |
 | Local JSON (JavaScript Object Notation) server | the data behind the web app, bound to localhost [S4] | process started by `careerbrew serve` [S4] | [S4] |
 | Web app | views over the same actions [S1] | TypeScript build served from `web/dist` [S4] | [S1] [S4] |
 | Data folder | personal data, encrypted at rest [S1] | files under `private/` [S1] | [S1] |

@@ -7,21 +7,21 @@ description: Coaches interview practice with spaced repetition (FSRS) and binary
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-1. `uv run careerbrew drill next --json`. In `learn` mode, teach the lesson first in 3–5 sentences.
+1. `careerbrew drill next --json`. In `learn` mode, teach the lesson first in 3–5 sentences.
 2. Ask the question. Set a timer: coding 25 min, system design 35 min, behavioral 5 min.
 3. **Withhold the solution** until the user has made a real attempt. Hints come in tiers: nudge, then approach, then solution, and only on request.
-4. Grade each rubric criterion as met or not, quoting the part of the answer that shows it. Then run `uv run careerbrew drill answer <id> --met <ids> --seconds <n>`.
+4. Grade each rubric criterion as met or not, quoting the part of the answer that shows it. Then run `careerbrew drill answer <id> --met <ids> --seconds <n>`.
 5. Give the feedback lines and one concrete drill for the weakest missed criterion.
-6. Every 5 attempts, run `uv run careerbrew drill progress` and show the readiness trend.
+6. Every 5 attempts, run `careerbrew drill progress` and show the readiness trend.
 
-For the user alone at a terminal: `uv run careerbrew drill session`.
+For the user alone at a terminal: `careerbrew drill session`.
 
 ## Voice practice
 
 The user answers out loud; careerbrew transcribes on this machine and grades by the rubric.
 
-1. Check `uv run careerbrew config` for `stt_command` or `stt_model`. If both are empty, give the setup line (`brew install whisper-cpp`, download a ggml model, `careerbrew config set stt_model <file>`). If only the model is set, check `command -v whisper-cli` and check that the model file exists. For a missing executable, fix PATH or install with `brew install whisper-cpp`. Offer `--text` while setup is incomplete. Never suggest a hosted speech API.
-2. `uv run careerbrew drill speak <id> --audio <file> [--aloud]` (or `--text "<answer>"` when there is no microphone).
+1. Check `careerbrew config` for `stt_command` or `stt_model`. If both are empty, give the setup line (`brew install whisper-cpp`, download a ggml model, `careerbrew config set stt_model <file>`). If only the model is set, check `command -v whisper-cli` and check that the model file exists. For a missing executable, fix PATH or install with `brew install whisper-cpp`. Offer `--text` while setup is incomplete. Never suggest a hosted speech API.
+2. `careerbrew drill speak <id> --audio <file> [--aloud]` (or `--text "<answer>"` when there is no microphone).
 3. Show the transcript, then the proposed criteria and feedback lines. `drill speak` records nothing: the keyword grader is a first pass (it skips negated cues, but it can still miss a paraphrase). Ask the user which criteria they really met, then record their choice with the `drill answer <id> --met <ids>` line it printed, changed to match.
 4. In the web app: Interviews → Practice by voice. The user ticks the criteria they met and presses Record grade.
 
@@ -29,11 +29,11 @@ The user answers out loud; careerbrew transcribes on this machine and grades by 
 
 For short facts and concepts, use cards instead of rubric drills (see `docs/practice.md`):
 
-1. `uv run careerbrew cards next --json` shows the queue: due reviews first, then today's new cards, mixed by topic.
+1. `careerbrew cards next --json` shows the queue: due reviews first, then today's new cards, mixed by topic.
 2. Ask the question and **wait for the user's answer** before you show the card's answer.
-3. Show the answer. Let the user grade: again, hard, good, easy. Then `uv run careerbrew cards grade <id> <rating>`.
+3. Show the answer. Let the user grade: again, hard, good, easy. Then `careerbrew cards grade <id> <rating>`.
 4. If a card becomes a leech, help the user rewrite it smaller (one fact per card), then `careerbrew cards unsuspend <id>`.
-5. The user alone: the web Practice view, or `uv run careerbrew cards review`.
+5. The user alone: the web Practice view, or `careerbrew cards review`.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

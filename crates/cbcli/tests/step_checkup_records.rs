@@ -1,6 +1,9 @@
-//! Live checkup comparisons for stored projects and goals.
+//! Checkup of stored projects and goals against recorded Python answers.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, checkup_fixture, compare_live, control, prepare_setup};
 
 const FRESH: &str = "projects:
   sample:
@@ -27,8 +30,7 @@ fn home(files: &'static [(&'static str, &'static str)]) -> Home {
         cli: &[],
         files,
     });
-    synthetic_index(&mut h);
-    fake_tools(&mut h, &[("sysctl", "echo 0")]);
+    checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -113,8 +115,7 @@ fn an_unchecked_repository_with_an_agent_reader_is_left_to_the_agent() {
             ),
         ],
     });
-    synthetic_index(&mut h);
-    fake_tools(&mut h, &[("sysctl", "echo 0")]);
+    checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let args = ["checkup", "--offline"];
     let (out, _) = compare_live(&h, &args, true, "plugin handles the stale repository");
@@ -142,14 +143,43 @@ fn a_half_tenth_age_leaves_the_stalest_source_to_python() {
     let args = ["checkup", "--offline"];
     assert_refused_unwritten(&h, &args, "age on a rounding boundary");
     // Python rounds both 7.20 and 7.25 to 7.2 and keeps the file order.
-    let out = observe(&h, &args, &Side::Python);
+    let out = control(&h, &args);
     assert!(out.stdout.contains("2 stale; stalest: garden repo first"));
+}
+
+const POLICY: &str = "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  allowed_hosts: [example.org]\n";
+
+/// Installs a synthetic plugin from the home folder. The recording keeps the
+/// lock Python writes; both sides then start from the same two files.
+fn install_policy_plugin(h: &Home) {
+    let source = h.home.join("policy-plugin");
+    let lock = h.data.join("plugins.lock.json");
+    let at = h.home.display().to_string();
+    let saved = oracle::answer("host-policy-lock", serde_json::json!([POLICY]), || {
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("careerbrew-plugin.yaml"), POLICY).unwrap();
+        let done = python(h, &["plugin", "add", source.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        let text = std::fs::read_to_string(&lock)
+            .unwrap()
+            .replace(&at, "<home>");
+        restore(h);
+        serde_json::json!(text)
+    });
+    let installed = h.data.join("plugins/test-policy");
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(installed.join("careerbrew-plugin.yaml"), POLICY).unwrap();
+    std::fs::write(&lock, saved.as_str().unwrap().replace("<home>", &at)).unwrap();
+    keep(h);
 }
 
 #[test]
 fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
     strict("2026-11-30T09:00:00");
-    let setup = Setup {
+    let mut h = prepare_setup(&Setup {
         id: "checkup-host-policy",
         cli: &[],
         files: &[
@@ -160,20 +190,9 @@ fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
                 "projects: {garden: {sources: [{kind: url, ref: 'https://example.net/doc'}]}}\n",
             ),
         ],
-    };
-    let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
-        let plugin = h.home.join("policy-plugin");
-        std::fs::create_dir_all(&plugin).unwrap();
-        std::fs::write(plugin.join("careerbrew-plugin.yaml"),
-            "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  allowed_hosts: [example.org]\n").unwrap();
-        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        assert!(done.status.success(), "{done:?}");
     });
-    synthetic_index(&mut h);
-    fake_tools(&mut h, &[("sysctl", "echo 0")]);
+    install_policy_plugin(&h);
+    checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     let args = ["checkup", "--offline"];
     let (out, _) = compare_live(&h, &args, true, "URL subject to host policy");

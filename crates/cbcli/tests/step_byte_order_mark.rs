@@ -122,14 +122,18 @@ fn records(mut files: Vec<String>) -> Vec<String> {
 /// Exit 64 with no output, no event and no changed data file.
 fn hands_over(setup: &Setup, cases: &[&[&str]]) {
     strict(NOW);
-    let home = prepare_setup(setup);
-    let saved = records(observe(&home, &["--version"], &Side::Native).files);
+    hands_over_in(&prepare_setup(setup), setup.id, cases);
+}
+
+/// `hands_over` in a prepared home, at the clock of the caller.
+fn hands_over_in(home: &Home, id: &str, cases: &[&[&str]]) {
+    let saved = records(observe(home, &["--version"], &Side::Native).files);
     for args in cases {
-        let seen = observe(&home, args, &Side::Native);
-        assert_eq!(seen.code, Some(64), "{}: {args:?}", setup.id);
-        assert_eq!(seen.stdout, "", "{}: {args:?}", setup.id);
-        assert!(seen.events.is_empty(), "{}: {args:?}", setup.id);
-        assert_eq!(records(seen.files), saved, "{}: {args:?} wrote", setup.id);
+        let seen = observe(home, args, &Side::Native);
+        assert_eq!(seen.code, Some(64), "{id}: {args:?}");
+        assert_eq!(seen.stdout, "", "{id}: {args:?}");
+        assert!(seen.events.is_empty(), "{id}: {args:?}");
+        assert_eq!(records(seen.files), saved, "{id}: {args:?} wrote");
     }
 }
 
@@ -177,6 +181,56 @@ macro_rules! marked {
 fn two_marks_do_not_refuse_the_corporate_switch() {
     let goals = marked!("marked-goals", "goals.yaml", "queue: []\n");
     hands_over(&goals, &[&["machine", "set", "corporate"]]);
+}
+
+/// These commands stop on a damaged goals file with a line that names it. A
+/// file with two marks is not damaged: PyYAML may read it.
+#[test]
+fn two_marks_on_the_goals_hand_over_the_day_commands() {
+    let goals = marked!("marked-day-goals", "goals.yaml", "queue: []\n");
+    hands_over(
+        &goals,
+        &[
+            &["day", "start"],
+            &["day", "run"],
+            &["day", "next"],
+            &["day", "plan"],
+            &["day", "log"],
+            &["day", "end"],
+        ],
+    );
+}
+
+/// After work hours `day next` reads only the projects, and printed its hours
+/// line over goals the native command could not read. PyYAML may read them,
+/// with a meeting later that evening.
+#[test]
+fn two_marks_on_the_goals_hand_over_day_next_after_work() {
+    strict("2026-11-20T19:00:00");
+    let goals = marked!("marked-evening-goals", "goals.yaml", "queue: []\n");
+    hands_over_in(&prepare_setup(&goals), goals.id, &[&["day", "next"]]);
+
+    let later = Setup {
+        id: "marked-evening-meeting",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("goals.yaml", "\u{feff}\u{feff}queue: []\n"),
+            (
+                "day/calendars.yaml",
+                "calendars: [{kind: ics, path: ~/sample.ics}]\n",
+            ),
+        ],
+    };
+    let home = prepare_setup(&later);
+    std::fs::write(
+        home.home.join("sample.ics"),
+        "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\n\
+         SUMMARY:Sample sync\nDTSTART:20261120T200000Z\nDTEND:20261120T203000Z\n\
+         END:VEVENT\nEND:VCALENDAR\n",
+    )
+    .unwrap();
+    hands_over_in(&home, later.id, &[&["day", "next"]]);
 }
 
 #[test]
