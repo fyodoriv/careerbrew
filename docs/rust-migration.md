@@ -14659,22 +14659,22 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 ## The start path on 2026-12-26
 
-`start` and one watcher turn ran natively in synthetic `used` and `seeded` census homes, on train BO.
+`start` and one watcher turn ran natively in synthetic `used` and `seeded` census homes, on train BP.
 The hand-over checks were skipped one at a time in a throwaway build, to find the reason behind each.
 The five whole-home rows of `config/handover-ledger.csv` keep their text, and their `where` column now names the site of each reason.
 
 | Reason | Used `start` | Used watcher | Seeded `start` | Seeded watcher | Ledger row |
 |---|---|---|---|---|---|
 | `run_pages: false` | yes | no | no | no | `start_settings`, #1995 |
-| `project_priority`, `notify_min_priority` | yes | no | yes | no | ported here |
-| Edited `sensitive-terms.txt` | no | no | yes | yes | ported here |
+| `stt_command` | no | no | yes | no | `start_settings`, #1995 |
 | `notify_events: true` | no | no | yes | yes | `daily_setting`, #1835 |
 | Daily work records at the day log save | yes | yes | yes | yes | `save_for_watch`, #2456 |
 | A configured connector | no | no | yes | yes | `records_read`, #1835 |
 | A git source the port does not read | no | no | yes | yes | `git_sources`, #1995 |
 
-The seeded watcher stops at the git source, so a later reason there may still be hidden.
-In the trial build the used watcher turn then ran with no Python, so #2456 is the only reason left for it.
+`project_priority`, `notify_min_priority` and an edited `sensitive-terms.txt` were reasons on train BO and are ported here.
+With the git source skipped, the seeded watcher turn showed no further reason.
+With the daily work records skipped, the used watcher turn ran with no Python, so #2456 is the only reason left for it.
 None of the five rows closes yet.
 
 - Hypothesis: an edited term list and the two settings need no Python.
