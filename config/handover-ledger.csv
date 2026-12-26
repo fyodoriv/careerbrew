@@ -211,7 +211,7 @@ indie.review,"The agent time command is empty or prints a toolMs that is not a n
 indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,done,#1938
 indie.run,"Check that each row in indie/measures.jsonl names its bet.",crates/cbcli/src/steps/rust28b2_indie.rs::usual,rare,refuse,
 indie.run,Declared issue backend or live inputs for a real indie workflow,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,done,#1938
-indie.run;indie.goal;indie.income;indie.bets;indie.bet;indie.decide;indie.measure;indie.end;indie.scan;indie.review,A corporate machine refuses indie mode,crates/cbcli/src/steps/rust25.rs::handle;crates/cbcli/src/steps/rust28b2.rs::run,state,port,#2377
+indie.run;indie.goal;indie.income;indie.bets;indie.bet;indie.decide;indie.measure;indie.end;indie.scan;indie.review,A corporate machine refuses indie mode,crates/cbcli/src/steps/rust25.rs::handle;crates/cbcli/src/steps/rust28b2.rs::run;crates/cbcli/src/steps/rust24.rs::indie_review,state,done,#2377
 indie.run,"A connector setting cannot be read for failing pull requests, so set indie_red_first to false.",crates/cbcli/src/steps/rust28b2_indie.rs::red_source,state,refuse,
 indie.run;day.run;work.collect,"A saved run, source, or timestamp has invalid fields, so repair the record before retrying.",crates/cbcli/src/steps/rust28b2.rs::work_metrics;crates/cbcli/src/steps/rust28b2.rs::indie_metrics;crates/cbcli/src/steps/rust28b2_collect.rs::plugin_sources;crates/cbcli/src/steps/rust29b_connectors.rs::utc,rare,refuse,
 indie.scan,A scan finds a checkout and may write the bet list,crates/cbcli/src/steps/rust25.rs::run,normal,done,#1938
