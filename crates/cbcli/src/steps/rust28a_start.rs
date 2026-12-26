@@ -505,7 +505,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Some(running) = watch_ready(&store, &root) else {
             // With run pages off too: Python fails here after some steps.
             args.accept(&["no_refresh"]); // Nothing starts.
-            return stopped_watcher(&store, &root);
+            return stopped_watcher(ctx, &store, &root, "start");
         };
         Some(running)
     } else {
@@ -1474,11 +1474,37 @@ fn int_may_read(text: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Python's `VaultError` for a watcher state the key does not open. The file
+/// is whole, so the fix is the key: deleting it would lose the history and
+/// the marks that keep a notice from coming twice. None hands over.
+fn wrong_key(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> Option<Option<Outcome>> {
+    let read = store.read_json(&root.join("day/watch.json"), Canon::Null, false);
+    if !matches!(
+        read,
+        Err(careerbrew_vault::atomic::StoreError::Vault
+            | careerbrew_vault::atomic::StoreError::NoKey)
+    ) {
+        return None;
+    }
+    let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+        return Some(None);
+    };
+    let key = vault.key_file.display();
+    let message = if vault.key_file.is_file() {
+        format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)")
+    } else {
+        format!("the key at {key} is missing but data files are encrypted (fix: restore the key from your password manager)")
+    };
+    Some(ctx.python_error(command, "vaulterror", &message))
+}
+
 /// The fix for a watcher file that stops `watch_ready`; None hands over.
-fn stopped_watcher(store: &Store<'_>, root: &Path) -> Option<Outcome> {
+fn stopped_watcher(ctx: &Ctx, store: &Store<'_>, root: &Path, command: &str) -> Option<Outcome> {
     let lock = careerbrew_workexec::watch::LOOP_LOCK;
     let why = if root.join(lock).is_dir() {
         format!("{lock} is a folder, so delete it and try again.")
+    } else if let Some(answer) = wrong_key(ctx, store, root, command) {
+        return answer;
     } else if state_stops_python(store, root) {
         "day/watch.json cannot be read, so delete day/watch.json and try again.".to_owned()
     } else if root.join("day/watch.lock").is_dir() {

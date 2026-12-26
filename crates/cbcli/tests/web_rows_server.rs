@@ -93,6 +93,71 @@ fn a_watch_control_takes_an_odd_version_and_pid() {
     }
 }
 
+/// A server whose watcher launcher names the built checkout: the test home's
+/// own checkout holds only a web page, and the launcher refuses it.
+fn launching() -> (Home, Server) {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home("");
+    let script = home.home.join("native.sh");
+    let text = format!(
+        "#!/bin/sh\nCAREERBREW_NATIVE_REPO='{}' exec '{}' \"$@\"\n",
+        common::repo().display(),
+        common::BIN
+    );
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let server = serve_with(
+        &home,
+        AT,
+        &[("CAREERBREW_NATIVE_BIN", script.to_str().unwrap())],
+    );
+    (home, server)
+}
+
+/// `on` with no watcher starts the native launcher, odd version and pid too.
+#[test]
+fn a_cold_watch_on_takes_an_odd_version_and_pid() {
+    let (home, server) = launching();
+    put(
+        &home,
+        "day/watch.json",
+        r#"{"state":"off","version":"2","pid":"x"}"#,
+    );
+    let reply = post(&server, "/api/watch/on", &json!({}));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    assert_eq!(reply.json()["watcher"]["state"], "on");
+    assert_eq!(reply.json()["watcher"]["running"], true);
+    let reply = post(&server, "/api/watch/off", &json!({}));
+    assert_eq!(reply.json()["watcher"]["running"], false, "{}", reply.body);
+}
+
+/// A watcher started from the web in a home with no work that keeps a feed
+/// row runs its cycle natively: the server's Python is not there.
+#[test]
+fn a_cold_watch_on_beside_a_kept_feed_row_runs_a_cycle() {
+    let (home, server) = launching();
+    put(
+        &home,
+        "work/feed/events.jsonl",
+        "{\"id\": \"e1\", \"at\": \"2026-10-19T08:00:00+00:00\", \"kind\": \"feed\", \"title\": \"Sample\"}\n",
+    );
+    let reply = post(&server, "/api/watch/on", &json!({}));
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let events = home.data.join("logs/events.jsonl");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let cycled = || {
+        std::fs::read_to_string(&events)
+            .unwrap_or_default()
+            .contains("\"day.cycle\"")
+    };
+    while !cycled() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let ran = cycled();
+    post(&server, "/api/watch/off", &json!({}));
+    assert!(ran, "no native cycle");
+}
+
 #[test]
 fn a_corporate_machine_blocks_the_job_cards_and_library_views() {
     let home = home("");

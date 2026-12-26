@@ -198,7 +198,7 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     let store = context.store();
     // Python stops on this file too: say what to do, before any write.
     if state_stops_python(&store, &ctx.root) {
-        return stopped_watcher(&store, &ctx.root);
+        return stopped_watcher(ctx, &store, &ctx.root, "day.watch");
     }
     let running = match start(ctx, &store, args.int("interval"))? {
         Ok(running) => running,

@@ -1681,6 +1681,44 @@ fn a_control_hands_over_a_state_it_cannot_read() {
     }
 }
 
+/// A state sealed under another key is whole: `on` says to restore the key,
+/// in Python's words, and keeps the file.
+#[test]
+fn on_names_the_key_for_a_state_sealed_under_another_one() {
+    let home = Home::new();
+    let data = home.data();
+    let path = data.join("day/watch.json");
+    let [written, current] = ["written.key", "current.key"].map(|name| home.dir.path().join(name));
+    let store_of = |key: &Path| {
+        let keys = |create| careerbrew_vault::synthetic::key_for_data(&data, key, create);
+        let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+        store
+            .write_text(&path, "{\"state\": \"on\", \"version\": 2}")
+            .unwrap();
+    };
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    // The second write makes the other key; the first one seals the state.
+    store_of(&current);
+    fs::remove_file(&path).unwrap();
+    store_of(&written);
+    home.write(".plaintext", "");
+    let before = fs::read(&path).unwrap();
+    let out = home
+        .command(&["day", "watch", "on"])
+        .env("CAREERBREW_KEY_FILE", &current)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        said.contains("is not the one it was written with (fix: restore the key"),
+        "{said}"
+    );
+    assert!(!said.contains("delete"), "{said}");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(home.python_starts().is_empty());
+}
+
 /// The loop's lock cannot be asked after the signal: the change is made, so
 /// Python must not run the command again.
 #[test]
