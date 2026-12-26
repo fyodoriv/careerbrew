@@ -1,6 +1,7 @@
 //! Work day cases that no recording can hold, so they still compare with live
 //! Python (#2247): a first `day end` prints the write time of a file that it
-//! has just made, and the GitHub recheck cases serve from a random local port.
+//! has just made, the GitHub recheck cases serve from a random local port, and
+//! a session opened on a project with a plugin grant refuses a fixed record id.
 mod common;
 
 use common::*;
@@ -616,4 +617,38 @@ fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it()
         .stdout
         .contains("review recheck: could not verify PR state"));
     assert_eq!(proxy.join().unwrap(), 3);
+}
+
+#[test]
+fn opening_a_session_uses_the_plugin_business_policy() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "open-session-business-grant",
+        cli: &[
+            &["work", "project", "add", "synth-proj"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-business"],
+            // A new session gets a random record id, so compare a reused one.
+            &["work", "session", "open", "synth-proj", "--id", "sess-1"],
+        ],
+        files: &[(".plaintext", "")],
+    });
+    for args in [
+        &["work", "session", "open", "synth-proj", "--id", "sess-1"][..],
+        &[
+            "work",
+            "session",
+            "open",
+            "synth-proj",
+            "--id",
+            "sess-1",
+            "--json",
+        ],
+    ] {
+        assert!(assert_same(
+            &h,
+            args,
+            true,
+            "session open with a plugin grant"
+        ));
+    }
 }
