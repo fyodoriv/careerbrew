@@ -478,14 +478,14 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     let code = concat!(
         "from careerbrew import server\n",
         "today = server.today()\n",
-        "views = {'week': server.week(7), 'plan': today['plan'], 'next': today['next']}\n",
+        "views = {'days': server.week(7), 'plan': today['plan'], 'next': today['next']}\n",
         "views |= {n: server.focus_block(n) for n in ['now', 'today', 'week', 'month', 'tomorrow']}\n",
         "views['dashboard'] = server.focus()\n",
         "print(server._encode(views).decode())",
     );
     let expected = python(&home, "odd-due", code);
     // The effect: a true value is printed, and only a date counts a day.
-    let text = expected["week"].to_string();
+    let text = expected["days"].to_string();
     for due in [
         "20261208",
         "2026-12-08",
@@ -507,7 +507,7 @@ fn the_planner_views_read_every_saved_due_as_python_does() {
     let native = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)]);
     let (status, week) = native.get(NOW, "/api/week").expect("native Week");
     assert_eq!(status, 200);
-    assert_eq!(week, expected["week"]);
+    assert_eq!(week, expected["days"]);
     let (status, today) = native.get(NOW, "/api/today").expect("native Today");
     assert_eq!(status, 200);
     assert_eq!(today["plan"], expected["plan"]);
