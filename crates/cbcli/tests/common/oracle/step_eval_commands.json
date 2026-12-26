@@ -538,6 +538,37 @@
       },
       "start": "c0baf94a03c7151ce7573125120336f75214203477cd7a6fe0b856092e84ef2b"
     },
+    "two-names/null": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 37 70fe56e50c39c3ec"
+        ],
+        "stdout": "error: talk is a mapping of row title to talking point (fix: for example {\"Order export\": \"Shipped the API. Next: the CSV format.\"})\n"
+      },
+      "start": "8d0bfa9270c4c3c3bb662b41430cca6aff5e5ee39b89391600504a926f1e4af3"
+    },
+    "two-names/rows-extra": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "event\": \"work.standup.rows\";groups\": 0;rows\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.standup\";error\": \"standuperror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/standup.json 303 ccd3c8fb226882ef"
+        ],
+        "stdout": "error: extra is a list of at most 200 actions (fix: for example [{\"title\": \"Agreed the schema\", \"at\": \"2026-10-16T14:00\", \"kind\": \"meeting\", \"row\": \"Order export\"}])\n"
+      },
+      "start": "8cd06a72f01531efb0020eb58601d8b84f1f7d57c77398915ffdf7a61056ef71"
+    },
     "two-names/talk-extra": {
       "answer": {
         "code": 2,
@@ -552,6 +583,48 @@
         "stdout": "error: extra is a list of at most 200 actions (fix: for example [{\"title\": \"Agreed the schema\", \"at\": \"2026-10-16T14:00\", \"kind\": \"meeting\", \"row\": \"Order export\"}])\n"
       },
       "start": "8d0bfa9270c4c3c3bb662b41430cca6aff5e5ee39b89391600504a926f1e4af3"
+    },
+    "unopened/locked": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [Errno 13] Permission denied: '<home>/note.fifo'\n"
+      },
+      "start": "dd90b7f908537dbb404dd8a1c8d0964f785432dfe1aa0fb66e1591eba656c2f4"
+    },
+    "unopened/missing": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<home>/missing.json'\n"
+      },
+      "start": "7bedbf29c151a99328da3485d1bbec27b62b0770ea307558c27d6ef5423461b7"
+    },
+    "unopened/odd-name": {
+      "answer": {
+        "code": 2,
+        "events": [
+          "command\": \"work.standup\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: \"gone's/file.json\"\n"
+      },
+      "start": "92ce5f0dd58a847bc5e9a9f698533f3f888840f80eb8d8374befd8b2dfdb20fb"
     }
   },
   "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
