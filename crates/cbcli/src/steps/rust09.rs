@@ -1369,16 +1369,22 @@ pub(super) mod populated {
     /// file cannot be loaded, and logs a `work.promise` error.
     /// Two cases stay with Python, before the first write: YAML that this
     /// reader refuses (PyYAML reads more, such as `<<` merge keys), and on a
-    /// terminal a file that cannot be opened and is no folder.
+    /// terminal a file that fails to read for another reason than its
+    /// permissions.
     pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
         let path = ctx.root.join("work/projects.yaml");
         match context.store().read_yaml(&path, Canon::Null, false) {
             Err(StoreError::Codec(_)) => None,
+            Err(e) if denied(&e) => Some(allowed),
             Err(_) if !path.is_dir() => (!allowed).then_some(allowed),
             _ => Some(allowed),
         }
+    }
+
+    fn denied(error: &StoreError) -> bool {
+        matches!(error, StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
     }
 
     /// The class of the exception Python's project memory sync stops with on
@@ -1394,11 +1400,15 @@ pub(super) mod populated {
             "isadirectoryerror"
         } else {
             let context = careerbrew_feed::context().ok()?;
-            let value = context.store().read_yaml(&path, Canon::Null, false).ok()?;
-            if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
-                return None;
+            match context.store().read_yaml(&path, Canon::Null, false) {
+                Ok(value)
+                    if !matches!(value, Canon::Map(_)) && careerbrew_day::inbox::truthy(&value) =>
+                {
+                    "attributeerror"
+                }
+                Err(e) if denied(&e) => "permissionerror",
+                _ => return None,
             }
-            "attributeerror"
         };
         // Python forgets the personal notes before it reads the file.
         let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);

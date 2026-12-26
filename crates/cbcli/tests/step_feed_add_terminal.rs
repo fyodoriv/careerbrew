@@ -177,3 +177,25 @@ fn a_terminal_import_stops_where_python_stops() {
         same_as_python(&h, id, &want);
     }
 }
+
+/// The project file is a link to a file that the user may not read. The
+/// target stands outside the home, so that the home can still be copied.
+#[test]
+fn a_terminal_import_stops_on_a_file_it_may_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    for (id, files) in [
+        ("projects-closed", &[][..]),
+        ("projects-closed-sync-off", &[SYNC_OFF][..]),
+    ] {
+        let h = home(id, files);
+        let closed = h.home.parent().unwrap().with_file_name("closed.yaml");
+        std::fs::write(&closed, "projects: {}\n").unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::create_dir_all(h.data.join("work")).unwrap();
+        std::os::unix::fs::symlink(&closed, h.data.join(PROJECTS)).unwrap();
+        common::keep(&h);
+        let want = python_answer(&h, id);
+        same_as_python(&h, id, &want);
+    }
+}
