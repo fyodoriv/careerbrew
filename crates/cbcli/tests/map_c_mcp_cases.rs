@@ -38,8 +38,9 @@ fn executable(path: &Path, body: &str) {
 /// A home with the two stub programs, and the two settings that find them.
 fn repair_home(text: &str, probe: &str) -> (Home, String, String) {
     let home = Home::new(&[]);
-    executable(&home.base.join("launchctl"), probe);
-    executable(&home.base.join("gh"), "echo synthetic-token");
+    let stubs = &home.base;
+    executable(&stubs.join("launchctl"), probe);
+    executable(&stubs.join("gh"), "echo synthetic-token");
     let config = home.base.join("claude.json");
     fs::write(&config, text).unwrap();
     let path = format!("{}:/usr/bin:/bin", home.base.display());
