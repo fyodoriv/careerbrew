@@ -685,3 +685,26 @@ fn a_start_on_a_clean_home_runs_no_python() {
         std::fs::read_to_string(&calls).unwrap_or_default()
     );
 }
+
+/// With no `.venv` the install cannot check its CPU. A later `uv run` may
+/// make one for another CPU: the doctor names it and prints the fix (#2482).
+#[test]
+fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    script(&machine.fake.join("uv"), "exit 0");
+    machine.install();
+    let bin = machine.checkout.join(".venv/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    script(&bin.join("python"), "echo synthetic-cpu");
+    let done = machine
+        .command("bash")
+        .arg("scripts/doctor.sh")
+        .output()
+        .unwrap();
+    let said = text(&done);
+    assert!(said.contains("venv is synthetic-cpu on "), "{said}");
+    assert!(said.contains("rm -rf .venv && uv venv"), "{said}");
+}

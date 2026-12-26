@@ -1,0 +1,181 @@
+{
+  "cases": {
+    "day_render_refuses_a_step_list_that_is_no_list#0": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "steps-int",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 32 d58c07fd66c19b5b",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "63860c8478b2164c735be01e935b539b0f71f1519142612210785e6c9f8e2527"
+    },
+    "day_render_refuses_a_step_list_that_is_no_list#1": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "steps-zero",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 32 d5962dfd66ca3072",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "29794e8aa7f6fd185bea914f51efee6279567f31519d95020c234547cd3747ed"
+    },
+    "day_render_refuses_a_step_list_that_is_no_list#2": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "steps-bool",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 e913ec243dd305da",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "15fc5f60cced97fe7155158ea55fc7c42914b11284e1c1c90a359ad2351a3389"
+    },
+    "day_render_refuses_a_step_list_that_is_no_list#3": {
+      "args": [
+        "day",
+        "render"
+      ],
+      "label": "steps-map",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.render\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 41 b36eb77dc7a6b995",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "e51b00dcb96afbde978bc7cbadc26728ec72217d356aab5f1d46d05578d7ba05"
+    },
+    "task_hours_outside_the_range_are_refused#0": {
+      "args": [
+        "work",
+        "task",
+        "x",
+        "--hours=1e-9"
+      ],
+      "label": "task hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: hours must be a number from 0.05 to 200, not 1e-09\n"
+      },
+      "served": false,
+      "start": "f793b119f9d45ea2ef6682e79b4c802dcde287a8f8d66c0802a324d97b6b6126"
+    },
+    "task_hours_outside_the_range_are_refused#1": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1e-9"
+      ],
+      "label": "done hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.done\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: hours must be a number from 0.05 to 200, not 1e-09\n"
+      },
+      "served": false,
+      "start": "5f692982b5bcc57df563267f59365658243f1445bf4356d96cce2091b91a2130"
+    },
+    "task_hours_outside_the_range_are_refused#2": {
+      "args": [
+        "work",
+        "task",
+        "x",
+        "--hours=1e6"
+      ],
+      "label": "task hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: hours must be a number from 0.05 to 200, not 1000000.0\n"
+      },
+      "served": false,
+      "start": "8e632884183f71d9399e43d7e4d3962ae9112ee6f00c4b49bd88cca9093be817"
+    },
+    "task_hours_outside_the_range_are_refused#3": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1e6"
+      ],
+      "label": "done hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.done\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/tasks.yaml 127 3c75e1ee05f87b18"
+        ],
+        "stdout": "error: hours must be a number from 0.05 to 200, not 1000000.0\n"
+      },
+      "served": true,
+      "start": "fcd7a73d4084304233fe0c2d990cb2d1ed6aa427d53c59e73e4ddc7dee5c1ca3"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -14963,3 +14963,9 @@ A corporate machine and a file that is not a mapping are not served by this rule
 - **Success**: exit 0 and no Python call in `a_start_on_a_clean_home_runs_no_python`, by 8 January 2027.
 - **Pivot**: a second file also refuses: list each one in the census of #1236 and fix them together.
 - **Anchor**: Fowler, "Strangler Fig", https://martinfowler.com/bliki/StranglerFigApplication.html
+
+## Task hours refusals (#2088)
+
+`work task` and `work done` refuse hours outside 0.05 to 200 natively, with Python's words and event.
+`work task` still hands over when `--link` is given, because Python warns about links before it refuses.
+A value from 0.00001 to 0.0001 is handed over, because Python and Rust write it differently.

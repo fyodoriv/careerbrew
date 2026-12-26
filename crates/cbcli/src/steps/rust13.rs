@@ -4135,12 +4135,20 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let crate::args::Value::Number(hours) = args.get("hours") else {
         return None;
     };
-    let hours: f64 = hours.parse().ok()?;
-    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
-        return blame("hours are outside 0.05 to 200");
-    }
+    // Python checks the due date before the hours.
     if due.is_some_and(|d| !d.is_empty() && !plain_date(d)) {
         return blame("due date is not a real date");
+    }
+    let raw = hours;
+    let hours: f64 = hours.parse().ok()?;
+    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
+        // Python also warns about links before it refuses.
+        if args.list("link").is_empty() {
+            if let Err(message) = super::rust09::hours(raw)? {
+                return super::rust09::cli_error(ctx, "work.task", "valueerror", &message);
+            }
+        }
+        return blame("hours are outside 0.05 to 200");
     }
     let given = args.list("link");
     let mut links = Vec::new();

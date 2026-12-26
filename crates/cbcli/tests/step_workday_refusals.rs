@@ -44,7 +44,7 @@ fn task_hours_outside_the_range_are_refused() {
     let h = home("task-hours", "timezone: Etc/UTC\n");
     for hours in ["1e-9", "1e6"] {
         let given = format!("--hours={hours}");
-        assert_same(&h, &["work", "task", "x", &given], false, "task hours");
-        assert_same(&h, &["work", "done", "t001", hours], false, "done hours");
+        assert_same(&h, &["work", "task", "x", &given], true, "task hours");
+        assert_same(&h, &["work", "done", "t001", hours], true, "done hours");
     }
 }
