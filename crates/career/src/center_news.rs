@@ -74,11 +74,10 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
     let mut buffer = String::new();
     while !html.is_empty() {
         if let Some(comment) = html.strip_prefix("<!--") {
-            let (text, rest) = comment.split_once("-->")?;
-            // Python may close these comments earlier.
-            if text.contains("--!>") || text.starts_with('>') || text.starts_with("->") {
-                return None;
-            }
+            // Without its end Python reads no more of the page.
+            let Some(rest) = after_comment(comment) else {
+                break;
+            };
             html = rest;
             continue;
         }
@@ -168,6 +167,18 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
         })
         .collect();
     Some((title, sections))
+}
+
+/// What follows a comment, as `html.parser` finds its end: the first `-->` or
+/// `--!>`, and only without one a `>` or `->` right after `<!--`.
+fn after_comment(comment: &str) -> Option<&str> {
+    ["-->", "--!>"]
+        .iter()
+        .filter_map(|end| comment.find(end).map(|at| at + end.len()))
+        .min()
+        .map(|at| &comment[at..])
+        .or_else(|| comment.strip_prefix('>'))
+        .or_else(|| comment.strip_prefix("->"))
 }
 
 /// How `html.parser` reads what follows a start tag.

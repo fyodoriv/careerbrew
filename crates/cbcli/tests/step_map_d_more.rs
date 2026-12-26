@@ -383,6 +383,18 @@ fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
             "news-comment-arrow",
             "<title>Arrow</title><h2>One</h2><p><!--> a -->kept</p><p><!---> b -->more</p>",
         ),
+        (
+            "news-comment-alone",
+            "<title>Alone</title><h2>One</h2><p><!-->kept</p><p><!--->more</p>",
+        ),
+        (
+            "news-comment-empty",
+            "<title>Empty</title><h2>One</h2><p><!---->kept</p><p><!-- a -- > b --->more</p>",
+        ),
+        (
+            "news-comment-open",
+            "<title>Open</title><h2>One</h2><p>kept</p><p><!-- never closed</p><h2>Two</h2>",
+        ),
     ];
     let code = "import json; from careerbrew.server import job_search; print(json.dumps(job_search()['news']))";
     // Every page is checked before the test fails.
@@ -396,13 +408,7 @@ fn job_news_reads_unquoted_values_and_comment_ends_as_python_does() {
         );
         let native = port_home::Home::new(&[(PAGE, page), ("settings.yaml", SETTINGS)]);
         let got = native.get(NOW, "/api/jobs/search");
-        // Python may close such a comment earlier, so it reads that page.
-        let right = match &got {
-            None => key != "news-unquoted-values",
-            Some((200, got)) => key == "news-unquoted-values" && got["news"] == expected,
-            Some(_) => false,
-        };
-        if !right {
+        if !matches!(&got, Some((200, got)) if got["news"] == expected) {
             wrong.push((
                 key,
                 got.map(|(status, body)| (status, body["news"].clone())),
@@ -445,6 +451,77 @@ fn focus_blocks_and_the_dashboard_keep_an_older_invalid_due_date() {
         assert_eq!(status, 200, "{name}");
         assert_eq!(&got, view, "{name}");
     }
+    assert_eq!(native.read("work/tasks.yaml"), TASKS);
+}
+
+#[test]
+fn the_planner_views_read_every_saved_due_as_python_does() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|error| error.into_inner());
+    common::strict_here(NOW);
+    const TASKS: &str = "tasks:
+- {id: t001, title: Number day, estimate_h: 0.25, competencies: [], due: 20261208}
+- {id: t002, title: Plain date, estimate_h: 0.25, competencies: [], due: 2026-12-08}
+- {id: t003, title: Week day, estimate_h: 0.25, competencies: [], due: 2026-W50-2}
+- {id: t004, title: Short week, estimate_h: 0.25, competencies: [], due: '2026W502'}
+- {id: t005, title: Week only, estimate_h: 0.25, competencies: [], due: 2026-W50}
+- {id: t006, title: A time, estimate_h: 0.25, competencies: [], due: 2026-12-08T10:00:00Z}
+- {id: t007, title: A float, estimate_h: 0.25, competencies: [], due: 1.5}
+- {id: t008, title: A yes, estimate_h: 0.25, competencies: [], due: true}
+- {id: t009, title: A zero, estimate_h: 0.25, competencies: [], due: 0}
+- {id: t010, title: A no, estimate_h: 0.25, competencies: [], due: false}
+- {id: t011, title: No items, estimate_h: 0.25, competencies: [], due: []}
+- {id: t012, title: A list, estimate_h: 0.25, competencies: [], due: [soon, 2]}
+- {id: t013, title: A mapping, estimate_h: 0.25, competencies: [], due: {b: 2, a: x}}
+- {id: t014, title: Not finite, estimate_h: 0.25, competencies: [], due: .nan}
+";
+    let home = home_with("odd-due", &[("work/tasks.yaml", TASKS)]);
+    let code = concat!(
+        "from careerbrew import server\n",
+        "today = server.today()\n",
+        "views = {'week': server.week(7), 'plan': today['plan'], 'next': today['next']}\n",
+        "views |= {n: server.focus_block(n) for n in ['now', 'today', 'week', 'month', 'tomorrow']}\n",
+        "views['dashboard'] = server.focus()\n",
+        "print(server._encode(views).decode())",
+    );
+    let expected = python(&home, "odd-due", code);
+    // The effect: a true value is printed, and only a date counts a day.
+    let text = expected["week"].to_string();
+    for due in [
+        "20261208",
+        "2026-12-08",
+        "2026-W50-2",
+        "2026W502",
+        "2026-W50",
+        "2026-12-08 10:00:00+00:00",
+        "1.5",
+        "True",
+        "['soon', 2]",
+        "{'b': 2, 'a': 'x'}",
+        "nan",
+    ] {
+        assert!(text.contains(&format!("due {due};")), "{due}: {text}");
+    }
+    for absent in ["due 0;", "due False", "due [];"] {
+        assert!(!text.contains(absent), "{absent}: {text}");
+    }
+    let native = port_home::Home::new(&[("settings.yaml", SETTINGS), ("work/tasks.yaml", TASKS)]);
+    let (status, week) = native.get(NOW, "/api/week").expect("native Week");
+    assert_eq!(status, 200);
+    assert_eq!(week, expected["week"]);
+    let (status, today) = native.get(NOW, "/api/today").expect("native Today");
+    assert_eq!(status, 200);
+    assert_eq!(today["plan"], expected["plan"]);
+    assert_eq!(today["next"], expected["next"]);
+    for block in ["now", "today", "week", "month", "tomorrow"] {
+        let (status, got) = native
+            .get(NOW, &format!("/api/focus/{block}"))
+            .expect("native Dashboard block");
+        assert_eq!(status, 200, "{block}");
+        assert_eq!(got, expected[block], "{block}");
+    }
+    let (status, dashboard) = native.get(NOW, "/api/focus").expect("native Dashboard");
+    assert_eq!(status, 200);
+    assert_eq!(dashboard, expected["dashboard"]);
     assert_eq!(native.read("work/tasks.yaml"), TASKS);
 }
 

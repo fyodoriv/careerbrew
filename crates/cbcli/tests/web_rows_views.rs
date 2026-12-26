@@ -1,0 +1,483 @@
+//! The other rows of `tests/unit/test_server.py`, proven on a running native
+//! server with no Python (#2088). Synthetic data only.
+
+mod common;
+
+#[path = "common/web.rs"]
+mod web;
+
+use common::{native_checkout, repo, with_env, Home};
+use serde_json::{json, Value};
+use web::{ask, command, home, serve_with, token, Reply, Server, TOKEN};
+
+/// A local time with no offset, as the Python tests pin it. A Monday.
+const AT: &str = "2026-10-19T09:00";
+const ZONE: &str = "Etc/GMT+4";
+
+fn put(home: &Home, name: &str, text: &str) {
+    let path = home.data.join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A home whose server reads this checkout's knowledge and exercises.
+fn prepared() -> Home {
+    let mut home = home("");
+    native_checkout(&mut home);
+    with_env(&mut home, "TZ", ZONE);
+    put(&home, "settings.yaml", &format!("timezone: {ZONE}\n"));
+    home
+}
+
+fn start(home: &Home, now: &str) -> Server {
+    serve_with(home, now, &[])
+}
+
+fn get(server: &Server, path: &str) -> Reply {
+    ask(server, "GET", path, &[token(TOKEN)], "")
+}
+
+fn post(server: &Server, path: &str, body: &Value) -> Reply {
+    ask(server, "POST", path, &[token(TOKEN)], &body.to_string())
+}
+
+/// The JSON of a 200 answer.
+fn read(server: &Server, path: &str) -> Value {
+    let reply = get(server, path);
+    assert_eq!(reply.status, 200, "{path}: {}", reply.body);
+    reply.json()
+}
+
+fn cli(home: &Home, now: &str, args: &[&str]) -> String {
+    let out = command(home, now, args).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{args:?}: {said}{error}");
+    said
+}
+
+/// `work feed add` with one JSON line per event.
+fn feed(home: &Home, lines: &str) {
+    let file = home.home.join("events.jsonl");
+    std::fs::write(&file, lines).unwrap();
+    cli(home, AT, &["work", "feed", "add", file.to_str().unwrap()]);
+}
+
+/// The made-up asks of the Python tests.
+fn fixture_asks(home: &Home) {
+    let path = repo().join("tests/fixtures/feed/web-asks.jsonl");
+    feed(home, &std::fs::read_to_string(path).unwrap());
+}
+
+/// `count` direct messages to me, ten minutes apart, the first at 09:00.
+fn many_asks(count: u32) -> String {
+    (0..count)
+        .map(|i| {
+            let minutes = 9 * 60 + 10 * i;
+            let (day, minute) = (1 + minutes / 1440, minutes % 1440);
+            let at = format!(
+                "2026-10-{day:02}T{:02}:{:02}:00-04:00",
+                minute / 60,
+                minute % 60
+            );
+            json!({"id": format!("acme:{i}"), "source": "acme", "kind": "dm", "at": at,
+                "title": format!("Ask {i}"), "to_me": true})
+            .to_string()
+                + "\n"
+        })
+        .collect()
+}
+
+fn ids(answer: &Value) -> Vec<String> {
+    let asks = answer["asks"].as_array().unwrap();
+    asks.iter()
+        .map(|ask| ask["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn every_view_answers_and_the_interviews_count_five_companies() {
+    let home = prepared();
+    let calendar = repo().join("tests/fixtures/calendar/work.ics");
+    put(
+        &home,
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n  - {{kind: ics, path: '{}'}}\n",
+            calendar.display()
+        ),
+    );
+    let server = start(&home, AT);
+    let added = post(
+        &server,
+        "/api/tasks",
+        &json!({"title": "write design doc", "hours": 1, "competencies": ["design"]}),
+    );
+    assert_eq!(added.status, 200, "{}", added.body);
+    for path in [
+        "/api/overview",
+        "/api/today",
+        "/api/jobs",
+        "/api/interviews/Stripe",
+        "/api/work",
+        "/api/focus",
+        "/api/review",
+        "/api/setup",
+    ] {
+        read(&server, path);
+    }
+    let week = read(&server, "/api/week?days=3");
+    let days = week["days"].as_array().unwrap();
+    assert_eq!(days.len(), 3);
+    let meetings = days[0]["meetings"].as_array().unwrap();
+    assert!(
+        !meetings.is_empty(),
+        "plan ahead uses calendar facts: {week}"
+    );
+    let interviews = read(&server, "/api/interviews");
+    assert_eq!(interviews["patterns"]["companies"], 5, "{interviews}");
+    // A blank company is a bad request, not a server error.
+    assert_eq!(get(&server, "/api/interviews/%20").status, 400);
+}
+
+#[test]
+fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
+    let home = prepared();
+    let from = repo().join("tests/fixtures/notion-bundle");
+    let to = home.data.join("imports/notion");
+    std::fs::create_dir_all(&to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+    }
+    cli(&home, AT, &["import", "notion"]);
+    let server = start(&home, AT);
+    let cards = read(&server, "/api/cards");
+    assert_eq!(cards["stats"]["total"], 4, "{cards}");
+    let id = cards["queue"][0]["id"].as_str().expect("a queued card");
+    let review = format!("/api/cards/{id}/review");
+    let good = post(&server, &review, &json!({"rating": "good", "seconds": 7}));
+    assert_eq!(good.status, 200, "{}", good.body);
+    let meh = post(&server, &review, &json!({"rating": "meh"}));
+    assert_eq!(meh.status, 400, "{}", meh.body);
+    let nope = post(
+        &server,
+        "/api/cards/nope/review",
+        &json!({"rating": "good"}),
+    );
+    assert_eq!(nope.status, 404, "{}", nope.body);
+    let library = read(&server, "/api/library");
+    let pages = library["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 11, "{library}");
+    let first = pages[0]["id"].as_str().unwrap();
+    let page = read(&server, &format!("/api/library/{first}"));
+    let markdown = page["markdown"].as_str().unwrap();
+    assert!(
+        !markdown.is_empty() && !markdown.starts_with("CBV1"),
+        "{page}"
+    );
+    assert_eq!(get(&server, "/api/library/missing").status, 404);
+    let jobs = read(&server, "/api/jobs");
+    assert_eq!(jobs["board"].as_array().unwrap().len(), 4, "{jobs}");
+}
+
+#[test]
+fn a_problem_report_on_a_public_explanation_is_echoed() {
+    let mut home = prepared();
+    let deck = home.home.join("public-cards");
+    with_env(&mut home, "CAREERBREW_PUBLIC_CARDS", deck.to_str().unwrap());
+    let body = ["word"; 40].join(" ");
+    let explanation = [
+        "## In plain words",
+        "## How it works",
+        "## Example",
+        "## Common mistakes",
+        "## In the interview",
+    ]
+    .map(|section| format!("{section}\n{body}"))
+    .join("\n\n");
+    let question = "What is a heap?";
+    let text = format!("{}\0", json!("what is a heap"));
+    let card = json!({"source_id": &careerbrew_day::sha256_hex(&text)[..12],
+        "question": question, "topic": "computer science", "tags": ["heap"],
+        "answer": "A tree where each parent is ordered before its children.",
+        "explanation": explanation});
+    let input = home.home.join("cards.json");
+    std::fs::write(&input, json!({"cards": [card]}).to_string()).unwrap();
+    cli(&home, AT, &["cards", "publish", input.to_str().unwrap()]);
+    let server = start(&home, AT);
+    let library = read(&server, "/api/library");
+    let id = library["pages"][0]["id"].as_str().expect("the public card");
+    let flag = post(
+        &server,
+        &format!("/api/explanations/{id}/flag"),
+        &json!({"note": "unclear"}),
+    );
+    assert_eq!(flag.status, 200, "{}", flag.body);
+    assert_eq!(flag.json()["flag"]["note"], "unclear");
+    let unknown = post(
+        &server,
+        "/api/explanations/kb-nope/flag",
+        &json!({"note": "x"}),
+    );
+    assert_eq!(unknown.status, 404, "{}", unknown.body);
+}
+
+#[test]
+fn the_coaching_views_and_writes_answer_with_no_python() {
+    let home = prepared();
+    let server = start(&home, AT);
+    let teach = read(&server, "/api/teach");
+    let kind = teach["step"]["kind"].as_str().unwrap().to_owned();
+    assert!(
+        ["goal", "lesson", "exercise", "card", "done"].contains(&kind.as_str()),
+        "{teach}"
+    );
+    let version = &teach["rules_version"];
+    assert!(!version.is_null() && *version != json!(0), "{teach}");
+    let goal = json!({"upcoming": {"kind": "learn", "title": "Hashing",
+        "topics": ["arrays and hashing"], "minutes_per_day": 45}});
+    let saved = post(&server, "/api/goals", &goal);
+    assert_eq!(saved.status, 200, "{}", saved.body);
+    let task = saved.json()["plan"]["schedule"][0]["task"].clone();
+    assert!(
+        task.as_str().is_some_and(|t| t.starts_with("goal:")),
+        "a goal change plans the day again: {}",
+        saved.body
+    );
+    let done = if kind == "lesson" {
+        json!({"step": teach["step"], "result": {"confirmed": true}})
+    } else {
+        json!({"step": {"kind": "mistake", "mistake": {"at": "x", "tip": "t"}}, "result": {}})
+    };
+    let complete = post(&server, "/api/teach/complete", &done);
+    assert_eq!(complete.status, 200, "{}", complete.body);
+    assert!(complete.json().get("next").is_some(), "{}", complete.body);
+    let feedback = post(
+        &server,
+        "/api/teach/feedback",
+        &json!({"text": "too slow", "rating": 3}),
+    );
+    assert_eq!(feedback.status, 200, "{}", feedback.body);
+    read(&server, "/api/teach/improvements");
+    read(&server, "/api/mistakes");
+    let exercises = read(&server, "/api/exercises");
+    assert_eq!(exercises["exercises"][0]["id"], "contains-duplicate");
+    let choose = post(
+        &server,
+        "/api/jobs/choose",
+        &json!({"posting_id": "gh:Nope:1", "tier": "dream"}),
+    );
+    assert_eq!(choose.status, 404, "{}", choose.body);
+
+    let draft = json!({"id": "contains-duplicate", "code": "x = 1\n"});
+    let kept = post(&server, "/api/teach/draft", &draft);
+    assert_eq!(kept.status, 200, "{}", kept.body);
+    let drafts = std::fs::read_to_string(home.data.join("teach/drafts.json")).unwrap();
+    let drafts: Value = serde_json::from_str(&drafts).unwrap();
+    assert_eq!(drafts, json!({"contains-duplicate": "x = 1\n"}));
+    let empty = post(&server, "/api/teach/draft", &json!({"id": "", "code": ""}));
+    assert_eq!(empty.status, 400, "{}", empty.body);
+}
+
+#[test]
+fn the_change_version_moves_with_each_kind_of_data_write() {
+    let home = prepared();
+    let server = start(&home, AT);
+    let version = || read(&server, "/api/changes")["version"].clone();
+    let first = version();
+    assert_eq!(version(), first, "no write, no change");
+    let mut last = first;
+    for (name, text) in [
+        ("work/evidence.jsonl", "{\"note\": \"shipped\"}\n"),
+        ("day/inbox.json", "[]"),
+        ("day/log-2026-10-19.md", "# synthetic\n"),
+    ] {
+        put(&home, name, text);
+        let next = version();
+        assert_ne!(next, last, "{name}");
+        last = next;
+    }
+    let wrong = ask(&server, "GET", "/api/changes", &[token("wrong")], "");
+    assert_eq!(wrong.status, 401, "{}", wrong.body);
+}
+
+#[test]
+fn open_asks_are_listed_newest_first_with_their_wait_and_never_their_text() {
+    let home = prepared();
+    let server = start(&home, AT);
+    let empty = read(&server, "/api/feed/asks");
+    assert_eq!(
+        empty,
+        json!({"asks": [], "total": 0, "limit": 1000, "events": 0,
+            "overdue_hours": 8, "closed_today": 0})
+    );
+    fixture_asks(&home);
+    let data = read(&server, "/api/feed/asks");
+    let dana = "slack:D0DANA:1792410900.000400";
+    let budget = "outlook:AAMk-budget";
+    assert_eq!(ids(&data), [dana, budget]);
+    let row = &data["asks"][1];
+    assert_eq!(row["url"], "https://outlook.example.com/mail/AAMk-budget");
+    assert_eq!(row["source"], "outlook");
+    // Thursday 16:30 to Monday 09:00 is 9 h 30 min of work time.
+    assert_eq!(
+        (
+            &row["waiting_minutes"],
+            &row["work_minutes"],
+            &row["overdue"]
+        ),
+        (&json!(5310), &json!(570), &json!(true))
+    );
+    // 08:15 is before the workday starts.
+    let row = &data["asks"][0];
+    assert_eq!(
+        (
+            &row["waiting_minutes"],
+            &row["work_minutes"],
+            &row["overdue"]
+        ),
+        (&json!(45), &json!(0), &json!(false))
+    );
+    assert_eq!((&data["total"], &data["events"]), (&json!(2), &json!(6)));
+    let text = data.to_string();
+    assert!(data["asks"][1].get("text").is_none(), "{text}");
+    assert!(!text.contains("Synthetic"), "{text}");
+
+    let shown = cli(&home, AT, &["work", "feed", "show"]);
+    assert!(
+        shown.contains("open asks=2 (1 waiting over 8 work hours)"),
+        "{shown}"
+    );
+    cli(
+        &home,
+        AT,
+        &["config", "set", "feed_ask_overdue_hours", "24"],
+    );
+    let shown = cli(&home, AT, &["work", "feed", "show"]);
+    assert!(
+        shown.contains("open asks=2") && !shown.contains("waiting over"),
+        "{shown}"
+    );
+    assert_eq!(read(&server, "/api/feed/asks")["overdue_hours"], 24);
+}
+
+#[test]
+fn a_long_ask_list_pages_from_the_newest_and_clamps_a_bad_limit() {
+    let home = prepared();
+    feed(&home, &many_asks(60));
+    let server = start(&home, AT);
+    let data = read(&server, "/api/feed/asks");
+    let listed = ids(&data);
+    assert_eq!((&data["total"], listed.len()), (&json!(60), 50));
+    assert_eq!(listed[..3], ["acme:59", "acme:58", "acme:57"]);
+    assert!((50..60).all(|i| listed.contains(&format!("acme:{i}"))));
+    assert_eq!(data["limit"], 1000);
+    let every = read(&server, "/api/feed/asks?limit=60");
+    let all: Vec<String> = (0..60).rev().map(|i| format!("acme:{i}")).collect();
+    assert_eq!((ids(&every), &every["total"]), (all, &json!(60)));
+    assert_eq!(ids(&read(&server, "/api/feed/asks?limit=0")).len(), 1);
+    assert_eq!(ids(&read(&server, "/api/feed/asks?limit=nope")).len(), 50);
+}
+
+#[test]
+fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
+    let home = prepared();
+    feed(&home, &many_asks(1003));
+    let server = start(&home, AT);
+    let data = read(&server, "/api/feed/asks?limit=5000");
+    let listed = ids(&data);
+    assert_eq!(
+        (listed.len(), &data["total"], &data["limit"]),
+        (1000, &json!(1003), &json!(1000))
+    );
+    let oldest = ["acme:0", "acme:1", "acme:2"];
+    assert!(oldest.iter().all(|id| !listed.iter().any(|x| x == id)));
+    // The page names this command for the owner's terminal.
+    let shown = common::terminal_current(
+        &home,
+        &["work", "feed", "show", "--show", "--open", "--top", "1003"],
+    );
+    let out = format!("{shown:?}");
+    for id in oldest {
+        assert!(out.contains(&format!("({id})")), "{id}: {out}");
+    }
+}
+
+#[test]
+fn marking_an_ask_personal_from_today_runs_the_cli_action() {
+    let home = prepared();
+    fixture_asks(&home);
+    let server = start(&home, AT);
+    let dana = "slack:D0DANA:1792410900.000400";
+    let mark = |id: &str, value: &str| {
+        let body = json!({"values": {"id": id, "value": value}});
+        let reply = post(&server, "/api/actions/work.feed.mark", &body);
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        reply.json()
+    };
+    let out = mark(dana, "personal");
+    assert_eq!(out["exit"], 0, "{out}");
+    assert_eq!(
+        out["argv"],
+        json!(["careerbrew", "work", "feed", "mark", "--", dana, "personal"])
+    );
+    let left = read(&server, "/api/feed/asks");
+    assert_eq!(ids(&left), ["outlook:AAMk-budget"]);
+    let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    let row = saved
+        .lines()
+        .find(|line| line.contains(dana))
+        .expect("the ask is kept");
+    let row: Value = serde_json::from_str(row).unwrap();
+    assert_eq!(row["personal_by"], "owner", "{row}");
+    assert_eq!(mark(dana, "work")["exit"], 0);
+    assert_eq!(ids(&read(&server, "/api/feed/asks")).len(), 2, "undo");
+    let out = mark("slack:nope", "personal");
+    assert_eq!(out["exit"], 2, "{out}");
+    let said = out["output"].as_str().unwrap();
+    assert!(said.contains("no feed event slack:nope"), "{out}");
+}
+
+#[test]
+fn an_ask_is_overdue_after_eight_work_hours_and_follows_the_settings() {
+    for (asked, checked, work_minutes, overdue) in [
+        ("2026-10-18T16:30:00-04:00", "2026-10-19T09:00", 0, false),
+        ("2026-10-16T17:00:00-04:00", "2026-10-17T01:00", 30, false),
+        ("2026-10-16T17:00:00-04:00", "2026-10-19T17:15", 525, true),
+        ("2026-10-19T08:00:00-04:00", "2026-10-19T17:00", 480, false),
+        ("2026-10-19T12:00:00Z", "2026-10-19T09:30", 30, false),
+        ("2026-10-30T17:00:00-04:00", "2026-11-02T10:00", 90, false),
+    ] {
+        let home = prepared();
+        let event = json!({"id": "acme:1", "source": "acme", "kind": "dm", "at": asked,
+            "title": "Ask", "to_me": true});
+        feed(&home, &event.to_string());
+        let server = start(&home, checked);
+        let data = read(&server, "/api/feed/asks");
+        let row = &data["asks"][0];
+        assert_eq!(
+            (&row["work_minutes"], &row["overdue"]),
+            (&json!(work_minutes), &json!(overdue)),
+            "{asked} seen {checked}"
+        );
+        let shown = cli(&home, checked, &["work", "feed", "show"]);
+        assert_eq!(shown.contains("waiting over"), overdue, "{shown}");
+    }
+
+    let home = prepared();
+    let event = json!({"id": "acme:1", "source": "acme", "kind": "dm",
+        "at": "2026-10-18T08:00:00-04:00", "title": "Ask", "to_me": true});
+    feed(&home, &event.to_string());
+    let server = start(&home, AT);
+    let row = read(&server, "/api/feed/asks")["asks"][0].clone();
+    assert_eq!(row["work_minutes"], 0, "Sunday is not a workday");
+    cli(&home, AT, &["config", "set", "work_days", "0,1,2,3,4,6"]);
+    cli(&home, AT, &["config", "set", "work_end", "18:00"]);
+    let row = read(&server, "/api/feed/asks")["asks"][0].clone();
+    assert_eq!(
+        (&row["work_minutes"], &row["overdue"]),
+        (&json!(540), &json!(true)),
+        "with Sunday as a workday, 09:00 to 18:00 counts"
+    );
+}

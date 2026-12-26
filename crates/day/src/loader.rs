@@ -819,20 +819,27 @@ pub fn planner_with_sources(
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
     // Staged rows come from the same file, so the check covers both.
-    let impacts = if files.tasks {
-        plan::impact_texts(root, store)?
+    let saved = if files.tasks {
+        plan::saved_texts(root, store)?
     } else {
         Default::default()
     };
-    let mut tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
-        plan::tasks_from_rows_keeping(rows, day_plan.keeps_due)?
-    } else if files.tasks {
-        plan::load(root, day_plan.keeps_due)?
+    let keeps_due: fn(&str) -> bool = if day_plan.python_due {
+        |_| true
     } else {
-        Vec::new()
+        |_| false
     };
+    let mut rows = match day_plan.task_rows.as_deref() {
+        Some(rows) => rows.to_vec(),
+        None if files.tasks => careerbrew_projects::priorities::load(root).ok()?,
+        None => Vec::new(),
+    };
+    if day_plan.python_due {
+        saved.read_dues(&mut rows);
+    }
+    let mut tasks = plan::tasks_from_rows_keeping(&rows, keeps_due)?;
     for task in &mut tasks {
-        if let Some(text) = impacts.get(&task.id) {
+        if let Some(text) = saved.impacts.get(&task.id) {
             task.impact.clone_from(text);
         }
     }
@@ -954,8 +961,10 @@ pub struct DayPlan {
     /// A calendar read before a decision changes the saved records.
     pub calendar_snapshot: Option<meetings::Calendar>,
     pub outlook_refresh_started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-    /// The saved `due` texts, other than `YYYY-MM-DD`, to plan with.
-    pub keeps_due: fn(&str) -> bool,
+    /// Read each saved `due` as Python does: any true value is printed, and
+    /// every `date.fromisoformat` form counts. False refuses all but
+    /// `YYYY-MM-DD` text.
+    pub python_due: bool,
 }
 
 impl DayPlan {
@@ -975,7 +984,7 @@ impl DayPlan {
             interview_loops: None,
             calendar_snapshot: None,
             outlook_refresh_started: None,
-            keeps_due: |_| false,
+            python_due: false,
         }
     }
 }

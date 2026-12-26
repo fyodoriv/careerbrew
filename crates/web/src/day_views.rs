@@ -11,7 +11,6 @@ use crate::json::{self, J};
 use crate::reads::Answer;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{Datelike, NaiveDate, Weekday};
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -310,52 +309,7 @@ pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer
 
 const BAD_DAY: &str = "use a date like 2026-10-20";
 
-/// The calendar and week forms accepted by Python's `date.fromisoformat`.
-pub(crate) fn iso_day(day: &str) -> Option<NaiveDate> {
-    if !day
-        .bytes()
-        .all(|c| c.is_ascii_digit() || matches!(c, b'W' | b'-'))
-    {
-        return None;
-    }
-    let date = match day.as_bytes() {
-        [_, _, _, _, b'-', _, _, b'-', _, _]
-            if day
-                .bytes()
-                .enumerate()
-                .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) =>
-        {
-            NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?
-        }
-        [_, _, _, _, b'-', b'W', _, _] | [_, _, _, _, b'-', b'W', _, _, b'-', _] => {
-            week_day(&day[..4], &day[6..8], day.get(9..))?
-        }
-        [_, _, _, _, b'W', _, _] | [_, _, _, _, b'W', _, _, _] => week_day(
-            &day[..4],
-            &day[5..7],
-            day.get(7..).filter(|s| !s.is_empty()),
-        )?,
-        bytes if bytes.len() == 8 && bytes.iter().all(u8::is_ascii_digit) => {
-            NaiveDate::parse_from_str(day, "%Y%m%d").ok()?
-        }
-        _ => return None,
-    };
-    (1..=9999).contains(&date.year()).then_some(date)
-}
-
-fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<NaiveDate> {
-    if !year.bytes().chain(week.bytes()).all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let year = year.parse::<i32>().ok()?;
-    if year == 0 {
-        return None;
-    }
-    let week = week.parse::<u32>().ok()?;
-    let day = day.unwrap_or("1").parse::<u32>().ok()?;
-    let weekday = Weekday::try_from(day.checked_sub(1)? as u8).ok()?;
-    NaiveDate::from_isoywd_opt(year, week, weekday)
-}
+pub(crate) use careerbrew_day::planner::iso_date as iso_day;
 
 /// `daylog_view(day)` preserves the decoded label and reads the canonical filename.
 pub fn daylog_day_get(ctx: &Context, day: &str) -> Option<Answer> {

@@ -511,28 +511,83 @@ fn due_shape(text: &str) -> bool {
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
-/// The text Python prints for each saved `impact` the JSON rows cannot hold,
-/// by task id: the order and key types of a mapping, a number that is not
-/// finite and a time. None refuses a value this port cannot print. A home
-/// with no readable task file has none.
-pub fn impact_texts(root: &Path, store: &Store) -> Option<BTreeMap<String, String>> {
+/// The saved task values the JSON rows cannot hold as Python reads them.
+#[derive(Default)]
+pub struct SavedTexts {
+    /// The text Python prints for a saved `impact`, by task id: the order and
+    /// key types of a mapping, a number that is not finite and a time.
+    pub impacts: BTreeMap<String, String>,
+    /// `str(task["due"])` by task id, or None where Python reads no due date.
+    /// A value this port cannot print is not listed.
+    dues: BTreeMap<String, Option<String>>,
+}
+
+impl SavedTexts {
+    /// Gives each row the `due` text Python reads, so that a number, a list or
+    /// a time in the task file plans as it does there.
+    pub fn read_dues(&self, rows: &mut [Value]) {
+        for row in rows.iter_mut().filter_map(Value::as_object_mut) {
+            let Some(id) = row.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            match self.dues.get(id) {
+                Some(Some(text)) => row.insert("due".into(), Value::String(text.clone())),
+                Some(None) => row.remove("due"),
+                None => continue,
+            };
+        }
+    }
+}
+
+/// `str(value)` of a saved `due`, as `if task.get("due")` guards it: Some(None)
+/// for a value Python counts as false, None for one this port cannot print.
+fn due_text_of(value: &Canon) -> Option<Option<String>> {
+    let empty = match value {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(n) => n.to_string() == "0",
+        Canon::Float(f) => *f == 0.0,
+        Canon::Str(text) => text.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        _ => false,
+    };
+    if empty {
+        return Some(None);
+    }
+    Some(Some(match value {
+        Canon::Str(text) | Canon::Date(text) => text.clone(),
+        // `str()` of the `datetime` PyYAML makes.
+        Canon::DateTime(at) => at.replacen('T', " ", 1),
+        other => py_repr(other)?,
+    }))
+}
+
+/// Reads `work/tasks.yaml` once for `SavedTexts`. None refuses an `impact`
+/// this port cannot print. A home with no readable task file has none.
+pub fn saved_texts(root: &Path, store: &Store) -> Option<SavedTexts> {
     let saved = store
         .read_yaml(&root.join("work/tasks.yaml"), Canon::Null, true)
         .ok()?;
-    let mut texts = BTreeMap::new();
+    let mut texts = SavedTexts::default();
     let Canon::Map(fields) = &saved else {
         return Some(texts);
     };
     let Some(Canon::List(rows)) = field(fields, "tasks") else {
         return Some(texts);
     };
+    let impacts = &mut texts.impacts;
     let mut keep = |row: &[(Canon, Canon)], text: String| {
         if let Some(Canon::Str(id)) = field(row, "id") {
-            texts.insert(id.clone(), text);
+            impacts.insert(id.clone(), text);
         }
     };
     for row in rows {
         let Canon::Map(row) = row else { continue };
+        if let (Some(Canon::Str(id)), Some(due)) = (field(row, "id"), field(row, "due")) {
+            if let Some(text) = due_text_of(due) {
+                texts.dues.insert(id.clone(), text);
+            }
+        }
         match field(row, "impact") {
             Some(Canon::Float(value)) if !value.is_finite() => {
                 keep(row, careerbrew_career::py::float_repr(*value));
@@ -715,13 +770,62 @@ const MAX_HOURS: f64 = 200.0;
 /// Days from `day` (days since 1970-01-01) to a `YYYY-MM-DD` due date, or
 /// None when `date.fromisoformat` would fail.
 pub fn due_days(due: &str, day: i64) -> Option<i64> {
-    // chrono reads short months and year 0; Python does not.
-    if !due_shape(due) || due.starts_with("0000") {
+    due_shape(due).then(|| saved_due_days(due, day)).flatten()
+}
+
+/// `due_days` for a saved task, which Python reads with every form that
+/// `date.fromisoformat` accepts, also `YYYYMMDD` and an ISO week.
+pub fn saved_due_days(due: &str, day: i64) -> Option<i64> {
+    let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
+    Some((iso_date(due)? - epoch).num_days() - day)
+}
+
+/// The calendar and week forms accepted by Python's `date.fromisoformat`.
+pub fn iso_date(day: &str) -> Option<chrono::NaiveDate> {
+    use chrono::{Datelike, NaiveDate};
+    if !day
+        .bytes()
+        .all(|c| c.is_ascii_digit() || matches!(c, b'W' | b'-'))
+    {
         return None;
     }
-    let date = chrono::NaiveDate::parse_from_str(due, "%Y-%m-%d").ok()?;
-    let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
-    Some((date - epoch).num_days() - day)
+    let date = match day.as_bytes() {
+        [_, _, _, _, b'-', _, _, b'-', _, _]
+            if day
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) =>
+        {
+            NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?
+        }
+        [_, _, _, _, b'-', b'W', _, _] | [_, _, _, _, b'-', b'W', _, _, b'-', _] => {
+            week_day(&day[..4], &day[6..8], day.get(9..))?
+        }
+        [_, _, _, _, b'W', _, _] | [_, _, _, _, b'W', _, _, _] => week_day(
+            &day[..4],
+            &day[5..7],
+            day.get(7..).filter(|s| !s.is_empty()),
+        )?,
+        bytes if bytes.len() == 8 && bytes.iter().all(u8::is_ascii_digit) => {
+            NaiveDate::parse_from_str(day, "%Y%m%d").ok()?
+        }
+        _ => return None,
+    };
+    (1..=9999).contains(&date.year()).then_some(date)
+}
+
+fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<chrono::NaiveDate> {
+    if !year.bytes().chain(week.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let year = year.parse::<i32>().ok()?;
+    if year == 0 {
+        return None;
+    }
+    let week = week.parse::<u32>().ok()?;
+    let day = day.unwrap_or("1").parse::<u32>().ok()?;
+    let weekday = chrono::Weekday::try_from(day.checked_sub(1)? as u8).ok()?;
+    chrono::NaiveDate::from_isoywd_opt(year, week, weekday)
 }
 
 impl Planner {
@@ -767,7 +871,7 @@ impl Planner {
             }
             let mut urgency = t.urgency;
             if let Some(due) = &t.due {
-                if due_days(due, day).is_some_and(|d| d <= 2) {
+                if saved_due_days(due, day).is_some_and(|d| d <= 2) {
                     urgency += 3.0;
                 }
             }
@@ -826,7 +930,7 @@ impl Planner {
             let size = t.est.max(0.25);
             let s = (t.impact_n + urgency + bonus + project_bonus + grown) / size.sqrt();
             let reference = (t.impact_n + urgency + own + project_bonus) / size.sqrt();
-            let due = t.due.as_ref().and_then(|due| due_days(due, day));
+            let due = t.due.as_ref().and_then(|due| saved_due_days(due, day));
             soon.push((
                 careerbrew_projects::python_round(reference, 2),
                 due.is_some_and(|d| d <= 2),
@@ -1311,7 +1415,7 @@ impl Planner {
                         && task
                             .due
                             .as_deref()
-                            .and_then(|due| due_days(due, day))
+                            .and_then(|due| saved_due_days(due, day))
                             .is_some_and(|days| days <= 0)
                         && fits(ri)
                 });
@@ -1398,7 +1502,7 @@ impl Planner {
         let r = &self.ranked[ri];
         let t = &self.tasks[r.task];
         let g = careerbrew_projects::python_g;
-        let days = t.due.as_deref().and_then(|due| due_days(due, day));
+        let days = t.due.as_deref().and_then(|due| saved_due_days(due, day));
         let soon = days.filter(|&d| d <= 2);
         let urgency = match soon {
             Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
