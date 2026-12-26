@@ -145,7 +145,13 @@ fn exceptions(source: &str) -> Option<BTreeSet<&str>> {
 pub(crate) fn check(tree: &Tree, project: &toml::Table, release: bool) -> Finding {
     let markers = match markers(tree, project, release) {
         Err(note) => return ("error", 0, note.into()),
-        Ok(m) if m.is_empty() => return ("fail", 0, "no author in pyproject.toml".into()),
+        Ok(m) if m.is_empty() => {
+            return (
+                "fail",
+                0,
+                format!("no author in {}", super::project_home(tree)),
+            )
+        }
         Ok(m) => m,
     };
     let allow = content(tree, "config/public-readiness-allow.txt");

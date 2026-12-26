@@ -7,6 +7,11 @@ const MAP: &str = "docs/plans/unit-test-map.csv";
 const PROOFS: &str = "docs/plans/unit-test-proofs.csv";
 
 pub fn command() -> ExitCode {
+    // The map records which Rust test proves each Python test. Its rows stay as history.
+    if careerbrew_xtask::project::python_retired(Path::new(".")) {
+        println!("check-unit-test-map: retired: #304 removed the Python tests it maps");
+        return ExitCode::SUCCESS;
+    }
     match check(Path::new(".")) {
         Ok(count) => {
             println!("check-unit-test-map: {count} files mapped");
