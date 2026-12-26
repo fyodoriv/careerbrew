@@ -29,7 +29,8 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::path::{Path, PathBuf};
 
-const INSTALL_FAILED: &str = "could not finish installing the plugin; check the installed copy and settings before retrying";
+const INSTALL_FAILED: &str =
+    "could not finish installing the plugin; check the installed copy and settings before retrying";
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -682,7 +683,8 @@ impl Prepared {
         source: &str,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
     ) -> Option<()> {
-        self.apply_source(ctx, source, Canon::Null, release_fields).ok()
+        self.apply_source(ctx, source, Canon::Null, release_fields)
+            .ok()
     }
 
     fn stage_copy(
@@ -735,7 +737,9 @@ impl Prepared {
         local: Canon,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
     ) -> Result<(), &'static str> {
-        let lock = self.save_source(ctx, source, local, release_fields).ok_or(INSTALL_FAILED)?;
+        let lock = self
+            .save_source(ctx, source, local, release_fields)
+            .ok_or(INSTALL_FAILED)?;
         if let Some(deployment) = &self.deployment {
             deployment.write_fragment(ctx, &lock)?;
         }
