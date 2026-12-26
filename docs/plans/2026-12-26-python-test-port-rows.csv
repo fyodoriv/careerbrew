@@ -3,14 +3,11 @@ tests/unit/test_daylog.py,partly,691 693 701 702 171 172 178 179 339 705 784 700
 tests/unit/test_hot_reload.py,covered,171 172 178 179 707 785,refuse rows: day.watch; Python reload compile check (Python only),high
 tests/unit/test_issue_259.py,partly,895 899 790,refuse rows: day.check day.update day.run plugin.add; bad plugin-manifest verify/timeout handover,medium
 tests/unit/test_issue_260.py,covered,895 899,refuse rows: day.start day.run plugin.add plugin.refresh; day start --update-only always Python (console.py),medium
-tests/unit/test_issue_263.py,covered,899,refuse rows: day.history day.render day.update day.run; day update on unreadable-day history runs Python,medium
-tests/unit/test_issue_265.py,partly,171 172 178 179 801 844,refuse rows: day.end day.loop day.wrap; proof gap; Python day watcher timed wrap passes,medium
 tests/unit/test_issue_267.py,partly,172 178 750,refuse rows: work.live.status plugin.add; proof gap; work live feed not-eligible handover,medium
 tests/unit/test_issue_268.py,partly,903 700 875 907,refuse rows: day.inbox day.handoff work.promise; proof gap; py web promises view,low
 tests/unit/test_issue_330.py,covered,,refuse rows: day.update plugin.refresh; day start --update-only always Python (console.py): self_update.run,high
 tests/unit/test_issue_331.py,covered,844 801 903,refuse rows: day.send day.run work.project; PM learn/send handover helpers,low
 tests/unit/test_issue_339.py,partly,171 172,refuse rows: day.wrap day.end day.loop; proof gap; Python day loop catch-up; web action run in-process (actions.run),medium
-tests/unit/test_issue_389_outcomes.py,partly,903 844 801,refuse rows: day.send day.pm-sent work.promise; proof gap; web action run in-process,low
 tests/unit/test_issue_406.py,partly,171 172 178 179 707 785 750 858,refuse rows: work.standup work.live.status day.watch; proof gap; py web views,medium
 tests/unit/test_issue_408.py,partly,172 178 707 750,refuse rows: work.live.status day.watch; proof gap; Python watcher running loop,medium
 tests/unit/test_issue_423.py,covered,,refuse rows: data.decrypt data.encrypt work.project.memory; work project memory path spellings still Python,medium
