@@ -10,7 +10,11 @@ use crate::json_yaml::{float, int, is_float, is_int, resolve, timestamp};
 use libyaml_safer::{
     EventData, MappingStyle, Parser, ScalarStyle, Scanner, SequenceStyle, TokenData,
 };
+use std::cell::Cell;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
+use std::sync::Once;
 
 /// Why a text gives no value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,8 +32,9 @@ const MAX_DEPTH: usize = 100;
 /// elsewhere. The parser reads this character only as content, so where it
 /// lands says where the tab was.
 const TAB: char = '\u{e000}';
-/// Aliases copy their value, so a small text can grow without bound.
-const MAX_NODES: usize = 200_000;
+/// Aliases copy their value, so a small text can grow without bound. One
+/// value may hold this many nodes and bytes of text together.
+const MAX_SIZE: usize = 8_000_000;
 
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
@@ -55,13 +60,13 @@ pub fn read(text: &str) -> Result<Canon, NoValue> {
         marked.push('\n');
     }
     // A panic of the port must not end the program.
-    let builder = std::panic::catch_unwind(|| {
+    let builder = quietly(|| {
         if explicit_flow_key(&marked) {
             return Err(FLOW_MARKER);
         }
         parse(&marked, tabbed, edge_tab)
     })
-    .map_err(|_| NoValue::Refused("a form the parser cannot read"))??;
+    .ok_or(NoValue::Refused("a form the parser cannot read"))??;
     if let Some(failed) = builder.failed {
         return Err(failed);
     }
@@ -93,13 +98,15 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
             }
             // The pure loader reads some text that this parser rejects: inside
             // brackets and after an unknown directive. The tab rule is not the
-            // parser's.
+            // parser's. The parser limits a key to 1024 bytes and PyYAML to
+            // 1024 characters.
             Err(_)
                 if tabbed
                     || text.contains(['[', '{'])
                     // A surrogate escape has no character in Rust.
                     || text.contains("\\u")
                     || text.contains("\\U")
+                    || !text.is_ascii()
                     || text.lines().any(|line| line.starts_with('%')) =>
             {
                 return Err(NoValue::Refused("a form the parser cannot read"));
@@ -108,6 +115,28 @@ fn parse(text: &str, tabbed: bool, edge_tab: bool) -> Result<Builder, NoValue> {
         }
     }
     Ok(builder)
+}
+
+/// Runs `work` and gives `None` for a panic, with nothing printed. The panic
+/// hook belongs to the process: this installs one hook once, over the earlier
+/// one. It is quiet only on a thread that is inside this call.
+/// Public for `tests/quiet_panic.rs` only.
+#[doc(hidden)]
+pub fn quietly<T>(work: impl FnOnce() -> T) -> Option<T> {
+    thread_local!(static QUIET: Cell<bool> = const { Cell::new(false) });
+    static HOOK: Once = Once::new();
+    HOOK.call_once(|| {
+        let before = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if !QUIET.get() {
+                before(info);
+            }
+        }));
+    });
+    QUIET.set(true);
+    let done = std::panic::catch_unwind(AssertUnwindSafe(work));
+    QUIET.set(false);
+    done.ok()
 }
 
 /// The pure loader raises on `|#`, and the C loader reads it.
@@ -199,8 +228,8 @@ enum Frame {
         anchor: Option<String>,
         flow: bool,
         key: Option<Node>,
-        merged: Vec<(Canon, Canon)>,
-        own: Vec<(Canon, Canon)>,
+        merged: Pairs,
+        own: Pairs,
         size: usize,
     },
 }
@@ -218,27 +247,54 @@ struct Builder {
     edge_tab: bool,
 }
 
-/// Python's `==` for two dictionary keys: `1`, `1.0` and `true` are one key.
-fn same_key(a: &Canon, b: &Canon) -> bool {
-    let number = |value: &Canon| match value {
-        Canon::Bool(v) => Some(f64::from(u8::from(*v))),
-        Canon::Int(v) => v.to_string().parse::<f64>().ok(),
-        Canon::Float(v) => Some(*v),
-        _ => None,
-    };
-    match (a, b) {
-        (Canon::Int(a), Canon::Int(b)) => a == b,
-        _ => match (number(a), number(b)) {
-            (Some(a), Some(b)) => a == b,
-            _ => a == b,
-        },
+/// The entries of a mapping, in the order their keys first appear. `at` finds
+/// a key in one step.
+#[derive(Default)]
+struct Pairs {
+    list: Vec<(Canon, Canon)>,
+    at: HashMap<String, usize>,
+}
+
+impl Pairs {
+    fn put(&mut self, key: Canon, value: Canon) {
+        match self.at.entry(identity(&key)) {
+            Entry::Occupied(at) => self.list[*at.get()].1 = value,
+            Entry::Vacant(at) => {
+                at.insert(self.list.len());
+                self.list.push((key, value));
+            }
+        }
     }
 }
 
-fn put(pairs: &mut Vec<(Canon, Canon)>, key: Canon, value: Canon) {
-    match pairs.iter_mut().find(|(k, _)| same_key(k, &key)) {
-        Some(pair) => pair.1 = value,
-        None => pairs.push((key, value)),
+/// Two keys have one text when Python holds them as one key: `1`, `1.0` and
+/// `true` are one. [`unsure_key`] keeps out the keys this cannot decide.
+fn identity(key: &Canon) -> String {
+    let number = |value: f64| format!("n{}", if value == 0.0 { 0.0 } else { value });
+    match key {
+        Canon::Bool(v) => number(f64::from(u8::from(*v))),
+        Canon::Int(v) => format!("n{v}"),
+        Canon::Float(v) => number(*v),
+        Canon::Str(v) => format!("s{v}"),
+        other => format!("{other:?}"),
+    }
+}
+
+/// A key that Python may compare another way than [`identity`].
+fn unsure_key(key: &Canon) -> Option<NoValue> {
+    // From here on a float does not hold each whole number.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    let large = |value: f64| value.is_nan() || value.abs() >= EXACT;
+    match key {
+        Canon::Int(v) if v.to_string().parse().map_or(true, large) => {
+            Some(NoValue::Refused("a very large number as a key"))
+        }
+        Canon::Float(v) if large(*v) => Some(NoValue::Refused(
+            "a very large number or not a number as a key",
+        )),
+        // Python holds one moment in two time zones as one key.
+        Canon::DateTime(_) => Some(NoValue::Refused("a time as a key")),
+        _ => None,
     }
 }
 
@@ -249,7 +305,7 @@ impl Builder {
 
     fn node(&mut self, anchor: Option<String>, node: Node) {
         self.nodes = self.nodes.saturating_add(node.size);
-        if self.nodes > MAX_NODES * 4 || node.size > MAX_NODES {
+        if self.nodes > MAX_SIZE * 4 || node.size > MAX_SIZE {
             return self.fail(NoValue::Refused("aliases make the value too large"));
         }
         if let Some(anchor) = anchor {
@@ -277,16 +333,14 @@ impl Builder {
                 *size += node.size;
                 match key.take() {
                     None if collection => failed = Some(NoValue::Error),
-                    None => *key = Some(node),
+                    None => {
+                        failed = unsure_key(&node.value);
+                        *key = Some(node);
+                    }
                     Some(k) if k.merge => {
                         failed = merge(merged, node.value).err();
                     }
-                    Some(k) => match k.value {
-                        Canon::Float(v) if v.is_nan() => {
-                            failed = Some(NoValue::Refused("a key that is not a number"));
-                        }
-                        k => put(own, k, node.value),
-                    },
+                    Some(k) => own.put(k.value, node.value),
                 }
             }
         }
@@ -339,6 +393,10 @@ impl Builder {
         {
             return self.fail(FLOW_MARKER);
         }
+        // The two libraries differ on `!` before quoted or block text.
+        if tag.as_deref() == Some("!") && style != ScalarStyle::Plain {
+            return self.fail(NoValue::Refused("a `!` tag on text that is not plain"));
+        }
         let text = if text.contains(TAB) {
             let kept = match style {
                 ScalarStyle::Plain => false,
@@ -353,20 +411,14 @@ impl Builder {
         } else {
             text
         };
+        let size = 1 + text.len();
         let read = match tag.as_deref() {
             None | Some("!") if plain_implicit => plain(&text),
             None | Some("!") => Ok((Canon::Str(text), false)),
             Some(name) => tagged(name, text).map(|value| (value, false)),
         };
         match read {
-            Ok((value, merge)) => self.node(
-                anchor,
-                Node {
-                    value,
-                    size: 1,
-                    merge,
-                },
-            ),
+            Ok((value, merge)) => self.node(anchor, Node { value, size, merge }),
             Err(failed) => self.fail(failed),
         }
     }
@@ -414,8 +466,8 @@ impl Builder {
                     anchor,
                     flow: style == MappingStyle::Flow,
                     key: None,
-                    merged: Vec::new(),
-                    own: Vec::new(),
+                    merged: Pairs::default(),
+                    own: Pairs::default(),
                     size: 1,
                 },
                 tag,
@@ -450,13 +502,13 @@ impl Builder {
                 }) = self.stack.pop()
                 {
                     // Merged pairs come first; the map's own keys override.
-                    for (key, value) in own {
-                        put(&mut pairs, key, value);
+                    for (key, value) in own.list {
+                        pairs.put(key, value);
                     }
                     self.node(
                         anchor,
                         Node {
-                            value: Canon::Map(pairs),
+                            value: Canon::Map(pairs.list),
                             size,
                             merge: false,
                         },
@@ -521,7 +573,7 @@ fn tagged(name: &str, text: String) -> Result<Canon, NoValue> {
 
 /// PyYAML's `flatten_mapping` for one `<<` key. A later merge key wins over an
 /// earlier one, and in a list the first map wins.
-fn merge(into: &mut Vec<(Canon, Canon)>, source: Canon) -> Result<(), NoValue> {
+fn merge(into: &mut Pairs, source: Canon) -> Result<(), NoValue> {
     let sources = match source {
         map @ Canon::Map(_) => vec![map],
         Canon::List(items) => items,
@@ -532,8 +584,61 @@ fn merge(into: &mut Vec<(Canon, Canon)>, source: Canon) -> Result<(), NoValue> {
             return Err(NoValue::Error);
         };
         for (key, value) in pairs {
-            put(into, key, value);
+            into.put(key, value);
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refused(text: &str) -> bool {
+        matches!(read(text), Err(NoValue::Refused(_)))
+    }
+
+    #[test]
+    fn a_bang_tag_reads_plain_text_only() {
+        assert!(refused("! \"5\\n\"\n"));
+        assert!(refused("a: ! |\n  5\n"));
+        let five = Canon::Map(vec![(Canon::Str("a".into()), Canon::Int(5.into()))]);
+        assert_eq!(read("a: ! 5\n"), Ok(five));
+    }
+
+    #[test]
+    fn keys_that_python_may_compare_another_way_are_refused() {
+        assert!(refused(
+            "2026-01-01 00:00:00Z: a\n2026-01-01 01:00:00+01:00: b\n"
+        ));
+        assert!(refused("9007199254740993: a\n9007199254740992.0: b\n"));
+    }
+
+    #[test]
+    fn one_key_in_several_spellings_keeps_the_first_key_and_the_last_value() {
+        let text = "a: 1\n1: x\na: 2\n1.0: y\ntrue: z\n";
+        let want = Canon::Map(vec![
+            (Canon::Str("a".into()), Canon::Int(2.into())),
+            (Canon::Int(1.into()), Canon::Str("z".into())),
+        ]);
+        assert_eq!(read(text), Ok(want));
+    }
+
+    #[test]
+    fn a_large_map_is_read() {
+        let text: String = (0..100_000).map(|at| format!("k{at}: 1\n")).collect();
+        assert!(matches!(read(&text), Ok(Canon::Map(pairs)) if pairs.len() == 100_000));
+    }
+
+    #[test]
+    fn aliases_of_a_long_text_are_refused() {
+        let long = "x".repeat(1_000_000);
+        let aliases = "- *a\n".repeat(100);
+        assert!(refused(&format!("- &a {long}\n{aliases}")));
+    }
+
+    #[test]
+    fn a_parse_error_on_other_characters_is_refused() {
+        assert!(refused(&format!("{}: 1\n", "\u{e9}".repeat(600))));
+    }
 }

@@ -226,6 +226,7 @@ __pycache__/
 !/crates/vault/tests/
 /crates/vault/tests/*
 !/crates/vault/tests/map_component.rs
+!/crates/vault/tests/quiet_panic.rs
 !/crates/vault/tests/saved_time.rs
 !/crates/vault/tests/saved_time.json
 !/crates/depvec/
