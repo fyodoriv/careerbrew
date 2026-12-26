@@ -398,7 +398,11 @@ fn read_file(source: &Io, path: &Path) -> Option<Result<Canon, &'static str>> {
         .map_or(text.len(), |c| c.0);
     let text = &text[..end];
     if past_limits(text) {
-        return Some(Err(PAST_LIMITS));
+        // Python names any text that holds no object as broken, however deep.
+        let object = text
+            .trim_start_matches([' ', '\t', '\n', '\r'])
+            .starts_with('{');
+        return Some(Err(if object { PAST_LIMITS } else { BROKEN }));
     }
     let Ok(value) = json_read(text) else {
         // A surrogate escape with no partner is one way to get here.
