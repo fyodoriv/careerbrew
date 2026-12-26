@@ -15,10 +15,17 @@ expect_tests "$out" a_view_is_reused_until_one_of_its_inputs_changes a_write_dur
   a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded route_names_never_hold_a_path_parameter \
   the_day_log_and_the_views_that_plan_from_now_answer_from_memory a_repeated_api_daylog_read_rewrites_no_file
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_rust29f_changes --test rows_map_2088_view_versions --test rows_watch_idle --test port_map_2088_web --test step_map_d_more 2>&1 && cargo test --locked -p careerbrew-web --lib version 2>&1)" || { echo "$out"; fail "response cache tests"; }
-expect "$out" " passed" "idle watcher cycles, block endpoints, the warmer, and the tab key"
+# Idle watcher cycles, block endpoints, the warmer and the tab key.
+expect_tests "$out" a_work_turn_keeps_new_evidence_like_python new_day_results_move_both_versions the_work_views_subscribe_to_live_changes \
+  cached_and_live_views_ignore_skipped_files the_live_view_list_is_read_from_the_web_app an_idle_turn_moves_no_version_and_a_new_result_moves_both \
+  the_tab_key_belongs_to_one_authenticated_server_and_can_be_disabled dashboard_blocks_match_the_whole_dashboard_and_keep_their_own_cache_entry \
+  the_warmer_skips_builds_when_the_cache_is_off the_listener_serves_a_burst_larger_than_the_old_backlog \
+  the_warmer_builds_the_initial_views_and_refreshes_after_a_new_result a_standalone_inbox_agrees_with_the_day_log \
+  an_unknown_focus_block_answers_with_a_dashboard_404 ladder_blocks_of_one_build_share_one_promotion_assessment
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).
+native_build || fail "careerbrew-native did not build"  # api-timing serves the release program
 timing="$(xtask_tool api-timing)"
 CAREERBREW_WEB_SEED_BIN="$(xtask_tool web-seed)"  # api-timing serves under a made-up HOME, where cargo must not run
 export CAREERBREW_WEB_SEED_BIN

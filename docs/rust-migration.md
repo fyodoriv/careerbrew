@@ -14616,6 +14616,9 @@ The command center, web API, fast view and web sign-in stories run the native te
 The cases that those rows still list as unproven are covered by the Python unit job until it goes.
 A hand-over inside `cb` records the refusal sentence, and `scripts/e2e.sh` prints it by story and command.
 On CI, a hand-over that `tests/e2e/handovers.tsv` does not list fails the story.
+A line of the list names the story, the command words with the flag names, and the reason: a ledger sentence, or a fixed word when the program names none.
+`scripts/e2e.sh` checks each story's hand-overs after it ends, so a story that drops an exit status cannot hide one; the web seed reports its own the same way.
+US-117 still runs one Python test, for the deeply nested job-switch file (#2552).
 
 ## A watcher turn learns the sent updates (#1835)
 

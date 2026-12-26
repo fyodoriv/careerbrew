@@ -479,6 +479,93 @@ fn failures_keep_their_logs_status_and_attribution() {
     }
 }
 
+// #2246: the runner checks each hand-over, so a story that drops the exit status cannot hide one.
+#[test]
+fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["scripts", "tests/e2e", ".venv/bin", "target/release"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for file in ["scripts/e2e.sh", "tests/e2e/lib.sh"] {
+        fs::copy(repo.join(file), root.join(file)).unwrap();
+    }
+    for (file, body) in [
+        (
+            "target/release/careerbrew-native",
+            "#!/bin/sh\nprintf 'refused: possible causes; it may be none of these:\\n' >&2\nexit 64\n",
+        ),
+        (".venv/bin/careerbrew", "#!/bin/sh\n"),
+    ] {
+        fs::write(root.join(file), body).unwrap();
+        fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::write(
+        root.join("tests/e2e/handovers.tsv"),
+        "us-01-listed\twork standup --rows\tpossible causes\n\
+         us-02-other\twork standup --rows\tpossible causes\n",
+    )
+    .unwrap();
+    for (name, command) in [
+        ("us-01-listed", "cb work standup --rows r1.json"),
+        (
+            "us-02-other",
+            "out=\"$(cb work standup --talk 'A talk' 2>&1 || true)\"",
+        ),
+    ] {
+        fs::write(
+            root.join(format!("tests/e2e/{name}.sh")),
+            format!("source \"$(dirname \"$0\")/lib.sh\"\n{command}\n"),
+        )
+        .unwrap();
+    }
+    let out = Command::new("bash")
+        .arg("scripts/e2e.sh")
+        .current_dir(root)
+        .env("CI", "true")
+        .env("E2E_SHARD", "")
+        .env("E2E_STORIES", "")
+        .env("HEAVY_RUN_HELD", "1")
+        .env_remove("CAREERBREW_NATIVE")
+        .env_remove("CAREERBREW_NATIVE_BIN")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        text.contains("1 of 2 file(s) failed: tests/e2e/us-02-other.sh"),
+        "{text}"
+    );
+    assert!(
+        text.contains("us-02-other\twork standup --talk\tpossible causes"),
+        "{text}"
+    );
+}
+
+// Each reason of the list is a fixed word or a sentence of the ledger.
+#[test]
+fn the_hand_over_list_names_only_ledger_sentences() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let ledger = fs::read_to_string(repo.join("config/handover-ledger.csv")).unwrap();
+    let list = fs::read_to_string(repo.join("tests/e2e/handovers.tsv")).unwrap();
+    for line in list.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [story, _, why] = fields[..] else {
+            panic!("3 tab-separated fields: {line}");
+        };
+        assert!(
+            story == "web-seed" || repo.join(format!("tests/e2e/{story}.sh")).is_file(),
+            "{line}"
+        );
+        assert!(
+            ["possible causes", "no sentence", "streamed", "by itself"].contains(&why)
+                || ledger.contains(why),
+            "{line}"
+        );
+    }
+}
+
 #[test]
 fn unavailable_shell_worker_status_never_prints_receipt_contents() {
     use std::os::unix::fs::PermissionsExt;

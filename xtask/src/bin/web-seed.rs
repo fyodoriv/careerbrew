@@ -105,7 +105,9 @@ impl Seed {
         let mut done = None;
         if !self.python_only && native.is_file() {
             let out = call(&native, argv, stdin, env)?;
-            if out.0 != Some(64) {
+            if out.0 == Some(64) {
+                note_handover(argv, &out.1);
+            } else {
                 done = Some(out);
             }
         }
@@ -168,6 +170,42 @@ fn note_python(argv: &[&str]) {
         .open(path)
     {
         let _ = writeln!(file, "web-seed\t{words}");
+    }
+}
+
+/// The same hand-over line as `handed_over` of `tests/e2e/lib.sh`: `scripts/e2e.sh` checks it.
+fn note_handover(argv: &[&str], errors: &str) {
+    let Some(path) = std::env::var_os("E2E_HANDOVERS") else {
+        return;
+    };
+    let plain = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_lowercase())
+            && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+    };
+    let words: Vec<&str> = argv
+        .iter()
+        .filter_map(|word| match word.strip_prefix("--") {
+            Some(flag) => {
+                let name = flag.split('=').next().unwrap_or(flag);
+                plain(name).then(|| &word[..name.len() + 2])
+            }
+            None => plain(word).then_some(*word),
+        })
+        .collect();
+    let why = if errors.contains("refused: possible causes") {
+        "possible causes"
+    } else {
+        errors
+            .lines()
+            .find_map(|line| line.strip_prefix("refused: - "))
+            .unwrap_or("no sentence")
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "web-seed {}\t{why}", words.join(" "));
     }
 }
 
