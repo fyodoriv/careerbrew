@@ -642,8 +642,8 @@ fn network_pagerduty_sends_its_accept_header() {
 }
 
 /// Python keeps what this client does not answer the same way: a redirect
-/// (urllib follows it), a proxy variable (urllib uses it), and a 200 that
-/// is not JSON (Python records its own parse error).
+/// (urllib follows it) and a proxy variable (urllib uses it). A 200 that is
+/// not JSON is recorded with Python's own parse error.
 #[test]
 fn network_redirect_proxy_and_non_json_stay_with_python() {
     strict(NOW);
@@ -667,7 +667,7 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
     assert_same(&h, &COLLECT, false, "network proxy variable");
 
     let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
-    assert_same(&h, &COLLECT, false, "network non-json");
+    assert_same(&h, &COLLECT, true, "network non-json");
 }
 
 const LOCK: (&str, &str) = (

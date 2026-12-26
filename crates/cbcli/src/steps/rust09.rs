@@ -1305,6 +1305,7 @@ pub(super) mod populated {
     use super::{cli_error, quote, served, work, Canon, Ctx, Outcome};
     use careerbrew_feed::{feed, sources, ComponentProvider, Declaration, Result};
     use careerbrew_live::live::Provider;
+    use careerbrew_vault::atomic::StoreError;
     use serde_json::Value;
     use std::path::Path;
 
@@ -1331,43 +1332,84 @@ pub(super) mod populated {
                 return Ok(());
             }
             let result = feed::load(self.0).and_then(|rows| {
-                Ok(careerbrew_projects::promises::track_in_zone(
+                let add =
+                    |name: &str, title: &str, parent: &str, link: &str, kind: &str, promise| {
+                        careerbrew_projects::projects::add_promise(
+                            self.0, name, title, parent, link, kind, promise,
+                        )
+                    };
+                Ok(careerbrew_projects::promises::track_with(
                     self.0,
                     &rows,
                     fresh,
                     Some(&careerbrew_memory::memory_sync::local_zone(self.0)),
+                    add,
                 )?)
             });
             // Like promises.track_safely, a failed follow-up cannot retry ingest.
-            let mut fields = vec![("action", Canon::Str("track".into()))];
-            match result {
-                Ok(made) if made.is_empty() => return Ok(()),
-                Ok(made) => fields.extend([
-                    ("status", Canon::Str("ok".into())),
-                    ("count", Canon::Int(made.len().into())),
-                ]),
-                Err(error) => fields.extend([
+            let emit = |mut fields: Vec<(&str, Canon)>| {
+                fields.insert(0, ("action", Canon::Str("track".into())));
+                careerbrew_feed::emit(self.0, "work.promise", fields)
+            };
+            let failed = |class: &str| {
+                vec![
                     ("status", Canon::Str("error".into())),
-                    ("error", Canon::Str(error.class.into())),
+                    ("error", Canon::Str(class.into())),
                     ("story", Canon::Str("us-99".into())),
-                ]),
+                ]
+            };
+            let tracked = match result {
+                Ok(tracked) => tracked,
+                Err(error) => return emit(failed(error.class)),
+            };
+            if !tracked.made.is_empty() {
+                emit(vec![
+                    ("status", Canon::Str("ok".into())),
+                    ("count", Canon::Int(tracked.made.len().into())),
+                ])?;
             }
-            careerbrew_feed::emit(self.0, "work.promise", fields)
+            if tracked.failed > 0 {
+                let mut fields = failed("ProjectError");
+                fields.insert(1, ("count", Canon::Int(tracked.failed.into())));
+                emit(fields)?;
+            }
+            Ok(())
         }
     }
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, false, false)
+        ready_with_plugins(ctx, false, false, true)
+    }
+
+    /// `ready` for `work feed add`: Python keeps the events when the project
+    /// file cannot be loaded, and logs a `work.promise` error.
+    /// Two cases stay with Python, before the first write: YAML that this
+    /// reader refuses (PyYAML reads more, such as `<<` merge keys), and a
+    /// terminal, where Python prints the `added` line before it stops.
+    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<bool> {
+        let allowed = ready_with_plugins(ctx, false, false, false)?;
+        let context = careerbrew_feed::context().ok()?;
+        let path = ctx.root.join("work/projects.yaml");
+        match context.store().read_yaml(&path, Canon::Null, false) {
+            Ok(Canon::Null | Canon::Map(_)) => Some(allowed),
+            Err(StoreError::Codec(_)) => None,
+            _ => (!allowed).then_some(allowed),
+        }
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
-        ready_with_plugins(ctx, true, false)
+        ready_with_plugins(ctx, true, false, true)
     }
 
     /// `source_rules`: the caller records a bad feed rules file for each
     /// source, as Python's `pull` does.
-    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool, source_rules: bool) -> Option<bool> {
+    fn ready_with_plugins(
+        ctx: &Ctx,
+        live_cycle: bool,
+        source_rules: bool,
+        needs_projects: bool,
+    ) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1443,9 +1485,11 @@ pub(super) mod populated {
             "work/live-sources.yaml",
             "work/feed-rules.yaml",
             "work/team.yaml",
-            "work/projects.yaml",
         ] {
             rust14::read_yaml(root, path)?;
+        }
+        if needs_projects {
+            rust14::read_yaml(root, "work/projects.yaml")?;
         }
         match feed::rules(root) {
             Ok(_) => {}
@@ -1572,7 +1616,7 @@ pub(super) mod populated {
         if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
-        let allowed = ready_with_plugins(ctx, false, true)?;
+        let allowed = ready_with_plugins(ctx, false, true, true)?;
         let stats = match sources::pull_configured(root, &configs, &Ingest(root)) {
             Ok(stats) => stats,
             Err(e) => {

@@ -1758,6 +1758,22 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
+    // `plan.build()` reads the previous workday's sent update and holds its
+    // lock and the feed lock; Python stops on a folder there (#2217).
+    let mut prior = careerbrew_workday::today();
+    for _ in 0..7 {
+        prior = prior.pred_opt()?;
+        if weekday(&prior.to_string())? < 5 {
+            break;
+        }
+    }
+    let sent = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
+    if root.join(&sent).is_dir() {
+        return Some(out(
+            format!("error: cannot read {sent}; remove the folder or restore the file from a good backup (breaks US-105)\n"),
+            1,
+        ));
+    }
     let data = super::rust14::read_json(root, "day/work-history.json")?;
     if !plain_canon(&data) {
         return None;
@@ -1939,15 +1955,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             steps.len()
         ));
     }
-    // `plan.build()` holds the previous workday's sent-PM lock and the feed
-    // lock while it reads; both files stay behind, empty.
-    let mut prior = today;
-    for _ in 0..7 {
-        prior = prior.pred_opt()?;
-        if weekday(&prior.to_string())? < 5 {
-            break;
-        }
-    }
+    // Both lock files stay behind, empty.
     for rel in [
         format!("day/.pm-sent-{prior}.lock"),
         "work/feed/.lock".to_owned(),
@@ -3810,7 +3818,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
 /// reads the profile and the terms file only to redact (`say`).
 /// A file or folder that a promotion replan writes. Python reads and writes
 /// through a link there (#2274).
-fn linked_output(rel: &str) -> bool {
+pub(super) fn linked_output(rel: &str) -> bool {
     matches!(
         rel,
         "out"
@@ -3820,6 +3828,10 @@ fn linked_output(rel: &str) -> bool {
             | ".metrics.jsonl.lock"
             | "goals.yaml"
             | "work/evidence.jsonl"
+            | "work/.evidence.jsonl.lock"
+            | "changes/snapshot.json"
+            | "changes/events.jsonl"
+            | "changes/.events.jsonl.lock"
     ) || rel.starts_with("out/promo-")
         || (rel.starts_with("day/plan-") && rel.ends_with(".json"))
 }
@@ -4159,6 +4171,16 @@ pub(super) fn has_planner_inputs(ctx: &Ctx) -> bool {
         })
 }
 
+/// True in a home that the short answers below know. The full planner reads
+/// the others: a home with no task list, but with an earlier plan or day log.
+fn short_home(ctx: &Ctx, day: &str) -> Option<bool> {
+    let root = ctx.root.as_path();
+    let plan = format!("day/plan-{day}.json");
+    let plugins = planner_plugins(ctx)?;
+    let extra = |rel: &str| plugins && plugin_file(rel);
+    Some(planner_home(root, root, &plan, false, &extra).is_some())
+}
+
 /// `day next`: "Work hours are over" from a minute before work end, else
 /// "<n> min free and nothing fits" (building and saving today's empty plan
 /// first when there is none): the only answers `next_step` gives in a
@@ -4181,14 +4203,15 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
             0,
         ));
     }
-    if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
+    if has_planner_inputs(ctx)
+        || ctx.root.join(format!("day/{today}.jsonl")).exists()
+        || !short_home(ctx, &today.to_string())?
+    {
         return super::rust28c::task_next(ctx);
     }
     let plan = plan_ctx(ctx, false)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -4236,7 +4259,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if let Some(stop) = super::rust28c::day_input_stop(ctx, &day, command)? {
         return Some(stop);
     }
-    if has_planner_inputs(ctx) {
+    if has_planner_inputs(ctx) || !short_home(ctx, &day)? {
         let super::rust28c::TaskPlan {
             day,
             record,
@@ -4332,8 +4355,6 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
-    let plugins = planner_plugins(ctx)?;
-    planner_home(root, root, &rel, false, &|rel| plugins && plugin_file(rel))?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
@@ -4418,7 +4439,11 @@ pub(super) fn replace_plan(
     plan: &Canon,
 ) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
-    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    // Python rebuilds a plan that it cannot read.
+    let saved = match store.read_json(path, Canon::Null, false) {
+        Err(careerbrew_vault::atomic::StoreError::Codec(_)) => Canon::Null,
+        read => read.ok()?,
+    };
     let same = careerbrew_day::planner::same_plan(&saved, plan)? && same_checks(&saved, plan);
     Some(if same {
         Ok(())
@@ -4463,6 +4488,8 @@ fn plan_output(ctx: &Ctx, started: std::time::Instant, line: String) -> Outcome 
     let mut tail = String::from(", \"via\": ");
     crate::render::py_string(ctx.env.caps.via, &mut tail);
     plan_event(ctx, &head, &tail);
+    // The daily telemetry step runs after this `cli.run` row, as after any other.
+    crate::events::ran();
     Outcome {
         emit_event: false,
         ..out(line, 0)
