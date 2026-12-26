@@ -193,7 +193,11 @@ entry holds the synthetic installation lock with the checkout path removed.
 The `start` field is a SHA-256 digest of the normalized setup, snapshot,
 environment and arguments. Auxiliary probes store `start` and `answer`.
 Pass the actual inputs to `oracle::answer`, including any synthetic files
-outside the home. Never add personal data. Use temporary paths and keys
+outside the home. Add generated files or fixture folders outside the data
+snapshot to `Home::oracle_inputs` before signing. The clock and arguments
+are already signed. Keep knowledge prose out of saved answers. Compare the
+item ID and track when the case checks lesson selection.
+Never add personal data. Use temporary paths and keys
 only in the synthetic checkout. If the harness says to record again, check
 the input change and regenerate the affected suites. A full replay rejects
 any answer that no test read, an empty suite or a binary that ran zero
@@ -216,8 +220,8 @@ served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
 Python answer. Explicit refusal cases in the jobs and cards suites require
 both a recorded refusal and a native refusal. A refusal must return 64
-with no standard output or event. The console fallback is tested during
-recording because the console entry point still needs Python.
+with no standard output or event. The trace rejects both Python and the
+installed console script. The console fallback is tested during recording.
 
 ### `data set` on the profile: two differences (#2088)
 
@@ -13528,6 +13532,13 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+### Recorded feed and project inputs (#2247)
+
+`step_feed_read`, `step_feed_retriage`, `step_project_input_parity`,
+`step_team_feed` and `step_ops_live` use the pinned Python answers.
+Feed and project terminal comparisons use a Rust terminal in replay.
+The ops suite uses the synthetic root placeholder for its checkout and data paths.
 
 ## Setup and receipt recovery (#1834)
 
