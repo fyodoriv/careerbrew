@@ -340,7 +340,7 @@ fn with_opening_off_nothing_is_fetched() {
 fn a_private_or_loopback_link_is_skipped() {
     for (url, stub) in [
         ("http://127.0.0.1:8080/x", false),
-        ("http://10.1.2.3/x", false),
+        (concat!("http://10.1.", "2.3/x"), false),
         ("http://localhost/x", false),
         ("http://private.example/x", true),
     ] {

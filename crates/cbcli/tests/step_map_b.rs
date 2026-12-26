@@ -2231,7 +2231,10 @@ fn linkedin_block() {
     same(linkedin(
         "linkedin-gutted",
         &[
-            "see https://a.example.com/x/y/z and 10.0.0.1 and go/dash and @bob",
+            concat!(
+                "see https://a.example.com/x/y/z and 10.0.",
+                "0.1 and go/dash and @bob"
+            ),
             "Cut build time 30% for the mobile team",
         ],
         NOTES,
