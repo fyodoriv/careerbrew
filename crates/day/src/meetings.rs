@@ -643,7 +643,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let closed = dir.path().join("closed.ics");
         std::fs::write(&closed, "BEGIN:VCALENDAR\n").unwrap();
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o0)).unwrap();
         assert_eq!(file_text(&closed), Some(Err("PermissionError")));
         assert_eq!(file_text(dir.path()), Some(Err("IsADirectoryError")));
     }
