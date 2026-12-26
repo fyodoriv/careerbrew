@@ -398,7 +398,7 @@ fn connector_guide_and_plugin_error_with_terms() {
 }
 
 #[test]
-fn outlook_collection_leaves_a_denied_device_connector_to_python() {
+fn outlook_collection_reports_a_denied_device_connector_like_python() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "collect-denied-device-outlook",
@@ -413,8 +413,7 @@ fn outlook_collection_leaves_a_denied_device_connector_to_python() {
         ],
     });
     let args = ["work", "collect"];
-    assert_refused_unwritten(&h, &args, "outlook denied by plugin");
-    let (out, _) = compare_live(&h, &args, false, "outlook denied by plugin");
+    let (out, _) = compare_live(&h, &args, true, "outlook denied by plugin");
     assert!(out
         .stdout
         .contains("connector outlook is not allowed by plugin policy"));

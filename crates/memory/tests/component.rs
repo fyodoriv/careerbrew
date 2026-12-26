@@ -405,7 +405,12 @@ fn a_preview_of_one_memory_file_leaves_the_other_projects_alone() {
         every[name]["memory"] = json!(file);
         projects::save(&w.root, &every).unwrap();
     }
-    let count = |every: &Value, name: &str| every[name]["sources"].as_array().unwrap().len();
+    // An import also lists the memory file itself as a source, as Python does,
+    // so this counts the links it found.
+    let count = |every: &Value, name: &str| {
+        let sources = every[name]["sources"].as_array().unwrap();
+        sources.iter().filter(|row| row["kind"] == "url").count()
+    };
     let alpha = folder.join("alpha.md");
     let one = memory_sync::preview_of(&w.root, alpha.to_str().unwrap()).unwrap();
     assert_eq!((count(&one, "alpha"), count(&one, "beta")), (1, 0), "{one}");
