@@ -1,1 +1,2 @@
 xtask/src/bin/story-data.rs,keep-native,rust-00,Data folder helper of the command and browser stories (#2246)
+xtask/src/bin/story-sink.rs,keep-native,rust-00,Loopback endpoint of the telemetry stories (#2246)

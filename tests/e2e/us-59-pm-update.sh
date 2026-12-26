@@ -4,6 +4,7 @@
 # US-59: the PM update has one line per project in priority order, naming its work (issue #214); the plan and Next step follow the same priority;
 # the web app copies it in one click from the top of Today and Dashboard.
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/mail-body.sh"
 browser_story  # Allocate this invocation's port and output folder.
 export CAREERBREW_NOW="2026-10-16T16:00" CAREERBREW_NOTIFY=off
 cb init >/dev/null
@@ -16,7 +17,7 @@ commits() { # commits <repo dir> <count>: commits by me@example.com on the pinne
   done
 }
 pm() { # the PM draft, read through the real CLI (the email route prints it as a mail link)
-  cb day send --via email | head -1 | "$ROOT/.venv/bin/python" -c 'import sys, urllib.parse as u; print(u.unquote(sys.stdin.read().split("&body=", 1)[1]).strip())'
+  cb day send --via email | head -1 | mail_body
 }
 commits "$SCRATCH/agentbrew" 12
 commits "$SCRATCH/dotfiles" 8
@@ -114,39 +115,28 @@ event_seen work.priority
 out="$(cb day send --text 'billing: all tickets closed, no action needed.' 2>&1 || true)"
 expect "$out" "no-action" "no-action status line is flagged"
 # Sent-message edits also teach on a cycle with no new results.
-"$ROOT/.venv/bin/python" - <<'PY'
-from careerbrew import config, store
-from careerbrew.day import pm_learn
-from careerbrew.work import feed
-
-day = "2026-10-16"
-draft = "billing: shipped export.\ntooling: fixed CI."
-config.set_value("pm_slack", "#team-updates")
-pm_learn.remember(day, draft, draft)
-def row(text):
-    return {"id": "slack:C0PM:1.1", "source": "slack", "kind": "message", "at": day + "T21:00:00Z", "title": "You wrote in #team-updates", "actor": "me", "channel": "team-updates", "text": text}
-feed.ingest([row("billing: shipped export. In draft")])
-pm_learn.learn_sent(day)
-feed.ingest([row("billing: shipped export. In draft; shared the runbook.")])
-PY
+day=2026-10-16
+draft=$'billing: shipped export.\ntooling: fixed CI.'
+cb config set pm_slack '#team-updates' >/dev/null
+jq -n --arg draft "$draft" '{raw: $draft, shown: $draft}' | data_write "day/pm-shown-$day.json"  # the draft the owner saw
+sent() { # sent <text>: your message in the PM channel, as the work feed holds it
+  jq -cn --arg text "$1" --arg at "${day}T21:00:00Z" '{id: "slack:C0PM:1.1", source: "slack", kind: "message", actor: "me",
+    at: $at, title: "You wrote in #team-updates", channel: "team-updates", text: $text}' | cb work feed add - >/dev/null
+}
+sent "billing: shipped export. In draft"
 cb day watch once >/dev/null
-"$ROOT/.venv/bin/python" - <<'PY'
-from careerbrew import store
-from careerbrew.day import pm_learn
-
-rows = store.read_jsonl(pm_learn.path())
-assert len(rows) == 1 and rows[0]["body"] == "billing: shipped export. In draft; shared the runbook."
-assert pm_learn.rules()["cut"] == []
-store.write_json(pm_learn.path().with_name("pm-repeat-proof.json"), {"mtime": pm_learn.path().stat().st_mtime_ns})
-PY
+sent "billing: shipped export. In draft; shared the runbook."
 cb day watch once >/dev/null
-"$ROOT/.venv/bin/python" - <<'PY'
-from careerbrew import store
-from careerbrew.day import pm_learn
-
-before = store.read_json(pm_learn.path().with_name("pm-repeat-proof.json"))
-assert pm_learn.path().stat().st_mtime_ns == before["mtime"]
-PY
+rows="$(data_cat day/pm-edits.jsonl)"
+# One row only, so no label can be cut: a cut takes two days (pm_learn MIN_TIMES).
+[ "$(jq -s length <<<"$rows")" = 1 ] || fail "one learned row: $rows"
+[ "$(jq -r .body <<<"$rows")" = "billing: shipped export. In draft; shared the runbook." ] || fail "the learned text is the sent one: $rows"
+# A cycle with nothing new does not write the history again.
+edits="$CAREERBREW_HOME/day/pm-edits.jsonl"
+touch -t 200001010000 "$edits"
+touch -t 200001020000 "$SCRATCH/unchanged-since"
+cb day watch once >/dev/null
+[ -f "$edits" ] && [ ! "$edits" -nt "$SCRATCH/unchanged-since" ] || fail "an unchanged sent message rewrote the history"
 # 7. The web app (issue #145): Copy update next to the day's heading, at the top of Today and Dashboard, copies the
 #    update in one click: rich Slack links with a plain fallback, the subject first for email, and the text
 #    selected to copy by hand when the browser refuses the clipboard. It runs on its own seeded data root.

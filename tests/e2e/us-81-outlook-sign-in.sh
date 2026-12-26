@@ -39,7 +39,13 @@ expect "$out" "from 1 account(s)" "the device sign-in replaces the legacy Outloo
 expect "$out" "interview=1" "the refreshed account reads the inbox"
 refute "$out" "account error" "the legacy token is no longer read"
 # Error case: Microsoft ends the sign-in; the read shows one plain step, not empty data.
-"$ROOT/.venv/bin/python" -c 'from careerbrew import paths, store; p = paths.data_root() / "work" / "connectors.yaml"; d = store.read_yaml(p); d["connectors"][0]["tenant"] = "synthetic-expired-tenant"; store.write_yaml(p, d)'
+data_cat work/connectors.yaml | awk '
+  /^ *tenant:/ { next }
+  { print }
+  !done && /^ *- / { match($0, /^ */); print substr($0, 1, RLENGTH) "  tenant: synthetic-expired-tenant"; done = 1 }
+' > "$SCRATCH/connectors.yaml"
+grep -q 'tenant: synthetic-expired-tenant' "$SCRATCH/connectors.yaml" || fail "no connector to give the ended tenant"
+data_write work/connectors.yaml < "$SCRATCH/connectors.yaml"
 cb day plan >/dev/null 2>&1 || true
 expect "$(cb report latest)" "Reconnect Outlook: run \`careerbrew connect outlook\` in your terminal" "an ended sign-in asks to reconnect"
 echo "ok US-81 outlook sign-in"
