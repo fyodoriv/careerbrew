@@ -611,7 +611,7 @@ fn a_step_list_that_cannot_be_staged_takes_no_update() {
 #[test]
 fn one_step_owns_a_checkout_or_pull_request_each_day() {
     run(
-        "258-handled",
+        "258-owners",
         &[("settings.yaml", "work_steps:\n- /a\n- /b\n")],
         "day update /a --status done --handled checkout:~/apps/x --handled pr:org/repo#12
          day update /a --handled checkout:~/apps/x

@@ -88,12 +88,18 @@ fn checkouts(raw: &str) -> Checked {
     Checked::Value(Canon::List(paths))
 }
 
+/// Deeper than the parser reads. A step list is three levels at most.
+fn too_deep(raw: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(raw)
+        .is_err_and(|error| error.to_string().starts_with("recursion limit"))
+}
+
 fn steps(raw: &str) -> Checked {
     let raw = if raw.trim_start_matches(py_space).starts_with('[') {
         match careerbrew_vault::json_yaml::json_read(raw) {
             Ok(value) => value,
             // Python refuses it too: broken text, or deeper than any step list.
-            Err(_) if !careerbrew_vault::json_yaml::is_python_json(raw) => {
+            Err(_) if !careerbrew_vault::json_yaml::is_python_json(raw) || too_deep(raw) => {
                 return Checked::Refused("the JSON list does not parse, or nests too deep".into())
             }
             Err(_) => return Checked::Unknown,
