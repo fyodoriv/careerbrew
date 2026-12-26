@@ -2032,3 +2032,36 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         assert!(plan.is_file(), "{id}");
     }
 }
+
+const HANDOFF: (&str, &str) = (
+    "day/handoff-2026-11-27.json",
+    "{\"day\": \"2026-11-27\", \"items\": [{\"id\": \"h-1\", \"section\": \"waiting\", \"text\": \"Synthetic review\"}, {\"id\": \"h-2\", \"section\": \"gotchas\", \"text\": \"Synthetic gotcha\"}]}",
+);
+const OVERDUE_TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  due: '2026-11-27'\n  estimate_h: 2\n  source: user\n- id: t2\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
+);
+const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
+const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
+const NO_PAGES: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
+
+/// A profile term that only the printed step lines hold is redacted.
+#[test]
+fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
+    strict(NOW);
+    for (id, files) in [
+        (
+            "rust29f-pages-off-terms",
+            &[PLAIN, OVERDUE_TASKS, HANDOFF, LINE_TERMS][..],
+        ),
+        // A home with no work takes the other native path.
+        ("rust29f-pages-off-checklist", &[PLAIN, CHECKLIST_TERM][..]),
+    ] {
+        let h = started(Setup {
+            id,
+            cli: NO_PAGES,
+            files,
+        });
+        same(&h, ARGS, false, id);
+    }
+}

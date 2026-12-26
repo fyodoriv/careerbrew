@@ -670,26 +670,7 @@ fn a_start_with_a_git_source_is_like_python() {
     }
 }
 
-const LINE_TERMS: (&str, &str) = ("profile.yaml", "sensitive: [default, verify]\n");
-const CHECKLIST_TERM: (&str, &str) = ("profile.yaml", "sensitive: [checklist]\n");
 const NO_PAGES: &[&[&str]] = &[&["init"], &["config", "set", "run_pages", "false"]];
-
-/// A profile term that only the printed step lines hold is redacted.
-#[test]
-fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
-    strict(NOW);
-    for (id, files) in [
-        (
-            "rust29f-pages-off-terms",
-            &[PLAIN, USED_TASKS, HANDOFF, LINE_TERMS][..],
-        ),
-        // A home with no work takes the other native path.
-        ("rust29f-pages-off-checklist", &[PLAIN, CHECKLIST_TERM][..]),
-    ] {
-        let h = used(id, NO_PAGES, files);
-        same(&h, ARGS, false, id);
-    }
-}
 
 /// The web server ends at once: the lines printed before it stay, those of
 /// `cmd_init` too. Native only, as the server is a stand-in.
