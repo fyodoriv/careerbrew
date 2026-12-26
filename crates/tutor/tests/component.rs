@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 #[test]
 fn every_committed_card_matches_the_pinned_python_loader() {
     let _guard = lock();
+    let _home = deck_home();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let recorded: Value = serde_json::from_slice(
         &std::fs::read(repo.join("crates/cbcli/tests/common/oracle/step_yaml_reader.json"))

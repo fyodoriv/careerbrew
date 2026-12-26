@@ -340,12 +340,20 @@ fn committed_deck_fields() {
         }
         json!(hashes)
     });
-    let cards = careerbrew_tutor::public::load(&dir).unwrap();
-    assert!(cards.len() > 100);
-    assert_eq!(
-        json!(cards.into_iter().map(digest).collect::<Vec<_>>()),
-        want
-    );
+    let mut got = Vec::new();
+    for file in files {
+        let data = careerbrew_setup::value::from_canon(&read(&file).unwrap());
+        got.extend(
+            data["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .cloned()
+                .map(digest),
+        );
+    }
+    assert!(got.len() > 100);
+    assert_eq!(json!(got), want);
 }
 
 /// The recorded answers, one per case, in the order of `CASES`.
