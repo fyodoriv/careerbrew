@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 /// A synthetic employer name the profile marks as sensitive.
 const TERM: &str = "zyxquo-works";
 const PLUGIN_LOCK: &str = "plugins.lock.json";
+const SETUP_ENTRIES: &str = "setup-entries";
 
 /// A key file holds random text.
 fn mask_key(_: &str, text: String) -> String {
@@ -23,6 +24,7 @@ fn mask_key(_: &str, text: String) -> String {
 
 /// The input hash of a recorded command covers the data folder only. These
 /// cases also make plugin sources in the saved home, so sign those files.
+/// What `init` left there differs between Python and native, so leave it out.
 fn sign_home(h: &Home) {
     let saved = h._dir.path().join("snap/home");
     let files = oracle::snapshot(
@@ -31,7 +33,16 @@ fn sign_home(h: &Home) {
         |text| common::portable(text.to_owned(), &h.aliases),
         mask_key,
     );
-    oracle::answer(&oracle::next_case(), files, || json!("signed"));
+    let setup = std::fs::read_to_string(h._dir.path().join(SETUP_ENTRIES)).unwrap();
+    let mut files = files.as_object().unwrap().clone();
+    files.retain(|name, _| {
+        !setup
+            .lines()
+            .any(|entry| name.split('/').next() == Some(entry))
+    });
+    oracle::answer(&oracle::next_case(), Value::Object(files), || {
+        json!("signed")
+    });
 }
 
 fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
@@ -74,11 +85,17 @@ fn prepare(h: &Home, args: &[&str]) {
 
 fn home() -> Home {
     common::strict("2026-12-03T10:00:00");
-    oracle::prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "plugin-init",
         cli: &[&["init"]],
         files: &[("sensitive-terms.txt", "zyxquo-works\n")],
-    })
+    });
+    let entries: Vec<String> = std::fs::read_dir(h._dir.path().join("snap/home"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    std::fs::write(h._dir.path().join(SETUP_ENTRIES), entries.join("\n")).unwrap();
+    h
 }
 
 #[test]
