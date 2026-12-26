@@ -382,7 +382,9 @@ fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
         && !dir.join(name).is_symlink()
 }
 
-fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
+/// The real export folder, made if it is missing. It refuses a sealed place
+/// again, because a link can change while the numbers are collected.
+pub fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     if !safe_destination(dir, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -390,7 +392,8 @@ fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     dir.canonicalize()
 }
 
-fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+/// Checks the place once more, then replaces the file in one step, mode 0600.
+pub fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
     if !safe_destination(parent, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
