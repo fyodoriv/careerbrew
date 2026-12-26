@@ -14915,7 +14915,8 @@ The rest of the old startup row is two narrower rows: company team settings, and
 
 `day inbox` reads `work/feed-rules.yaml` natively (#1835).
 A merge key, a key written twice and an alias read as PyYAML reads them.
-Python still runs it for a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
+`day accept` reads and writes the same file natively when it can add the new rule under `rules:` and keep the owner's text.
+Python still runs `day inbox` for text PyYAML refuses, text that is not UTF-8, a form the PyYAML reader refuses, and for such a file that holds a date, a number that is not finite or over 64 bits, or a key that is not text.
 
 ## A watcher turn runs your `github` connector (#1835)
 
