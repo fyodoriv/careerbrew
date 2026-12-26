@@ -1,0 +1,286 @@
+{
+  "cases": {
+    "a_dated_plan_keeps_the_saved_blocks_when_only_the_clock_changes#0": {
+      "args": [
+        "day",
+        "plan",
+        "--date",
+        "2026-11-30"
+      ],
+      "label": "a dated plan keeps its saved Monday block",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 431 173e25c86cb9e193",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 58 a7590b9625ed8120"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-10:00  t1  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true,
+      "start": "5c46a34add8ebb3429c199b6bffe609a1b704a79044942f734d49eb44f097307"
+    },
+    "a_day_plan_with_saved_project_sources_matches_python#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "plan with saved project sources",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-30.json 1021",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 112 083626b4390d5025",
+          "work/tasks.yaml 192 0e6fea455c316371"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:05-13:05  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t003\n"
+      },
+      "served": true,
+      "start": "a9170257cd4cd953d3b4b154c772f867e8e9921cb821e2d6df514ea398c8a505"
+    },
+    "a_task_day_plan_writes_the_same_run_page#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-plan-page-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-30.json 1021",
+          "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+          "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+          "out/reports/latest.html 5125 69619c6adf7f6ee3",
+          "out/reports/latest.json 1391 3ad6643b14be9b75",
+          "work/tasks.yaml 192 0e6fea455c316371"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "c5bd29d266613350ccbfd7504da4e9f3bb0ca00984bb232b02cfab96a6452471"
+    },
+    "a_task_day_plan_writes_the_same_run_page#2": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-plan-page-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 694 ff0ae5eea3d766fc",
+          "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+          "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+          "out/reports/latest.html 5125 69619c6adf7f6ee3",
+          "out/reports/latest.json 1391 3ad6643b14be9b75",
+          "profile.yaml 18 a77a7273ea6daf6f",
+          "work/tasks.yaml 192 0e6fea455c316371"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "e721015c45e838c10c00eea1020c61a25df1db4b65e0c481bc2f894a29b85c74"
+    },
+    "a_task_day_plan_writes_the_same_run_page#4": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "hidden titles",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-30.json 1021",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 192 0e6fea455c316371"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:05-13:05  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t003\n"
+      },
+      "served": true,
+      "start": "ce24d494a1373096282885f14d9547a1b779c399ac7eb15e1307ec480d12f1fd"
+    },
+    "a_task_title_of_two_lines_stays_with_python_on_a_terminal#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "two-line title, piped",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 439 b57e5e3a45ae2287",
+          "out/reports/day-plan-20261130-100000.html 4848 988f951ffb3e7cb8",
+          "out/reports/day-plan-20261130-100000.json 1118 37a31f82d5db9c36",
+          "out/reports/latest.html 4848 988f951ffb3e7cb8",
+          "out/reports/latest.json 1118 37a31f82d5db9c36",
+          "profile.yaml 28 4bee627e574984b6",
+          "work/tasks.yaml 68 c57211bfb1ba009d"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "682b9e211b8b55647f38a540c11090616fe5ca6857337e439428e8b148909476"
+    },
+    "day-plan-twice": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/plan-2026-11-30.json 1021",
+            "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+            "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+            "out/reports/latest.html 5125 69619c6adf7f6ee3",
+            "out/reports/latest.json 1391 3ad6643b14be9b75",
+            "work/tasks.yaml 192 0e6fea455c316371"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        },
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/plan-2026-11-30.json 1021",
+            "out/reports/day-plan-20261130-100000-2.html 5127 1f6570f0554d21c8",
+            "out/reports/day-plan-20261130-100000-2.json 1395 663c2148851d6cde",
+            "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+            "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+            "out/reports/latest.html 5127 1f6570f0554d21c8",
+            "out/reports/latest.json 1395 663c2148851d6cde",
+            "work/tasks.yaml 192 0e6fea455c316371"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000-2.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      ],
+      "start": "ef1b5551c69b0a58c2371e7a2919b2e320880548934397626bbfa290c3147bb0"
+    },
+    "terminal/a_task_day_plan_writes_the_same_run_page#1": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "plan"
+          ],
+          "rust28c-plan-page-sealed"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/plan-2026-11-30.json 1021",
+            "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+            "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+            "out/reports/latest.html 5125 69619c6adf7f6ee3",
+            "out/reports/latest.json 1391 3ad6643b14be9b75",
+            "work/tasks.yaml 192 0e6fea455c316371"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "334b6e3c2a9ce7f53cd989a8a6a7eccf618b56568ef30a59714a4a949cc259d9"
+    },
+    "terminal/a_task_day_plan_writes_the_same_run_page#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "plan"
+          ],
+          "rust28c-plan-page-terms"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"day-plan\";done\": 3;event\": \"report.write\";next\": 3;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-30.json 694 ff0ae5eea3d766fc",
+            "out/reports/day-plan-20261130-100000.html 5125 69619c6adf7f6ee3",
+            "out/reports/day-plan-20261130-100000.json 1391 3ad6643b14be9b75",
+            "out/reports/latest.html 5125 69619c6adf7f6ee3",
+            "out/reports/latest.json 1391 3ad6643b14be9b75",
+            "profile.yaml 18 a77a7273ea6daf6f",
+            "work/tasks.yaml 192 0e6fea455c316371"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/day-plan-20261130-100000.html\nday-plan: ok: plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0; 3 done, 0 blocker(s), 3 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "12299639addbed9c8e706ea071b097747245d2f717f1827bc92040d35ffa4766"
+    },
+    "terminal/a_task_day_plan_writes_the_same_run_page#5": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "plan"
+          ],
+          "titles on a terminal"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+            "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/plan-2026-11-30.json 1021",
+            "settings.yaml 17 4ad6317c02e51ed4",
+            "work/tasks.yaml 192 0e6fea455c316371"
+          ],
+          "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  t002  Synthetic zeta review  (closes promotion gap ; impact 3)\n  11:05-13:05  t001  Synthetic refactor in café  (closes promotion gap ; impact 3)\n  not today (no room): t003\n"
+        }
+      },
+      "start": "00e39295c40e22a059ebcecd7f7735960b981c3195dc36509083b381d79bc92d"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

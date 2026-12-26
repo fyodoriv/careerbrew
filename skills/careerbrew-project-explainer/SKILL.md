@@ -7,8 +7,7 @@ description: Explains a software project or repo in layers, with a citation on e
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-Run every command from the careerbrew repo
-(`careerbrew …` from anywhere else; `scripts/setup.sh` installs that command). Docs go to
+Run `careerbrew …` from any folder (`scripts/setup.sh` installs that command). Docs go to
 careerbrew's private `out/` folder, in plaintext by design (delete a doc there when you are done with it). Never write into the explained repo
 unless the user says yes to a PR (Deep mode, step 4).
 

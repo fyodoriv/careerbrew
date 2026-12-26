@@ -8,5 +8,3 @@ crates/memory/src/cli.rs,port,rust-11,Component import absorb check-since and sy
 crates/memory/src/synthetic.rs,port,rust-11,Synthetic identity import memory research and CLI workload
 crates/memory/src/bin/memory-component.rs,port,rust-11,Synthetic-only native project memory candidate entry point
 crates/memory/tests/component.rs,keep-native,rust-00,rust-11 native item identity mode and rewrite controls
-xtask/src/rust11.rs,keep-native,rust-00,Custom rust-11 semantic privacy and write verification runner
-xtask/tests/rust11.rs,keep-native,rust-00,rust-11 registration evidence identity and planted write controls

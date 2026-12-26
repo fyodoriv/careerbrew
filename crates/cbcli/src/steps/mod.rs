@@ -22,6 +22,26 @@ use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use std::path::PathBuf;
 
+/// Test seam (#1835): the watcher's evidence source on the home of this
+/// process, with `between` run after its plan and before its writes.
+#[doc(hidden)]
+pub fn evidence_source_probe(day: &str, between: &dyn Fn()) -> Option<usize> {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let env = Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: crate::events::Caps::from_env(|_| None),
+    };
+    let reg = Registry::load().ok()?;
+    let ctx = Ctx {
+        reason: Default::default(),
+        root: vault.root.clone(),
+        env: &env,
+        reg: &reg,
+    };
+    rust28a::evidence_source(&ctx, &vault.store(), day.parse().ok()?, between)
+}
+
 /// Read in-memory launcher input. It retains the bytes for a pre-write
 /// handover. A direct invocation can read its own nonterminal stdin.
 fn stdin_text() -> Option<String> {
@@ -546,6 +566,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         reg,
         reason: Default::default(),
     };
+    crate::handover::clear_blame();
     let outcome = (step.run)(name, &parsed, &ctx);
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))

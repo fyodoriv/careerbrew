@@ -1,6 +1,9 @@
-//! Compare a populated feed against Python, including its side effects.
+//! A populated feed against recorded Python answers, side effects included.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{compare_live, prepare_setup};
 
 const ID: &str = "slack:sample:123.456";
 const EVENTS: (&str, &str) = (
