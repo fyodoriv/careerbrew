@@ -2923,12 +2923,16 @@ fn week_form(text: &str) -> bool {
     let (Some(year), Some(rest)) = (text.get(..4), text.get(4..)) else {
         return false;
     };
-    let week = rest.strip_prefix("-W").or_else(|| rest.strip_prefix('W'));
-    digits(year)
-        && week.is_some_and(|week| {
-            week.get(..2).is_some_and(digits)
-                && week.get(2..).is_some_and(|day| {
-                    day.is_empty() || digits(day.strip_prefix('-').unwrap_or(day))
-                })
-        })
+    let (week, dashed) = match (rest.strip_prefix("-W"), rest.strip_prefix('W')) {
+        (Some(week), _) => (week, true),
+        (None, Some(week)) => (week, false),
+        (None, None) => return false,
+    };
+    // No day, or one day digit in the same form as the week: `-5` or `5`.
+    let day = week.get(2..).map(|day| match day {
+        "" => true,
+        _ if dashed => day.len() == 2 && day.strip_prefix('-').is_some_and(digits),
+        _ => day.len() == 1 && digits(day),
+    });
+    digits(year) && week.get(..2).is_some_and(digits) && day == Some(true)
 }

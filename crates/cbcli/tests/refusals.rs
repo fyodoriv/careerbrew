@@ -428,6 +428,16 @@ const OTHER_CAUSES: &[Case] = &[
         &["day", "results", "--date", "last-Week"],
         "result date uses a compact or ISO week form",
     ),
+    (
+        &[],
+        &["day", "results", "--date", "2026-W47-12"],
+        "result date uses a compact or ISO week form",
+    ),
+    (
+        &[],
+        &["day", "results", "--date", "2026W4712"],
+        "result date uses a compact or ISO week form",
+    ),
 ];
 
 /// Good inputs near a named cause, with the part that must not print.
