@@ -560,10 +560,67 @@ fn a_broken_or_deep_step_list_changes_nothing() {
     for value in [r#"[{"step":"/x"}"#, &deep] {
         let args = ["config", "set", "work_steps", value];
         let got = observe_configured(&home, &args, &Side::Native, |_| {});
-        assert_ne!(got.code, Some(0), "{value:.20}");
-        assert!(!got.stdout.contains("saved"), "{value:.20}");
+        assert_eq!(got.code, Some(2), "{value:.20}: {}", got.stdout);
+        assert!(
+            got.stdout.contains("work_steps: the JSON list"),
+            "{}",
+            got.stdout
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
+}
+
+#[test]
+fn a_step_list_that_cannot_be_staged_takes_no_update() {
+    // One row for each list that `test_issue_258.py` refuses.
+    for (name, list) in [
+        ("loop", "{step: /a, scope: a, after: /b}; {step: /b, scope: b, after: /a}"),
+        ("endless-after", "{step: /feed, longRunning: true}; {step: /a, after: /feed}"),
+        (
+            "endless-shared",
+            "{step: /a, long_running: true, uses: 'browser:sso'}; {step: /f, long_running: true, uses: 'browser:sso'}",
+        ),
+        ("unknown-field", "{step: /a, use: ['browser:sso']}"),
+        ("unknown-kind", "{step: /a, uses: ['printer:1']}"),
+        ("spaced-use", "{step: /a, uses: ['file:a b']}"),
+        ("long-running-text", "{step: /a, longRunning: 'yes'}"),
+        ("odd-after", "{step: /a, after: ['/a:..:x']}"),
+        ("number-scope", "{step: /a, scope: [1]}"),
+    ] {
+        let steps: String = list.split("; ").map(|s| format!("- {s}\n")).collect();
+        run(
+            &format!("258-{name}"),
+            &[("settings.yaml", &format!("work_steps:\n{steps}"))],
+            "day update /a --status done",
+        );
+    }
+    let manifest = "name: loop-co\nversion: 0.1.0\nwork_steps:\n\
+                    \x20 - {step: /x, scope: a, after: /y}\n\
+                    \x20 - {step: /y, scope: b, after: /x}\n";
+    let installed = lock("loop-co", &"0".repeat(64));
+    run(
+        "258-loop-plugin",
+        &[
+            ("plugins/loop-co/careerbrew-plugin.yaml", manifest),
+            ("plugins.lock.json", &installed),
+        ],
+        "day update /careerbrew --status done",
+    );
+}
+
+#[test]
+fn one_step_owns_a_checkout_or_pull_request_each_day() {
+    run(
+        "258-owners",
+        &[("settings.yaml", "work_steps:\n- /a\n- /b\n")],
+        "day update /a --status done --handled checkout:~/apps/x --handled pr:org/repo#12
+         day update /a --handled checkout:~/apps/x
+         day update /b --status done --handled pr:org/repo#12
+         day update /b --handled branch:main
+         day run --json
+         @10-21
+         day run --json",
+    );
 }
 
 #[test]

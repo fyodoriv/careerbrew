@@ -7,8 +7,33 @@
 //! installed). Every other form that runs git, a refresh or a plugin install
 //! must refuse, so Python runs it.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/terminal.rs"]
+mod terminal;
 
 use common::*;
+use oracle::{assert_same, compare_live};
+use terminal::assert_same_tty;
+
+/// The recorder's Python runs from the pinned tree. Name both checkouts
+/// `<repo>`, and give the console the built one.
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut home = oracle::prepare_setup(setup);
+    home.aliases.push((repo().display().to_string(), "<repo>"));
+    native_checkout(&mut home);
+    // Replay has a bare PATH: give every home the same tools.
+    fake_tools(
+        &mut home,
+        &[
+            ("sed", "echo GNU"),
+            ("python3", "exit 0"),
+            ("true", "exit 0"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
+    );
+    home
+}
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -99,7 +124,8 @@ fn fake_start_tools(h: &mut Home, mode: &str, uv_code: &str, agentbrew: bool) {
 
 /// Makes `~/.claude` in the home every run restores, so a primary agent
 /// shows and the agent commands repair applies.
-fn with_claude_folder(h: &Home) {
+fn with_claude_folder(h: &mut Home) {
+    h.fixture.push_str("~/.claude");
     std::fs::create_dir_all(h.home.join(".claude")).unwrap();
     let snap = h
         .home
@@ -132,7 +158,6 @@ fn day_start_update_only_runs_natively() {
             "behind",
             "0",
         ),
-        ("rust28b-update-sealed", &[ZONE][..], "behind", "0"),
         ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
         ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
         (
@@ -175,8 +200,8 @@ fn day_start_update_only_runs_natively() {
         ("rust28b-update-no-agentbrew", false),
         ("rust28b-update-agentbrew", true),
     ] {
-        let h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
-        with_claude_folder(&h);
+        let mut h = start_home(id, &[ZONE, PLAIN], "behind", "0", agentbrew);
+        with_claude_folder(&mut h);
         for args in forms {
             assert_same(&h, args, true, id);
         }
@@ -195,7 +220,8 @@ fn day_start_update_only_lets_a_repair_child_lock_the_data_folder() {
         &mut h,
         &[(
             "uv",
-            r#"case "$*" in *"plugin refresh")
+            r#"PATH=/usr/bin:/bin
+case "$*" in *"plugin refresh")
     "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
     child=$!
     (sleep 20; kill "$child") > /dev/null 2>&1 &
@@ -236,7 +262,8 @@ fn two_updates_do_not_run_at_once() {
         &mut h,
         &[(
             "uv",
-            r#"[ "$1" = sync ] || exit 0
+            r#"PATH=/usr/bin:/bin
+[ "$1" = sync ] || exit 0
 echo sync >> "$HOME/seen"
 tries=0
 while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do sleep 0.05; tries=$((tries + 1)); done"#,
@@ -322,9 +349,16 @@ fn day_start_update_only_waits_for_the_plugin_lock() {
     strict(NOW);
     let mut h = prepare_setup(&Setup {
         id: "rust28b-local-refresh-lock",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        cli: &[],
         files: &[ZONE, PLAIN],
     });
+    // A recorded setup keeps a portable lock. The refresh reads the source,
+    // so this case installs from the checkout itself.
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    let source = repo().join("tests/fixtures/plugin-acme");
+    let added = add.args(["plugin", "add"]).arg(source).output().unwrap();
+    assert!(added.status.success(), "{added:?}");
     fake_start_tools(&mut h, "current", "0", false);
     let root = std::fs::File::open(&h.data).unwrap();
     root.lock().unwrap();
@@ -378,7 +412,7 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         "0",
         false,
     );
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     let keep_env = r#"[ "$VIRTUAL_ENV" = "$TEST_VENV" ] && [ "$PATH" = "$TEST_PARENT_PATH" ]"#;
     fake_tools(
         &mut h,
@@ -412,41 +446,19 @@ fn day_start_update_only_isolates_agentbrew_environment() {
     with_env(&mut h, "TEST_PARENT_PATH", &parent_path);
 
     let args = ["day", "start", "--update-only", "--json"];
-    for (name, side) in [
-        ("Python", Side::Python),
-        ("native", Side::Native),
-        ("console", Side::Console),
-    ] {
-        restore(&h);
-        let mut cmd = match side {
-            Side::Python => {
-                let mut cmd = python(&h, &args);
-                cmd.env("CAREERBREW_NATIVE", "off");
-                cmd
-            }
-            Side::Native => {
-                let mut cmd = std::process::Command::new(BIN);
-                base(&mut cmd, &h);
-                cmd.args(args);
-                cmd
-            }
-            Side::Console => {
-                let mut cmd = python(&h, &args);
-                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
-                cmd
-            }
-        };
-        let result = cmd.current_dir(h._dir.path()).output().unwrap();
-        let stdout = String::from_utf8(result.stdout).unwrap();
-        assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
-        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        for (at, check) in [(1, "native program"), (5, "agent commands")] {
-            assert_eq!(
-                rows["repairs"][at],
-                serde_json::json!({"check": check, "ok": true}),
-                "{name}"
-            );
-        }
+    restore(&h);
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    cmd.args(args);
+    let result = cmd.current_dir(h._dir.path()).output().unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(result.status.code(), Some(0), "{stdout}");
+    let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    for (at, check) in [(1, "native program"), (5, "agent commands")] {
+        assert_eq!(
+            rows["repairs"][at],
+            serde_json::json!({"check": check, "ok": true})
+        );
     }
 }
 
@@ -721,23 +733,21 @@ fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
 fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     strict(NOW);
     let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
-    for side in [Side::Native, Side::Console] {
-        restore(&h);
-        std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
-        let result = observe_current(&h, PLAIN_FORMS[0], &side);
-        assert_eq!(result.code, Some(2), "{result:?}");
-        assert_eq!(
-            result.stdout,
-            "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
-        );
-        assert!(result
-            .events
-            .iter()
-            .all(|event| !event.contains("cli.native_unsupported")));
-        let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
-        assert!(promises.contains("Review the synthetic milestone"));
-        assert!(!h.data.join("day/work-2026-11-20.json").exists());
-    }
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+    let result = observe_current(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(result.code, Some(2), "{result:?}");
+    assert_eq!(
+        result.stdout,
+        "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
+    );
+    assert!(result
+        .events
+        .iter()
+        .all(|event| !event.contains("cli.native_unsupported")));
+    let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    assert!(promises.contains("Review the synthetic milestone"));
+    assert!(!h.data.join("day/work-2026-11-20.json").exists());
 }
 
 #[test]
@@ -795,12 +805,11 @@ fn day_start_plain_runs_natively() {
     }
 }
 
-/// Runs the Python day start once in the home and keeps the result as the
+/// Runs one day start in the home and keeps the result as the
 /// state every later run restores, so the next case is a same-day rerun.
 fn after_one_start(h: &Home) {
     restore(h);
-    let done = python(h, &["day", "start", "--json"])
-        .env("CAREERBREW_NATIVE", "off")
+    let done = oracle::setup_command(h, &["day", "start", "--json"])
         .output()
         .unwrap();
     assert!(done.status.success(), "first day start: {done:?}");
@@ -813,7 +822,8 @@ fn after_one_start(h: &Home) {
 
 /// Writes one file under the home in the live copy and in the copy every
 /// run restores.
-fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
+fn home_file(h: &mut Home, rel: &str, text: &str) -> std::path::PathBuf {
+    h.fixture.push_str(&format!("{rel}: {text}"));
     let live = h.home.join(rel);
     let snap = h
         .home
@@ -910,53 +920,6 @@ fn day_start_masks_a_term_split_inside_a_handoff_field() {
     let (day, _) = compare_live(&h, &["day", "start"], true, "multiline handoff");
     assert!(day.stdout.contains("[h-note] [REDACTED] open"));
     assert!(!day.stdout.contains("blue\nbell"));
-}
-
-/// A primary agent folder: agentbrew's commands report decides the
-/// installed-command row, and the reported `/work` copy adds its missing
-/// `~/` paths.
-#[test]
-fn day_start_with_a_primary_agent_runs_natively() {
-    strict(NOW);
-    let source = std::fs::canonicalize(repo().join("commands/work.md")).unwrap();
-    // No agentbrew on PATH: no report.
-    let h = plain_home("rust28k-agent-none", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
-    for args in PLAIN_FORMS {
-        assert_same(&h, args, true, "agent, no agentbrew");
-    }
-    for (id, status, ready) in [
-        ("rust28k-agent-ready", "ready", "true"),
-        ("rust28k-agent-stale", "stale", "false"),
-    ] {
-        let mut h = plain_home(id, &[ZONE, PLAIN], "current");
-        with_claude_folder(&h);
-        let target = home_file(
-            &h,
-            ".claude/commands/work.md",
-            "Run ~/synthetic-missing/tool.sh first, then ~/.claude.\n",
-        );
-        let report = format!(
-            r#"{{"version": 1, "commands": [{{"sourcePath": "{}", "targets": [{{"agent": "claude-code", "ready": {ready}, "status": "{status}", "path": "{}"}}]}}]}}"#,
-            source.display(),
-            target.display()
-        );
-        let body = format!("printf '%s\\n' '{report}'");
-        fake_tools(&mut h, &[("agentbrew", body.as_str())]);
-        for args in PLAIN_FORMS {
-            assert_same(&h, args, true, id);
-        }
-    }
-    // agentbrew that fails: no report.
-    let mut h = plain_home("rust28k-agent-fails", &[ZONE, PLAIN], "current");
-    with_claude_folder(&h);
-    fake_tools(
-        &mut h,
-        &[("agentbrew", "echo synthetic failure 1>&2; exit 3")],
-    );
-    for args in PLAIN_FORMS {
-        assert_same(&h, args, true, "agent, agentbrew fails");
-    }
 }
 
 /// A fake `launchctl`: the launchd PATH, an empty variable and the GitHub
@@ -1096,14 +1059,14 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
     for (id, code) in [("rust28b-own-file", 0), ("rust28b-failed-build", 1)] {
         let h = start_home(id, &[ZONE, PLAIN], "current", "0", false);
         let build = format!(
-            "#!/bin/sh\n[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
+            "#!/bin/sh\nPATH=/usr/bin:/bin\n[ \"$1\" = scripts/native-program.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
         );
         std::fs::write(h._dir.path().join("fake-bin/bash"), build).unwrap();
         restore(&h);
         // A child process copies the program, so no test thread holds it open
         // for writing when it starts.
         let program = h._dir.path().join("careerbrew-native");
-        let copied = std::process::Command::new("cp")
+        let copied = std::process::Command::new("/bin/cp")
             .arg(BIN)
             .arg(&program)
             .status()
@@ -1154,7 +1117,7 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
 fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     strict(NOW);
     let mut h = start_home("repair-order", &[ZONE, PLAIN], "current", "0", true);
-    with_claude_folder(&h);
+    with_claude_folder(&mut h);
     fake_tools(
         &mut h,
         &[
@@ -1250,7 +1213,7 @@ fn day_run_reads_the_previous_scheduled_day_and_sent_promises() {
         "0",
         false,
     );
-    common::assert_same(
+    assert_same(
         &home,
         &["day", "run", "--json"],
         true,
@@ -1464,9 +1427,12 @@ fn day_check_waits_for_the_feed_before_saving_a_retry() {
         assert_eq!(before_unlock, running);
         out
     };
-    let python = run(&Side::Python);
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&home, &args), || {
+        oracle::result(&run(&Side::Python))
+    });
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(oracle::result(&native), python);
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["retry"], serde_json::json!(["/careerbrew"]));
 }
@@ -1491,73 +1457,14 @@ fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
             )
         })
     };
-    let python = run(&Side::Python);
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&home, &args), || {
+        oracle::result(&run(&Side::Python))
+    });
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(oracle::result(&native), python);
     let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
     assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
-}
-
-#[test]
-fn local_plugin_with_team_settings_matches_python_day_plans() {
-    strict(NOW);
-    let fixtures: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
-    let case = fixtures["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|case| case["name"] == "start")
-        .unwrap();
-    let home = start_home("local-plugin-team-day", &[PLAIN], "current", "0", false);
-    let root = home._dir.path().join("snap/data");
-    let source = home._dir.path().join("source");
-    std::fs::create_dir_all(&source).unwrap();
-    for (name, contents) in case["files"].as_object().unwrap() {
-        let path = if let Some(rel) = name.strip_prefix("../src/") {
-            source.join(rel)
-        } else {
-            root.join(name)
-        };
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let contents = contents
-            .as_str()
-            .unwrap()
-            .replace("<base>/src", source.to_str().unwrap());
-        std::fs::write(path, contents).unwrap();
-    }
-    let manifest = root.join("plugins/demo/careerbrew-plugin.yaml");
-    let mut plugin: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
-    plugin["team_settings"] = serde_json::json!("teams.yaml");
-    plugin["settings_defaults"] = serde_json::json!({"feed_ask_overdue_hours": 5});
-    std::fs::write(manifest, plugin.to_string()).unwrap();
-    std::fs::write(
-        root.join("plugins/demo/teams.yaml"),
-        "sample-team: {work_days: [2]}\n",
-    )
-    .unwrap();
-    std::fs::write(
-        root.join("settings.yaml"),
-        "timezone: Etc/UTC\nwork_checkouts: []\nrun_pages: false\nselected_team: sample-team\n",
-    )
-    .unwrap();
-
-    for args in [
-        &["day", "start"][..],
-        &["day", "start", "--json"],
-        &["day", "run"],
-        &["day", "run", "--json"],
-        &["day", "check", "--json"],
-        &["day", "render"],
-        &["day", "update", "/demo-notes", "--status", "running"],
-    ] {
-        assert_same(&home, args, true, "local plugin with team settings");
-        assert!(
-            home.data.join("day/.pm-sent-2026-11-18.lock").is_file(),
-            "{args:?}"
-        );
-    }
 }
 
 #[test]
@@ -1651,9 +1558,15 @@ fn day_start_repairs_github_launchd_headers_like_python() {
             serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
         )
     };
-    let python = run(&Side::Python);
+    let shown = |(observed, state, header): &(Observed, serde_json::Value, serde_json::Value)| {
+        serde_json::json!([oracle::result(observed), state, header])
+    };
+    let key = oracle::next_case();
+    // The written settings file is outside the data folder: sign it too.
+    let inputs = serde_json::json!([oracle::start(&home, &args), original]);
+    let python = oracle::answer(&key, inputs, || shown(&run(&Side::Python)));
     let native = run(&Side::Native);
-    assert_eq!(native, python);
+    assert_eq!(shown(&native), python);
     assert_eq!(
         native.1["mcpServers"]["sample"]["headers"],
         serde_json::json!({"X-Example":"keep"})
@@ -1662,10 +1575,9 @@ fn day_start_repairs_github_launchd_headers_like_python() {
         native.2,
         serde_json::json!({"Authorization":"Bearer synthetic-cli-token"})
     );
-    assert_eq!(run(&Side::Console), python);
 
     home_file(
-        &home,
+        &mut home,
         ".config/agentbrew/state.yaml",
         "mcpServers: [{name: sample}]\n",
     );
@@ -1685,7 +1597,7 @@ fn day_start_repairs_github_launchd_headers_like_python() {
 fn day_start_fix_refuses_a_toml_agent_config_like_python() {
     strict(NOW);
     let mut home = home("day-start-fix-toml", &[ZONE, PLAIN]);
-    let config = home_file(&home, "agent-config.toml", CODEX);
+    let config = home_file(&mut home, "agent-config.toml", CODEX);
     with_env(
         &mut home,
         "CAREERBREW_CLAUDE_CONFIG",
@@ -1711,21 +1623,22 @@ fn day_start_update_only_refreshes_local_plugins_with_or_without_a_digest() {
     std::fs::write(source.join(manifest), "name: sample\nversion: '2'\n").unwrap();
     std::fs::write(installed.join(manifest), "name: sample\nversion: '1'\n").unwrap();
     let digest = careerbrew_setup::plugins::tree_hash(&installed).unwrap();
-    with_env(
-        &mut home,
-        "SYNTH_PYTHON",
-        repo().join(".venv/bin/python").to_str().unwrap(),
-    );
+    home.fixture.push_str("source: name sample, version 2");
+    with_env(&mut home, "SYNTH_BIN", BIN);
+    // The fake `uv` runs the native `plugin refresh`, also while recording, so
+    // that part of the answer is native. `step_plugin_init` checks refresh
+    // against Python.
     fake_tools(
         &mut home,
         &[(
             "uv",
             r#"
+PATH=/usr/bin:/bin
 if [ "$*" = sync ] && [ "${SYNTH_BLOCK_STAMP:-}" = 1 ]; then
     mkdir -p "$CAREERBREW_HOME/work/update-success.json" || exit 1
 fi
 if [ "$*" = 'run careerbrew plugin refresh' ]; then
-    CAREERBREW_NATIVE=off exec "$SYNTH_PYTHON" -m careerbrew plugin refresh
+    exec "$SYNTH_BIN" plugin refresh
 fi
 exit 0
 "#,

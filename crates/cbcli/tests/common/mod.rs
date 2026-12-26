@@ -260,6 +260,7 @@ pub fn named_refusal(got: &Observed) -> bool {
             "another account's home folder",
             "careerbrew data edit work/tasks.yaml",
             "cannot be read, so",
+            "has an invalid manifest, so nothing ran",
         ]
         .iter()
         .any(|said| got.stdout.contains(said))
@@ -343,6 +344,20 @@ pub fn assert_stopped_unwritten(home: &Home, args: &[&str], label: &str) {
 /// the native stop comes before them.
 #[allow(dead_code)]
 pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str, label: &str) {
+    let python = observe(home, args, &Side::Python);
+    assert_stopped_like(home, args, code, rel, label, python);
+}
+
+/// `assert_stopped_on_a_file` against what Python did, live or recorded.
+#[allow(dead_code)]
+pub fn assert_stopped_like(
+    home: &Home,
+    args: &[&str],
+    code: i32,
+    rel: &str,
+    label: &str,
+    python: Observed,
+) {
     let ending = args == ["day", "end"];
     let data = |mut rows: Vec<String>| {
         rows.retain(|row| !row.starts_with("logs/") && !row.contains(".lock "));
@@ -352,7 +367,6 @@ pub fn assert_stopped_on_a_file(home: &Home, args: &[&str], code: i32, rel: &str
         rows.sort();
         rows
     };
-    let python = observe(home, args, &Side::Python);
     assert_ne!(python.code, Some(0), "{label}: {args:?}: Python reads it");
     let direct = observe(home, args, &Side::Native);
     assert_eq!(direct.code, Some(code), "{label}: {args:?}");
@@ -599,6 +613,34 @@ pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+}
+
+/// Damages the home, then requires exit 1, a stderr line that starts with
+/// `want`, and every data file as it was (#2275).
+#[allow(dead_code)]
+pub fn assert_one_sentence(home: &Home, args: &[&str], want: &str, damage: impl FnOnce()) {
+    restore(home);
+    damage();
+    let data = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("logs"));
+        rows.sort();
+        rows
+    };
+    let before = data();
+    let mut cmd = Command::new(BIN);
+    cmd.args(args);
+    base(&mut cmd, home);
+    cmd.current_dir(&home.data);
+    let got = cmd.output().unwrap();
+    let said = String::from_utf8_lossy(&got.stdout);
+    let line = said.lines().last().unwrap_or_default();
+    assert!(line.starts_with(want), "{want}: {said}");
+    assert!(got.stderr.is_empty(), "{want}");
+    assert_eq!(got.status.code(), Some(1), "{want}");
+    assert_eq!(said.matches("error: ").count(), 1, "{said}");
+    assert_eq!(data(), before, "{want}: wrote");
 }
 
 /// Damages one file of the home (a folder or a mode the snapshot cannot

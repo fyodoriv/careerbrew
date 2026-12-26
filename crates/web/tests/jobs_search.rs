@@ -213,11 +213,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "jobs/applications.jsonl",
             "{\"stage\": \"applied\"}\n",
         ),
-        (
-            "pay in text",
-            "jobs/preferences-2027.yaml",
-            "current_pay_cad_year: '1'\ncurrent_hours_week: 40\n",
-        ),
     ] {
         let home = home(&recorded, filled);
         write(&home.data, file, text);
@@ -225,6 +220,18 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    // Pay saved as text counts, as Python reads it: 96000 / (40 x 48).
+    let worded = home(&recorded, filled);
+    write(
+        &worded.data,
+        "jobs/preferences-2027.yaml",
+        "current_pay_cad_year: '96000'\ncurrent_hours_week: 40\n",
+    );
+    let now = cases[0]["now"].as_str().unwrap();
+    let (status, body, _) = ask(&front(&recorded, now, &worded)).expect("pay in text is native");
+    assert_eq!(status, 200);
+    let want = "\"income_per_hour\": {\"value\": 50.0, \"why\": null}";
+    assert!(body.contains(want), "{body}");
     switch_files_that_python_refuses(&recorded);
     // A saved funnel that is not four counts is dropped, as if the key were
     // absent; the CLI suite compares that with a live Python.

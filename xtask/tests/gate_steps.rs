@@ -589,6 +589,64 @@ fn replay_detects_a_dropped_clean_edit() {
     compare(root, "merges", &["fast"], "", false);
 }
 
+/// The `merges` step on a merge that keeps the branch's whole file `name`.
+/// All three texts are rows of that file.
+fn whole_file_merge(name: &str, base: &str, incoming: &str, branch: &str, ok: bool) {
+    let dir = fixture();
+    let root = dir.path();
+    let program = new_git::git_program();
+    executable(
+        &root.join("bin/git"),
+        &format!("#!/bin/sh\nexec '{}' \"$@\"\n", program.display()),
+    );
+    let commit = |rows: &str| {
+        fs::write(root.join(name), rows).unwrap();
+        git(root, &["add", name]);
+        git(root, &["commit", "-qm", "rows"]);
+        git(root, &["rev-parse", "HEAD"])
+    };
+    let start = commit(base);
+    let main = commit(incoming);
+    git(root, &["update-ref", "refs/remotes/origin/main", &start]);
+    git(root, &["switch", "-qc", "topic", &start]);
+    let topic = commit(branch);
+    let merge = git(
+        root,
+        &[
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            &topic,
+            "-p",
+            &main,
+            "-m",
+            "joined",
+        ],
+    );
+    git(root, &["update-ref", "refs/heads/topic", &merge]);
+    compare(root, "merges", &["fast"], "", ok);
+}
+
+#[test]
+fn a_table_that_holds_the_incoming_rows_dropped_nothing() {
+    let base = "id\na\nb\nc\nd\ne\nf\ng\nh\n";
+    let added = "id\na\nnew\nb\nc\nd\ne\nf\ng\nh\n";
+    // The branch holds the same new row in another place.
+    let holds = "id\na\nb\nc\nd\ne\nf\ng\nh\nown\nnew\n";
+    whole_file_merge("list.csv", base, added, holds, true);
+    // Without the row, the edit is lost.
+    let lost = "id\na\nb\nc\nd\ne\nf\ng\nh\nown\n";
+    whole_file_merge("list.csv", base, added, lost, false);
+    // Two copies came in, one is there.
+    let twice = "id\na\nnew\nnew\nb\nc\nd\ne\nf\ng\nh\n";
+    whole_file_merge("list.csv", base, twice, holds, false);
+    // A row that the incoming side removed is still there.
+    let removed = "id\na\nc\nd\ne\nf\ng\nh\n";
+    whole_file_merge("list.csv", base, removed, lost, false);
+    // The order of lines matters in any other file.
+    whole_file_merge("list.txt", base, added, holds, false);
+}
+
 #[test]
 fn anchor_and_learning_steps_use_the_working_tree_without_uv() {
     let dir = fixture();

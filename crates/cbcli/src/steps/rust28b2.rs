@@ -59,7 +59,9 @@ fn ready_for(name: &str, ctx: &Ctx) -> bool {
         // Replay reads no plugin resources. Only say() uses the terms. Do
         // not let the manifest reader create a missing installation folder.
         "learn.replay.measure" => {
-            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
+            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir())
+                && context_ok(ctx)
+                && super::rust16::zone_settings(&ctx.root).is_some()
         }
         _ => inputs_ok(ctx),
     }
@@ -89,6 +91,11 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
+    if name == "day.run" {
+        if let Some(stop) = ctx.refused_plugin(name) {
+            return Some(stop);
+        }
+    }
     let ready = ready_for(name, ctx);
     if !ready || !event_version_ok() {
         return None;
@@ -106,8 +113,11 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     super::rust15::day_run(args, ctx)
                 }
             }),
-        // `indie` is personal-only: on a corporate role Python's
-        // `machine.guard` refuses, so hand over before any write (#849).
+        // `indie` is personal-only: Python's `machine.guard` answers first.
+        "indie.run" if super::rust19::corporate(ctx) == Some(true) => {
+            super::rust19::role_error(ctx, name)
+        }
+        // A role file this cannot read stays with Python, before any write (#849).
         "indie.run" if !super::rust19::personal(ctx) => None,
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,
