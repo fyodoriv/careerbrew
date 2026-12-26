@@ -38,7 +38,7 @@ fn tool(root: &Path, name: &str, body: &str) {
     assert!(done.success());
 }
 
-fn git(dir: &Path, args: &[&str]) {
+fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("/usr/bin/git")
         .env_clear()
         .current_dir(dir)
@@ -52,6 +52,7 @@ fn git(dir: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
 impl Fixture {
@@ -426,9 +427,9 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
     };
     assert_eq!(source("/map-alpha"), *head);
     assert_eq!(source("/map-beta"), *head);
-    assert!(source("/careerbrew")
-        .as_str()
-        .is_some_and(|c| c.len() == 12));
+    // The built-in step carries the commit of the repo that holds it.
+    let own = git(&built_in_commands(), &["rev-parse", "--short=12", "HEAD"]);
+    assert_eq!(source("/careerbrew"), own.as_str());
     for name in ["/map-alpha", "/map-beta"] {
         let step = |plan: &Value| {
             plan["steps"]

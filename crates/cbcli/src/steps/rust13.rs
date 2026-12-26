@@ -3004,6 +3004,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         if cstr(&task, "source")? != "agent" || !ids.insert(tid.to_owned()) {
             return None;
         }
+        // The list cannot print an ID with a line break. With a Jira source,
+        // say so before Jira is asked, so Python asks it only once.
+        if show && jira.is_some() && tid.contains(['\n', '\r']) {
+            return None;
+        }
         let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
         proposed.push((id.clone(), task));
         fresh.push((id, item));

@@ -2263,17 +2263,14 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = careerbrew_workday::today();
     let at = careerbrew_workday::now();
     let mut sources = Vec::new();
+    // Each folder's git root is asked once in one plan.
+    let mut lookup = Default::default();
     for step in &plan.steps {
         let from = step.get("from").and_then(Value::as_str)?;
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(
-            root,
-            step,
-            &plan.installed,
-            &mut Default::default(),
-        )?);
+        sources.push(step_source(root, step, &plan.installed, &mut lookup)?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
