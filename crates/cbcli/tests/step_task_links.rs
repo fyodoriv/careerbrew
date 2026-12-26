@@ -64,27 +64,27 @@ fn a_link_is_a_url_or_label_equals_url_and_only_http_is_web() {
 fn work_task_saves_the_links_warns_once_and_logs_only_counts() {
     let home = Home::new(&[]);
     let ticket = format!("ticket={TICKET}");
-    let out = home.ok(
-        NOW,
-        &[
-            "work",
-            "task",
-            "Tell the owner",
-            "--why",
-            "review",
-            "--link",
-            FILE,
-            "--link",
-            &ticket,
-            "--link",
-            "#checkout",
-        ],
-    );
+    let args = [
+        "work",
+        "task",
+        "Ping CANARY-EMPLOYER-3X",
+        "--why",
+        "asked in chat",
+        "--link",
+        FILE,
+        "--link",
+        &ticket,
+        "--link",
+        "#checkout",
+    ];
+    let (code, out, err) = home.run_with(NOW, &[("CAREERBREW_TEST_OWNER", "1")], &args);
+    assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("warning: --link '#checkout' is not a full http(s):// URL"),
         "{out}"
     );
     assert_eq!(out.matches("warning").count(), 1, "{out}");
+    assert!(out.contains("added t001"), "{out}");
     let saved = careerbrew_setup::value::yaml_read(&home.read("work/tasks.yaml")).unwrap();
     let task = &saved["tasks"][0];
     assert_eq!(
@@ -106,14 +106,18 @@ fn work_task_saves_the_links_warns_once_and_logs_only_counts() {
         .map(|line| serde_json::from_str::<Value>(line).unwrap())
         .find(|event| event["event"] == "work.task")
         .unwrap();
-    assert_eq!(
-        (&event["links"], &event["web_links"], &event["story"]),
-        (&json!(3), &json!(2), &json!("us-70"))
-    );
-    assert!(
-        !raw.contains("example.com") && !raw.contains("checkout"),
-        "{raw}"
-    );
+    for (key, value) in [
+        ("status", json!("open")),
+        ("source_kind", json!("user")),
+        ("links", json!(3)),
+        ("web_links", json!(2)),
+        ("story", json!("us-70")),
+    ] {
+        assert_eq!(event[key], value, "{key}: {event}");
+    }
+    for private in ["example.com", "CANARY", "checkout"] {
+        assert!(!raw.contains(private), "{private}: {raw}");
+    }
 }
 
 #[test]
@@ -151,24 +155,28 @@ fn a_project_is_matched_through_the_second_link() {
 
 #[test]
 fn the_day_log_takes_the_first_web_link_and_never_a_script_link() {
-    let script = json!({"links": [{"label": "", "url": "javascript:alert(1)"}]});
-    assert_eq!(careerbrew_day::log_detail::web_url(&script), "");
-    let mixed = json!({"links": [{"label": "", "url": "notes.md"}, {"label": "", "url": TICKET}]});
-    assert_eq!(careerbrew_day::log_detail::web_url(&mixed), TICKET);
+    let detail = |task: Value| {
+        careerbrew_day::log_detail::plan_detail(&task, &serde_json::Map::new(), "planned", &[])
+            .unwrap()
+    };
+    let script = detail(
+        json!({"id": "t001", "title": "Ping", "links": [{"label": "", "url": "javascript:alert(1)"}]}),
+    );
+    assert_eq!(script["url"], "", "{script}");
+    let mixed = detail(json!({"id": "t002", "title": "Review the export",
+        "links": [{"label": "", "url": "notes.md"}, {"label": "", "url": TICKET}]}));
+    assert_eq!(mixed["url"], TICKET, "{mixed}");
+    assert!(mixed["related"].to_string().contains("SHOP-12"), "{mixed}");
 }
 
-/// Every object with `"task": id` or `"ref": id` under `value`.
-fn rows<'a>(value: &'a Value, id: &str, found: &mut Vec<&'a Value>) {
-    match value {
-        Value::Array(list) => list.iter().for_each(|item| rows(item, id, found)),
-        Value::Object(map) => {
-            if map.get("task") == Some(&json!(id)) || map.get("ref") == Some(&json!(id)) {
-                found.push(value);
-            }
-            map.values().for_each(|item| rows(item, id, found));
-        }
-        _ => {}
-    }
+/// The rows of task `id` in `list`.
+fn of<'a>(list: &'a Value, id: &str) -> Vec<&'a Value> {
+    let rows = list
+        .as_array()
+        .unwrap_or_else(|| panic!("not a list: {list}"));
+    rows.iter()
+        .filter(|row| row["task"] == id || row["ref"] == id)
+        .collect()
 }
 
 #[test]
@@ -177,20 +185,46 @@ fn today_week_and_focus_rows_carry_the_links_and_the_tasks_own_why() {
         "tasks:\n- id: t001\n  title: Tell the owner\n  impact: 5\n  urgency: 5\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: the owner asked\n  links:\n  - label: ''\n    url: {FILE}\n- id: t002\n  title: An old task\n  impact: 4\n  urgency: 4\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: user\n  why: ''\n  link: {TICKET}\n"
     );
     let home = Home::new(&[("work/tasks.yaml", &tasks)]);
-    let new = json!([{"label": SHORT, "url": FILE}]);
-    let old = json!([{"label": "jira.example.com/…/SHOP-12", "url": TICKET}]);
-    for path in ["/api/today", "/api/week?days=7", "/api/focus"] {
+    let get = |path: &str| {
         let (status, body) = home.get(NOW, path).expect(path);
         assert_eq!(status, 200, "{path}: {body}");
-        for (id, links, why) in [("t001", &new, "the owner asked"), ("t002", &old, "")] {
-            let mut found = Vec::new();
-            rows(&body, id, &mut found);
-            found.retain(|row| row.get("links").is_some());
-            assert!(!found.is_empty(), "{path} {id}: {body}");
-            for row in found {
-                assert_eq!(&row["links"], links, "{path}");
-                assert_eq!(row["task_why"], json!(why), "{path}");
-            }
+        body
+    };
+    let check = |place: &str, row: &Value, links: &Value, why: &str| {
+        assert_eq!(&row["links"], links, "{place}: {row}");
+        assert_eq!(row["task_why"], json!(why), "{place}: {row}");
+    };
+    let new = json!([{"label": SHORT, "url": FILE}]);
+    let old = json!([{"label": "jira.example.com/…/SHOP-12", "url": TICKET}]);
+    let today = get("/api/today");
+    assert_eq!(today["next"]["task"], "t001", "{today}");
+    check("next", &today["next"], &new, "the owner asked");
+    let week = get("/api/week?days=7");
+    let focus = get("/api/focus");
+    for (id, links, why) in [("t001", &new, "the owner asked"), ("t002", &old, "")] {
+        let planned = of(&today["plan"]["schedule"], id);
+        assert!(!planned.is_empty(), "today {id}: {today}");
+        for row in planned {
+            check("today", row, links, why);
+        }
+        let days = week["days"].as_array().unwrap();
+        let weekly: Vec<&Value> = days
+            .iter()
+            .flat_map(|day| of(&day["schedule"], id))
+            .collect();
+        assert!(!weekly.is_empty(), "week {id}: {week}");
+        for row in weekly {
+            check("week", row, links, why);
+        }
+    }
+    let horizons = focus["horizons"].as_array().unwrap();
+    for name in ["now", "today"] {
+        let horizon = horizons.iter().find(|h| h["id"] == name).expect(name);
+        let rows = of(&horizon["items"], "t001");
+        assert!(!rows.is_empty(), "{name}: {focus}");
+        for row in rows {
+            check(name, row, &new, "the owner asked");
+            assert!(row["why"].to_string().contains("score"), "{name}: {row}");
         }
     }
 }

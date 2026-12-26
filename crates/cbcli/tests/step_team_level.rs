@@ -43,10 +43,46 @@ fn a_saved_level_stays_through_a_refresh_and_a_removal() {
     let level = shown(&home, "target_level");
     assert!(level.contains("staff"), "{level}");
 
-    let saved = home.read("settings.yaml");
-    home.write("settings.yaml", &format!("{saved}target_level: senior\n"));
     home.ok(NOW, &["plugin", "remove", "example-plugin"]);
     let level = shown(&home, "target_level");
-    assert!(level.contains("senior"), "{level}");
+    assert!(
+        level.contains("senior") && level.contains("default"),
+        "{level}"
+    );
     assert!(shown(&home, "ladder").contains("generic-swe"));
+}
+
+#[test]
+fn teams_switch_the_schedule_under_a_saved_setting() {
+    let home = Home::new(&[]);
+    let source = home.base.join("example-plugin");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n\
+         settings_defaults: {work_start: '08:00'}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        source.join("teams.yaml"),
+        "team-a: {work_start: '07:30'}\nteam-b: {work_start: '10:30'}\n",
+    )
+    .unwrap();
+    let start = |time: &str| {
+        let line = shown(&home, "work_start");
+        assert!(line.contains(time), "want {time}: {line}");
+    };
+    start("09:00");
+    home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    start("08:00");
+    home.ok(NOW, &["settings", "team", "team-a"]);
+    start("07:30");
+    home.ok(NOW, &["config", "set", "work_start", "09:00"]);
+    home.ok(NOW, &["settings", "team", "team-b"]);
+    start("09:00");
+    home.ok(NOW, &["config", "unset", "work_start"]);
+    let (code, out, err) = home.run(NOW, &["settings", "team", "missing"]);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!((out + &err).contains("fix:"));
+    start("10:30");
 }

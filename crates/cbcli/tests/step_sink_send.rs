@@ -11,8 +11,17 @@ const LOCK: (&str, &str) = (
     "plugins.lock.json",
     r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#,
 );
+const YES: (&str, &str) = ("settings.yaml", "telemetry_consent: 'yes'\n");
+const STAMPED: (&str, &str) = (
+    "telemetry.json",
+    "{\"telemetry_consent_time\": \"2026-01-01T00:00:00+00:00\", \"offset\": 0}\n",
+);
 const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
 const CANARY: &str = "CANARY-HEC-TOKEN-7Q9F";
+const EVENT: &str =
+    r#"{"ts":"2099-01-01T00:00:00Z","event":"cli.run","command":"start","ok":true}"#;
+const SINK_SET: &str = "nothing sent: a plugin telemetry sink is set";
+const FORBIDDEN: &str = "nothing sent: a plugin policy forbids telemetry on this machine";
 
 fn manifest(policy: &str) -> String {
     format!("name: demo\nversion: '1'\npolicy:\n  {policy}\n")
@@ -40,8 +49,9 @@ fn collector(then: impl Fn() + Send + 'static) -> (String, Seen) {
                 let done = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
                     let length = head
                         .lines()
-                        .find_map(|line| line.strip_prefix("Content-Length:"))
-                        .and_then(|digits| digits.trim().parse::<usize>().ok());
+                        .filter_map(|line| line.split_once(':'))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, digits)| digits.trim().parse::<usize>().ok());
                     body.len() >= length.unwrap_or(0)
                 });
                 if read == 0 || done {
@@ -58,20 +68,24 @@ fn collector(then: impl Fn() + Send + 'static) -> (String, Seen) {
     (url, seen)
 }
 
-/// A home whose plugin sends to `url`, and a PostHog stand-in that must stay
-/// silent.
+/// A home with a saved yes and a key, so only the plugin can stop a send, and
+/// a PostHog stand-in.
 struct Sent {
     home: Home,
     posthog: (String, Seen),
+    events: &'static str,
 }
 
 impl Sent {
     fn new(policy: &str) -> Self {
+        Self::with(policy, || ())
+    }
+    fn with(policy: &str, then: impl Fn() + Send + 'static) -> Self {
         let text = manifest(policy);
-        let home = Home::new(&[LOCK, (MANIFEST, &text)]);
         Self {
-            home,
-            posthog: collector(|| ()),
+            home: Home::new(&[LOCK, YES, STAMPED, (MANIFEST, &text)]),
+            posthog: collector(then),
+            events: "on",
         }
     }
     fn hec(url: &str) -> String {
@@ -81,151 +95,189 @@ impl Sent {
         let envs = [
             ("DO_NOT_TRACK", "0"),
             ("CB_HEC", CANARY),
+            ("CAREERBREW_EVENTS", self.events),
             ("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key"),
             ("CAREERBREW_TELEMETRY_URL", self.posthog.0.as_str()),
         ];
         self.home.run_with(NOW, &envs, args)
     }
-    /// Appends `count` events a send may carry.
-    fn queue(&self, count: usize) {
-        let line = r#"{"ts":"2099-01-01T00:00:00Z","event":"cli.run","command":"start","ok":true}"#;
+    fn send(&self) -> String {
+        let (code, out, err) = self.run(&["telemetry", "send"]);
+        assert_ne!(code, 64, "handed over: {out}{err}");
+        out + &err
+    }
+    fn log(&self) -> PathBuf {
         let path = self.home.data.join("logs/events.jsonl");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    }
+    /// Appends `count` events a send may carry.
+    fn queue(&self, count: usize) {
         let mut log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(path)
+            .open(self.log())
             .unwrap();
         for _ in 0..count {
-            writeln!(log, "{line}").unwrap();
+            writeln!(log, "{EVENT}").unwrap();
         }
     }
-    fn offset(&self) -> u64 {
-        let state: serde_json::Value =
-            serde_json::from_str(&self.home.read("telemetry-hec.json")).unwrap();
+    fn offset(&self, file: &str) -> u64 {
+        let state: serde_json::Value = serde_json::from_str(&self.home.read(file)).unwrap();
         state["offset"].as_u64().unwrap()
     }
-    fn posthog_is_silent(&self) {
-        assert!(self.posthog.1.lock().unwrap().is_empty());
+    fn posts(&self) -> usize {
+        self.posthog.1.lock().unwrap().len()
     }
+}
+
+/// The control of every refusal below: with no company sink this home sends.
+#[test]
+fn a_posthog_sink_keeps_the_default_sender() {
+    let sent = Sent::new("telemetry_sink: {kind: posthog}");
+    sent.queue(1);
+    let out = sent.send();
+    assert!(out.contains("sent 1 event(s)"), "{out}");
+    assert_eq!(sent.posts(), 1);
 }
 
 #[test]
 fn a_sink_gets_the_events_and_posthog_gets_none() {
     let (url, seen) = collector(|| ());
     let sent = Sent::new(&Sent::hec(&url));
-    let (code, out, err) = sent.run(&["telemetry", "send"]);
-    assert_eq!(code, 0, "{out}{err}");
+    sent.send();
     sent.queue(1);
-    let (code, out, err) = sent.run(&["telemetry", "send"]);
+    let out = sent.send();
     assert!(
         out.starts_with("sent ") && !out.starts_with("sent 0"),
-        "{code}: {out}{err}"
+        "{out}"
     );
     assert_eq!(seen.lock().unwrap().len(), 1);
-    sent.posthog_is_silent();
+    assert_eq!(sent.posts(), 0);
 }
 
 #[test]
-fn a_posthog_sink_keeps_the_default_sender() {
-    let sent = Sent::new("telemetry_sink: {kind: posthog}");
-    let (code, out, err) = sent.run(&["telemetry", "send"]);
-    assert!(
-        out.contains("not answered yet"),
-        "the default consent gate answers: {code}: {out}{err}"
-    );
-    assert!(!sent.home.data.join("telemetry-hec.json").exists());
-    sent.posthog_is_silent();
-}
-
-#[test]
-fn a_block_that_cannot_be_used_sends_nothing_anywhere() {
-    for policy in [
-        "telemetry_sink: {kind: 'off'}",
-        "telemetry_sink: {kind: file, path: /var/log/cb.jsonl}",
-        "telemetry_sink: {}",
-        "telemetry_sink: []",
-        "telemetry_sink: ''",
-        "telemetry_sink: null",
-        "telemetry_sink: {kind: relay}",
-        "telemetry_sink: {url: 'https://splunk.example.invalid'}",
-        "telemetry: false",
+fn a_block_that_cannot_be_used_refuses_and_the_events_stay_queued() {
+    const UNREADABLE: &str = "Telemetry is off. Check plugins.lock.json";
+    const OFF: &str = "nothing sent: telemetry is off (set by plugin demo)";
+    let both = "telemetry: false\n  telemetry_sink: {kind: 'off'}";
+    for (policy, why) in [
+        ("telemetry_sink: {kind: 'off'}", OFF),
+        (
+            "telemetry_sink: {kind: file, path: /var/log/cb.jsonl}",
+            UNREADABLE,
+        ),
+        ("telemetry_sink: {}", UNREADABLE),
+        ("telemetry_sink: []", UNREADABLE),
+        ("telemetry_sink: ''", UNREADABLE),
+        ("telemetry_sink: null", UNREADABLE),
+        ("telemetry_sink: {kind: relay}", UNREADABLE),
+        (
+            "telemetry_sink: {url: 'https://splunk.example.invalid'}",
+            UNREADABLE,
+        ),
+        ("telemetry: false", FORBIDDEN),
+        (both, OFF),
     ] {
         let sent = Sent::new(policy);
         sent.queue(1);
-        let (code, out, err) = sent.run(&["telemetry", "send"]);
-        assert_ne!(code, 64, "{policy}: handed over: {out}{err}");
-        assert!(!out.contains("sent 1"), "{policy}: {out}");
-        sent.posthog_is_silent();
+        let out = sent.send();
+        assert!(out.contains(why), "{policy}: {out}");
+        assert_eq!(sent.posts(), 0, "{policy}");
+        assert_eq!(sent.offset("telemetry.json"), 0, "{policy}");
+        // The event waited: it leaves once the block is gone.
+        sent.home
+            .write(MANIFEST, &manifest("telemetry_sink: {kind: posthog}"));
+        sent.send();
+        assert_eq!(sent.posts(), 1, "{policy}");
     }
 }
 
 #[test]
 fn a_damaged_plugin_list_refuses_without_moving_the_position() {
     let sent = Sent::new("telemetry_sink: {kind: posthog}");
-    sent.home
-        .write("settings.yaml", "telemetry_consent: 'yes'\n");
+    std::fs::remove_file(sent.home.data.join("telemetry.json")).unwrap();
     sent.home.write("plugins.lock.json", "{damaged");
     sent.queue(1);
-    let (_, out, err) = sent.run(&["telemetry", "send"]);
-    assert!(out.contains("Telemetry is off."), "{out}{err}");
-    assert_eq!(
-        sent.home.read("settings.yaml"),
-        "telemetry_consent: 'yes'\n"
-    );
+    let out = sent.send();
+    assert!(out.contains("Telemetry is off."), "{out}");
     assert!(!sent.home.data.join("telemetry.json").exists());
     assert!(!sent.home.data.join("telemetry-hec.json").exists());
-    sent.posthog_is_silent();
+    assert_eq!(sent.posts(), 0);
 }
 
-/// Sends two batches and changes `file` while the first one is in flight.
-fn change_between_batches(file: &'static str, text: String) -> (String, usize, u64, u64) {
+/// Sends two batches to PostHog and writes `text` to `file` while the first
+/// one is in flight.
+fn change_between_batches(file: &str, text: String) -> (String, usize, u64) {
     let target: Arc<Mutex<Option<PathBuf>>> = Arc::default();
     let path = target.clone();
-    let (url, seen) = collector(move || {
+    let sent = Sent::with("telemetry_sink: {kind: posthog}", move || {
         if let Some(path) = path.lock().unwrap().as_ref() {
             std::fs::write(path, &text).unwrap();
         }
     });
-    let sent = Sent::new(&Sent::hec(&url));
-    sent.run(&["telemetry", "send"]);
-    let start = sent.offset();
     sent.queue(600);
     *target.lock().unwrap() = Some(sent.home.data.join(file));
-    let (_, out, _) = sent.run(&["telemetry", "send"]);
-    sent.posthog_is_silent();
-    let requests = seen.lock().unwrap().len();
-    (out, requests, start, sent.offset())
+    let out = sent.send();
+    (out, sent.posts(), sent.offset("telemetry.json"))
 }
 
 #[test]
-fn a_sink_turned_off_between_batches_stops_the_rest() {
-    for policy in ["telemetry_sink: {kind: 'off'}", "telemetry: false"] {
-        let (out, requests, start, end) = change_between_batches(MANIFEST, manifest(policy));
-        assert!(out.contains("sent 500 event(s)"), "{out}");
-        // `off` names the plugin; `telemetry: false` leaves no company sink.
-        assert!(out.contains("stopped: "), "{out}");
-        assert_eq!(requests, 1);
-        assert!(end > start, "the first batch is saved");
+fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
+    let batch = 500 * (EVENT.len() as u64 + 1);
+    let (url, seen) = collector(|| ());
+    for (file, text, why) in [
+        (
+            MANIFEST,
+            manifest("telemetry_sink: {kind: 'off'}"),
+            SINK_SET,
+        ),
+        (MANIFEST, manifest(&Sent::hec(&url)), SINK_SET),
+        (MANIFEST, manifest("telemetry: false"), FORBIDDEN),
+        (
+            "settings.yaml",
+            "telemetry_consent: 'no'\n".to_owned(),
+            "you said no",
+        ),
+    ] {
+        let (out, posts, offset) = change_between_batches(file, text);
+        assert!(out.contains(why), "{why}: {out}");
+        assert_eq!(posts, 1, "{why}");
+        assert_eq!(offset, batch, "{why}: the first batch is saved");
     }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// The log is a pipe, so the plugin changes after the first check and before
+/// the first request.
+#[test]
+fn a_telemetry_false_after_the_first_check_sends_nothing() {
+    let mut sent = Sent::new("telemetry_sink: {kind: posthog}");
+    sent.events = "off";
+    let log = sent.log();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&log)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let plugin = sent.home.data.join(MANIFEST);
+    let writer = std::thread::spawn(move || {
+        let mut pipe = std::fs::OpenOptions::new().write(true).open(log).unwrap();
+        std::fs::write(plugin, manifest("telemetry: false")).unwrap();
+        writeln!(pipe, "{EVENT}").unwrap();
+    });
+    let out = sent.send();
+    writer.join().unwrap();
+    assert!(out.contains(FORBIDDEN), "{out}");
+    assert_eq!(sent.posts(), 0);
 }
 
 #[test]
-fn a_no_between_batches_stops_the_rest() {
-    let (out, requests, start, end) =
-        change_between_batches("settings.yaml", "telemetry_consent: 'no'\n".to_owned());
-    assert!(out.contains("sent 500 event(s)"), "{out}");
-    assert!(out.contains("you said no"), "{out}");
-    assert_eq!(requests, 1);
-    assert!(end > start, "the first batch is saved");
-}
-
-#[test]
-fn the_token_is_never_printed_and_a_refused_event_stays_queued() {
+fn the_token_is_never_printed() {
     let (url, seen) = collector(|| ());
     let sent = Sent::new(&Sent::hec(&url));
-    sent.run(&["telemetry", "send"]);
-    let start = sent.offset();
+    sent.send();
+    let start = sent.offset("telemetry-hec.json");
     sent.queue(1);
     let mut text = String::new();
     for args in [
@@ -237,12 +289,13 @@ fn the_token_is_never_printed_and_a_refused_event_stays_queued() {
     }
     sent.home
         .write("settings.yaml", "telemetry_consent: 'no'\n");
-    let (_, out, err) = sent.run(&["telemetry", "send"]);
-    assert!(out.contains("you said no"), "{out}{err}");
-    text += &(out + &err);
+    let out = sent.send();
+    assert!(out.contains("you said no"), "{out}");
+    text += &out;
     assert!(!text.contains(CANARY), "{text}");
-    assert_eq!(sent.offset(), start);
+    assert_eq!(sent.offset("telemetry-hec.json"), start);
     assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(sent.posts(), 0);
 }
 
 /// Writes a plugin source folder and returns its path.
