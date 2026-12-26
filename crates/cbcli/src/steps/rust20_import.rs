@@ -7,7 +7,7 @@
 //! here is worked out and checked before the first write; any shape this
 //! port cannot prove Python reads and writes the same way refuses, and
 //! Python runs the command:
-//! - a bundle `notion_bundle` refuses, a map with a key twice anywhere, a
+//! - a bundle that neither reads nor names (`notion_bundle`), a map with a key twice anywhere, a
 //!   nonfinite float, or a field of a type Python would print, strip or
 //!   slug differently (titles, markdown, stages, names, people, tags);
 //! - a date `_iso` reads that is not `YYYY-MM-DD` or
@@ -22,8 +22,7 @@
 //!
 //! Once writes begin an I/O error ends the command without replaying it.
 use super::{
-    emit_fields, empty_doc, falsy, get, notion_bundle, odd_space, ok, plain_map, print_terms, repo,
-    text, Files,
+    emit_fields, empty_doc, falsy, get, odd_space, ok, plain_map, print_terms, repo, text, Files,
 };
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -260,12 +259,18 @@ fn rating(value: Option<&Canon>) -> Option<i64> {
 }
 
 /// `notion_import._iso(value)`: "" for a falsy value, else the UTC stamp
-/// `datetime.fromisoformat` and `astimezone(UTC)` give. None refuses a
-/// value outside the forms read here.
+/// `datetime.fromisoformat` and `astimezone(UTC)` give. Text that does not
+/// start with a four-digit year is no date to Python either, so it is "".
+/// None refuses a value outside the forms read here.
 fn py_iso(value: Option<&Canon>) -> Option<String> {
     let value = match value {
         None => return Some(String::new()),
         Some(value) if falsy(value) => return Some(String::new()),
+        // Every form `fromisoformat` reads starts with four ASCII digits.
+        Some(Canon::Str(value)) if !value.bytes().take(4).all(|b| b.is_ascii_digit()) => {
+            return Some(String::new())
+        }
+        Some(Canon::Str(value)) if value.len() < 4 => return Some(String::new()),
         Some(Canon::Str(value)) if value.is_ascii() => value.replace('Z', "+00:00"),
         Some(_) => return None,
     };
@@ -553,8 +558,7 @@ fn kept_stories(files: &Files) -> Option<Vec<Canon>> {
 }
 
 /// Serves `import.notion` without `--check`; None refuses.
-pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
-    let data = notion_bundle(files, folder)?;
+pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option<Outcome> {
     if !data.iter().flatten().all(deep_ok) {
         return None;
     }
