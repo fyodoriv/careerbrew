@@ -464,6 +464,9 @@ fn an_ask_is_overdue_after_eight_work_hours_and_follows_the_settings() {
         let event = json!({"id": "acme:1", "source": "acme", "kind": "dm", "at": asked,
             "title": "Ask", "to_me": true});
         feed(&home, &event.to_string());
+        // A token of that day, so that it has not run out.
+        let created = format!("{}T00:00:00+00:00", &checked[..10]);
+        web::store(&home, TOKEN, &created);
         let server = start(&home, checked);
         let data = read(&server, "/api/feed/asks");
         let row = &data["asks"][0];
