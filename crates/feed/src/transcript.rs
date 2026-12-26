@@ -242,8 +242,38 @@ pub fn event(object: &Value, source: &str) -> Result<Option<Value>> {
     Ok(feed::clean(&item, "event").ok().map(|_| item))
 }
 
+/// The line with each lone surrogate escape, such as a cut emoji, as U+FFFD.
+/// Python reads one; `serde_json` refuses the whole line.
+pub fn mend(line: &str) -> std::borrow::Cow<'_, str> {
+    let code = |at: usize| {
+        let escape = line.get(at..at + 6)?.strip_prefix("\\u")?;
+        u16::from_str_radix(escape, 16).ok()
+    };
+    let mut lone = Vec::new();
+    let mut at = 0;
+    while let Some(found) = line.get(at..).and_then(|rest| rest.find('\\')) {
+        at += found;
+        match code(at) {
+            Some(0xd800..=0xdbff) if matches!(code(at + 6), Some(0xdc00..=0xdfff)) => at += 12,
+            Some(0xd800..=0xdfff) => {
+                lone.push(at);
+                at += 6;
+            }
+            _ => at += 2,
+        }
+    }
+    if lone.is_empty() {
+        return line.into();
+    }
+    let mut out = line.to_owned();
+    for at in lone {
+        out.replace_range(at..at + 6, "\\ufffd");
+    }
+    out.into()
+}
+
 fn read_row(line: &str) -> Option<Value> {
-    serde_json::from_str::<Value>(line)
+    serde_json::from_str::<Value>(&mend(line))
         .ok()
         .filter(|row| row.is_object())
 }
@@ -335,7 +365,8 @@ fn expand(path: &Path) -> PathBuf {
 /// The saved-output file a short reply points to: `Some(None)` when it is
 /// outside the transcript's folder or is no file.
 fn saved_output(value: &str, folder: &Path) -> Option<Option<PathBuf>> {
-    if value.len() >= 2000 {
+    // Python counts characters: `len(text) < 2000`.
+    if value.chars().count() >= 2000 {
         return None;
     }
     let pointer = Regex::new(r#"(?i)saved to:?\s+([^\s<>\"'`]+)"#)

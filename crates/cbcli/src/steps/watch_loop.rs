@@ -121,8 +121,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
             list(|i| matches!(i, Canon::Str(_)))
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        // Pop-ups about single events are Python's to send.
-        "notify_events" => matches!(value, Canon::Bool(false)),
+        "notify_events" => matches!(value, Canon::Bool(_)),
         "notify_backend" => matches!(value, Canon::Str(v)
             if matches!(v.as_str(), "auto" | "alerter" | "terminal-notifier" | "osascript")),
         _ => true,
@@ -424,6 +423,7 @@ pub(super) fn read_as_python(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
         && scan_read)
         .then_some(())?;
     records_read(ctx, store)?;
+    crate::steps::rust14::watch_notify_readable(&ctx.root).then_some(())?;
     crate::steps::rust28e3::watch_weekly_readable(ctx).then_some(())
 }
 
@@ -542,20 +542,6 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("work/connectors.yaml") {
-        // A configured connector is collected by Python only.
-        let saved = store
-            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-            .ok()?;
-        let none = saved == Canon::Null
-            || (map(&saved)
-                && match field(&saved, "connectors") {
-                    None => true,
-                    Some(Canon::List(rows)) => rows.is_empty(),
-                    Some(_) => false,
-                });
-        none.then_some(())?;
-    }
     if there("day/notifications.json") {
         let saved = store
             .read_json(&root.join("day/notifications.json"), Canon::Null, false)
@@ -599,7 +585,7 @@ fn work_turn(
     }
     let root = ctx.root.as_path();
     let store = vault.store();
-    unedited(&store, root, examples, |_| turn_settings(&store))?;
+    unedited(&store, root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     // A work turn also serves the kept records `read_as_python` checked.
     let extra = |rel: &str| {
@@ -760,7 +746,7 @@ fn prepare_cycle(
     let store = vault.store();
     // The owner's profile only adds redaction terms: no turn reads it
     // for what it writes. Any other edited file may change the turn.
-    unedited(&store, &ctx.root, examples, |_| turn_settings(&store))?;
+    unedited(&store, &ctx.root, examples, true, |_| turn_settings(&store))?;
     read_as_python(ctx, &store)?;
     if keeps_projects(&ctx.root) {
         return refresh::plan_work(ctx, &store, vault, false, extra);

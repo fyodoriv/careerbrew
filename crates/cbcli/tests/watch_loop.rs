@@ -505,7 +505,18 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             "a setting the turn reads and does not serve",
             vec![
                 ("work/tasks.yaml", open.clone()),
+                ("settings.yaml", "notify_backend: toast\n".to_owned()),
+            ],
+        ),
+        (
+            "a notice only Python reads, with pop-ups on",
+            vec![
+                ("work/tasks.yaml", open.clone()),
                 ("settings.yaml", "notify_events: true\n".to_owned()),
+                (
+                    "day/notifications.json",
+                    "{\"items\": [{\"id\": \"a\", \"key\": \"feed:e1\", \"refs\": [\"e1\"]}]}".to_owned(),
+                ),
             ],
         ),
         (
@@ -564,10 +575,24 @@ fn a_work_home_the_turn_cannot_serve_hands_over_before_it_writes() {
             ],
         ),
         (
-            "a configured connector",
+            "a connector with no user and no token",
             vec![
                 ("work/tasks.yaml", open.clone()),
                 ("work/connectors.yaml", "connectors:\n- kind: github\n".to_owned()),
+            ],
+        ),
+        (
+            "a github connector with days as text",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/connectors.yaml", "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n  days: '30'\n".to_owned()),
+            ],
+        ),
+        (
+            "a connector of another kind",
+            vec![
+                ("work/tasks.yaml", open.clone()),
+                ("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://example.invalid\n  token: env:CB_SYNTH_ITEM\n".to_owned()),
             ],
         ),
         (
@@ -1617,7 +1642,7 @@ fn a_watcher_turn_makes_the_daily_send() {
 /// Each setting of `config.DEFAULTS` is one the watcher turn knows. A new one
 /// must join `GAP_KEYS`, with its type in `turn_settings`, or be listed here
 /// with the reason it hands over. Else one saved value keeps every later turn
-/// on Python (#1835). `notify_events: true` hands over by value.
+/// on Python (#1835).
 #[test]
 fn a_new_setting_cannot_be_forgotten_by_the_watcher_turn() {
     const HANDED_OVER: &[&str] = &[];
@@ -1844,4 +1869,106 @@ fn a_turn_learns_the_sent_update_once() {
         (&Value::from("sent"), &Value::from(sent))
     );
     assert!(home.python_starts().is_empty());
+}
+
+impl Home {
+    /// Put a shell script named `name` first on the returned `PATH`.
+    fn fake_tool(&self, name: &str, body: &str) -> String {
+        let bin = self.dir.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let text = self.dir.path().join("tool.txt");
+        fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+        // Another process writes the script: Linux refuses to run a file
+        // that a thread of this one still holds open.
+        let done = Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&text, &bin.join(name)])
+            .status()
+            .unwrap();
+        assert!(done.success());
+        format!("{}:/usr/bin:/bin", bin.display())
+    }
+}
+
+const ONE_TASK: &str =
+    "tasks:\n- id: t1\n  title: Ship the parser cleanup\n  status: open\n  source: user\n";
+
+/// A `gh` source runs once in a turn, alone or beside a connector, and an
+/// answer that is no JSON counts as one failed source.
+#[test]
+fn a_work_turn_runs_gh_once_and_counts_an_answer_that_is_no_json() {
+    for beside in [false, true] {
+        let home = Home::new();
+        home.write("work/tasks.yaml", ONE_TASK);
+        home.write(
+            "work/sources.yaml",
+            "sources:\n- kind: gh\n  author: synthetic\n",
+        );
+        let replies = home.dir.path().join("replies");
+        fs::create_dir_all(replies.join("api.github.com")).unwrap();
+        fs::write(
+            replies.join("api.github.com/search_issues.json"),
+            "{\"items\": []}",
+        )
+        .unwrap();
+        if beside {
+            home.write(
+                "work/connectors.yaml",
+                "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n",
+            );
+        }
+        let path = home.fake_tool("gh", "echo run >> \"$HOME/gh.log\"\necho 'sample text'");
+        let out = home
+            .command(&["__day-watch", "--interval=1", "--turns=1"])
+            .env("PATH", path)
+            .env("CB_SYNTH_ITEM", "sample")
+            .env("CAREERBREW_HTTP_FIXTURES", &replies)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(home.python_starts(), Vec::<String>::new(), "{beside}");
+        assert_eq!(home.cycles(), 1, "{beside}");
+        let ran = fs::read_to_string(home.dir.path().join("gh.log")).unwrap();
+        assert_eq!(ran.lines().count(), 1, "{beside}");
+        let events: Vec<Value> = fs::read_to_string(home.data().join("logs/events.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let collected = events
+            .iter()
+            .find(|event| event["event"] == "work.collect")
+            .unwrap();
+        assert_eq!(collected["errors"], 1, "{beside}: {events:?}");
+    }
+}
+
+/// With pop-ups on, a turn starts the presenter, and it runs the notifier.
+#[test]
+fn a_work_turn_delivers_a_pop_up() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "notify_events: true\n");
+    home.write(
+        "work/feed/events.jsonl",
+        "{\"actor\": \"other\", \"at\": \"2026-12-03T08:30:00Z\", \"id\": \"acme:1\", \"kind\": \"dm\", \"origin\": \"user\", \"rule\": \"asked-me\", \"source\": \"acme\", \"title\": \"Sample ask\", \"to_me\": true, \"triage\": \"act\"}\n",
+    );
+    let path = home.fake_tool(
+        "alerter",
+        "echo \"$*\" > \"$HOME/alerter.txt\"\necho @CLOSED",
+    );
+    let out = home
+        .command(&["__day-watch", "--interval=1", "--turns=1"])
+        .env("PATH", path)
+        .env("CAREERBREW_NOTIFY", "on")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(home.python_starts(), Vec::<String>::new());
+    let shown = home.dir.path().join("alerter.txt");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while fs::read_to_string(&shown).unwrap_or_default().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "no pop-up");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }

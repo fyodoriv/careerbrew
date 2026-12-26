@@ -78,6 +78,9 @@ fn a_company_change_is_noted_like_python() {
     }
 }
 
+/// The refresh writes through a linked `changes` or `prep` folder as Python
+/// does (#1835): it shares the writes of `changes`.
+#[cfg(unix)]
 /// The start after that one serves the home with the pivot rows in it.
 #[test]
 fn a_start_after_a_noted_change_stays_native_like_python() {
@@ -444,6 +447,15 @@ fn a_work_turn_with_a_local_calendar_is_like_python() {
     });
     age_cursors(&h);
     same_turn(&h, "rust29f-work-calendar");
+    // The facts of each meeting: the owner organized it, and it repeats.
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    let weekly = rows.lines().find(|row| row.contains("Weekly review"));
+    assert!(
+        weekly.is_some_and(
+            |row| row.contains(r#""led": true"#) && row.contains(r#""recurring": true"#)
+        ),
+        "{rows}"
+    );
     let first = one_turn(&h, &Side::Native);
     assert!(
         first.events.iter().any(|e| e.contains("calendar.error")),
@@ -510,6 +522,129 @@ fn a_work_turn_with_daily_settings_is_like_python() {
     });
     age_cursors(&h);
     same_turn(&h, "daily settings");
+}
+
+const GH_SOURCE: &str = "sources:\n- kind: gh\n  author: synthetic\n";
+
+/// A `gh search prs` that prints one pull request.
+fn pr(draft: bool, state: &str) -> String {
+    format!(
+        r#"echo '[{{"number":41,"title":"Build sample dashboard","url":"https://github.com/example/shop/pull/41","createdAt":"2026-11-30T08:00:00Z","isDraft":{draft},"state":"{state}","repository":{{"nameWithOwner":"example/shop"}}}}]'"#
+    )
+}
+
+/// A `gh` source gives one result for a pull request, and a turn replaces it
+/// when the draft or merge state changes. A failing `gh` is counted.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_gh_like_python() {
+    strict(NOW);
+    let mut h = started(Setup {
+        id: "rust29f-work-gh",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[("work/tasks.yaml", TASKS), ("work/sources.yaml", GH_SOURCE)],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    for (step, gh, fact) in [
+        ("draft", pr(true, "open"), Some(r#""draft": true"#)),
+        ("open", pr(false, "open"), Some(r#""draft": false"#)),
+        ("merged", pr(false, "merged"), Some(r#""state": "merged""#)),
+        ("failing", "exit 4".to_owned(), None),
+        ("not-json", "echo 'sample text'".to_owned(), None),
+    ] {
+        fake_tools(&mut h, &[("gh", &gh)]);
+        age_cursors(&h);
+        same_turn(&h, &format!("rust29f-work-gh-{step}"));
+        let first = one_turn(&h, &Side::Native);
+        match fact {
+            Some(fact) => {
+                let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+                assert!(rows.contains(fact), "{step}: {rows}");
+                assert_eq!(rows.matches("pr:example/shop#41").count(), 1, "{rows}");
+            }
+            None => assert!(
+                first
+                    .events
+                    .iter()
+                    .any(|e| e.contains("work.collect.error")),
+                "{step}: {:?}",
+                first.events
+            ),
+        }
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+const ASK: &str = r#"{"actor": "other", "actor_id": "", "at": "2026-11-30T08:30:00Z", "channel": "", "evidence": false, "evidence_rule": "", "from": "", "id": "acme:1", "importance": "", "kind": "dm", "links": [], "origin": "user", "personal": false, "personal_by": "", "project": "", "rule": "asked-me", "signal": "", "source": "acme", "status": "", "tags": [], "team": [], "thread": "", "title": "Sample ask", "to_me": true, "triage": "act", "url": ""}
+"#;
+
+/// A notice an older careerbrew saved, without the later fields.
+const OLD_NOTICE: &str = r#"{"items": [{"acted_at": "", "at": "2026-11-29T13:00:00Z", "count": 1, "created_at": "2026-11-29T10:00:00-05:00", "headline": "Old sample", "id": "n-old", "item": "", "key": "feed:old", "kind": "dm", "next": "reply in acme", "popup": "off", "priority": 4, "priority_why": "4 for a direct message", "refs": ["old"], "resolved": "", "snooze_until": "", "source": "acme", "status": "dismissed", "sub": "dm", "updated_at": "2026-11-29T10:00:00-05:00", "why": "it was sent to you directly"}], "popups": []}"#;
+
+/// With pop-ups on, a turn adds the notice of a new ask and keeps the older
+/// one; a turn with nothing new does not write the file again.
+#[test]
+fn a_work_turn_with_notifications_on_is_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-work-notify",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/feed/events.jsonl", ASK),
+            ("day/notifications.json", OLD_NOTICE),
+        ],
+    );
+    let settings = h.data.join("settings.yaml");
+    let kept = std::fs::read_to_string(&settings).unwrap_or_default();
+    std::fs::write(&settings, kept + "notify_events: true\n").unwrap();
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify");
+    let first = one_turn(&h, &Side::Native);
+    assert!(
+        first.events.iter().any(|e| e.contains("notify.check")),
+        "{:?}",
+        first.events
+    );
+    let notices = h.data.join("day/notifications.json");
+    let saved = std::fs::read_to_string(&notices).unwrap();
+    assert!(
+        saved.contains("Old sample") && saved.contains("feed:acme:1"),
+        "{saved}"
+    );
+    let written = std::fs::metadata(&notices).unwrap().modified().unwrap();
+    // The loop's pid, start time and lock differ on every run.
+    edit_state(&h, |state| {
+        for name in ["code_stamp", "pid", "started_at"] {
+            state.remove(name);
+        }
+    });
+    std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    age_cursors(&h);
+    same_turn(&h, "rust29f-work-notify-again");
+    assert_eq!(
+        std::fs::metadata(&notices).unwrap().modified().unwrap(),
+        written,
+        "a turn with nothing new wrote the notices"
+    );
 }
 
 /// A plugin command's evidence row may have no `title`, no `at`, or
@@ -2006,6 +2141,31 @@ fn a_turn_with_no_work_keeps_a_marked_event_like_python() {
     }
 }
 
+/// A home with no work whose only kept record is the evidence file takes the
+/// work turn too, and today's row joins today's results.
+#[test]
+fn a_turn_with_no_work_reads_kept_evidence_alone_like_python() {
+    strict(NOW);
+    let h = started(Setup {
+        id: "rust29f-nowork-evidence",
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    assert!(!h.data.join("work/feed/events.jsonl").exists());
+    plant(&h, &[("work/evidence.jsonl", KEPT_ALONE)]);
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+    age_cursors(&h);
+    same_turn(&h, "kept evidence alone");
+    let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+    assert!(rows.contains("Resolved a sample incident"), "{rows}");
+}
+
+const KEPT_ALONE: &str = r#"{"at": "2026-11-30T08:20:00Z", "id": "e1", "kind": "review", "origin": "user", "source": "github", "tags": ["ownership"], "title": "Resolved a sample incident", "url": "https://example.invalid/e1"}
+"#;
+
 /// A home with no work that has today's log but no saved plan: the turn
 /// builds the plan, also where the watcher already announced today's.
 #[test]
@@ -2031,6 +2191,221 @@ fn a_turn_beside_a_log_with_no_plan_matches_python() {
         // The next step keeps a plan too, so both homes end with one.
         assert!(plan.is_file(), "{id}");
     }
+}
+
+const CONNECTOR: &str = "connectors:\n- kind: github\n  user: sample\n  token: env:CB_SYNTH_ITEM\n";
+const FOUND: &str = "{\"items\": [{\"id\": 7, \"title\": \"Sample connector change\", \"state\": \"closed\", \"draft\": false, \"created_at\": \"2026-11-30T08:00:00Z\", \"html_url\": \"https://example.invalid/pr/7\", \"pull_request\": {\"merged_at\": \"2026-11-30T08:30:00Z\"}}]}";
+/// The value of the planted secret: no file or event of a turn may hold it.
+const CANARY: &str = concat!("cb-canary", "-7q");
+
+/// A work home with one `github` connector, saved for `restore`.
+fn connected(id: &'static str, connectors: &str) -> Home {
+    let mut h = started(Setup {
+        id,
+        cli: &[ARGS],
+        files: &[PLAIN],
+    });
+    with_env(&mut h, "CB_SYNTH_ITEM", CANARY);
+    plant(
+        &h,
+        &[
+            ("work/tasks.yaml", TASKS),
+            ("work/connectors.yaml", connectors),
+        ],
+    );
+    edit_state(&h, |state| {
+        state.insert("state".into(), "on".into());
+    });
+    h
+}
+
+/// Recorded replies: every GitHub search answers `answer`.
+fn replies(h: &mut Home, answer: &str) {
+    let folder = h.home.join("replies");
+    std::fs::create_dir_all(folder.join("api.github.com")).unwrap();
+    std::fs::write(folder.join("api.github.com/search_issues.json"), answer).unwrap();
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", folder.to_str().unwrap());
+}
+
+/// The turn's answer matches Python's, `row` is in the events, the pull
+/// request is saved only for a good reply, and the secret is nowhere.
+fn connector_turn(h: &Home, label: &str, row: &str, found: bool) {
+    keep(h);
+    same_turn(h, label);
+    let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap_or_default();
+    let events = read("logs/events.jsonl");
+    let saved = read("work/evidence.jsonl");
+    assert!(events.contains(row), "{label}: {events}");
+    assert_eq!(
+        saved.contains("Sample connector change"),
+        found,
+        "{label}: {saved}"
+    );
+    assert!(
+        !events.contains(CANARY) && !saved.contains(CANARY),
+        "{label}"
+    );
+}
+
+/// A configured connector runs in the watcher turn: beside a saved log or
+/// none, with a good reply, an expired sign-in, a reply that is no JSON, and
+/// inside the refresh window of the other sources.
+#[test]
+fn a_work_turn_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    for (id, answer, row, log, aged) in [
+        ("rust29f-connector", FOUND, "connector.run", true, true),
+        (
+            "rust29f-connector-new-day",
+            FOUND,
+            "connector.run",
+            false,
+            true,
+        ),
+        (
+            "rust29f-connector-window",
+            FOUND,
+            "connector.run",
+            true,
+            false,
+        ),
+        (
+            "rust29f-connector-expired",
+            "{\"__status\": 401}",
+            "work.collect.error",
+            true,
+            true,
+        ),
+        (
+            "rust29f-connector-bad-reply",
+            "not a reply",
+            "work.collect.error",
+            true,
+            true,
+        ),
+    ] {
+        let mut h = connected(id, CONNECTOR);
+        replies(&mut h, answer);
+        if !log {
+            let _ = std::fs::remove_file(h.data.join("day/log-2026-11-30.md"));
+        }
+        if aged {
+            age_cursors(&h);
+        }
+        connector_turn(&h, id, row, answer == FOUND);
+    }
+}
+
+/// A pull request a connector finds moves from draft to open to merged, and
+/// each turn saves the new state.
+#[test]
+fn a_work_turn_follows_a_pull_request_from_a_github_connector_like_python() {
+    strict(NOW);
+    let mut h = connected("rust29f-connector-states", CONNECTOR);
+    for (step, state, draft, merged, fact) in [
+        ("draft", "open", true, "null", r#""draft": true"#),
+        ("open", "open", false, "null", r#""draft": false"#),
+        (
+            "merged",
+            "closed",
+            false,
+            "\"2026-11-30T08:30:00Z\"",
+            r#""state": "merged""#,
+        ),
+    ] {
+        let found = FOUND
+            .replace("\"closed\"", &format!("\"{state}\""))
+            .replace("\"draft\": false", &format!("\"draft\": {draft}"))
+            .replace("\"2026-11-30T08:30:00Z\"}", &format!("{merged}}}"));
+        replies(&mut h, &found);
+        age_cursors(&h);
+        connector_turn(
+            &h,
+            &format!("rust29f-connector-{step}"),
+            "connector.run",
+            true,
+        );
+        let rows = std::fs::read_to_string(h.data.join("day/2026-11-30.jsonl")).unwrap();
+        assert!(rows.contains(fact), "{step}: {rows}");
+        // The loop's pid, start time and lock differ on every run.
+        edit_state(&h, |state| {
+            for name in ["code_stamp", "pid", "started_at"] {
+                state.remove(name);
+            }
+        });
+        std::fs::remove_file(h.data.join("day/watch.loop.lock")).unwrap();
+    }
+}
+
+/// A loopback server: it answers each request with `body`, or never.
+fn serve(port: u16, body: Option<&'static str>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            // No token, no answer: a turn that sends none fails its test.
+            let head = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            if !head.contains(&format!("authorization: bearer {CANARY}")) {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                continue;
+            }
+            let Some(body) = body else {
+                held.push(stream);
+                continue;
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+}
+
+/// The same turn with real requests: a good reply, and one past the time
+/// limit. The ports are fixed, as the address is part of the recorded home.
+#[test]
+fn a_work_turn_reads_a_live_connector_like_python() {
+    strict(NOW);
+    for (id, port, body, row) in [
+        (
+            "rust29f-connector-live",
+            47_613,
+            Some(FOUND),
+            "connector.run",
+        ),
+        ("rust29f-connector-slow", 47_614, None, "work.collect.error"),
+        (
+            "rust29f-connector-mark",
+            47_615,
+            Some(concat!("\u{feff}", r#"{"items": []}"#)),
+            "connector.run",
+        ),
+    ] {
+        serve(port, body);
+        let h = connected(id, &format!("{CONNECTOR}  api: http://127.0.0.1:{port}\n"));
+        age_cursors(&h);
+        connector_turn(&h, id, row, body == Some(FOUND));
+    }
+}
+
+/// A start with a refresh reads the connector too.
+#[test]
+fn a_start_runs_a_configured_connector_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-start";
+    let mut h = connected(id, CONNECTOR);
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    keep(&h);
+    same(&h, ARGS, false, id);
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("Sample connector change"), "{saved}");
 }
 
 const HANDOFF: (&str, &str) = (
@@ -2064,4 +2439,18 @@ fn a_start_with_run_pages_off_redacts_its_lines_like_python() {
         });
         same(&h, ARGS, false, id);
     }
+}
+
+/// Two `github` connectors of your own run in one turn.
+#[test]
+fn a_work_turn_runs_two_connectors_like_python() {
+    strict(NOW);
+    let id = "rust29f-connector-two";
+    let mut h = connected(
+        id,
+        &format!("{CONNECTOR}- kind: github\n  user: other\n  token: env:CB_SYNTH_ITEM\n"),
+    );
+    replies(&mut h, FOUND);
+    age_cursors(&h);
+    connector_turn(&h, id, "connector.run", true);
 }

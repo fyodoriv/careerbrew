@@ -83,7 +83,12 @@ impl Case {
     }
 
     fn command(&self) -> Command {
-        self.configured(repo().join(".venv/bin/python"))
+        // `scripts/check.sh` builds it beside this crate's programs before these tests.
+        let program =
+            Path::new(env!("CARGO_BIN_EXE_card-refresh")).with_file_name("careerbrew-native");
+        let mut cmd = self.configured(program);
+        cmd.env("CAREERBREW_NATIVE_PYTHON", "off");
+        cmd
     }
 
     fn native(&self) -> Command {
@@ -115,7 +120,7 @@ impl Case {
     }
 
     fn cb(&self, args: &[&str]) -> String {
-        run(self.command().args(["-m", "careerbrew"]).args(args), 0)
+        run(self.command().args(args), 0)
     }
 
     fn refresh(&self, args: &[&str], status: i32) -> String {

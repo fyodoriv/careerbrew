@@ -1661,13 +1661,19 @@ fn deliver_with_browser(
     let popup_id = text(field(popup, "id"));
     if kind == "alerter" && !wait {
         let current = std::env::current_exe()?;
-        Command::new(current)
+        let mut presenter = Command::new(current);
+        presenter
             .arg("present")
             .arg(&popup_id)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        // Its own group, so a signal to the watcher does not close the pop-up.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut presenter, 0);
+        let mut child = presenter.spawn()?;
+        // The watcher lives on, so it reaps each presenter.
+        std::thread::spawn(move || child.wait());
         return Ok(true);
     }
     let claim = uuid::Uuid::new_v4().simple().to_string();
