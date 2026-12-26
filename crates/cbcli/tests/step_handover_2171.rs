@@ -220,6 +220,14 @@ fn day_send_with_an_impact_record_matches_python() {
         true,
         "shown preview",
     );
+    let mut h = home("h2171-send-zero", &[], &[PLAIN, ZONE, EXPECTED]);
+    with_env(&mut h, "CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    assert_same(
+        &h,
+        &["day", "send"],
+        true,
+        "preview with extra knowledge off",
+    );
 }
 
 /// An impact whose values the draft could print another way goes to Python

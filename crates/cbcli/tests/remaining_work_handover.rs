@@ -762,7 +762,12 @@ fn linkedin_uses_the_policy_approved_remote_route_and_matches_its_unavailability
         &checkout.join("src/careerbrew"),
     );
     fs::copy(repo.join("pyproject.toml"), checkout.join("pyproject.toml")).unwrap();
-    std::os::unix::fs::symlink(repo.join("knowledge"), checkout.join("knowledge")).unwrap();
+    for folder in ["crates", "knowledge"] {
+        std::os::unix::fs::symlink(repo.join(folder), checkout.join(folder)).unwrap();
+    }
+    for file in ["Cargo.toml", "config/native-routes.txt"] {
+        fs::copy(repo.join(file), checkout.join(file)).unwrap();
+    }
     fs::write(
         checkout.join("config/models.yaml"),
         concat!(

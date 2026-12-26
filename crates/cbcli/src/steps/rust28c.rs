@@ -43,8 +43,7 @@
 //!   an open proposal of a kind other than `agent-task` and `goal`;
 //! - the owner view needs UTF-8 output; the PM grade on a pipe keeps
 //!   the restricted view for plugin grants;
-//! - `CAREERBREW_EXTRA_KNOWLEDGE` names more than `0` (it is read only for
-//!   company files);
+//! - `CAREERBREW_EXTRA_KNOWLEDGE` is set to a value other than `0`;
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
 //! - `day send --yes`, when the web route's send decision
@@ -87,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, DayCommand};
+pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -149,15 +148,8 @@ fn planner_hidden(ctx: &Ctx) -> Option<bool> {
     planner_policy(ctx)
 }
 
-/// Python reads this variable only for the company and source files
-/// (`interview.py`), which the planner never reads: `0` is as unset.
-/// Any other value still goes to Python.
-fn extra_knowledge_named() -> bool {
-    std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some_and(|value| value != "0")
-}
-
 fn planner_policy(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || extra_knowledge_named() {
+    if ctx.terminal() || super::unowned::knowledge_changed() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -197,7 +189,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let send_owner = sender && ctx.business_visibility()?;
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
-        || ((owner || send_owner) && !extra_knowledge_named() && super::unowned::utf8_stdout());
+        || ((owner || send_owner)
+            && !super::unowned::knowledge_changed()
+            && super::unowned::utf8_stdout());
     if !served {
         return None;
     }
@@ -1129,6 +1123,8 @@ const UNREAD_FILES: &[&str] = &[
     "day/suggestions.jsonl",
     // Read by the check list, never by the planner.
     "work/checks.yaml",
+    // `work live` and `checkup` read the saved standup, never a day command.
+    "work/standup.json",
 ];
 
 /// A run page or its summary as `report.write` names them: the planner
@@ -1350,12 +1346,15 @@ fn unread_input(rel: &str) -> String {
 }
 
 /// A damaged file that `day next` does not read after hours, in a home with no
-/// project source, whose age Python would name first.
+/// project source, whose age Python would name first. A file with a second
+/// byte-order mark is not damaged: PyYAML may read it (#2175).
 pub(super) fn only_the_hours_line(ctx: &Ctx, day: &str) -> bool {
     let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
         return false;
     };
-    inputs::python_stops_on(&vault.store(), &ctx.root, day, DayCommand::Next).is_some()
+    let store = vault.store();
+    inputs::python_stops_on(&store, &ctx.root, day, DayCommand::Next)
+        .is_some_and(|rel| !inputs::stray_mark(&store, &ctx.root, &rel))
         && !ctx.root.join("work/projects.yaml").exists()
 }
 
@@ -1675,7 +1674,7 @@ fn home(
 
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
-    if ctx.terminal() || extra_knowledge_named() {
+    if ctx.terminal() || super::unowned::knowledge_changed() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -1779,7 +1778,7 @@ pub(super) fn task_plan_with(
 ) -> Option<TaskPlan> {
     let titles = ctx.business_visibility()?;
     let readable = if titles {
-        super::unowned::utf8_stdout() && !extra_knowledge_named()
+        super::unowned::utf8_stdout() && !super::unowned::knowledge_changed()
     } else {
         planner_hidden(ctx)?
     };
@@ -2066,7 +2065,7 @@ pub(super) fn next_step(
     write: bool,
 ) -> Option<(Outcome, Option<Nudge>)> {
     let show = ctx.business_visibility()?;
-    if (show && !super::unowned::utf8_stdout()) || extra_knowledge_named() {
+    if (show && !super::unowned::utf8_stdout()) || super::unowned::knowledge_changed() {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -3136,7 +3135,7 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
     // `daylog.save` reads no terminal. A terminal matters only when a plugin
     // may hold business text to show there.
     let shown = ctx.terminal() && ctx.plugins_present();
-    if shown || extra_knowledge_named() {
+    if shown || super::unowned::knowledge_changed() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
