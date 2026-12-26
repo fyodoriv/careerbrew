@@ -1,0 +1,5 @@
+{
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1",
+  "runner": "ad7f8335ca7c061cea7a408f8be35ebe130c2520",
+  "report": "llm: 272 case(s) answered on route local (llama3.1:8b) and judged on route local (llama3.1:8b): 269 pass, 3 fail, 0 unknown\n  start-session-proposes-one-step: judged fail (criterion 2: FAIL, fake judge) [judge not trusted yet]\n  project-push-ambiguous: judged fail (criterion 1: FAIL, fake judge) [judge not trusted yet]\n  project-explain-ambiguous: judged fail (criterion 1: FAIL, fake judge) [judge not trusted yet]\njudge agreement: no owner labels yet (route local (llama3.1:8b))\ndecision: COLLECT: 0/20 labels; label more with `evals/run.sh show` and `evals/run.sh label <case> pass|fail`\nevals: 39 skills, 68 CLI cases run, 272 LLM-judged cases judged, 0 failure(s)\n"
+}

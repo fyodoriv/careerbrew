@@ -34,8 +34,6 @@ const MENTIONS: &[(&str, &str)] = &[
     ("scripts/input-key.sh", "TASKS.md"),
     ("scripts/metrics.sh", "RECURRING.md"),
     ("scripts/checkup.sh", "RECURRING.md"),
-    // Comments and a message that name a task.
-    ("src/careerbrew/judge.py", "TASKS.md"),
     // Reads the TASKS.md of a bet's own repo, never this repo's.
     ("src/careerbrew/indie.py", "TASKS.md"),
     // Writes a TASKS.md into its own scratch repos.
