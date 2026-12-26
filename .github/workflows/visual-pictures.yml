@@ -85,6 +85,9 @@ jobs:
         working-directory: web
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium
+      - name: Build the seed programs before Playwright starts its server
+        run: bash scripts/build-native.sh && cargo build --locked -p careerbrew-xtask --bin web-seed
+
       - name: Build the live fixture before Playwright starts it offline
         if: inputs.source_health
         run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture

@@ -83,7 +83,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
     if !same_repo() {
         return None;
     }
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let features = manifest["features"].as_object()?;
     if name == "ops.coverage" {
@@ -467,7 +467,7 @@ fn record_scan(
     due: Due,
     notify: Notify,
 ) -> Option<()> {
-    let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config");
+    let config = careerbrew_vault::checkout::program().join("config");
     let manifest = yaml_read(&fs::read_to_string(config.join("career-ops.yaml")).ok()?).ok()?;
     let home = checkout(
         manifest["tag"].as_str()?,

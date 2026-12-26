@@ -99,6 +99,27 @@
       },
       "start": "8752d42fbe92d49e91dcd70cdb71de837444ee3986e1667769d2f919095a6fb1"
     },
+    "review with no machine zone": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 aba73b2a31615e16",
+          "out/reports/latest.json 2870 a4683c09924a9563",
+          "out/reports/review-20261030-120000.html 5973 aba73b2a31615e16",
+          "out/reports/review-20261030-120000.json 2870 a4683c09924a9563",
+          "review.jsonl 885 207b976cd9823267"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261030-120000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "start": "856397205c91a34618703083ea74289fdc86d04070bdab3fbd604e6ed06a845e"
+    },
     "unknown company guide": {
       "answer": {
         "code": 0,
