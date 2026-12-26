@@ -834,6 +834,43 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
     }
 }
 
+/// How many keys of the top mapping are the scalar `name`, before any merge.
+pub fn top_key_count(text: &str, name: &str) -> usize {
+    struct Count<'a> {
+        name: &'a str,
+        depth: usize,
+        key_next: bool,
+        found: usize,
+    }
+    impl MarkedEventReceiver for Count<'_> {
+        fn on_event(&mut self, event: Event, _: Marker) {
+            match event {
+                Event::MappingStart(..) | Event::SequenceStart(..) => self.depth += 1,
+                Event::MappingEnd | Event::SequenceEnd => {
+                    self.depth = self.depth.saturating_sub(1);
+                    if self.depth == 1 {
+                        self.key_next = !self.key_next;
+                    }
+                }
+                Event::Scalar(text, ..) if self.depth == 1 => {
+                    self.found += usize::from(self.key_next && text == self.name);
+                    self.key_next = !self.key_next;
+                }
+                Event::Alias(_) if self.depth == 1 => self.key_next = !self.key_next,
+                _ => {}
+            }
+        }
+    }
+    let mut count = Count {
+        name,
+        depth: 0,
+        key_next: true,
+        found: 0,
+    };
+    let parsed = Parser::new_from_str(unmarked(text)).load(&mut count, true);
+    parsed.map_or(0, |()| count.found)
+}
+
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {

@@ -72,11 +72,12 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 159 aa19241d75f8386d",
           "learn/alpha/srs/decks/concepts.yaml 39 c2b0e54c7236233f"
         ],
-        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
       },
-      "start": "6c867f52d533eb2eef318fa888f63451d4b0fc36529602c491df8e2bd51c7827"
+      "start": "225d6ce546fc7944dfb7253f9965a02fd52b39eed93358646cf8e597f5b700c5"
     },
     "card-list-id": {
       "answer": {
@@ -87,11 +88,59 @@
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
           "learn/alpha/manifest.json 637",
-          "learn/alpha/srs/decks/concepts.yaml 32 45997a396268292c"
+          "learn/alpha/srs/card-state.json 174 84981f37e1081f16",
+          "learn/alpha/srs/decks/concepts.yaml 52 4b83015358975f49"
+        ],
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
+      },
+      "start": "715d60aa5eca919cdf96c57d571b720058c4ba6390c780a8ac7fdf893333da38"
+    },
+    "card-map-id": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 164 4bcb51259a76ee9b",
+          "learn/alpha/srs/decks/concepts.yaml 40 b9fcd52a8fbb4dd3"
+        ],
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
+      },
+      "start": "3d4c56486d345be33ce4bf3abd819a976bea88e84cabc7c235d3e3a330f6a6fa"
+    },
+    "card-nested-date": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 41 3d27d5018fd7baef"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "f13a13b1a20451fef917940f3d808d3593e6e0659edab39730304eb13c780b5a"
+      "start": "11e542e08d585d9374b2c214654325f8de47d17f819b3e2649c9a3129c8799a4"
+    },
+    "card-time-id": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/card-state.json 168 cd7064ad944e3aa6",
+          "learn/alpha/srs/decks/concepts.yaml 48 bba579b27f5e24fc"
+        ],
+        "stdout": "alpha: 0/0 mastered, 1 due\n1 learn project(s).\n"
+      },
+      "start": "fcfdc9dee3d20b771227cf22c61bdd6fb4d0e11383f19a2c103f375eb833bb70"
     },
     "cards-empty-map": {
       "answer": {
@@ -2036,6 +2085,10 @@
       "served": true,
       "start": "ae71a3d0336ee829faf86f8bda30051ea9a5388a33fb51e8528ee0b35739989e"
     },
+    "level-missing": {
+      "answer": true,
+      "start": "b00b832719049e2806245fada92c29a169fa4e59f1baafea4b939ec3a4e5363e"
+    },
     "level-not-reached": {
       "answer": {
         "code": 0,
@@ -2052,6 +2105,14 @@
       },
       "start": "88c481406c7925939d84a247e21892da9590f703213ffb1b82302cc6cb3e61a2"
     },
+    "level-number": {
+      "answer": true,
+      "start": "0e1f4dbe4baf222c864394e6b19b8ea00e2af9b3aa03a9aea97ba7e5e72d4914"
+    },
+    "level-unknown": {
+      "answer": true,
+      "start": "6fc257a6c9494fa2c42e0487a3a32a49bf452c4089cb8c2e92360337d33e2b13"
+    },
     "log-nan": {
       "answer": {
         "code": 0,
@@ -2060,12 +2121,12 @@
         ],
         "files": [
           "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 41 1b3e30caf6b64691",
+          "learn/alpha/log.jsonl 55 2fc2e87f1b7b629d",
           "learn/alpha/manifest.json 637"
         ],
         "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
       },
-      "start": "ceb668700283913692dfea83910c918b270c85ca55af73cc4b2d014346d240e8"
+      "start": "a611050b90dde7e6886dc8e5b52ae5fa7a2e850c60560f3866b5460e2cfab65f"
     },
     "log-number-and-null": {
       "answer": {
@@ -2082,6 +2143,35 @@
       },
       "start": "9a86ce0c2c7202d5b5849ff5110f1f3beabce8c7925702965029eeba41b76749"
     },
+    "log-surrogate": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 38 4d5eaac5f2dd3110",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "start": "37bd3bd3de57d71b2e18c86ad8f0090cc2c7750fa550b515472da8a15c0cf287"
+    },
+    "manifest-nan": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 18 c26101c3e7ab854a"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "start": "09a31ebf7f9d885f36cc7f0e50a346a47668bc46b4be68d09de49b0ae191f9ee"
+    },
     "missed-review": {
       "answer": {
         "code": 0,
@@ -2097,6 +2187,21 @@
         "stdout": "alpha: 0/1 mastered, 0 due\n1 learn project(s).\n"
       },
       "start": "c6e1f6d0748361db694a2af9203e034120fb25af01766b5db20879368a66942c"
+    },
+    "model-nan": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 25 f94b848f12589963"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "start": "2c2ce7da3b081fedc5487be50d3add6f85ca5dc31de5279edf8af17227df6783"
     },
     "named/concepts.yaml/concepts: [{id: a}]\n": {
       "answer": true,
@@ -3028,6 +3133,33 @@
       },
       "start": "ae891a1bf9d84cb09109a52d125e88d1bed4559d457b25edbaf27b36b383ceba"
     },
+    "setup/learn_list_names_what_python_stops_on#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "d5e65e049a0d649aa0c0b01342607189ad40fce799fabde7de3ccd57d8bea7b8"
+    },
     "setup/learn_list_reads_a_good_deck_as_python_does#0": {
       "answer": {
         "files": {
@@ -3202,6 +3334,33 @@
         }
       },
       "start": "cdd6c1a8bb4d84efa3c99c7952b0a689f8e1ea1ace96a4fb803d411786cd92a3"
+    },
+    "setup/learn_list_serves_what_python_reads_another_way#0": {
+      "answer": {
+        "files": {
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": true,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": true,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "f8f88cc88c83679d5124dda8aceb5f96e767732ced5e7ba21ba98babfe34ceb3"
     },
     "setup/learn_note_matches_python#0": {
       "answer": {
@@ -4733,6 +4892,10 @@
       },
       "served": true,
       "start": "59d47751115a7c74a056f6192f141fe64c23e7506bc05b038075c51b5e0fc42c"
+    },
+    "yaml-broken": {
+      "answer": true,
+      "start": "8022a1dd96c8280213461c1d9699e17a801fde70e6571fb2e07813d435c0b287"
     },
     "yaml-merge-key": {
       "answer": {
