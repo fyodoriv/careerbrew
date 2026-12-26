@@ -217,17 +217,26 @@ fn a_tunnel_to_an_odd_host_is_asked_as_python_asks() {
     }
 }
 
+/// The saved address, its `Location`, the proxy setting and the two lines of
+/// each request.
+type Case = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    Vec<[&'static [u8]; 2]>,
+);
+
 fn redirect(location: &str) -> String {
     format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n")
 }
 
 #[test]
 fn a_redirect_to_an_odd_or_changed_address_is_followed_as_python_follows_it() {
-    let first: &[u8] = b"GET /start HTTP/1.1\r\n";
-    let local: &[u8] = b"Host: 127.0.0.1:PORT\r\n";
-    let proxied: &[u8] = b"GET http://start.example.net/start HTTP/1.1\r\n";
-    let started: &[u8] = b"Host: start.example.net\r\n";
-    let cases: [(&str, &str, &[(&str, &str)], Vec<[&[u8]; 2]>); 5] = [
+    let first: &'static [u8] = b"GET /start HTTP/1.1\r\n";
+    let local: &'static [u8] = b"Host: 127.0.0.1:PORT\r\n";
+    let proxied: &'static [u8] = b"GET http://start.example.net/start HTTP/1.1\r\n";
+    let started: &'static [u8] = b"Host: start.example.net\r\n";
+    let cases: [Case; 5] = [
         (
             "http://127.0.0.1:{port}/start",
             "http://%6Cocalhost:{port}/next",
