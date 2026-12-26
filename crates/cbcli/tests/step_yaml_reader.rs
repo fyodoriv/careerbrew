@@ -289,6 +289,10 @@ const REFUSED: &[&str] = &[
     "tab after a dash in a map",
     "tab before a dash",
     "tab alone before a value",
+    // Quoted or folded text with a line that starts or ends with a tab, which
+    // line folding can drop.
+    "tab line in double quotes",
+    "trailing tab in folded text",
 ];
 
 /// Where the two loaders differ, or PyYAML gives a type with no native form,

@@ -258,7 +258,8 @@ impl Builder {
         let text = if marked(&text) {
             let kept = match style {
                 TScalarStyle::Plain => false,
-                TScalarStyle::Literal => true,
+                // The C loader raises on a tab that opens the block.
+                TScalarStyle::Literal => !text.trim_start_matches([' ', '\n']).starts_with(TAB),
                 _ => !self.edge_tab,
             };
             if !kept {
