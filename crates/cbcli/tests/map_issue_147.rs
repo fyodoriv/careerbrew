@@ -332,7 +332,7 @@ fn a_research_proposal_names_the_ticket_its_parent_and_links() {
 }
 
 #[test]
-fn alike_research_proposals_form_one_group() {
+fn alike_research_proposals_form_one_group_and_accept_all_adds_each() {
     let home = researched();
     let shown = cycle(&home, JIRA_NOW);
     let groups: Vec<&Value> = shown["groups"]
@@ -362,6 +362,60 @@ fn alike_research_proposals_form_one_group() {
             assert_eq!(row["group"], group["id"], "{row}");
         }
     }
+
+    // The business-data grant of this home does not hand the decision over.
+    let id = group["id"].as_str().unwrap();
+    let (status, body) = post(
+        &home,
+        JIRA_NOW,
+        &format!("/api/inbox-group/{id}/accept"),
+        &json!({"yes":true,"ids":group["ids"]}),
+    );
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["result"],
+        json!({"group":id,"action":"accept","kind":"source","decided":3,"failed":[],"left":0})
+    );
+    let refs = sources(&home);
+    for key in ["PROJ-101", "PROJ-102", "PROJ-103"] {
+        assert!(refs.iter().any(|found| found == key), "{refs:?}");
+    }
+    assert!(proposals(&view(&home, JIRA_NOW), "source").is_empty());
+}
+
+/// The refs that project `syn-onboarding` follows.
+fn sources(home: &Home) -> Vec<String> {
+    let ledger = home.read("work/projects.yaml");
+    let ledger = careerbrew_vault::json_yaml::yaml_read(&ledger).unwrap();
+    let ledger = careerbrew_setup::value::from_canon(&ledger);
+    ledger["projects"]["syn-onboarding"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|source| source["ref"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn one_research_proposal_is_decided_on_the_web_with_the_business_grant() {
+    let home = researched();
+    let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+    let id = |key: &str| {
+        let row = rows.iter().find(|row| row["data"]["ref"] == key).unwrap();
+        row["id"].as_str().unwrap().to_owned()
+    };
+    for (key, action, status) in [
+        ("PROJ-101", "accept", "accepted"),
+        ("PROJ-102", "dismiss", "dismissed"),
+    ] {
+        let path = format!("/api/inbox/{}/{action}", id(key));
+        let (code, body) = post(&home, JIRA_NOW, &path, &json!({}));
+        assert_eq!(code, 200, "{body}");
+        assert_eq!(body["item"]["status"], status, "{body}");
+    }
+    let refs = sources(&home);
+    assert!(refs.iter().any(|found| found == "PROJ-101"), "{refs:?}");
+    assert!(!refs.iter().any(|found| found == "PROJ-102"), "{refs:?}");
 }
 
 #[test]
