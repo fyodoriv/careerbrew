@@ -176,6 +176,7 @@ fn web_checks_the_machine_record_before_serving_job_and_other_views() {
         for (path, python, outcome) in responses {
             assert_eq!(python, status, "{label}: {path}: Python");
             match outcome {
+                Outcome::Answer(_) if left => panic!("{label}: {path}: no hand-over"),
                 Outcome::Answer(response) if status == 500 || path == "/api/tab-key" => {
                     assert_eq!(response.status, status, "{label}: {path}");
                 }
