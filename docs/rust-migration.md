@@ -13230,7 +13230,14 @@ It checks the plugin policy `secret_backends` before it reads a token, and reads
 A failed read is recorded as Python records it, with or without an HTTP status.
 `work project absorb` uses the same readers, so it records the same reasons.
 Every read happens before the first write; the writes then load the records again under the locks, so a change made during the reads is kept.
-A web page that is no GitHub item, a memory source while project memory sync is on, or a connector over plain HTTP, a proxy or an `api` with a query still goes to Python, before the first request (#2194).
+It also reads a web page that is no GitHub item, a memory source while project memory sync is on, and a connector over plain HTTP, through a proxy, or with a query in its `api` (#2194).
+`work project absorb` and `work project since` share the connector readers, so they serve those connectors too.
+One read of a synced memory file parses every changed file, so a later memory source it stamped is skipped and a source it added is not proposed, as in Python.
+A memory file that is not written yet, CRLF text outside the data folder, and a query with `+ , : ; ! $ ( ) * @` are served.
+A failed sync marks each synced source unreadable and keeps the other answers.
+The evidence collect uses no proxy, so `checkup` with a connector and a proxy hands over before the first request.
+The other shapes that still go to Python have `port` rows (#2327).
+The page read sends `careerbrew/0.2 (personal job search)` as its User-Agent; Python adds `contact via` and the project address.
 The cases are in `crates/cbcli/tests/checkup_refresh.rs`.
 An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
 The live comparisons in `step_checkup_records.rs` use synthetic homes.
