@@ -1526,11 +1526,10 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         let (_, out) = native(&home, STANDUP, &["cards", "explain-queue", "--json"]);
         serde_json::from_str(&out).unwrap()
     };
-    let report = |id: &str| {
-        let body = json!({"note": "the example is wrong"}).to_string();
+    let http = |method: &str, target: &str, body: String| -> (u16, Value) {
         let request = Request {
-            method: "POST".into(),
-            target: format!("/api/explanations/{id}/flag"),
+            method: method.into(),
+            target: target.into(),
             headers: vec![
                 ("Host".into(), "127.0.0.1:8765".into()),
                 ("X-Careerbrew-Token".into(), "synthetic".into()),
@@ -1539,9 +1538,19 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
             http09: false,
         };
         let server::Outcome::Answer(answer) = state.handle(&request, body.as_bytes()) else {
-            panic!("the report went to Python");
+            panic!("{target} went to Python");
         };
-        answer.status
+        let value = serde_json::from_slice(&answer.body).unwrap();
+        (answer.status, value)
+    };
+    let report = |id: &str| {
+        let body = json!({"note": "the example is wrong"}).to_string();
+        http("POST", &format!("/api/explanations/{id}/flag"), body).0
+    };
+    let studied = || http("GET", "/api/cards", String::new()).1["queue"].clone();
+    let explained = |card: &Value| {
+        let text = card["explanation"].as_str().unwrap();
+        assert!(text.starts_with("## In plain words"), "{card}");
     };
     assert_eq!(publish(card(HEAP)), Some(0));
     let id = format!("kb-{}", source_id(HEAP));
@@ -1560,6 +1569,54 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
     assert_eq!(queue(), json!([]));
     assert_eq!(report("kb-nope"), 404);
+
+    // A public card alone is studyable, with its explanation.
+    let shown = studied();
+    assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
+    assert_eq!(shown[0]["id"], id.as_str());
+    explained(&shown[0]);
+
+    // The owner's own card gets the explanation and hides the public one.
+    cli(&[
+        "cards",
+        "add",
+        "what is a HEAP",
+        "my words",
+        "--tags",
+        "Computer Science",
+        "--deck",
+        "notion",
+    ]);
+    let shown = studied();
+    assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
+    assert!(shown[0]["id"].as_str().unwrap().starts_with("notion-"));
+    explained(&shown[0]);
+
+    // One library page per public card, and one per private explanation.
+    assert_eq!(publish(card("What is a stack?")), Some(0));
+    let question = "What did I ship at my last job?";
+    assert_eq!(
+        publish(changed(card(question), "private", true.into())),
+        Some(0)
+    );
+    let pages = http("GET", "/api/library", String::new()).1["pages"].clone();
+    let listed: Vec<(&str, &str)> = pages
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["title"].as_str().unwrap(), p["section"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (HEAP, "knowledge:computer science"),
+            ("What is a stack?", "knowledge:computer science"),
+            (question, "my-explanations"),
+        ]
+    );
+    let page = http("GET", &format!("/api/library/{id}"), String::new()).1;
+    let markdown = page["markdown"].as_str().unwrap();
+    assert!(markdown.starts_with("**Short answer.**"), "{page}");
 }
 
 #[test]
@@ -1637,10 +1694,7 @@ fn owner_card(question: &str, answer: &str, tags: &str) -> String {
 #[test]
 fn public_cards() {
     let one = [vec![card(HEAP)]];
-    let script = format!(
-        "{PUBLISH}\ncards public-check\ncards next --json\nlibrary show kb-{}",
-        source_id(HEAP)
-    );
+    let script = format!("{PUBLISH}\ncards public-check\ncards next --json");
     same(cards("cards-publish", &one, &[], &script));
     let short = changed(
         card(HEAP),
@@ -1690,7 +1744,7 @@ fn public_cards() {
     let skip = json!({"source_id": source_id(question), "skip": true, "reason": "personal"});
     let private = changed(card(question), "private", true.into());
     let script = format!(
-        "{}{PUBLISH}\ncards explain-queue --json\ncards publish $D/in1.json\ncards explain-queue --json\ncards next --json\nlibrary list",
+        "{}{PUBLISH}\ncards explain-queue --json\ncards publish $D/in1.json\ncards explain-queue --json\ncards next --json",
         owner_card(question, "x", "Behavioural")
     );
     let mut sealed = cards("cards-private", &[vec![skip], vec![private]], &[], &script);
@@ -1707,15 +1761,9 @@ fn public_cards() {
         &[(files[0].0, &files[0].1)],
         &script,
     ));
-    let grade = "cards grade $ID again\n";
+    let grade = "cards grade notion-$ID again\n";
     let script = format!("{PUBLISH}\ncards explain-queue --json\n{owner}{grade}{grade}{grade}cards explain-queue --json");
     same(cards("cards-lapses", &one, &[], &script));
-    let two = [vec![card(HEAP), card("What is a stack?")]];
-    let script = format!(
-        "{PUBLISH}\nlibrary list\nlibrary show kb-{}",
-        source_id(HEAP)
-    );
-    same(cards("cards-library", &two, &[], &script));
     same(flow("cards-committed", &[], "cards public-check").env(DECK, "<repo>/knowledge/cards"));
 
     let link = |extra: &str| {
@@ -2154,15 +2202,22 @@ fn linkedin_block() {
         &shipped,
         "work linkedin --max 6\nwork linkedin --pack",
     ));
+    // Two flows: each run writes the block over the one before.
     let mut role = linkedin(
         "linkedin-role",
         &["Cut build time 30%"],
-        "work linkedin --role 'Lead Engineer, Zorblax Payments'\nplugin add $R/p\nwork linkedin --role 'Lead Engineer, 3rd Platform'",
+        "work linkedin --role 'Lead Engineer, Zorblax Payments'",
     );
     role.files
         .push(("sensitive-terms.txt".into(), "Zorblax\n".into()));
-    role.files.push((format!("$R/p/{PLUGIN}"), forbid.into()));
     same(role);
+    let mut quiet = linkedin(
+        "linkedin-role-quiet",
+        &["Cut build time 30%"],
+        "plugin add $R/p\nwork linkedin --role 'Lead Engineer, 3rd Platform'",
+    );
+    quiet.files.push((format!("$R/p/{PLUGIN}"), forbid.into()));
+    same(quiet);
 }
 
 // --- test_day_sessions_page.py ---
