@@ -653,12 +653,12 @@ fn a_score_is_the_payback_plus_a_bonus_for_fewer_sessions() {
         indie.activate(name);
     }
     let score = |plan: &Value, name: &str| row(plan, name)["score"].as_f64().unwrap();
-    log_day(&mut indie, "alpha", "2", "2026-11-18");
+    log_day(&mut indie, "alpha", "1", "2026-11-18");
     log_day(&mut indie, "beta", "2", "2026-11-18");
-    // alpha: 2 outcomes in 2 hours, so y = 1. beta: none.
+    // alpha: 2 outcomes in 1 hour, so y = 2 and y / (y + 1) = 2 / 3. beta: none.
     let plan = indie.plan();
     assert!(row(&plan, "gamma")["score"].is_null(), "{plan}");
-    assert_eq!(score(&plan, "alpha"), 0.8144, "{plan}");
+    assert_eq!(score(&plan, "alpha"), 0.9811, "{plan}");
     assert_eq!(score(&plan, "beta"), 0.3144, "{plan}");
     log_day(&mut indie, "gamma", "2", "2026-11-18");
     log_day(&mut indie, "beta", "2", "2026-11-19");
@@ -1183,6 +1183,45 @@ fn red_first_prefers_my_open_failure_in_the_current_repo() {
     indie.git(&repo, &["remote", "set-url", "origin", remote], NOW);
     indie.home.env.retain(|(key, _)| key != "CB_TEST_GITHUB");
     assert_eq!(row(&indie.plan(), "alpha")["next"]["id"], "open-alpha");
+}
+
+/// The only way out is a local proxy, which sees each connection to GitHub.
+#[test]
+fn red_first_sends_no_query_while_it_is_off() {
+    let mut indie = Indie::new("indie-red-off");
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let address = format!("http://{}", proxy.local_addr().unwrap());
+    with_env(&mut indie.home, "HTTPS_PROXY", &address);
+    with_env(&mut indie.home, "CB_TEST_GITHUB", "synthetic");
+    let repo = indie.apps.join("alpha");
+    let remote = "git@github.com:example/alpha.git";
+    indie.git(&repo, &["remote", "add", "origin", remote], NOW);
+    indie.scan();
+    indie.activate("alpha");
+    let work = indie.home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let connectors = "connectors:\n- {kind: github, token: 'env:CB_TEST_GITHUB'}\n";
+    std::fs::write(work.join("connectors.yaml"), connectors).unwrap();
+    let asked = || {
+        let mut lines = Vec::new();
+        while let Ok((stream, _)) = proxy.accept() {
+            stream.set_nonblocking(false).unwrap();
+            let mut line = String::new();
+            let mut reader = std::io::BufReader::new(stream);
+            std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
+            lines.push(line);
+        }
+        lines
+    };
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["kind"], "task");
+    assert_eq!(asked(), Vec::<String>::new());
+    indie.ok(&["config", "set", "indie_red_first", "true"]);
+    // The proxy never answers, so the plan falls back to the task.
+    assert_eq!(row(&indie.plan(), "alpha")["next"]["kind"], "task");
+    let lines = asked();
+    let connect = |line: &String| line.starts_with("CONNECT api.github.com:443 ");
+    assert!(!lines.is_empty() && lines.iter().all(connect), "{lines:?}");
 }
 
 #[test]

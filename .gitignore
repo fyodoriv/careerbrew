@@ -357,6 +357,7 @@ __pycache__/
 !/crates/cbcli/tests/rows_issue_276.rs
 !/crates/cbcli/tests/rows_issue_272.rs
 !/crates/cbcli/tests/rows_issue_239.rs
+!/crates/cbcli/tests/rows_issue_210_259.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_hand_over_writes.rs
