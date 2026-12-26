@@ -179,28 +179,29 @@ impl Home {
 
     /// The draft text, where business data may show.
     fn draft(&self, target: &str) -> String {
+        let saved = std::fs::read_to_string(
+            careerbrew_sessions::drafts::LocalBackend::new(&self.path("data")).path(target),
+        )
+        .unwrap();
         self.may_read();
-        self.ok(&["draft", "show", target])
+        let shown = self.ok(&["draft", "show", target]);
+        assert!(shown.contains(saved.trim_end()));
+        saved
     }
 
     /// How many saved project updates the cycle wrote.
     fn updates(&self) -> Vec<String> {
-        let mut found = Vec::new();
-        let mut open = vec![self.path("data")];
-        while let Some(next) = open.pop() {
-            for entry in std::fs::read_dir(next).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    open.push(path);
-                } else {
-                    let text = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
-                    // The saved file wraps a long line: join its parts.
-                    let text = text.lines().map(str::trim).collect::<Vec<_>>().join(" ");
-                    found.extend(text.split("live cycle: ").skip(1).map(str::to_owned));
-                }
-            }
-        }
-        found
+        let saved =
+            careerbrew_setup::value::yaml_read(&self.read("data/work/projects.yaml")).unwrap();
+        saved["projects"]["shop-api"]["updates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                assert_eq!(row["kind"], "project");
+                row["text"].as_str().unwrap().to_owned()
+            })
+            .collect()
     }
 }
 
@@ -504,8 +505,6 @@ fn an_event_joins_its_project_and_the_change_is_recorded_once() {
     let updates = home.updates();
     assert_eq!(updates.len(), 1, "{updates:?}");
     assert!(updates[0].contains("please review"), "{updates:?}");
-    let projects = home.read("data/work/projects.yaml");
-    assert!(projects.contains("kind: project"), "{projects}");
     home.again();
     assert_eq!(home.cycle()["followups"], json!([]));
     assert_eq!(home.updates().len(), 1);
