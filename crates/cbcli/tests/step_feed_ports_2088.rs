@@ -141,6 +141,10 @@ fn a_number_in_a_line_is_stored_as_python_prints_it() {
         ("date-as-number", "{\"id\":\"a\",\"at\":20261021,\"title\":\"A\"}\n"),
         ("short-time", "{\"id\":\"a\",\"at\":5,\"title\":\"A\"}\n"),
         ("decimal-time", "{\"id\":\"a\",\"at\":1.5,\"title\":\"A\"}\n"),
+        (
+            "bad-time-after-a-good-line",
+            "{\"id\":\"a\",\"at\":\"2026-10-21T10:00:00Z\",\"title\":\"A\"}\n{\"id\":\"b\",\"at\":\"next week\",\"title\":\"B\"}\n",
+        ),
     ];
     for (case, lines) in cases {
         let h = home(

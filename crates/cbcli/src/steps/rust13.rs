@@ -2616,7 +2616,16 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         {
             return None;
         }
-        feed::clean(&row, "event").ok()?;
+        if feed::clean(&row, "event").is_err() {
+            // `add_lines` names a time that no ISO form can be: each one has
+            // six digits or more. Python reads every other refusal.
+            let at = row.get("at")?;
+            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
+            if digits < 6 && feed::utc(at).is_err() {
+                break;
+            }
+            return None;
+        }
     }
     let allowed = ready_for_add(ctx)?;
     let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
