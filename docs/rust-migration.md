@@ -13986,8 +13986,10 @@ The damaged-file comparison (`crates/cbcli/tests/broken_inputs.rs`) finds more f
 A missing or wrong key, an I/O error and a lock that cannot be opened are never called damage: Python gets the command before any write.
 So do a plugin roster or plugin policy of an odd shape.
 
-Two more cases go to Python before the first write (#2139, #2140):
+More cases go to Python before the first write (#2116, #2139, #2140):
 
+- `learn list` with a project folder it cannot enter, or a card state, leech list or review row that Python cannot read.
+- `work feed transcript` with a feed rule or live source that Python refuses.
 - A `learn` command with a damaged `settings.yaml`, or with a `timezone` that is not a known zone name.
 - `work feed transcript` with a tool call id or an event field of a type that Python stores in another way.
 

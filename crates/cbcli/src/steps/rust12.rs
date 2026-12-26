@@ -253,8 +253,6 @@ fn list_stop(store: &Store, root: &Path, name: &str) -> Result<(), Stop> {
         }
         Ok(value)
     };
-    // Python stops on a project folder it cannot list.
-    std::fs::read_dir(root.join(&dir)).map_err(|_| Stop::HandOver)?;
     let mut ids = BTreeSet::new();
     let file = at("concepts.yaml");
     if let Some(list) = object("concepts.yaml")?.get("concepts") {
@@ -683,7 +681,15 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
     if base.is_dir() {
         for entry in std::fs::read_dir(&base).ok()? {
             let entry = entry.ok()?;
-            if entry.path().join("manifest.json").exists() {
+            let manifest = std::fs::metadata(entry.path().join("manifest.json"));
+            // Python stops on a project folder it cannot enter.
+            if manifest
+                .as_ref()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+            {
+                return None;
+            }
+            if manifest.is_ok() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 // Python reads `learn/<slug(name)>`: a folder whose name is
                 // not its own slug is another project's folder.
