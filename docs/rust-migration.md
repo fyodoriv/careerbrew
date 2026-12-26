@@ -14478,6 +14478,7 @@ An output that is the same file as another file the planner reads is refused bef
 The planner files are the tasks, projects, goals, settings, calendar, source lists and day plans.
 Python writes into its own input there.
 
+The hosted `step_replan` tests compare all file names and bytes for the six pairs of outputs that can share an inode. They also check the link targets and rerun after repair.
 The replan now stops with a repair step for each of these problems.
 
 - an output link to a missing folder, to another broken link or to the wrong kind of file;
