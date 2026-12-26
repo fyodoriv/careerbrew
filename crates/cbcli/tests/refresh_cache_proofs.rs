@@ -447,6 +447,8 @@ fn the_next_day_plan_finds_the_git_checkout_behind_two_step_aliases() {
         &f.root,
         &["init", "-q", "--bare", "--template=", "foreign.git"],
     );
+    // The canary address above made the remote's section; add it afresh.
+    git(&outside, &["config", "--remove-section", "remote.origin"]);
     git(&outside, &["remote", "add", "origin", "../foreign.git"]);
     git(&outside, &["push", "-q", "-u", "origin", "HEAD"]);
     let builtin = built_in_commands();

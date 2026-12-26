@@ -718,9 +718,13 @@ fn a_refresh_reads_each_stale_source_and_proposes_children() {
             &["work", "project", "source", "billing", kind, reference],
         );
     }
-    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/http");
+    // The collect takes a fixtures folder with no `..` in its name.
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/http")
+        .canonicalize()
+        .unwrap();
     let env = [
-        ("CAREERBREW_HTTP_FIXTURES", fixtures),
+        ("CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap()),
         ("CB_T", "synthetic"),
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["checkup"]);
