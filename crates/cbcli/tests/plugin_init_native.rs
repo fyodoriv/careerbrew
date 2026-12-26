@@ -3,8 +3,6 @@
 //! recording must have the same cases on every system (#2247).
 #![cfg(target_os = "linux")]
 mod common;
-#[path = "common/oracle.rs"]
-mod oracle;
 use common::{restore, Home, Setup, Side};
 
 const PLUGIN_LOCK: &str = "plugins.lock.json";
@@ -12,21 +10,30 @@ const PLUGIN_LOCK: &str = "plugins.lock.json";
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
     restore(h);
-    let done = oracle::setup_command(h, args).output().unwrap();
-    assert!(done.status.success(), "{args:?}: {done:?}");
+    run_setup(h, args);
     let live = h.home.parent().unwrap();
     let saved = live.with_file_name("snap");
     std::fs::remove_dir_all(&saved).unwrap();
     common::copy_tree(live, &saved);
 }
 
+fn run_setup(h: &Home, args: &[&str]) {
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let done = cmd.args(args).output().unwrap();
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+/// A home the native `init` made: these cases start no Python.
 fn home() -> Home {
     common::strict("2026-12-03T10:00:00");
-    oracle::prepare_setup(&Setup {
+    let setup = Setup {
         id: "plugin-init",
-        cli: &[&["init"]],
+        cli: &[],
         files: &[("sensitive-terms.txt", "zyxquo-works\n")],
-    })
+    };
+    let dir = tempfile::tempdir().unwrap();
+    common::prepare_step(&setup, dir, |home, _| run_setup(home, &["init"]))
 }
 
 /// Plants a plugin `acme` outside the data root and installs it.
