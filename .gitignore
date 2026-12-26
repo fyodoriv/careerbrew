@@ -340,9 +340,9 @@ __pycache__/
 !/crates/cbcli/tests/rows_issue_239.rs
 !/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
-!/crates/cbcli/tests/web_config_inputs.rs
+!/crates/cbcli/tests/step_web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
-!/crates/cbcli/tests/web_view_inputs.rs
+!/crates/cbcli/tests/step_web_view_inputs.rs
 !/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs

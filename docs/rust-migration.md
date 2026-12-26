@@ -11033,8 +11033,10 @@ source must all fail.
 
 The renamed web input suites record server responses and saved settings.
 Promotion tests replay output from synthetic ladder and local model cases.
-The three Python refresh tests have the same assertions as their
-`native_refresh_*` counterparts in `web_build.rs`. Those native tests remain.
+The three `python_refresh_*` tests in `web_build.rs` stay live while the
+launcher routes `day start --update-only` to Python. They check that a
+refresh builds changed pages once, preserves the old pages on failure,
+and rebuilds missing pages inside the freshness window.
 `storage_contracts` already runs in Rust: `Rules::python()` selects a validation rule set.
 
 ## Keep this page true

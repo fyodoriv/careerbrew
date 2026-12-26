@@ -180,9 +180,19 @@ impl Fixture {
         self.root.join("records/work/update-success.json")
     }
 
-    /// Refresh the synthetic checkout through the native program.
-    fn refresh(&self, force: bool) -> Value {
-        let mut command = self.command(&self.checkout, env!("CARGO_BIN_EXE_careerbrew-native"));
+    /// `day start --update-only --json` by the native program or by Python.
+    fn refresh(&self, python: bool, force: bool) -> Value {
+        let mut command = if python {
+            let interpreter = repo().join(".venv/bin/python");
+            let mut command = self.command(&self.checkout, interpreter.to_str().unwrap());
+            command
+                .env("CAREERBREW_NATIVE", "off")
+                .args(["-c", "import sys; from pathlib import Path; from careerbrew import cli, paths; paths.REPO_ROOT = Path(sys.argv[1]); raise SystemExit(cli.main(sys.argv[2:]))"])
+                .arg(&self.checkout);
+            command
+        } else {
+            self.command(&self.checkout, env!("CARGO_BIN_EXE_careerbrew-native"))
+        };
         command.args(["day", "start", "--update-only", "--json"]);
         if force {
             command.arg("--force");
@@ -204,31 +214,39 @@ fn pages_row(report: &Value) -> &Value {
 
 /// The measurement of the issue: one changed line is in the page after one refresh, and the
 /// next refresh builds nothing.
-#[test]
-fn native_refresh_serves_the_new_line_and_builds_once() {
+fn one_refresh_serves_the_new_line(python: bool) {
     let f = Fixture::new();
-    assert_eq!(pages_row(&f.refresh(false))["ok"], true);
+    assert_eq!(pages_row(&f.refresh(python, false))["ok"], true);
     assert_eq!(f.page(), "first line\n");
     put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");
     f.commit_upstream();
-    let report = f.refresh(true);
+    let report = f.refresh(python, true);
     assert_eq!(report["updated"], true, "{report}");
     assert_eq!(f.page(), "new line\n");
     assert_eq!(f.builds(), 2);
-    f.refresh(true);
+    f.refresh(python, true);
     assert_eq!(f.builds(), 2, "the same content is not built twice");
 }
 
-/// A failed build is reported, keeps the old pages and is not a recent success.
 #[test]
-fn native_refresh_keeps_the_old_pages_when_the_build_fails() {
+fn native_refresh_serves_the_new_line_and_builds_once() {
+    one_refresh_serves_the_new_line(false);
+}
+
+#[test]
+fn python_refresh_serves_the_new_line_and_builds_once() {
+    one_refresh_serves_the_new_line(true);
+}
+
+/// A failed build is reported, keeps the old pages and is not a recent success.
+fn a_failed_build_does_not_stop_the_day(python: bool) {
     let f = Fixture::new();
     f.build();
     f.mark("break-build");
     // The change arrives by the pull: a local edit would make the refresh refuse the checkout.
     put(&f.root.join("upstream"), "web/src/App.tsx", "new line\n");
     f.commit_upstream();
-    let report = f.refresh(false);
+    let report = f.refresh(python, false);
     assert_eq!(report["ok"], true, "{report}");
     let row = pages_row(&report);
     assert_eq!(row["ok"], false, "{report}");
@@ -245,18 +263,37 @@ fn native_refresh_keeps_the_old_pages_when_the_build_fails() {
     assert!(!f.stamp().exists(), "the next start tries again");
 }
 
-/// A recent success is not reused while the pages are gone.
 #[test]
-fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
+fn native_refresh_keeps_the_old_pages_when_the_build_fails() {
+    a_failed_build_does_not_stop_the_day(false);
+}
+
+#[test]
+fn python_refresh_keeps_the_old_pages_when_the_build_fails() {
+    a_failed_build_does_not_stop_the_day(true);
+}
+
+/// A recent success is not reused while the pages are gone.
+fn a_recent_success_needs_current_pages(python: bool) {
     let f = Fixture::new();
     // The first run may write web files that git ignores; the stamp needs a clean checkout.
-    f.refresh(false);
+    f.refresh(python, false);
     assert!(f.stamp().exists());
-    assert!(f.refresh(false)["skipped_minutes_ago"].is_number());
+    assert!(f.refresh(python, false)["skipped_minutes_ago"].is_number());
     fs::remove_dir_all(f.checkout.join("web/dist")).unwrap();
-    let report = f.refresh(false);
+    let report = f.refresh(python, false);
     assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
     assert_eq!(f.page(), "first line\n");
+}
+
+#[test]
+fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
+    a_recent_success_needs_current_pages(false);
+}
+
+#[test]
+fn python_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
+    a_recent_success_needs_current_pages(true);
 }
 
 #[test]
