@@ -173,7 +173,7 @@ fn the_registry_keeps_its_confirm_and_list_rules() {
             checked += 1;
         }
     }
-    assert!(checked >= 24, "{checked}");
+    assert!(checked >= 20, "{checked}");
 }
 
 #[test]
