@@ -204,6 +204,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
     let today = DayPlan::new(local_now(&ctx.root)?).day.to_string();
+    if grading || sender {
+        if let Some((rel, code)) = inputs::update_stops_on(&store, &ctx.root, &today, grading) {
+            args.accept(&["again"]); // Nothing is sent.
+            let story = if sender { "US-59" } else { "US-88" };
+            let line = format!("error: {} (breaks {story})\n", unread_input(&rel));
+            return super::said(super::rust16::out(line, code), &terms, super::Said::One);
+        }
+    }
     let planned = (name == "work.focus").then_some(today.as_str());
     if !inputs::readable(&store, &ctx.root, planned) {
         return None;

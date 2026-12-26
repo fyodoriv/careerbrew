@@ -14066,6 +14066,15 @@ A hand-over writes nothing (#2262):
   Python stops there with exit 1; native exits 2 (`day log`: 1).
 - A session that the start of a day ends gets a stamp with the local offset, as in Python.
 
+Stops that the damaged-file suite found (#2217):
+
+- `day plan` now runs the daily telemetry step after its `cli.run` row.
+- `day plan` and `day next` stop on the same numeric calendar `me` as `day log` (exit 2; Python exits 1).
+- `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
+  `day pm-grade` also stops on a day log that it cannot read (exit 2, as Python).
+- `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
+- Python may save the day log before it fails; native stops before its first write.
+
 ## A watcher turn learns the sent updates (#1835)
 
 A watcher turn with a sent PM update handed over, because `watch._learn_sent` learns from it.

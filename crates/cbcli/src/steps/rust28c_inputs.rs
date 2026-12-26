@@ -319,7 +319,7 @@ pub(in crate::steps) fn python_stops_on(
         }
     }
     let calendars = "day/calendars.yaml";
-    if matches!(command, DayCommand::Log | DayCommand::End)
+    if command != DayCommand::NextAfterHours
         && saved(store, root, calendars)
             .flatten()
             .is_some_and(|file| owner_stops(&file))
@@ -365,6 +365,26 @@ fn owner_stops(file: &Canon) -> bool {
             && get(row, "me").is_some_and(number)
             && text(row, "path").is_some_and(readable)
     }))
+}
+
+/// The saved record that stops Python in `day pm-grade` and `day send`, with
+/// Python's exit code (#2217). The grade reads today's saved log, and the
+/// update takes `.get` on every row of the edit history.
+pub(super) fn update_stops_on(
+    store: &Store<'_>,
+    root: &Path,
+    today: &str,
+    grading: bool,
+) -> Option<(String, i32)> {
+    let edits = careerbrew_day::pm_learn::HISTORY;
+    let rows = store.read_jsonl(&root.join(edits), false);
+    if rows.is_ok_and(|rows| !rows.iter().all(|row| matches!(row, Canon::Map(_)))) {
+        return Some((edits.into(), 1));
+    }
+    // `day send` names a log it cannot read in its own words.
+    let log = format!("day/log-{today}.md");
+    let unread = crate::steps::rust16::existing_record(store, &root.join(&log), |_| true).is_err();
+    (grading && unread).then_some((log, 2))
 }
 
 /// Python makes a set of a note's tags, so a list or a mapping inside a list
