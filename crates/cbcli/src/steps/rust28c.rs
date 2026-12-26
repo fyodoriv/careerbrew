@@ -2425,7 +2425,8 @@ fn focus_writes(
             Some(careerbrew_vault::lock::acquire_parent(&path).ok()?)
         };
         let current = store.read_json(&path, Canon::Null, false).ok()?;
-        if current == Canon::Null {
+        // Missing, or an empty value that `next_step` builds over.
+        if !careerbrew_day::truthy(Some(&careerbrew_setup::value::from_canon(&current))) {
             let day = day_plan.day.to_string();
             let canon = careerbrew_projects::checks::add_to_plan(canon.clone(), &ctx.root, &day)?;
             store.write_json_if_changed(&path, &canon).ok()?;
