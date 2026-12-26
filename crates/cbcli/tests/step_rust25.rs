@@ -2660,8 +2660,7 @@ const REPORT: (&str, &str) = (
 );
 
 /// #2430: a changed, added or removed company rebuilds the strategy, and a
-/// known one marks its prep stale. The Python of the recorded pin only noted
-/// it, so this run is native alone.
+/// known one marks its prep stale, in Python and native alike.
 #[test]
 fn a_changed_company_marks_its_prep_stale() {
     strict(NOW);
@@ -2672,6 +2671,7 @@ fn a_changed_company_marks_its_prep_stale() {
         *companies.get_mut("gitlab").unwrap() = "old".into();
         companies.insert("former".into(), "old".into());
     });
+    assert_same(&home, &["changes"], true, "company changes without pages");
     let seen = observe(&home, &["changes"], &Side::Native);
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
     for (change, names) in [
