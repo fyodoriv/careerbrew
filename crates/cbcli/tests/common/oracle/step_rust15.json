@@ -424,6 +424,116 @@
       "served": false,
       "start": "b25879d9c57de4df019de2df47300c24d3220b74faf91fe23e08ba7e949c6155"
     },
+    "a_meeting_hands_over_the_files_day_next_does_not_read#0": {
+      "answer": {
+        "args": [
+          "day",
+          "next"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 6a6c65a65e9e91ea",
+            "settings.yaml 17 4ad6317c02e51ed4",
+            "work/tasks.yaml 23 2632b59077fa14f4"
+          ],
+          "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        }
+      },
+      "start": "08034a84d15d9d36b1f3d832b54bf7bf611105d0ec51466c61e1848c261d7b01"
+    },
+    "a_meeting_hands_over_the_files_day_next_does_not_read#1": {
+      "answer": {
+        "args": [
+          "day",
+          "next"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 6a6c65a65e9e91ea",
+            "goals.yaml 32 65fb4275538ae794",
+            "settings.yaml 17 4ad6317c02e51ed4"
+          ],
+          "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        }
+      },
+      "start": "36541e6d95f0707535278fe0be1aeffb559867e99ef3315548e66a7ccb51b239"
+    },
+    "a_meeting_hands_over_the_files_day_next_does_not_read#2": {
+      "answer": {
+        "args": [
+          "day",
+          "next"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 6a6c65a65e9e91ea",
+            "goals.yaml 69 cc30eddc7002e931",
+            "settings.yaml 17 4ad6317c02e51ed4"
+          ],
+          "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        }
+      },
+      "start": "3a379641f41da7661c6b3a5d988f787fe9fb517f8ffc89d315664b44d1464283"
+    },
+    "a_meeting_hands_over_the_files_day_next_does_not_read#3": {
+      "answer": {
+        "args": [
+          "day",
+          "next"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 6a6c65a65e9e91ea",
+            "goals.yaml 58 0febe6a483d45162",
+            "settings.yaml 17 4ad6317c02e51ed4"
+          ],
+          "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        }
+      },
+      "start": "980808f3dcdfbeba9db38c074e2c9e2aff60ab3acfee3cff28155cd6f0ad0ea6"
+    },
+    "a_meeting_hands_over_the_files_day_next_does_not_read#4": {
+      "answer": {
+        "args": [
+          "day",
+          "next"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/calendars.yaml 45 6a6c65a65e9e91ea",
+            "goals.yaml 52 73617e7a9b32bdb9",
+            "settings.yaml 17 4ad6317c02e51ed4"
+          ],
+          "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
+        }
+      },
+      "start": "58a4d8c874fc813ab286c041d4e9658acbd3705f06494719a8c4ee61966a5ad9"
+    },
     "a_plugin_that_grants_business_reading_matches_python#0": {
       "args": [
         "work",
@@ -7024,6 +7134,27 @@
         }
       },
       "start": "ead00f51610c2ba49568126a5b4c5b4e528f20712aab98581e4047091b004225"
+    },
+    "the_day_commands_refuse_a_file_that_stops_python#36": {
+      "answer": {
+        "args": [
+          "day",
+          "log"
+        ],
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"day.log\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 52 73617e7a9b32bdb9",
+            "settings.yaml 17 4ad6317c02e51ed4"
+          ],
+          "stdout": "error: 'title'\n"
+        }
+      },
+      "start": "303d515987fc836043f83cd0b3bd755c22d9021a9005612ed4cb4c8d5c204592"
     },
     "the_day_commands_refuse_a_file_that_stops_python#4": {
       "answer": {
