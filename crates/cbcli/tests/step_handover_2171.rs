@@ -411,7 +411,7 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
     for field in ["urgency", "estimate_h"] {
         for (name, value) in values {
             // The short PM draft takes a title of plain words only.
-            let task = |id: &str, title: &str, odd: bool| {
+            let task = |id: &str, title: &str, urgency: &str, odd: bool| {
                 let given = |key: &str, usual: &str| {
                     if odd && key == field {
                         value.to_owned()
@@ -423,15 +423,16 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
                     "- {{id: {id}, title: {title}, status: open, impact: 3, \
                      urgency: {}, estimate_h: {}, competencies: [], due: null, source: user, \
                      why: '', added_at: '2026-11-27T09:00:00+00:00', links: []}}\n",
-                    given("urgency", "3"),
+                    given("urgency", urgency),
                     given("estimate_h", "2.0"),
                 )
             };
-            // The odd task is second, so its score decides the order.
+            // The other task is nearly not urgent, so a wrong value changes
+            // the order or the saved plan.
             let tasks = format!(
                 "tasks:\n{}{}",
-                task("t001", "Ship the synthetic report", false),
-                task("t002", "Fix the synthetic alert", true)
+                task("t001", "Ship the synthetic report", "3", true),
+                task("t002", "Fix the synthetic alert", "0.5", false)
             );
             let files: &'static [(&'static str, &'static str)] =
                 Box::leak(Box::new([PLAIN, ZONE, ("work/tasks.yaml", &*tasks.leak())]));
@@ -440,6 +441,7 @@ fn focus_reads_a_number_field_that_holds_no_number_as_python_does() {
             assert_same(&h, &["work", "focus"], true, value);
             assert_same(&h, &["day", "send"], true, value);
             assert_same(&h, &["day", "pm-grade"], true, value);
+            assert_same(&h, &["day", "plan"], true, value);
         }
     }
 }
