@@ -773,7 +773,7 @@ fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     assert!(work.contains("skills/careerbrew-work-day/tracks.md"));
 }
 
-// --- test_issue_423_plugin_source.py ---
+// Plugin source destinations
 
 #[test]
 fn a_plugin_source_inside_the_data_folder_is_refused_and_one_outside_is_made() {

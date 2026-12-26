@@ -414,8 +414,6 @@ tests/unit/test_issue_110.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_118.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_141.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_185_feed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_199.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_239.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -432,10 +430,8 @@ tests/unit/test_issue_330.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_331.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_336.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_338.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_371.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_72.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_73.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_74.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issues_43_46.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mail_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mcp_fix.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -448,7 +444,6 @@ tests/unit/test_run_pages.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_slow_start.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_telemetry.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_v2_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_idle.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_mail_plan.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_web_blocks.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -620,12 +615,8 @@ web/src/feedHealth.tsx,keep-ui,,Shared Today and Standup source acquisition noti
 web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary assertions
 web/src/useFeedHealth.ts,keep-ui,,Per-mounted-view visible source health refresh lifecycle
 web/e2e/profile-update.spec.ts,keep-ui,,Keep browser action and comfort controls in TypeScript
-tests/unit/test_issue_409.py,port,rust-27,Port quiet project and notification lifecycle controls
 web/e2e/project-quiet.spec.ts,keep-ui,,Keep quiet project action and comfort controls in TypeScript
-tests/unit/test_issue_356.py,port,rust-27,Port existing issue controls with their domain slice
 tests/unit/test_issue_385.py,port,rust-27,Port project discovery controls with workday
-tests/unit/test_issue_423_metrics_output.py,port,rust-27,Port metrics output boundary controls
-tests/unit/test_issue_423_plugin_source.py,port,rust-27,Port plugin source boundary controls
 web/e2e/health-setup.spec.ts,keep-ui,,Keep health setup browser controls in TypeScript
 web/e2e/health-setup.ts,keep-ui,,Keep health setup browser fixture in TypeScript
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
@@ -649,7 +640,6 @@ experiments/hash/src/main.rs,keep-native,rust-00,Disconnected synthetic Rust has
 crates/vault/src/lib.rs,keep-native,rust-00,Disconnected Rust vault codec pending interoperability and storage qualification
 scripts/public-readiness.sh,port,rust-27,Port the public-readiness entry point and its private pattern loading
 scripts/visual-pictures.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_redirect_host_policy.py,port,rust-27,Check a redirect obeys the host policy and keeps a token on its origin
 scripts/telemetry-install.sh,port,rust-24,Setup's local install numbers for the telemetry capability; ports with it
 scripts/release.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 crates/depvec/src/lib.rs,keep-native,rust-00,rust-01 dependency vector registry and runner over maintained crates

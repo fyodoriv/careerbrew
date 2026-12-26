@@ -1932,9 +1932,9 @@ fn request(
                 continue;
             }
         }
-        // `urllib` follows these as a GET; a stream caller does not, and says
-        // why a target the redirect rules refuse is refused.
-        if keep_partial && matches!(code, 301..=303) {
+        // Keep POST data at the first endpoint. Report a denied destination
+        // before returning the redirect status to the caller.
+        if body.is_some() && matches!(code, 301..=303) {
             if let Some(next) = response
                 .header("location")
                 .and_then(|location| target(&url, location))
