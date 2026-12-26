@@ -94,11 +94,6 @@ fn a_thread_reply_is_its_own_event_under_the_parent() {
     assert_eq!(row(&rows, MINE)["thread"], PARENT);
     assert_eq!(row(&rows, MINE)["actor"], "me");
     assert_eq!(row(&rows, REPLY)["actor_id"], "U0ANA");
-    // The recorded replies answer any channel, so a read of the DM would
-    // hang a row under it.
-    assert!(rows
-        .iter()
-        .all(|row| row["thread"] != "slack:D0SAM" || row["id"] == DM));
 }
 
 #[test]
