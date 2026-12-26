@@ -24,7 +24,7 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     let home = home(&format!("serve_port: {port}\n"));
     let (browser, links) = fake_browser(&home);
     let open = || {
-        let out = command(&home, NOW, &["open"])
+        let out = command(&home, NOW, &["open", "--view", "today"])
             .env("BROWSER", &browser)
             .env(
                 "CAREERBREW_SERVE_TOKEN",
@@ -37,6 +37,10 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
         assert!(
             !said.contains(TOKEN),
             "an agent's stdout got the token: {said}"
+        );
+        assert!(
+            said.contains(&format!("http://127.0.0.1:{port}/#/today")),
+            "{said}"
         );
     };
     let pid = || {
@@ -101,9 +105,8 @@ fn a_started_server_keeps_the_stored_token_across_a_restart() {
     assert_eq!(overview(&tab, &stored(&home)).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
-    assert!(opened
-        .iter()
-        .all(|link| link.ends_with(&format!("token={TOKEN}"))));
+    let want = format!("http://127.0.0.1:{port}/#/today&token={TOKEN}");
+    assert_eq!(opened, [want.clone(), want]);
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");

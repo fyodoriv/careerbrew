@@ -5,7 +5,7 @@ use careerbrew_web::http::{Request, Response};
 use careerbrew_web::server::{Outcome, State};
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -305,32 +305,43 @@ fn the_listener_serves_a_burst_larger_than_the_old_backlog() {
     }
 }
 
+fn socket_request(
+    state: &State,
+    listener: &TcpListener,
+    method: &str,
+    path: &str,
+    length: &str,
+    body: &str,
+) -> String {
+    let address = listener.local_addr().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let (stream, _) = listener.accept().unwrap();
+            careerbrew_web::server::serve_one(state, stream);
+        });
+        let timeout = Duration::from_secs(5);
+        let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
+        client.set_read_timeout(Some(timeout)).unwrap();
+        write!(client, "{method} {path} HTTP/1.0\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).unwrap();
+        reply
+    })
+}
+
 #[test]
 fn malformed_task_requests_reply_400_without_writing() {
     let (_env, _home, ctx) = home();
     let listener = careerbrew_web::server::bind(0).unwrap();
-    let address = listener.local_addr().unwrap();
     let state = State::new(
         ctx.clone(),
-        address.port(),
+        listener.local_addr().unwrap().port(),
         Some(TOKEN.into()),
         PathBuf::new(),
     );
     let post = |path: &str, length: &str, body: &str| {
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let (stream, _) = listener.accept().unwrap();
-                careerbrew_web::server::serve_one(&state, stream);
-            });
-            let timeout = Duration::from_secs(5);
-            let mut client = TcpStream::connect_timeout(&address, timeout).unwrap();
-            client.set_read_timeout(Some(timeout)).unwrap();
-            write!(client, "POST {path} HTTP/1.0\r\nHost: {address}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}").unwrap();
-            client.shutdown(std::net::Shutdown::Write).unwrap();
-            let mut reply = String::new();
-            client.read_to_string(&mut reply).unwrap();
-            reply
-        })
+        socket_request(&state, &listener, "POST", path, length, body)
     };
     let title = concat!("\u{feff}", r#"{"title":"Synthetic task","hours":1}"#);
     let add = "/api/tasks";
@@ -387,6 +398,134 @@ fn malformed_task_requests_reply_400_without_writing() {
     }
     assert_eq!(std::fs::read(tasks).unwrap(), saved);
     assert!(!ctx.root.join("metrics.jsonl").exists());
+}
+
+#[test]
+fn bad_task_dates_and_week_counts_answer_natively() {
+    let (_env, _home, ctx) = home();
+    let listener = careerbrew_web::server::bind(0).unwrap();
+    let state = State::new(
+        ctx.clone(),
+        listener.local_addr().unwrap().port(),
+        Some(TOKEN.into()),
+        PathBuf::new(),
+    );
+    let ask = |method: &str, path: &str, body: &str, status: &str| {
+        let reply = socket_request(
+            &state,
+            &listener,
+            method,
+            path,
+            &body.len().to_string(),
+            body,
+        );
+        assert!(reply.starts_with(status), "{path}: {reply}");
+        let (_, body) = reply.split_once("\r\n\r\n").unwrap();
+        serde_json::from_str::<Value>(body).unwrap()
+    };
+    let long_path = format!("/api/week?days={}", "z".repeat(220));
+    let long_error = format!(
+        "bad request: invalid literal for int() with base 10: '{}",
+        "z".repeat(199)
+    );
+    for (method, path, body, want) in [
+        (
+            "POST",
+            "/api/tasks",
+            r#"{"title":"Synthetic","due":"notadate"}"#,
+            "bad request: due must be a date like 2026-10-21, not 'notadate'",
+        ),
+        (
+            "GET",
+            "/api/week?days=abc",
+            "",
+            "bad request: invalid literal for int() with base 10: 'abc'",
+        ),
+        ("GET", long_path.as_str(), "", long_error.as_str()),
+    ] {
+        let reply = ask(method, path, body, "HTTP/1.0 400 ");
+        assert_eq!(reply["error"], want, "{path}");
+        assert!(!ctx.root.join("work/tasks.yaml").exists(), "{path}");
+    }
+    let reply = ask(
+        "POST",
+        "/api/tasks",
+        r#"{"title":"Synthetic","due":"20261021  "}"#,
+        "HTTP/1.0 200 ",
+    );
+    assert_eq!(reply["task"]["due"], "20261021  ");
+    let saved = std::fs::read_to_string(ctx.root.join("work/tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    assert_eq!(tasks["tasks"][0]["due"], "20261021  ");
+}
+
+#[test]
+fn concurrent_ladder_blocks_use_the_same_assessment() {
+    let (_env, _home, ctx) = home();
+    let evidence = ctx.root.join("work/evidence.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let tags = [
+        "delivery",
+        "quality",
+        "impact",
+        "design",
+        "ownership",
+        "leadership",
+        "collaboration",
+    ];
+    let row = |tags| {
+        serde_json::json!({
+            "title": "Synthetic",
+            "tags": tags,
+            "at": "2026-10-18T10:00:00+00:00"
+        })
+        .to_string()
+    };
+    let before = row(tags.map(|tag| "z".repeat(tag.len())));
+    let after = row(tags.map(str::to_owned));
+    assert_eq!(before.len(), after.len());
+    std::fs::write(&evidence, before).unwrap();
+    let get = |state: &State, block| request(state, "GET", block, b"", true);
+    let paths = [
+        "/api/focus/quarter",
+        "/api/focus/year",
+        "/api/focus/company",
+    ];
+    let first = server(&ctx);
+    let expected = paths.map(|path| json(&get(&first, path)));
+    let shared = server(&ctx);
+    // Prime only the shared assessment. The ordinary route keys are still cold.
+    assert_eq!(get(&shared, "/api/focus/quarter?seed=1").status, 200);
+    let modified = std::fs::metadata(&evidence).unwrap().modified().unwrap();
+    std::fs::write(&evidence, after).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&evidence)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let fresh = server(&ctx);
+    let mut changed = 0;
+    for (i, path) in paths.iter().enumerate() {
+        changed += usize::from(json(&get(&fresh, path)) != expected[i]);
+    }
+    assert!(
+        changed >= 2,
+        "the rewritten evidence must change the fresh blocks"
+    );
+    let start = std::sync::Barrier::new(paths.len());
+    std::thread::scope(|scope| {
+        for (path, expected) in paths.into_iter().zip(expected) {
+            let (start, shared, get) = (&start, &shared, &get);
+            scope.spawn(move || {
+                start.wait();
+                let reply = get(shared, path);
+                assert_eq!(reply.status, 200);
+                assert_eq!(reply.header("X-Careerbrew-Cache"), Some("miss"));
+                assert_eq!(json(&reply), expected, "{path}");
+            });
+        }
+    });
 }
 
 #[test]
