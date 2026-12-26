@@ -14250,3 +14250,15 @@ An empty token is not saved (Python saves it).
 A new connection to an `http://` address of another machine is refused before the token prompt; a saved one is read as before.
 When the settings write fails after the Keychain write, the message says that the token is in the Keychain.
 Input typed or pasted after the token line is dropped.
+
+## A watcher turn runs a configured connector (#1835)
+
+A home with a connector in `work/connectors.yaml` handed every watcher turn to Python.
+The turn now runs the same step as `work collect`, so the connector rows join the evidence and today's log.
+A source that the step cannot run hands the turn over before its first write, and so does a home with no work.
+
+- Hypothesis: a watcher turn with a GitHub connector needs no Python.
+- Measurement: `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust29f_changes watch_loop"`.
+- Success: files and events equal Python's in 2 synthetic homes, one with no answer from the connector.
+- Pivot: 1 difference that 2 fix rounds do not remove; then that input keeps its hand-over.
+- Anchor: Feathers, "Working Effectively with Legacy Code", 2004.

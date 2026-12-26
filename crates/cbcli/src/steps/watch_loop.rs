@@ -476,19 +476,10 @@ fn records_read(ctx: &Ctx, store: &Store<'_>) -> Option<()> {
             rules.iter().all(rule_values).then_some(())?;
         }
     }
-    if there("work/connectors.yaml") {
-        // A configured connector is collected by Python only.
-        let saved = store
-            .read_yaml(&root.join("work/connectors.yaml"), Canon::Null, false)
-            .ok()?;
-        let none = saved == Canon::Null
-            || (map(&saved)
-                && match field(&saved, "connectors") {
-                    None => true,
-                    Some(Canon::List(rows)) => rows.is_empty(),
-                    Some(_) => false,
-                });
-        none.then_some(())?;
+    // A configured connector runs as `work collect` runs it: a source that
+    // step refuses hands the turn over now.
+    if refresh::connector_configured(store, root)? {
+        crate::steps::rust28b2_collect::collect_ready(ctx)?;
     }
     if there("day/notifications.json") {
         let saved = store

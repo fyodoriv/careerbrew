@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 
 #[path = "rust29f_evidence.rs"]
 mod evidence;
+pub(in crate::steps) use evidence::connector_configured;
 
 /// The evidence source of one turn, with `between` run after its plan.
 pub(in crate::steps) fn evidence_source(
@@ -767,6 +768,11 @@ fn plan_as(
             }
         }
     }
+    // A home with no work does not run the evidence source here, and
+    // Python would collect from each connector.
+    if quiet && evidence::connector_configured(store, root)? {
+        return None;
+    }
     // A home with no work builds its plan without reading a calendar.
     if quiet && careerbrew_day::meetings::any_configured(store, root)? {
         return None;
@@ -1084,16 +1090,20 @@ impl Refresh {
                     ],
                 ),
                 "evidence" => {
-                    let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
-                    emit_fields(
-                        root,
-                        "work.collect",
-                        &[
-                            ("errors", canon_int(0)),
-                            ("new", canon_int(new)),
-                            ("status", key("ok")),
-                        ],
-                    );
+                    if self.evidence.connectors {
+                        self.evidence.collect_connectors(ctx).ok_or("refresh")?;
+                    } else {
+                        let new = self.evidence.collect(ctx, store).ok_or("refresh")?;
+                        emit_fields(
+                            root,
+                            "work.collect",
+                            &[
+                                ("errors", canon_int(0)),
+                                ("new", canon_int(new)),
+                                ("status", key("ok")),
+                            ],
+                        );
+                    }
                     added += self
                         .evidence
                         .append(ctx, store, &self.day)
