@@ -259,6 +259,24 @@ const CASES: &[(&str, &str)] = &[
     ("major version two", "%YAML 2.0\n---\na: 1\n"),
     ("comment against a block header", "a: |#c\n  b\n"),
     ("two unknown directives", "%FOO\n%BAR\n---\na: 1\n"),
+    // Third review of #2381.
+    ("bar against a flow item", "[|a]\n"),
+    ("greater against a flow value", "{a: >b}\n"),
+    ("greater alone in a list", "[>]\n"),
+    ("bracket against an anchor", "a: &x[1]\n"),
+    ("brace against an anchor", "a: &x{b: 1}\n"),
+    ("tag against a closing bracket", "[!!str]\n"),
+    ("null tag against a closing bracket", "[!!null]\n"),
+    ("tag against a comma", "[!!str, a]\n"),
+    ("tag alone", "a: !\n"),
+    ("flow question mark with no key", "[? ]\n"),
+    ("flow keys with no text", "[ ? a : b , ? : c ]\n"),
+    ("comment against a numbered header", "a: |2#c\n  b\n"),
+    ("comment against a full header", "a: >1-#c\n b\n"),
+    // Found by the machine search.
+    ("block text with no final line break", "a: |\n  b"),
+    ("flow tag at the end of the text", "[!!str,"),
+    ("flow question mark before a bracket", "[?  ]]\n"),
 ];
 
 fn ask_python(texts: &[&str]) -> Value {
@@ -347,6 +365,68 @@ fn agrees(name: &str, got: &Result<Canon, NoValue>, answer: &Value) -> bool {
         // A refusal of a text that PyYAML rejects is safe.
         Err(NoValue::Refused(_)) => !pure["error"].is_null(),
     }
+}
+
+/// The parts the machine search of #2381 built every small text from. It tried
+/// each text of up to 5 parts and 2,000,000 of 6 parts.
+const PARTS: [&str; 23] = [
+    "a", "1", "~", "\"x\"", "[", "]", "{", "}", ",", ":", ": ", "?", "-", "|", ">", "&x", "*x",
+    "!", "!!str", "<<", "#", "\n", "  ",
+];
+
+/// A fixed sample of the search: the same 1,000 texts on every run.
+fn sample() -> Vec<String> {
+    let mut state = 2381_u64;
+    let mut next = move |bound: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % bound
+    };
+    (0..1000)
+        .map(|at| {
+            let mut text: String = (0..2 + at % 5)
+                .map(|_| PARTS[next(PARTS.len() as u64) as usize])
+                .collect();
+            // Half of them end as a file does.
+            if at % 2 == 0 {
+                text.push('\n');
+            }
+            text
+        })
+        .collect()
+}
+
+#[test]
+fn the_reader_agrees_with_pyyaml_on_a_sample_of_small_texts() {
+    let texts = sample();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let answers = oracle::answer("pyyaml-sample", json!(texts), || ask_python(&texts));
+    let answers = answers.as_array().expect("a list of answers");
+    assert_eq!(answers.len(), texts.len());
+    let wrong: Vec<String> = texts
+        .iter()
+        .zip(answers)
+        .filter_map(|(text, answer)| {
+            let got = read(text);
+            let (pure, c) = (&answer["pure"], &answer["c"]);
+            let right = match &got {
+                Ok(value) => {
+                    let value = value.to_json();
+                    pure["value"] == value && c["value"] == value
+                }
+                Err(NoValue::Error) => !pure["error"].is_null() && !c["error"].is_null(),
+                Err(NoValue::Refused(_)) => true,
+            };
+            (!right).then(|| format!("{text:?}\n  reader {got:?}\n  PyYAML {answer}"))
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 #[test]
