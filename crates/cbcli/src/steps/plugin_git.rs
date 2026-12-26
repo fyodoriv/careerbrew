@@ -207,27 +207,31 @@ fn git_available(source: &str) -> Option<()> {
     Some(())
 }
 
-pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install::Prepared> {
+pub(super) fn prepare_new_user(
+    ctx: &Ctx,
+    source: &str,
+) -> Option<Result<plugin_install::Prepared, Outcome>> {
     let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if Path::new(&local).is_dir() {
         return None;
     }
-    git_available(source)?;
-    let scratch = tempfile::Builder::new()
-        .prefix("careerbrew-plugin-")
-        .tempdir()
-        .ok()?;
-    let checkout = scratch.path().join("plugin");
-    clone(scratch.path(), source, checkout.to_str()?).filter(|result| result.status.success())?;
-    let checkout = checkout.canonicalize().ok()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
+    let terms = ctx.say_terms()?;
+    let checkout = match prepare_checkout(source, None, None)? {
+        Ok(checkout) => checkout,
+        Err(message) => {
+            // The clone ran. Report its error here so the caller never retries it.
+            let error = super::rust14::cli_error(ctx, "machine.new-user", "pluginerror", &message);
+            return Some(Err(super::said(error, &terms, super::Said::One)?));
+        }
+    };
     let prepared = plugin_install::prepare_source(
         ctx,
         &vault.store(),
-        checkout.to_str()?,
+        checkout.root.to_str()?,
         false,
         None,
         plugin_install::SourceMode::Git {
@@ -236,7 +240,7 @@ pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install
         },
     )?;
     prepared.terms_after(ctx)?;
-    Some(prepared.with_checkout(source, scratch))
+    Some(Ok(prepared.with_checkout(source, checkout.scratch)))
 }
 
 struct Checkout {

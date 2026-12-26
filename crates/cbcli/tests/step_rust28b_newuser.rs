@@ -21,7 +21,8 @@ const ME: [&str; 6] = [
     "synthetic-login",
 ];
 
-// Debug Rust omits the release freshness check.
+// Debug Rust omits the release freshness check. Give the pinned Python
+// checkout the same readiness input without building a second program.
 const CURRENT_BUILD: &str = r#"
 case "${1:-}:${2:-}" in
   */scripts/build-native.sh:--check) exit 0 ;;
@@ -36,6 +37,7 @@ fn home(
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
     synthetic_index(&mut h);
+    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -258,7 +260,7 @@ fn new_user_without_a_company_plugin_explains_the_next_step() {
 #[test]
 fn new_user_records_repositories_from_a_relative_search_root() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-relative-repos",
         &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
         &[
@@ -267,7 +269,6 @@ fn new_user_records_repositories_from_a_relative_search_root() {
         ],
     );
     plant_repos(&h);
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&["--repos", "./apps//./"]);
     let run = |side| {
         restore(&h);
@@ -300,7 +301,7 @@ fn new_user_records_repositories_from_a_relative_search_root() {
 #[test]
 fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-ordered-connector-defaults",
         &[],
         &[
@@ -320,7 +321,6 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
             ),
         ],
     );
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&[]);
     let got = observe(&h, &args, &Side::Native);
     assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
@@ -342,7 +342,7 @@ fn new_user_merges_connector_defaults_in_plugin_and_field_order() {
 #[test]
 fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
     strict(NOW);
-    let mut h = home(
+    let h = home(
         "new-user-inherited-ladder",
         &[],
         &[
@@ -363,7 +363,6 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
             ),
         ],
     );
-    fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     let args = args(&[]);
     let got = observe(&h, &args, &Side::Native);
     assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
@@ -377,17 +376,48 @@ fn new_user_checks_the_ladder_inherited_from_the_selected_team() {
     );
 }
 
-/// Unsupported Git transport stays with Python.
 #[test]
-fn new_user_hands_over_what_it_cannot_match() {
+fn new_user_reports_a_failed_clone_without_repeating_it() {
     strict(NOW);
-    let h = home(
+    let mut h = home(
         "rust28b-newuser-url",
         &[],
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
+    with_env(&mut h, "GIT_ALLOW_PROTOCOL", "ftp");
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"
+case " $* " in
+  *" clone "*)
+    echo clone >> "$HOME/clone-attempts"
+    echo "synthetic clone failure" >&2
+    exit 128
+    ;;
+  *) exec /usr/bin/git "$@" ;;
+esac
+"#,
+        )],
+    );
     let url = args(&["--plugin", "ftp://example.com/plugin.git"]);
-    assert_refused(&h, &url, "machine.new-user url");
+    let got = observe(&h, &url, &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "error: could not clone plugin source (fix: check the URL and your git access): synthetic clone failure\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.home.join("clone-attempts")).unwrap(),
+        "clone\n"
+    );
+    assert!(!h.data.join("plugins.lock.json").exists());
+    assert!(!h.data.join("profile.yaml").exists());
+    assert_eq!(
+        oracle::result(&got),
+        recorded_python(&h, &url, "failed-plugin-clone")
+    );
 }
 
 #[test]
@@ -405,10 +435,9 @@ fn new_user_installs_a_remote_plugin_from_a_synthetic_checkout() {
     plant_repos(&h);
     fake_tools(
         &mut h,
-        &[
-            (
-                "git",
-                r#"
+        &[(
+            "git",
+            r#"
 set -eu
 case " $* " in
   *" clone "*)
@@ -421,9 +450,7 @@ version: 1.0.0
   *) exec /usr/bin/git "$@" ;;
 esac
 "#,
-            ),
-            ("bash", CURRENT_BUILD),
-        ],
+        )],
     );
     let args = args(&["--plugin", "https://example.com/plugin.git"]);
     let got = observe(&h, &args, &Side::Native);

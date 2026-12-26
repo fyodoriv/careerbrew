@@ -466,12 +466,12 @@ fn company(
     args: &Parsed,
     ctx: &Ctx,
     installed: &[careerbrew_setup::plugins::Installed],
-) -> Option<Company> {
+) -> Option<Result<Company, Outcome>> {
     if let Some(first) = installed.first() {
-        return Some(Company {
+        return Some(Ok(Company {
             name: first.name.clone(),
             install: None,
-        });
+        }));
     }
     let source = opt(args, "plugin")?;
     let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
@@ -479,12 +479,15 @@ fn company(
     let prepared = if local.is_dir() {
         plugin_install::prepare(ctx, local.to_str()?, false)?
     } else {
-        super::super::plugin_git::prepare_new_user(ctx, source)?
+        match super::super::plugin_git::prepare_new_user(ctx, source)? {
+            Ok(prepared) => prepared,
+            Err(error) => return Some(Err(error)),
+        }
     };
-    Some(Company {
+    Some(Ok(Company {
         name: prepared.name.clone(),
         install: Some(prepared),
-    })
+    }))
 }
 
 /// rust-29n: no email (`--email` empty and `git config` has none). Python
@@ -566,7 +569,10 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
             "install the company plugin first: careerbrew plugin add <its git URL or folder>",
         );
     }
-    let company = company(args, ctx, &installed)?;
+    let company = match company(args, ctx, &installed)? {
+        Ok(company) => company,
+        Err(error) => return Some(error),
+    };
     let email = match opt(args, "email") {
         Some(text) => text.to_owned(),
         None => git_config("user.email")?,
