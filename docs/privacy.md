@@ -376,10 +376,11 @@ The company sender saves an encrypted receipt in `telemetry-hec-receipt.json`
 before updating the cursor. It binds the accepted log prefix to the installation
 and consent time. It keeps fingerprints of up to 2,000 accepted rows, the send
 backlog limit. When the log changes, each match consumes one saved occurrence.
-The receipt keeps the original consent offset. If the log becomes shorter
-than that offset, recovery excludes rows tied with the consent timestamp.
-For matches beyond a 500-row batch, the receipt keeps the byte position and
-fingerprint until the cursor passes the row.
+The sender keeps the saved byte cursor when a rewritten log still reaches it.
+If recovery must reread rows, it excludes the consent second and all earlier
+seconds, even if that costs a usage row. The receipt keeps the end of the
+rescan and one fingerprint per remaining match across 500-row batches and
+cursor retries. Later appends fall outside that window.
 A normal append can include identical events. A rewritten log cannot distinguish
 a new byte-identical row from a retained one.
 

@@ -497,19 +497,11 @@ fn pending(
         });
     let mut accepted = std::collections::VecDeque::new();
     let mut replay = std::collections::HashMap::new();
-    let mut deferred = std::collections::HashMap::new();
     let mut skipped = Vec::new();
-    let mut consent_offset = offset;
-    let mut ambiguous_until = 0usize;
-    let mut pos = offset.min(data.len());
+    let mut recovery_end = 0usize;
+    let mut pos = offset;
     let same_cursor = |field| rust24::get(receipt, field) == rust24::get(state, "offset");
     if let Some(end) = previous.filter(|_| same_cursor("start") || same_cursor("end")) {
-        if let Some(Canon::Int(n)) = rust24::get(receipt, "consent_offset") {
-            consent_offset = n
-                .to_string()
-                .parse()
-                .map_err(|_| "invalid consent offset")?;
-        }
         if let Some(Canon::List(rows)) = rust24::get(receipt, "rows") {
             accepted.extend(rows.iter().cloned());
         }
@@ -517,22 +509,22 @@ fn pending(
             && rust24::get(receipt, "prefix") == Some(&Canon::Str(fingerprint(&data[..end])))
         {
             pos = end;
-            if let Some(Canon::Int(n)) = rust24::get(receipt, "ambiguous_until") {
-                ambiguous_until = n.to_string().parse().map_err(|_| "invalid consent limit")?;
+            if let Some(Canon::Int(n)) = rust24::get(receipt, "recovery_end") {
+                recovery_end = n
+                    .to_string()
+                    .parse()
+                    .map_err(|_| "invalid recovery limit")?;
             }
-            if let Some(Canon::Map(rows)) = rust24::get(receipt, "deferred") {
-                for (at, id) in rows {
-                    if let (Canon::Str(at), Canon::Str(id)) = (at, id) {
-                        if let Ok(next) = at.parse::<usize>() {
-                            deferred.insert(next, id);
-                        }
+            if let Some(Canon::List(rows)) = rust24::get(receipt, "remaining") {
+                for id in rows {
+                    if let Canon::Str(id) = id {
+                        *replay.entry(id.clone()).or_insert(0usize) += 1;
                     }
                 }
             }
-        } else {
-            // Consent and the first event can share a timestamp. Keep the
-            // original byte boundary while it still fits the rewritten log.
-            pos = consent_offset;
+        } else if offset > data.len() || offset < end {
+            // A failed save can leave the cursor behind the accepted batch.
+            recovery_end = data.len();
             for row in &accepted {
                 if let Canon::Str(id) = row {
                     *replay.entry(id.clone()).or_insert(0usize) += 1;
@@ -540,9 +532,9 @@ fn pending(
             }
         }
     }
-    if consent_offset > data.len() {
-        ambiguous_until = data.len();
-        consent_offset = 0;
+    // Keep the byte cursor even on a changed prefix if it still fits.
+    if pos > data.len() {
+        recovery_end = data.len();
         pos = 0;
     }
     let mut queue = std::collections::VecDeque::new();
@@ -551,14 +543,15 @@ fn pending(
         if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&data[pos..next - 1]) {
             let event = careerbrew_reports::telemetry::to_event(&record, install, since);
             // Without the byte boundary a timestamp tie cannot prove consent.
-            let ambiguous = pos < ambiguous_until && record["ts"] == consent;
+            let ambiguous = pos < recovery_end && record["ts"] == consent;
             if !event.is_null() && !ambiguous {
                 let id = fingerprint(&data[pos..next]);
-                if let Some(count) = replay.get_mut(&id).filter(|n| **n > 0) {
+                if let Some(count) = replay
+                    .get_mut(&id)
+                    .filter(|n| next <= recovery_end && **n > 0)
+                {
                     *count -= 1;
-                    skipped.push((next, id));
-                } else if deferred.get(&next).copied() == Some(&id) {
-                    skipped.push((next, id));
+                    skipped.push((next, Canon::Str(id)));
                 } else {
                     queue.push_back((event, next, id));
                     if queue.len() > BACKLOG {
@@ -585,23 +578,19 @@ fn pending(
             event
         })
         .collect();
-    // The scan can see retained rows beyond this batch. Bind each skip to
-    // its position so a byte-identical append remains a new occurrence.
-    let deferred = skipped
+    // Save one fingerprint per remaining occurrence. Never consume these
+    // counts from a later append beyond the original recovery window.
+    let remaining = skipped
         .into_iter()
         .filter(|(next, _)| *next > offset)
-        .map(|(next, id)| (Canon::Str(next.to_string()), Canon::Str(id)))
+        .map(|(_, id)| id)
         .collect();
     let receipt = Canon::Map(vec![
         (
-            Canon::Str("consent_offset".into()),
-            Canon::Int(consent_offset.into()),
+            Canon::Str("recovery_end".into()),
+            Canon::Int(recovery_end.into()),
         ),
-        (Canon::Str("deferred".into()), Canon::Map(deferred)),
-        (
-            Canon::Str("ambiguous_until".into()),
-            Canon::Int(ambiguous_until.into()),
-        ),
+        (Canon::Str("remaining".into()), Canon::List(remaining)),
         (Canon::Str("key".into()), Canon::Str(key)),
         (
             Canon::Str("start".into()),
