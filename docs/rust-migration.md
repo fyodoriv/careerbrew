@@ -15087,3 +15087,17 @@ The same holds for a link inside a protected folder; a protected folder with no 
 - **Success**: 0 failures and 0 lost cases, by 8 January 2027.
 - **Pivot**: 1 unstable answer or lost assertion: keep that case live.
 - **Anchor**: Feathers, "Working Effectively with Legacy Code", 2004.
+
+## Remove live Python from eight CLI test suites (#2247, #2632)
+
+
+
+- **Hypothesis**: The eight assigned suites can run without a live Python interpreter while retaining their product behavior checks.
+
+- **Measurement**: Hosted `gh workflow run ci.yml --ref <branch> -f part=record-steps -f suites=argparse_parity` and focused `part=native-cli` runs covering the eight suites.
+
+- **Success**: 0 of 8 assigned suites require live Python.
+
+- **Pivot**: At least 1 suite still requires live Python. Isolate its dependence and replace it with a recorded or native fixture before retiring its live case.
+
+- **Anchor**: Michael Feathers, Working Effectively with Legacy Code (2004).
