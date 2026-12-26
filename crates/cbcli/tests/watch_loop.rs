@@ -1629,8 +1629,7 @@ fn a_turn_says_the_study_block_or_an_urgent_task_once_and_keeps_the_plan() {
 /// start and in a turn. A word is served: the mail source records its error.
 #[test]
 fn a_mail_check_time_with_a_dot_goes_to_python_before_any_write() {
-    let saved =
-        |time: &str| format!("{{\"mail\": {{\"last_good\": \"{time}\", \"ok\": false}}}}");
+    let saved = |time: &str| format!("{{\"mail\": {{\"last_good\": \"{time}\", \"ok\": false}}}}");
     for args in [
         &["start", "--no-web", "--no-watch"][..],
         &["__day-watch", "--interval=1", "--turns=1"][..],
