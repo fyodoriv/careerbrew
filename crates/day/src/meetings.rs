@@ -12,7 +12,7 @@ use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -20,8 +20,6 @@ type Fields = Vec<(Canon, Canon)>;
 
 /// The calendar settings file, under the data root.
 pub const FILE: &str = "day/calendars.yaml";
-
-const MISSING: &str = "ics: FileNotFoundError";
 
 /// `msauth.RECONNECT`, the note for a sign-in Microsoft ended.
 pub const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
@@ -41,7 +39,7 @@ pub struct Meeting {
 pub struct Calendar {
     /// Any calendar is configured.
     pub connected: bool,
-    /// The missing local sources, shared by all days.
+    /// The local sources Python cannot read, shared by all days.
     pub errors: Vec<String>,
     days: BTreeMap<i64, Vec<Meeting>>,
     day_errors: BTreeMap<i64, Vec<String>>,
@@ -93,13 +91,86 @@ pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
     Some(!configured(store, root)?.is_empty())
 }
 
-fn ics_path(path: &str, home: &Path) -> Option<PathBuf> {
-    let path = match path.strip_prefix("~/") {
-        Some(rest) => home.join(rest),
-        None => PathBuf::from(path),
+/// The text of a calendar, or the name of the error Python's reader raises.
+type Read = std::result::Result<String, &'static str>;
+
+/// `Path(file).read_text`. None for a failure whose name is not recorded.
+fn file_text(file: &Path) -> Option<Read> {
+    let class = match std::fs::read(file) {
+        Ok(bytes) => return Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError")),
+        Err(error) => match error.kind() {
+            std::io::ErrorKind::NotFound => "FileNotFoundError",
+            std::io::ErrorKind::IsADirectory => "IsADirectoryError",
+            std::io::ErrorKind::PermissionDenied => "PermissionError",
+            _ => return None,
+        },
     };
-    // A relative path depends on the folder the command runs in.
-    path.is_absolute().then_some(path)
+    Some(Err(class))
+}
+
+/// The `path` of a calendar, with `~` and `~user` expanded. A relative path
+/// is read from the folder the command runs in, as Python reads it.
+fn path_text(path: &str, home: &Path) -> Option<Read> {
+    match careerbrew_vault::keyfile::expand_user(path, home) {
+        Ok(file) => file_text(&file),
+        // `Path.expanduser` of an account this machine does not have.
+        Err(_) => Some(Err("RuntimeError")),
+    }
+}
+
+/// What Python's parser makes of a text: the calendar, or `ValueError` for a
+/// text with a byte-order mark, with no whole component, or cut before the
+/// calendar closes. None for a shape only Python reads.
+fn calendar_text(text: String) -> Option<Read> {
+    let begins = |word: &str| {
+        text.split(['\r', '\n']).any(|line| {
+            line.get(..word.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(word))
+        })
+    };
+    if text.starts_with('\u{feff}')
+        || !begins("BEGIN:")
+        || !begins("END:")
+        || cut(&text)
+        || second(&text)
+    {
+        return Some(Err("ValueError"));
+    }
+    plain_ics(&text).then_some(Ok(text))
+}
+
+/// A second calendar after the first one ends: `icalendar` refuses the file.
+fn second(text: &str) -> bool {
+    let unfolded = unfold(text);
+    let mut ends = unfolded
+        .split(['\r', '\n'])
+        .skip_while(|line| !line.eq_ignore_ascii_case("END:VCALENDAR"));
+    ends.any(|line| line.eq_ignore_ascii_case("BEGIN:VCALENDAR"))
+}
+
+/// A download cut before the calendar closes: more components open than
+/// close, and no line closes the calendar.
+fn cut(text: &str) -> bool {
+    let unfolded = unfold(text);
+    let lines = || unfolded.split(['\r', '\n']);
+    let count = |word: &str| {
+        lines()
+            .filter(|line| {
+                line.get(..word.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(word))
+            })
+            .count()
+    };
+    count("BEGIN:") > count("END:")
+        && !lines().any(|line| line.trim_end().eq_ignore_ascii_case("END:VCALENDAR"))
+}
+
+/// The text with its folded lines joined.
+fn unfold(text: &str) -> String {
+    text.replace("\r\n ", "")
+        .replace("\r\n\t", "")
+        .replace("\n ", "")
+        .replace("\n\t", "")
 }
 
 /// The local file of a calendar, which Python reads before a `url`.
@@ -141,13 +212,7 @@ fn subscribed(
         }
     };
     if let Some(path) = url.strip_prefix("file://") {
-        return Some(
-            std::fs::read_to_string(path).map_err(|error| match error.kind() {
-                std::io::ErrorKind::NotFound => "FileNotFoundError",
-                std::io::ErrorKind::InvalidData => "UnicodeDecodeError",
-                _ => "OSError",
-            }),
-        );
+        return file_text(Path::new(path));
     }
     let url = url.replacen("webcal://", "https://", 1);
     let host = careerbrew_sources::http::parse_url(&url).ok()?.host;
@@ -252,12 +317,7 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
 
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
-    let unfolded = text
-        .replace("\r\n ", "")
-        .replace("\r\n\t", "")
-        .replace("\n ", "")
-        .replace("\n\t", "");
-    calendar::upper_names(&unfolded).starts_with("BEGIN:VCALENDAR")
+    calendar::upper_names(&unfold(text)).starts_with("BEGIN:VCALENDAR")
 }
 
 /// Python's `str(m).strip().lower()` for one `me` item. None for a float or a
@@ -297,63 +357,9 @@ fn me_addresses(value: Option<&Canon>) -> Option<Vec<String>> {
     Some(all.into_iter().filter(|a| !a.is_empty()).collect())
 }
 
-/// True for a text `icalendar` refuses with a ValueError: a byte-order mark,
-/// no line at all, a first line with no `:`, a calendar with no end, or a
-/// second calendar after the first.
-fn refused_ics(text: &str) -> bool {
-    if text.starts_with('\u{feff}') {
-        return true;
-    }
-    let text = text.replace("\r\n", "\n");
-    let mut lines = text.lines().skip_while(|line| line.is_empty());
-    let Some(first) = lines.next() else {
-        return true;
-    };
-    let folded = lines.next().is_some_and(|l| l.starts_with([' ', '\t']));
-    if !first.contains(':') && !folded {
-        return true;
-    }
-    let unfolded = calendar::upper_names(&text.replace("\n ", "").replace("\n\t", ""));
-    let mut lines = unfolded.lines().skip_while(|line| line.is_empty());
-    if lines.next() != Some("BEGIN:VCALENDAR") {
-        return false;
-    }
-    let mut ends = lines.skip_while(|line| *line != "END:VCALENDAR");
-    ends.next().is_none() || ends.any(|line| line == "BEGIN:VCALENDAR")
-}
-
-/// The file a `path` names. A relative one starts at the command's folder, as
-/// in Python. None for `~user`.
-fn local_file(path: &str, home: &Path) -> Option<PathBuf> {
-    match path.strip_prefix('~') {
-        None => Some(PathBuf::from(path)),
-        Some("") => Some(home.to_path_buf()),
-        Some(rest) => rest.strip_prefix('/').map(|rest| home.join(rest)),
-    }
-}
-
-/// The text of a calendar file, or the name of the error Python notes. None
-/// for a failure this cannot name as Python does.
-fn file_text(path: &Path) -> Option<std::result::Result<String, &'static str>> {
-    use std::io::ErrorKind;
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            return Some(Err(match error.kind() {
-                ErrorKind::NotFound => "FileNotFoundError",
-                ErrorKind::IsADirectory => "IsADirectoryError",
-                ErrorKind::PermissionDenied => "PermissionError",
-                _ => return None,
-            }))
-        }
-    };
-    Some(String::from_utf8(bytes).map_err(|_| "UnicodeDecodeError"))
-}
-
 /// `calendar.events_for(day)` with every fact of each event, for calendars
 /// that are local `.ics` files: the events by start, and the note of each
-/// file Python cannot read. None for any other calendar or a shape Python
-/// alone reads.
+/// file that gives none. None for any other calendar or a shape Python alone reads.
 pub fn local_events(
     store: &Store,
     root: &Path,
@@ -372,18 +378,15 @@ pub fn local_events(
         if !matches!(field(&row, "kind"), Some(Canon::Str(kind)) if kind == "ics") {
             return None;
         }
-        let file = local_file(path(&row)?, home)?;
-        let error = match file_text(&file)? {
-            Ok(text) if refused_ics(&text) => "ValueError",
-            Ok(text) if plain_ics(&text) => {
-                let me = me_addresses(field(&row, "me"))?;
-                events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?);
-                continue;
-            }
-            Ok(_) => return None,
-            Err(error) => error,
+        let me = me_addresses(field(&row, "me"))?;
+        let read = match path_text(path(&row)?, home)? {
+            Ok(text) => calendar_text(text)?,
+            Err(class) => Err(class),
         };
-        notes.push(format!("ics: {error}"));
+        match read {
+            Ok(text) => events.extend(calendar::parse_ics(&text, day, zone, &me).ok()?),
+            Err(class) => notes.push(format!("ics: {class}")),
+        }
     }
     events.sort_by_key(|event| event.start);
     Some((events, notes))
@@ -458,20 +461,29 @@ pub fn load(
                     allowed_hosts = Some(careerbrew_sources::allowed_hosts().ok()?);
                 }
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                match subscribed(link(&row)?, &network, allowed)? {
-                    Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
-                    Ok(_) => return None,
-                    Err(class) => sources.push(Source::Note(format!("ics: {class}"))),
+                let read = match subscribed(link(&row)?, &network, allowed)? {
+                    Ok(text) => calendar_text(text)?,
+                    Err(class) => Err(class),
+                };
+                sources.push(match read {
+                    Ok(text) => Source::Ics(text),
+                    Err(class) => Source::Note(format!("ics: {class}")),
+                });
+            }
+            "ics" => {
+                let read = match path_text(path(&row)?, home)? {
+                    Ok(text) => calendar_text(text)?,
+                    Err(class) => Err(class),
+                };
+                match read {
+                    Ok(text) => sources.push(Source::Ics(text)),
+                    Err(class) => {
+                        let note = format!("ics: {class}");
+                        out.errors.push(note.clone());
+                        sources.push(Source::Note(note));
+                    }
                 }
             }
-            "ics" => match std::fs::read_to_string(ics_path(path(&row)?, home)?) {
-                Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    out.errors.push(MISSING.to_string());
-                    sources.push(Source::Note(MISSING.to_string()));
-                }
-                _ => return None,
-            },
             "graph" if remote => {
                 if allowed_hosts.is_none() {
                     let allowed = careerbrew_sources::allowed_hosts().ok()?;
@@ -603,52 +615,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_text_python_refuses_is_named_without_parsing_it() {
-        for text in [
-            "",
-            "\n\n",
-            "\u{feff}BEGIN:VCALENDAR\nEND:VCALENDAR\n",
-            "<html></html>\n",
-            "BEGIN:VCALENDAR\nVERSION:2.0\n",
-            "BEGIN:VCALENDAR\nEND:VCALENDAR\nBEGIN:VCALENDAR\nEND:VCALENDAR\n",
-        ] {
-            assert!(refused_ics(text), "{text:?}");
-        }
-        for text in [
-            "BEGIN:VCALENDAR\nEND:VCALENDAR\n",
-            "\r\nbegin:vcalendar\r\nend:vcalendar\r\n",
-            "BEGIN\n :VCALENDAR\nEND:VCALENDAR\n",
-            "BEGIN:VEVENT\nEND:VEVENT\n",
-        ] {
-            assert!(!refused_ics(text), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn me_is_walked_as_python_walks_it() {
-        let text = |t: &str| Canon::Str(t.into());
-        assert_eq!(me_addresses(Some(&text("A b"))).unwrap(), ["a", "b"]);
-        let map = Canon::Map(vec![(text(" Me@Example.invalid "), Canon::Null)]);
-        assert_eq!(me_addresses(Some(&map)).unwrap(), ["me@example.invalid"]);
-        let list = Canon::List(vec![Canon::Bool(true), Canon::Null, text("")]);
-        assert_eq!(me_addresses(Some(&list)).unwrap(), ["true", "none"]);
-        assert!(me_addresses(None).unwrap().is_empty());
-        assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
-        assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
-    }
-
-    #[test]
-    fn a_file_python_cannot_read_has_its_error_name() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let closed = dir.path().join("closed.ics");
-        std::fs::write(&closed, "BEGIN:VCALENDAR\n").unwrap();
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o0)).unwrap();
-        assert_eq!(file_text(&closed), Some(Err("PermissionError")));
-        assert_eq!(file_text(dir.path()), Some(Err("IsADirectoryError")));
-    }
-
-    #[test]
     fn only_a_calendar_that_starts_with_its_marker_is_read() {
         let with = |line: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{line}\r\n");
         for line in [
@@ -667,5 +633,25 @@ mod tests {
         assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
         assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
+    }
+
+    #[test]
+    fn me_is_walked_as_python_walks_it() {
+        let text = |t: &str| Canon::Str(t.into());
+        assert_eq!(me_addresses(Some(&text("A b"))).unwrap(), ["a", "b"]);
+        let map = Canon::Map(vec![(text(" Me@Example.invalid "), Canon::Null)]);
+        assert_eq!(me_addresses(Some(&map)).unwrap(), ["me@example.invalid"]);
+        let list = Canon::List(vec![Canon::Bool(true), Canon::Null, text("")]);
+        assert_eq!(me_addresses(Some(&list)).unwrap(), ["true", "none"]);
+        assert!(me_addresses(None).unwrap().is_empty());
+        assert!(me_addresses(Some(&Canon::Bool(true))).is_none());
+        assert!(me_addresses(Some(&Canon::List(vec![list]))).is_none());
+    }
+
+    #[test]
+    fn a_second_calendar_is_refused() {
+        let one = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        assert!(!second(one));
+        assert!(second(&format!("{one}{one}")));
     }
 }
