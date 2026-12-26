@@ -7,7 +7,9 @@ mod oracle;
 mod sealed_day;
 
 use common::{strict, Home, Side};
-use sealed_day::{sealed_texts, tree, QUESTIONS, STAFF_SETTINGS, URL_SOURCES, WORK};
+use sealed_day::{
+    sealed_texts, sealed_texts_but, tree, QUESTIONS, STAFF_SETTINGS, URL_SOURCES, WORK,
+};
 use std::{fs, path::Path};
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -487,6 +489,18 @@ fn unsupported_homes_are_left_alone() {
                     });
                     let got = oracle::result(&common::observe(&h, args, &Side::Native));
                     assert_eq!(got, want, "row {n}: {args:?}");
+                    // The plan file is sealed: compare its text too.
+                    if let [Change::Cut(cut)] = changes {
+                        if matches!(args[1], "next" | "plan") {
+                            let signed = serde_json::json!([NOW, args, file]);
+                            let want = oracle::answer(&format!("{key}-text"), signed, || {
+                                common::observe(&h, args, &Side::Python);
+                                sealed_texts_but(&h, cut)
+                            });
+                            common::observe(&h, args, &Side::Native);
+                            assert_eq!(sealed_texts_but(&h, cut), want, "row {n}: {args:?}");
+                        }
+                    }
                 } else if args == ["day", "run"] {
                     assert_run_same(&h, args, &format!("run-{n}"));
                 } else {
