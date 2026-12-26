@@ -1375,8 +1375,9 @@ fn weekly_numbers() {
     same(forbidden);
 }
 
-/// The two web paths of the owner: the standup view and the rules actions.
-/// One test, because the web front reads the environment of this process.
+/// The web paths of the owner: the standup view, the rules actions and a
+/// reader's report on a card (test_public_cards.py). One test, because the
+/// web front reads the environment of this process.
 #[test]
 fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     use careerbrew_web::{actions_run, http::Request, server};
@@ -1398,6 +1399,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     let failed = json!({"Order export": check("fail", &[good()], "PROJECTOKAPI reverted")});
     fs::write(root.join("proof.json"), failed.to_string()).unwrap();
+    let deck = root.join("public-cards");
+    with_env(&mut home, DECK, deck.to_str().unwrap());
     let cli = |args: &[&str]| {
         let (code, out) = native(&home, STANDUP, args);
         assert_eq!(code, Some(0), "{args:?}: {out}");
@@ -1417,6 +1420,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
+    std::env::set_var(DECK, &deck);
     let state = server::State::new(
         careerbrew_vault::transfer::Context::from_env().unwrap(),
         8765,
@@ -1505,6 +1509,55 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         shown.contains("\"exit\": 0") && shown.contains("Owner rule"),
         "{shown}"
     );
+
+    let publish = |row: Value| {
+        let input = data.join("in.json");
+        fs::write(&input, json!({"cards": [row]}).to_string()).unwrap();
+        native(
+            &home,
+            STANDUP,
+            &["cards", "publish", input.to_str().unwrap()],
+        )
+        .0
+    };
+    let queue = || -> Value {
+        let (_, out) = native(&home, STANDUP, &["cards", "explain-queue", "--json"]);
+        serde_json::from_str(&out).unwrap()
+    };
+    let report = |id: &str| {
+        let body = json!({"note": "the example is wrong"}).to_string();
+        let request = Request {
+            method: "POST".into(),
+            target: format!("/api/explanations/{id}/flag"),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:8765".into()),
+                ("X-Careerbrew-Token".into(), "synthetic".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let server::Outcome::Answer(answer) = state.handle(&request, body.as_bytes()) else {
+            panic!("the report went to Python");
+        };
+        answer.status
+    };
+    assert_eq!(publish(card(HEAP)), Some(0));
+    let id = format!("kb-{}", source_id(HEAP));
+    assert_eq!(report(&id), 200);
+    let waiting = queue();
+    assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
+    assert_eq!(
+        waiting[0]["reason"],
+        "a reader reported: the example is wrong"
+    );
+    assert_eq!(waiting[0]["rewrite"], id.as_str());
+    assert_eq!(
+        publish(changed(card(HEAP), "rewrite", id.clone().into())),
+        Some(0)
+    );
+    assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
+    assert_eq!(queue(), json!([]));
+    assert_eq!(report("kb-nope"), 404);
 }
 
 #[test]
@@ -1786,38 +1839,6 @@ fn public_cards() {
         &[("jobs/applications.jsonl", odd)],
         DRY,
     ));
-}
-
-#[test]
-fn a_reader_report_sends_the_card_back_and_a_rewrite_clears_it() {
-    let mut home = made_up_home();
-    let data = home.data.clone();
-    let deck = data.parent().unwrap().join("public-cards");
-    with_env(&mut home, DECK, deck.to_str().unwrap());
-    let input = data.join("in.json");
-    let publish = |row: Value| {
-        fs::write(&input, json!({"cards": [row]}).to_string()).unwrap();
-        native(&home, ASK, &["cards", "publish", input.to_str().unwrap()])
-    };
-    assert_eq!(publish(card(HEAP)).0, Some(0));
-    let id = format!("kb-{}", source_id(HEAP));
-    careerbrew_tutor::public::flag(&data, &deck, &id, "the example is wrong").unwrap();
-    let (_, queue) = native(&home, ASK, &["cards", "explain-queue", "--json"]);
-    let queue: Value = serde_json::from_str(&queue).unwrap();
-    assert_eq!(queue.as_array().unwrap().len(), 1, "{queue}");
-    assert_eq!(
-        queue[0]["reason"],
-        "a reader reported: the example is wrong"
-    );
-    assert_eq!(queue[0]["rewrite"], id.as_str());
-    assert_eq!(
-        publish(changed(card(HEAP), "rewrite", id.clone().into())).0,
-        Some(0)
-    );
-    assert_eq!(careerbrew_tutor::public::flags(&data).unwrap(), json!({}));
-    let (_, queue) = native(&home, ASK, &["cards", "explain-queue", "--json"]);
-    assert_eq!(serde_json::from_str::<Value>(&queue).unwrap(), json!([]));
-    assert!(careerbrew_tutor::public::flag(&data, &deck, "kb-nope", "x").is_err());
 }
 
 #[test]
@@ -2327,11 +2348,14 @@ fn weekly_numbers_never_land_in_protected_data() {
             with_env(&mut home, "CAREERBREW_METRICS_DIR", dir.to_str().unwrap());
             let (code, out) = native(&home, ASK, &["metrics", "weekly"]);
             assert!(
-                code == Some(1) && out.starts_with("error: The weekly metrics"),
+                code == Some(1)
+                    && out.starts_with("error: The weekly metrics")
+                    && out.contains("outside the data folder"),
                 "{sealed} {dir:?}: {code:?} {out}"
             );
             assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
-            assert!(!protected.join("metrics").exists());
+            // Nothing new in the protected folder, a temporary file included.
+            assert_eq!(fs::read_dir(&protected).unwrap().count(), 1);
             // The collection writes the machine id, so it did not run.
             assert!(!home.data.join("metrics-share.json").exists());
         }
