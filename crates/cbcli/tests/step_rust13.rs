@@ -3139,7 +3139,11 @@ fn feed_transcript_names_what_is_wrong() {
         "feed_tool_sources: a=b\n",
         "feed_tool_sources: [chat]\n",
     ] {
-        assert_one_sentence(&home, &args, want, || put("settings.yaml", text));
+        let key = format!("named/settings/{text}");
+        let input = serde_json::json!([NOW, text]);
+        named_where_python_stops(&home, &args, &key, input, want, &|| {
+            put("settings.yaml", text)
+        });
     }
     for text in ["team: 5\n", "team: [\n", "- one\n"] {
         assert_hands_over_damaged(&home, &args, text, || put("work/team.yaml", text));
@@ -3163,9 +3167,13 @@ fn feed_transcript_names_what_is_wrong() {
         "{\"type\":\"event_msg\",\"payload\":{\"type\":\"mcp_tool_call_end\",\"invocation\":\"x\"}}\n",
     ] {
         let want = format!("error: {session} line 3 holds a value the app cannot read {BACKUP}");
-        assert_one_sentence(&home, &args, &want, || {
-            std::fs::write(file, format!("{CALL}{line}")).unwrap();
-        });
+        let key = format!("named/line/{line}");
+        let input = serde_json::json!([NOW, line]);
+        let damage = || std::fs::write(file, format!("{CALL}{line}")).unwrap();
+        named_where_python_stops(&home, &args, &key, input, &want, &damage);
+        // Python reports a bad `--since` first.
+        let late = [&args[..], &["--since", "soon"]].concat();
+        assert_hands_over_damaged(&home, &late, "bad since and a damaged line", damage);
     }
 }
 
@@ -3258,6 +3266,14 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
             Some("feed_tool_sources: ''\n"),
         ),
         ("sensible-schema", format!("{CALL}{SCHEMA}\n"), None, None),
+        // A cut emoji in a line that stores nothing: text, an unmapped tool
+        // result, and a key Python never reads (#2380).
+        (
+            "sensible-cut-emoji",
+            format!("{CALL}{CUT}\n{{\"note\":\"\\udc00 \\ud83d\\ude00\"}}\n"),
+            None,
+            None,
+        ),
     ] {
         let run = |side: &Side| {
             restore(&home);
@@ -3278,6 +3294,30 @@ fn feed_transcript_serves_what_python_skips_or_takes() {
         );
         assert_eq!(run(&Side::Native), want, "{key}");
     }
+}
+
+/// Native names the damage in one sentence, and Python stops on the same home.
+fn named_where_python_stops(
+    home: &Home,
+    args: &[&str],
+    key: &str,
+    input: serde_json::Value,
+    want: &str,
+    damage: &dyn Fn(),
+) {
+    assert_one_sentence(home, args, want, damage);
+    let stops = oracle::answer(key, input, || {
+        restore(home);
+        damage();
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off").current_dir(&home.data);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        serde_json::json!(
+            !out.stderr.is_empty() || said.lines().any(|line| line.starts_with("error:"))
+        )
+    });
+    assert_eq!(stops, serde_json::json!(true), "{key}: Python serves it");
 }
 
 /// Python reads this input, so native writes nothing and hands it over: the
@@ -3321,7 +3361,6 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
     let big = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"{\"n\":1e20}"}]}}"#;
     for (key, line) in [
         ("line-nan", r#"{"n":NaN}"#),
-        ("line-cut-emoji", r#"{"note":"\ud83d"}"#),
         ("line-unmapped-block-type", block),
         ("reply-large-number", big),
     ] {
@@ -3359,6 +3398,10 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
             put(name, &text);
         });
     }
+    // A cut emoji in a reply that would be stored is Python's.
+    assert_hands_over_damaged(&home, &args, "cut emoji in a reply", || {
+        std::fs::write(file, CALL.replace("Synthetic", "Synthetic \\ud83d")).unwrap();
+    });
     // Python stops on this one, and says it.
     assert_hands_over_damaged(&home, &args, "original with a number time", || {
         std::fs::write(file, CALL).unwrap();
@@ -3385,6 +3428,9 @@ fn feed_transcript_leaves_what_python_reads_to_python() {
         put("work/feed/feed-cycle.json", "[1]");
     });
 }
+
+/// An agent message and another tool's result, each with half an emoji.
+const CUT: &str = r#"{"type":"user","message":{"content":[{"type":"text","text":"\ud83d"},{"type":"tool_result","tool_use_id":"other","content":"cut \ud83d"}]}}"#;
 
 /// The control: good files are served with the same answer.
 #[test]
