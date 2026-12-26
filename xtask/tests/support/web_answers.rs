@@ -123,7 +123,9 @@ fn action_rows(
     use wait_timeout::ChildExt;
     let checkout = reference.unwrap_or(root);
     let mut command = if reference.is_some() {
-        let mut cmd = Command::new(checkout.join(".venv/bin/python"));
+        let mut cmd = Command::new(
+            std::env::var_os("CB_WEB_PYTHON").expect("CB_WEB_PYTHON names the recorder"),
+        );
         cmd.args(["-I", "-B", "tests/oracles/rust25.py"]);
         cmd
     } else {
