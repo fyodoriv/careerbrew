@@ -163,6 +163,7 @@ fn every_view_answers_and_the_interviews_count_five_companies() {
 #[test]
 fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let mut home = prepared();
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
     // Only the imported cards, without the public deck of this checkout.
     let deck = home.home.join("no-public-cards");
     with_env(&mut home, "CAREERBREW_PUBLIC_CARDS", deck.to_str().unwrap());
@@ -174,6 +175,8 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
         std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
     }
     cli(&home, AT, &["import", "notion"]);
+    let sealed = std::fs::read(home.data.join("library/notion/career-p-root.md")).unwrap();
+    assert!(sealed.starts_with(b"CBV1\n"));
     let server = start(&home, AT);
     let cards = read(&server, "/api/cards");
     assert_eq!(cards["stats"]["total"], 4, "{cards}");
@@ -192,13 +195,9 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let library = read(&server, "/api/library");
     let pages = library["pages"].as_array().unwrap();
     assert_eq!(pages.len(), 11, "{library}");
-    let first = pages[0]["id"].as_str().unwrap();
-    let page = read(&server, &format!("/api/library/{first}"));
-    let markdown = page["markdown"].as_str().unwrap();
-    assert!(
-        !markdown.is_empty() && !markdown.starts_with("CBV1"),
-        "{page}"
-    );
+    assert_eq!(pages[0]["id"], "p-root");
+    let page = read(&server, "/api/library/p-root");
+    assert_eq!(page["markdown"], "# Goal\nSample goal sentence one.");
     assert_eq!(get(&server, "/api/library/missing").status, 404);
     let jobs = read(&server, "/api/jobs");
     assert_eq!(jobs["board"].as_array().unwrap().len(), 4, "{jobs}");
@@ -256,8 +255,9 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
         ["goal", "lesson", "exercise", "card", "done"].contains(&kind.as_str()),
         "{teach}"
     );
-    let version = &teach["rules_version"];
-    assert!(!version.is_null() && *version != json!(0), "{teach}");
+    let version = teach["rules_version"].as_str().expect("rules digest");
+    assert_eq!(version.len(), 8);
+    assert!(version.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let goal = json!({"upcoming": {"kind": "learn", "title": "Hashing",
         "topics": ["arrays and hashing"], "minutes_per_day": 45}});
     let saved = post(&server, "/api/goals", &goal);
@@ -438,12 +438,24 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     let oldest = ["acme:0", "acme:1", "acme:2"];
     assert!(oldest.iter().all(|id| !listed.iter().any(|x| x == id)));
     // The page names this command for the owner's terminal.
-    let shown = common::terminal_current(
+    use std::io::Read;
+    let (mut reader, terminal) = common::terminal_pair();
+    let mut shown = command(
         &home,
+        AT,
         &["work", "feed", "show", "--show", "--open", "--top", "1003"],
-    );
-    assert_eq!(shown.code, Some(0));
-    let out = shown.stdout;
+    )
+    .stdin(terminal.try_clone().unwrap())
+    .stdout(terminal)
+    .stderr(std::process::Stdio::null())
+    .spawn()
+    .unwrap();
+    let mut out = String::new();
+    if let Err(error) = reader.read_to_string(&mut out) {
+        // Linux reports EIO when the last terminal writer closes.
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+    assert_eq!(shown.wait().unwrap().code(), Some(0));
     for id in oldest {
         assert!(out.contains(&format!("({id})")), "{id}: {out}");
     }
