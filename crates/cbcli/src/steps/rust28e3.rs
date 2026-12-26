@@ -20,7 +20,7 @@ use careerbrew_reports::review::{
     get, goals, iso, need_number, number, or_empty_map, plain_map, py_sum, round, str_of, Clock,
     Iso, Num, Pairs, Reader,
 };
-use careerbrew_reports::run::{evaluate, record, stops_on_untimed_evidence};
+use careerbrew_reports::run::{evaluate, preflight, record, stops_on_untimed_evidence};
 use careerbrew_reports::stories::{done_tasks, plan_files, watch_history};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -128,7 +128,9 @@ fn review(
     repo: &Path,
     effects: bool,
 ) -> Option<Option<Num>> {
-    let Some(review) = evaluate(r, vault, clock, repo) else {
+    // A call with no effects only checks the inputs, so it starts no program.
+    let read = if effects { evaluate } else { preflight };
+    let Some(review) = read(r, vault, clock, repo) else {
         // Left out only where Python leaves it out; any other input stops.
         let error = review_error(r, vault, clock, repo)?;
         if effects {

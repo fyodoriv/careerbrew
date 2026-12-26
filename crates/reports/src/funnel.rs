@@ -141,9 +141,9 @@ fn career_ops_home(repo: &Path, var: Env) -> Option<Option<PathBuf>> {
     ))
 }
 
-/// `calibrate.mjs --json` on the data root. Ok(None) is Python's None: no
-/// data, no install, no Node, a failed run or one over 30 seconds.
-fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
+/// The data folder and the code folder of a `calibrate.mjs` run. Some(None)
+/// when there is nothing to run, None when only Python can tell.
+fn calibrate_paths(root: &Path, repo: &Path, var: Env) -> Option<Option<(PathBuf, PathBuf)>> {
     let data = root.join("career-ops");
     if !data.is_dir() {
         return Some(None);
@@ -151,9 +151,20 @@ fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
     let Some(home) = career_ops_home(repo, var)? else {
         return Some(None);
     };
-    if !home.join("calibrate.mjs").is_file() {
+    Some(home.join("calibrate.mjs").is_file().then_some((data, home)))
+}
+
+/// Whether `score_separation` can tell what to run. It starts no program.
+pub fn calibrate_readable(root: &Path, repo: &Path) -> bool {
+    calibrate_paths(root, repo, &|name| std::env::var_os(name)).is_some()
+}
+
+/// `calibrate.mjs --json` on the data root. Ok(None) is Python's None: no
+/// data, no install, no Node, a failed run or one over 30 seconds.
+fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
+    let Some((data, home)) = calibrate_paths(root, repo, var)? else {
         return Some(None);
-    }
+    };
     let child = Command::new("node")
         .args(["calibrate.mjs", "--json"])
         .current_dir(&home)
@@ -196,8 +207,9 @@ fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
     {
         return Some(None);
     }
-    // Python reads `NaN` and lone surrogates, serde does not: refuse those.
-    Some(Some(serde_json::from_str(text).ok()?))
+    // Broken JSON is Python's None too. Node has run, so a hand-over here
+    // would lose the report.
+    Some(serde_json::from_str(text).ok())
 }
 
 /// Python truthiness of a JSON value.
@@ -225,7 +237,8 @@ fn separation(result: &Value) -> Option<Option<Num>> {
         _ => {}
     }
     let bands = match result.get("bands").filter(|b| truthy(b)) {
-        None => return Some(None),
+        // Python iterates an object's keys or a text's letters: no band.
+        None | Some(Value::Object(_) | Value::String(_)) => return Some(None),
         Some(bands) => bands.as_array()?,
     };
     let rated: Vec<f64> = bands
