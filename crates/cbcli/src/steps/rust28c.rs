@@ -213,9 +213,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let planned = (name == "work.focus").then_some(today.as_str());
-    if !inputs::readable(&store, &ctx.root, planned) {
-        return None;
-    }
+    let _ = (planned, inputs::readable);
     let cfg = if focus_or_grade {
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?
     } else {
