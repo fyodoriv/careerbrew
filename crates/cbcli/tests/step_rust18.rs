@@ -1638,8 +1638,8 @@ fn goal_weight_and_scalar_ladder_examples_match_python() {
     assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }
 
-/// A note on `/dev/stdin` that native refuses reaches Python as `-` with every
-/// byte. Python would read nothing from a shared, spent offset (#2529).
+/// A note on `/dev/stdin` that native refuses reaches Python with every byte: a
+/// file is rewound and a pipe is replayed (#2529).
 #[test]
 fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     use std::io::{Seek, Write};
@@ -1672,19 +1672,14 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .output()
             .unwrap()
     };
+    // A refused file is rewound, so the launcher's Python reads it itself.
     for bytes in [&b"{\"not\": \"a list\"}\n"[..], &b"[\"\xff\"]\n"[..]] {
         std::fs::write(&note, bytes).unwrap();
         for path in ["/dev/stdin", "/dev/fd/0"] {
-            let file = std::fs::File::open(&note).unwrap();
-            let output = run(&["--extra", path], file.into());
-            let mut expected = b"-m\ncareerbrew\nwork\nstandup\n--extra=-\n".to_vec();
-            expected.extend_from_slice(bytes);
-            assert_eq!(
-                output.stdout,
-                expected,
-                "{path}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+            let mut file = std::fs::File::open(&note).unwrap();
+            let output = run(&["--extra", path], file.try_clone().unwrap().into());
+            assert_eq!(output.status.code(), Some(64), "{path}: {output:?}");
+            assert_eq!(file.stream_position().unwrap(), 0, "{path}");
         }
     }
     // A pipe named by a path is read once: a refused note reaches the stand-in
@@ -1743,8 +1738,8 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     let output = run(&["--extra", path], std::process::Stdio::null());
     said(&output, "[Errno 13] Permission denied");
     // Two names for one input that native cannot serve: a refused file is
-    // rewound for Python, and a refused pipe is replayed under the same names.
-    // The null device gives both nothing.
+    // rewound for Python, and a refused pipe is replayed with an empty second
+    // input. The null device gives both nothing.
     let both = ["--talk", "/dev/stdin", "--extra", "/dev/stdin"];
     std::fs::write(&note, refused).unwrap();
     let mut file = std::fs::File::open(&note).unwrap();
@@ -1755,12 +1750,29 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
     writer.write_all(refused).unwrap();
     drop(writer);
     let output = run(&both, reader.into());
-    let mut kept =
-        b"-m\ncareerbrew\nwork\nstandup\n--talk=/dev/stdin\n--extra=/dev/stdin\n".to_vec();
+    let mut kept = b"-m\ncareerbrew\nwork\nstandup\n--talk=-\n--extra=/dev/null\n".to_vec();
     kept.extend_from_slice(refused);
     assert_eq!(output.stdout, kept, "{output:?}");
     let output = run(&both, std::process::Stdio::null());
     said(&output, "talk is a mapping of row title");
+    // Each named pipe is read to its end before the next one is opened: this
+    // writer opens the second only after the first was read.
+    let second = dir.path().join("second.fifo");
+    let name = std::ffi::CString::new(second.as_os_str().as_encoded_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    std::fs::set_permissions(&fifo, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let writer = std::thread::spawn({
+        let (first, second) = (fifo.clone(), second.clone());
+        move || {
+            std::fs::write(first, "{}\n").unwrap();
+            std::fs::write(second, "[]\n").unwrap();
+        }
+    });
+    let two = ["--talk", path, "--extra", second.to_str().unwrap()];
+    let output = run(&two, std::process::Stdio::null());
+    assert!(output.status.success(), "{output:?}");
+    writer.join().unwrap();
+    served(output);
     // Linux opens a redirected file again for each name, so both get all of it.
     if std::env::consts::OS == "linux" {
         std::fs::write(&note, "{}\n").unwrap();

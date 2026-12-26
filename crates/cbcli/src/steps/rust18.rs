@@ -19,7 +19,7 @@ use careerbrew_day::clock;
 pub(super) use careerbrew_day::clock::{as_map, read_map_yaml};
 use careerbrew_day::standup as assembly;
 use careerbrew_vault::canon::Canon;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 /// `serde_json::Map` and `serde_json::Value`, the types the career crate
@@ -1132,22 +1132,10 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let streams = ["rows", "talk", "extra", "proof"]
-        .into_iter()
+    let streams = INPUTS
+        .iter()
         .filter(|key| args.text(key) == Some("-"))
         .count();
-    let names = stream_names(args);
-    // A read spends its input. Two names are read here only when both are one
-    // file or pipe on standard input, which Python can then be given again.
-    let shared = streams < 2 && names.len() > 1;
-    if shared && !on_one_input(args, &names) {
-        return None;
-    }
-    let keys = if shared {
-        names.clone()
-    } else {
-        stream_input(args, &names).into_iter().collect()
-    };
     let (stdout, code) = if streams > 1 {
         (
             super::say_text(
@@ -1157,44 +1145,55 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             2,
         )
     } else {
-        let rewind = if shared { stdin_mark() } else { None };
-        // Every source is opened before the first read spends one.
-        let mut sources = Vec::new();
-        for key in keys {
-            match open_stream(args, &names, key) {
-                Ok(source) => sources.push((key, source)),
-                // Nothing is read yet, so Python can still take the call.
-                Err(None) => return None,
-                Err(Some((class, message))) => {
+        let rewind = stdin_mark();
+        // Each input is read to its end before the next one is opened, as
+        // Python does it.
+        let mut read: Vec<Input> = Vec::new();
+        for key in INPUTS {
+            let Some(name) = given(args, key) else {
+                continue;
+            };
+            match read_input(name) {
+                Ok((bytes, once, on_stdin)) => {
+                    let text = std::str::from_utf8(&bytes).is_ok();
+                    read.push(Input {
+                        key,
+                        bytes,
+                        once,
+                        on_stdin,
+                    });
+                    // Python stops at bytes that are not text, before it
+                    // opens the next input.
+                    if !text {
+                        return standup_handover(args, ctx, terms, &read, rewind);
+                    }
+                }
+                Err(Unread::Refused(class, message)) => {
                     return Some(standup_refusal(ctx, terms, class, &message))
+                }
+                Err(Unread::Python) => return standup_handover(args, ctx, terms, &read, rewind),
+                Err(Unread::Stdin) => {
+                    return super::said(
+                        super::rust16::fail(
+                            "could not read standup stdin; pass an input file and retry",
+                            "US-110",
+                        ),
+                        terms,
+                        super::Said::One,
+                    )
                 }
             }
         }
-        let mut read = Vec::new();
-        for (key, mut source) in sources {
-            let mut bytes = Vec::new();
-            if source.read_to_end(&mut bytes).is_err() {
-                return super::said(
-                    super::rust16::fail(
-                        "could not read standup stdin; pass an input file and retry",
-                        "US-110",
-                    ),
-                    terms,
-                    super::Said::One,
-                );
-            }
-            read.push((key, bytes));
-        }
-        let input: Vec<(&str, &[u8])> = read
+        let bytes: Vec<(&str, &[u8])> = read
             .iter()
-            .map(|(key, bytes)| (*key, bytes.as_slice()))
+            .map(|input| (input.key, input.bytes.as_slice()))
             .collect();
-        let input = input.as_slice();
+        let input = bytes.as_slice();
         if notes_without_rows(args, ctx, input) {
             let message = "no rows to report on yet (fix: pass them with --rows first)";
             return Some(standup_refusal(ctx, terms, "standuperror", message));
         }
-        if let Some((message, rows)) = empty_note_refusal(args, ctx, input) {
+        if let Some((message, rows)) = empty_note_refusal(ctx, input) {
             // Python saves the rows before it reads the notes.
             if rows.is_some_and(|rows| save_rows(ctx, &rows).is_none()) {
                 return None;
@@ -1203,17 +1202,8 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
         match standup_report(args, ctx, terms, input) {
             Some((stdout, code, _)) => (stdout, code),
-            None if !input.is_empty() && !careerbrew_vault::write_mark::started() => {
-                if let Some((mut file, at)) = rewind {
-                    // The file is as it was, so Python reads it itself.
-                    std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(at)).ok()?;
-                    return None;
-                }
-                let (stream, bytes) = input[0];
-                // A shared pipe keeps its names: the first read gets every
-                // byte and the next none, as here.
-                let renamed = (input.len() == 1).then_some(stream);
-                return standup_handover(args, ctx, terms, renamed, bytes);
+            None if !careerbrew_vault::write_mark::started() => {
+                return standup_handover(args, ctx, terms, &read, rewind);
             }
             None => return None,
         }
@@ -1244,6 +1234,8 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+const INPUTS: [&str; 4] = ["rows", "talk", "extra", "proof"];
+
 /// The paths that name standard input. Only Linux has `/proc`: elsewhere
 /// Python reports a missing file for it.
 #[cfg(target_os = "linux")]
@@ -1251,47 +1243,87 @@ const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
 #[cfg(not(target_os = "linux"))]
 const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
 
-/// The inputs that can be read only once: `-`, a path that names standard
-/// input, or a named pipe.
-fn stream_names(args: &Parsed) -> Vec<&'static str> {
-    ["rows", "talk", "extra", "proof"]
-        .into_iter()
-        .filter(|key| {
-            args.text(key)
-                .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name) || named_pipe(name))
-        })
-        .collect()
+/// One input that was read.
+struct Input {
+    key: &'static str,
+    bytes: Vec<u8>,
+    /// Python cannot read it again by its name.
+    once: bool,
+    on_stdin: bool,
 }
 
-/// The file an input names, with `~` expanded as Python does.
-fn input_path(name: &str) -> Option<String> {
-    crate::events::expand_user(name, std::env::var("HOME").ok())
+/// Why an input was not read.
+enum Unread {
+    /// The `error:` line that Python prints.
+    Refused(&'static str, String),
+    /// Python answers this one.
+    Python,
+    /// Standard input broke.
+    Stdin,
 }
 
-fn named_pipe(name: &str) -> bool {
-    use std::os::unix::fs::FileTypeExt;
-    input_path(name)
-        .and_then(|path| std::fs::metadata(path).ok())
-        .is_some_and(|file| file.file_type().is_fifo())
-}
-
-/// The one input that native reads here and replays as `-` on a hand-over:
-/// `-`, a file or pipe on standard input, or a named pipe.
-fn stream_input(args: &Parsed, names: &[&'static str]) -> Option<&'static str> {
-    let &[key, ..] = names else {
-        return None;
+/// `str(PurePosixPath(text))`.
+fn pathlib_text(text: &str) -> String {
+    let lead = if text.starts_with("//") && !text.starts_with("///") {
+        "//"
+    } else if text.starts_with('/') {
+        "/"
+    } else {
+        ""
     };
-    let name = args.text(key)?;
-    let standard = || STDIN_PATHS.contains(&name) && !Path::new(name).is_dir();
-    (name == "-" || named_pipe(name) || standard()).then_some(key)
+    let parts: Vec<&str> = text
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    let path = format!("{lead}{}", parts.join("/"));
+    if path.is_empty() {
+        ".".to_owned()
+    } else {
+        path
+    }
 }
 
-/// Whether every name is standard input.
-fn on_one_input(args: &Parsed, names: &[&'static str]) -> bool {
-    names.iter().all(|key| {
-        args.text(key)
-            .is_some_and(|name| name == "-" || STDIN_PATHS.contains(&name))
-    }) && !Path::new("/dev/stdin").is_dir()
+/// `str(Path(name).expanduser())`. None for a user that does not exist.
+fn input_path(name: &str) -> Option<String> {
+    let path = pathlib_text(name);
+    if !path.starts_with('~') {
+        return Some(path);
+    }
+    let home = std::env::var_os("HOME")?;
+    let full = careerbrew_vault::keyfile::expand_user(&path, Path::new(&home)).ok()?;
+    Some(pathlib_text(full.to_str()?))
+}
+
+/// The bytes of one input, whether they are spent, and whether they came from
+/// standard input.
+fn read_input(name: &str) -> Result<(Vec<u8>, bool, bool), Unread> {
+    use std::io::ErrorKind;
+    let mut bytes = Vec::new();
+    if name == "-" {
+        let spent = stdin_mark().is_none();
+        std::io::stdin()
+            .read_to_end(&mut bytes)
+            .map_err(|_| Unread::Stdin)?;
+        return Ok((bytes, spent, true));
+    }
+    let path = input_path(name).ok_or(Unread::Python)?;
+    let mut file = std::fs::File::open(&path).map_err(|error| {
+        let (class, what) = match error.kind() {
+            ErrorKind::NotFound => ("filenotfounderror", "[Errno 2] No such file or directory"),
+            ErrorKind::PermissionDenied => ("permissionerror", "[Errno 13] Permission denied"),
+            _ => return Unread::Python,
+        };
+        let name = careerbrew_policy::approvals::py_repr(&path);
+        Unread::Refused(class, format!("{what}: {name}"))
+    })?;
+    let on_stdin = STDIN_PATHS.contains(&path.as_str());
+    let once = if on_stdin {
+        stdin_mark().is_none()
+    } else {
+        path != "/dev/null" && !file.metadata().is_ok_and(|file| file.is_file())
+    };
+    file.read_to_end(&mut bytes).map_err(|_| Unread::Python)?;
+    Ok((bytes, once, on_stdin))
 }
 
 /// The answer to an `error:` line that Python prints with exit 2.
@@ -1303,29 +1335,6 @@ fn standup_refusal(ctx: &Ctx, terms: &[String], class: &str, message: &str) -> O
         code: 2,
         emit_event: false,
     }
-}
-
-/// An error class that Python logs, and its message.
-type Refusal = (&'static str, String);
-
-/// What Python says about a file it cannot open. None for another failure, or
-/// for a path that Python would spell another way.
-fn open_refusal(path: &str, error: &std::io::Error) -> Option<Refusal> {
-    use std::io::ErrorKind;
-    let same = Path::new(path).components().collect::<std::path::PathBuf>();
-    if !super::rust24::printable(path)
-        || path.starts_with("./")
-        || path.contains(['\'', '\\'])
-        || same.as_os_str() != path
-    {
-        return None;
-    }
-    let (class, what) = match error.kind() {
-        ErrorKind::NotFound => ("filenotfounderror", "[Errno 2] No such file or directory"),
-        ErrorKind::PermissionDenied => ("permissionerror", "[Errno 13] Permission denied"),
-        _ => return None,
-    };
-    Some((class, format!("{what}: '{path}'")))
 }
 
 /// Where standard input stands now, when it is a file that can be rewound.
@@ -1340,54 +1349,23 @@ fn stdin_mark() -> Option<(std::fs::File, u64)> {
     Some((file, at))
 }
 
-/// Python reads the inputs in this order and stops at the first that fails,
-/// so it opens a named pipe only after each earlier file was read.
-fn open_stream(
-    args: &Parsed,
-    streams: &[&str],
-    stream: &str,
-) -> Result<Box<dyn std::io::Read>, Option<Refusal>> {
-    let name = args.text(stream).ok_or(None)?;
-    if name == "-" {
-        return Ok(Box::new(std::io::stdin()));
-    }
-    for key in ["rows", "talk", "extra", "proof"] {
-        if key == stream {
-            break;
-        }
-        if let Some(earlier) = given(args, key).filter(|_| !streams.contains(&key)) {
-            let path = input_path(earlier).ok_or(None)?;
-            std::fs::read_to_string(&path).map_err(|error| open_refusal(&path, &error))?;
-        }
-    }
-    let path = input_path(name).ok_or(None)?;
-    let file = std::fs::File::open(&path).map_err(|error| open_refusal(&path, &error))?;
-    Ok(Box::new(file))
+/// The text of an input as Python's text mode reads it.
+fn universal_text(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
-/// The second name for standard input reads nothing from a pipe, and Python
-/// refuses an empty note. This is that refusal, when the inputs before it pass,
-/// and the rows that Python saves first.
-fn empty_note_refusal(
-    args: &Parsed,
-    ctx: &Ctx,
-    stdin: &[(&str, &[u8])],
-) -> Option<(&'static str, Option<Value>)> {
-    if stdin.len() < 2 {
+/// Python refuses an empty note, such as the second read of a pipe. This is
+/// that refusal, when the inputs before it pass, and the rows that Python
+/// saves first.
+fn empty_note_refusal(ctx: &Ctx, stdin: &[(&str, &[u8])]) -> Option<(&'static str, Option<Value>)> {
+    if !stdin.iter().any(|(_, bytes)| bytes.is_empty()) {
         return None;
     }
     // Python reads every input before it parses one.
     let mut texts = Vec::new();
-    for key in ["rows", "talk", "extra", "proof"] {
-        let Some(name) = given(args, key) else {
-            continue;
-        };
-        let stream = stdin.iter().find(|(stream, _)| *stream == key);
-        let text = match stream {
-            Some((_, bytes)) => std::str::from_utf8(bytes).ok()?.to_owned(),
-            None => std::fs::read_to_string(input_path(name)?).ok()?,
-        };
-        texts.push((key, stream.is_some() && text.is_empty(), text));
+    for (key, bytes) in stdin {
+        texts.push((*key, bytes.is_empty(), universal_text(bytes)?));
     }
     let cfg = assembly::cfg(&ctx.root)?;
     let w = assembly::window(&ctx.root, &cfg)?;
@@ -1449,53 +1427,76 @@ fn save_rows(ctx: &Ctx, saved: &Value) -> Option<()> {
 /// Python's `save_notes` refuses notes for rows that were never saved. It
 /// reads the files and the window first, so those must pass here too.
 fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> bool {
-    let notes: Vec<(&str, &str)> = ["talk", "extra", "proof"]
-        .into_iter()
-        .filter_map(|key| Some((key, given(args, key)?)))
-        .collect();
     given(args, "rows").is_none()
-        && !notes.is_empty()
+        && ["talk", "extra", "proof"]
+            .iter()
+            .any(|key| given(args, key).is_some())
         && assembly::cfg(&ctx.root)
             .and_then(|cfg| assembly::window(&ctx.root, &cfg))
             .is_some()
         && careerbrew_career::read_json(&ctx.root.join("work/standup.json"), Value::Null)
             .is_ok_and(|saved| saved.is_null())
-        && notes.iter().all(|(key, name)| {
-            if let Some((_, bytes)) = stdin.iter().find(|(stream, _)| stream == key) {
-                return std::str::from_utf8(bytes).is_ok();
-            }
-            crate::events::expand_user(name, std::env::var("HOME").ok()).is_some_and(|path| {
-                std::fs::metadata(&path).is_ok_and(|file| file.is_file())
-                    && std::fs::read_to_string(path).is_ok()
-            })
-        })
+        && stdin
+            .iter()
+            .all(|(_, bytes)| std::str::from_utf8(bytes).is_ok())
 }
 
-/// Replay a consumed stream only when the native report has written nothing.
+/// Hands the call to Python. Inputs that are still there keep their names. A
+/// spent input is replayed: the first on standard input, the others on pipes of
+/// their own.
 fn standup_handover(
     args: &Parsed,
     ctx: &Ctx,
     terms: &[String],
-    stream: Option<&str>,
-    input: &[u8],
+    read: &[Input],
+    rewind: Option<(std::fs::File, u64)>,
 ) -> Option<Outcome> {
     use std::io::ErrorKind;
+    use std::os::fd::AsRawFd;
     use std::process::{Command, Stdio};
 
+    if !read.iter().any(|input| input.once) {
+        if let Some((mut file, at)) = rewind {
+            // The file is as it was, so Python reads it itself.
+            std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(at)).ok()?;
+        }
+        return None;
+    }
     let delegate = || {
         let python = super::rust28a::checkout_python()?;
         let mut command = Command::new(python);
         command.args(["-m", "careerbrew", "work", "standup"]);
-        for (key, flag) in [
-            ("rows", "--rows"),
-            ("talk", "--talk"),
-            ("extra", "--extra"),
-            ("proof", "--proof"),
-        ] {
-            if let Some(text) = given(args, key) {
-                let text = if stream == Some(key) { "-" } else { text };
-                command.arg(format!("{flag}={text}"));
-            }
+        let mut first: Option<&[u8]> = None;
+        let mut readers = Vec::new();
+        let mut writers = Vec::new();
+        for key in INPUTS {
+            let Some(name) = given(args, key) else {
+                continue;
+            };
+            let spent = read
+                .iter()
+                .find(|input| input.key == key && (input.once || input.on_stdin));
+            let name = match spent {
+                None => name.to_owned(),
+                Some(input) if first.is_none() => {
+                    first = Some(&input.bytes);
+                    "-".to_owned()
+                }
+                Some(input) if input.bytes.is_empty() => "/dev/null".to_owned(),
+                Some(input) => {
+                    let (reader, writer) = std::io::pipe().ok()?;
+                    // SAFETY: clears close-on-exec on a descriptor owned here,
+                    // so that Python can open it by number.
+                    if unsafe { libc::fcntl(reader.as_raw_fd(), libc::F_SETFD, 0) } != 0 {
+                        return None;
+                    }
+                    let name = format!("/dev/fd/{}", reader.as_raw_fd());
+                    readers.push(reader);
+                    writers.push((writer, input.bytes.as_slice()));
+                    name
+                }
+            };
+            command.arg(format!("--{key}={name}"));
         }
         if args.flag("show") {
             command.arg("--show");
@@ -1506,12 +1507,21 @@ fn standup_handover(
             .stdin(Stdio::piped())
             .spawn()
             .ok()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            let sent = stdin.write_all(input);
-            if sent.is_err_and(|error| error.kind() != ErrorKind::BrokenPipe) {
-                let _ = child.wait();
-                return None;
+        drop(readers);
+        let stdin = child.stdin.take();
+        let sent = std::thread::scope(|scope| {
+            for (mut writer, bytes) in writers {
+                // Python may stop before it reads this one.
+                scope.spawn(move || writer.write_all(bytes));
             }
+            match stdin {
+                Some(mut stdin) => stdin.write_all(first.unwrap_or_default()),
+                None => Ok(()),
+            }
+        });
+        if sent.is_err_and(|error| error.kind() != ErrorKind::BrokenPipe) {
+            let _ = child.wait();
+            return None;
         }
         let status = child.wait().ok()?;
         Some(Outcome {
@@ -1550,22 +1560,10 @@ fn standup_report(
         return None;
     }
     let mut inputs = serde_json::json!({});
-    for key in ["rows", "talk", "extra", "proof"] {
-        if let Some(name) = given(args, key) {
-            let piped = stdin.iter().find(|(stream, _)| *stream == key);
-            let text = if name == "-" || piped.is_some() {
-                std::str::from_utf8(piped?.1)
-                    .ok()?
-                    .replace("\r\n", "\n")
-                    .replace('\r', "\n")
-            } else {
-                let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
-                // Python reads the null device as an empty file.
-                if !Path::new(&path).is_file() && path != "/dev/null" {
-                    return None;
-                }
-                std::fs::read_to_string(path).ok()?
-            };
+    for key in INPUTS {
+        if given(args, key).is_some() {
+            let (_, bytes) = stdin.iter().find(|(stream, _)| *stream == key)?;
+            let text = universal_text(bytes)?;
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {

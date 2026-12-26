@@ -268,10 +268,14 @@ fn an_input_that_cannot_be_opened_answers_as_python() {
     let missing = home.home.join("missing.json");
     let pipe = fifo.to_str().unwrap();
     let gone = missing.to_str().unwrap();
-    for case in ["missing", "locked"] {
+    for case in ["missing", "locked", "odd-name"] {
         let mut args = vec!["work", "standup", "--extra", pipe];
         if case == "missing" {
             args.extend(["--rows", gone]);
+        }
+        // Python prints the path as `pathlib` spells it, in quotes of its own.
+        if case == "odd-name" {
+            args.extend(["--rows", "./gone's//file.json"]);
         }
         let observe = |side| {
             restore(&home);
