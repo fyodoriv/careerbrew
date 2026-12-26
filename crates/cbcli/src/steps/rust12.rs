@@ -159,6 +159,7 @@ pub(super) enum Stop {
     HandOver,
     /// The file, and what is wrong in it.
     Damaged(String, String),
+    Repair(String),
 }
 
 pub(super) fn damaged<T>(file: &str, problem: impl Into<String>) -> Result<T, Stop> {
@@ -269,6 +270,12 @@ pub(super) fn rows(
 pub(super) fn say_stop(ctx: &Ctx, command: &str, stop: Stop, fix: &str) -> Option<Outcome> {
     match stop {
         Stop::HandOver => None,
+        Stop::Repair(message) => Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("{message}\n"),
+            code: 1,
+            emit_event: false,
+        }),
         Stop::Damaged(file, problem) => {
             say_damaged(ctx, command, "valueerror", &file, &problem, fix)
         }
@@ -889,6 +896,7 @@ fn list(ctx: &Ctx) -> Option<Outcome> {
                 continue;
             }
             Err(Stop::HandOver) => return None,
+            Err(stop @ Stop::Repair(_)) => return say_stop(ctx, "learn.list", stop, ""),
             Err(stop) => stop,
         };
         // The order `status` reads them in.

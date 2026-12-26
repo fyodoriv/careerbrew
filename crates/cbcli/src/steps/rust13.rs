@@ -2555,7 +2555,7 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let first = line.trim_start_matches([' ', '\t']).chars().next()?;
         if json_start(first) {
-            return ingest_file(ctx, &text, plugin, source);
+            return ingest_file(ctx, &text, plugin, source, args.text("file")?);
         }
         verdict = Some(n + 1);
         break;
@@ -2581,7 +2581,16 @@ fn printed_alike(written: &str) -> bool {
                 .is_ok_and(|n| n.is_finite() && careerbrew_reports::py_repr(n) == written))
 }
 
-fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
+fn input_name<'a>(root: &Path, file: &'a str) -> &'a str {
+    let path = Path::new(file);
+    path.strip_prefix(root)
+        .ok()
+        .and_then(Path::to_str)
+        .or_else(|| path.file_name()?.to_str())
+        .unwrap_or("input")
+}
+
+fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) -> Option<Outcome> {
     use super::rust09::populated::{memory, memory_stop, ready_for_add, Ingest};
     use careerbrew_feed::feed;
     use serde_json::Value;
@@ -2607,7 +2616,20 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     };
     // JSONL imports still require rows whose fields Rust and Python
     // interpret the same way.
-    for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
+    for (index, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !raw && !line.trim().is_empty())
+    {
+        let refuse = |wrong: &str, fix: &str| {
+            let message = careerbrew_vault::damaged::message(
+                input_name(&ctx.root, file),
+                &format!("line {}", index + 1),
+                wrong,
+                fix,
+            );
+            say_stop(ctx, "work.feed", Stop::Repair(message), "")
+        };
         let row: Value = serde_json::from_str(line).ok()?;
         // Python's `not str(item.get(key) or "").strip()`, and a line that is
         // no object. `add_lines` names the line; Python reads no later line.
@@ -2625,7 +2647,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
             match row.get(key)? {
                 Value::String(_) => {}
                 Value::Number(number) if printed_alike(&number.to_string()) => {}
-                _ => return None,
+                _ => {
+                    return refuse(
+                        &format!("key {key} needs text"),
+                        &format!("write {key} as a quoted string"),
+                    )
+                }
             }
         }
         for key in [
@@ -2654,14 +2681,15 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
             return None;
         }
         if let Err(refusal) = feed::clean(&row, "event") {
-            // `add_lines` names a time that no ISO form can be: each one has
-            // six digits or more. Python reads every other refusal, also one
-            // that `clean` meets before the time.
             let at = row.get("at")?;
-            let digits = at.to_string().bytes().filter(u8::is_ascii_digit).count();
-            let time = feed::utc(at).err();
-            if digits < 6 && time.is_some_and(|time| time.message == refusal.message) {
-                break;
+            if feed::utc(at).is_err_and(|time| time.message == refusal.message) {
+                if at.to_string().bytes().filter(u8::is_ascii_digit).count() < 6 {
+                    break;
+                }
+                return refuse(
+                    "key at is not an ISO time",
+                    "write at as 2026-10-21T14:03:00Z",
+                );
             }
             return None;
         }
