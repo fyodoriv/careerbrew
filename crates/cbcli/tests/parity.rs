@@ -997,7 +997,13 @@ fn separator_before_action_values_matches_python() {
     assert_refused(&home, &args, "ambiguous separator");
     // The script's own `--help` comes after the separator.
     let script = ["ops", "run", "--", "scan", "--help"];
-    oracle::assert_same(&home, &script, false, "script words after a separator");
+    // The pinned console script refuses to stream here, so Python and the
+    // binary are compared directly.
+    let want = recorded(json!([oracle::start(&home, &script)]), || {
+        kept(&common::observe(&home, &script, &Side::Python))
+    });
+    let direct = common::observe(&home, &script, &Side::Native);
+    assert_eq!(kept(&direct), want, "script words after a separator");
     // Python reads no flag after a separator, and a separator is no flag's
     // value: argparse's usage errors.
     for args in [
@@ -1802,6 +1808,7 @@ fn day_log_keeps_unread_project_notes_out_of_blockers() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
     let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "unread memory on Friday");
     assert_eq!(answer.code, Some(0));
@@ -1817,6 +1824,7 @@ fn day_log_lists_every_kind_of_unread_source_as_python_does() {
         ],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
     let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "local doc source");
     assert_eq!(answer.code, Some(0));
@@ -1839,6 +1847,7 @@ fn day_log_lists_every_kind_of_unread_source_as_python_does() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
     let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "remote sources");
     assert_eq!(answer.code, Some(0));
@@ -1870,6 +1879,7 @@ fn day_log_saves_stale_notes_in_the_same_order_as_python() {
             ),
         ],
     });
+    native_checkout(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
     let (answer, _) = oracle::compare_live(&home, &["day", "log"], true, "checked notes on Friday");
     assert_eq!(answer.code, Some(0));

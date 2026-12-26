@@ -14305,3 +14305,4 @@ They are deleted with #304.
 The backup homes use an archive that the Rust writer makes, and the plugin homes add the plugin with the native binary.
 The key scan and the weekly confirmation now run the native `data encrypt` and `drill answer`.
 The web token is random, so its file is compared by name and not by content.
+For `ops run -- scan --help`, the pinned console script refuses to stream, so the console side of that one case is dropped.
