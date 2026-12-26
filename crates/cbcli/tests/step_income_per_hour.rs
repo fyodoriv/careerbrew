@@ -71,7 +71,7 @@ fn saved_preferences_give_the_ratio_or_name_the_key() {
     }
 }
 
-/// The reader does not decide about a `?` inside brackets, so Python answers.
+/// The reader does not decide about a `!` tag on quoted text, so Python answers.
 #[test]
 fn a_form_the_reader_refuses_is_handed_over() {
     strict(NOW);
@@ -83,7 +83,7 @@ fn a_form_the_reader_refuses_is_handed_over() {
             (".plaintext", ""),
             (
                 PREFERENCES,
-                "extra: [? a]\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n",
+                "extra: ! 'a'\ncurrent_pay_cad_year: 96000\ncurrent_hours_week: 40\n",
             ),
         ],
     });
