@@ -268,10 +268,29 @@ pub(crate) fn changed_files(
     sha: &str,
     files: &[String],
 ) -> std::io::Result<std::process::Output> {
-    Command::new("git")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .arg("-C")
-        .arg(repo)
+    // Diff may refresh even with optional locks disabled. A private index
+    // lets it distinguish a timestamp change from a real edit without
+    // replacing the index under a concurrent terms scan.
+    let git = || {
+        let mut command = Command::new("git");
+        command.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(repo);
+        command
+    };
+    let index = git().args(["rev-parse", "--git-path", "index"]).output()?;
+    if !index.status.success() {
+        return Ok(index);
+    }
+    let path = String::from_utf8(index.stdout)
+        .map_err(|_| std::io::Error::other("invalid Git index path"))?;
+    let dir = tempfile::tempdir()?;
+    let copy = dir.path().join("index");
+    match std::fs::copy(repo.join(path.trim_end_matches(['\n', '\r'])), &copy) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    git()
+        .env("GIT_INDEX_FILE", copy)
         .arg("diff")
         .arg("--name-only")
         .arg(sha)

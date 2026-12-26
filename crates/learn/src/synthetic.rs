@@ -865,5 +865,10 @@ fn reading_a_touched_checkout_keeps_the_index() {
     assert_eq!(state(), before);
     let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
     assert!(diff.status.success() && diff.stdout.is_empty());
-    assert_eq!(state(), before);
+    assert_eq!(state(), before, "git diff after a timestamp change");
+    std::fs::write(repo.join("README.md"), "real change").unwrap();
+    let diff = tour::changed_files(&repo, "HEAD", &["README.md".into()]).unwrap();
+    assert!(diff.status.success());
+    assert_eq!(diff.stdout, b"README.md\n");
+    assert_eq!(state(), before, "git diff after a content change");
 }
