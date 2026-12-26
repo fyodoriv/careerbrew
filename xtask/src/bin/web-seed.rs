@@ -10,6 +10,7 @@ use careerbrew_vault::store::Store;
 use careerbrew_vault::synthetic::key_for_data;
 use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, TimeDelta, Weekday};
 use serde_json::{json, Value};
+use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -54,6 +55,10 @@ fn test_home() -> Option<PathBuf> {
 
 struct Seed {
     repo: PathBuf,
+    /// `CAREERBREW_NATIVE=off`: every step runs on Python.
+    python_only: bool,
+    /// `CI=true`: a missing release build stops the seed.
+    on_ci: bool,
 }
 
 impl Seed {
@@ -64,16 +69,14 @@ impl Seed {
     /// One command: its output is dropped, and a failure stops the seed.
     fn run(&self, argv: &[&str], stdin: &str, env: &[(&str, &str)]) -> Result<(), String> {
         let native = self.repo.join("target/release/careerbrew-native");
-        let python_only = std::env::var("CAREERBREW_NATIVE").as_deref() == Ok("off");
-        let on_ci = std::env::var("CI").as_deref() == Ok("true");
-        if !python_only && on_ci && !native.is_file() {
+        if !self.python_only && self.on_ci && !native.is_file() {
             return Err(format!(
                 "no release program at {}: on CI the seed does not run on Python instead (scripts/build-native.sh)",
                 native.display()
             ));
         }
         let mut done = None;
-        if !python_only && native.is_file() {
+        if !self.python_only && native.is_file() {
             let out = call(&native, argv, stdin, env)?;
             if out.0 != Some(64) {
                 done = Some(out);
@@ -175,12 +178,12 @@ fn moved_asks(text: &str, day: NaiveDate) -> Result<String, String> {
 /// by the visual config only) the watcher's measure is pinned first.
 fn review_step(
     home: &Path,
-    visual: Option<&str>,
-    key_file: Option<&Path>,
+    env: impl Fn(&str) -> Option<OsString>,
     review: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    if visual == Some("1") {
-        pin_watcher_cpu(home, key_file.ok_or("CAREERBREW_KEY_FILE is not set")?)?;
+    if env("CAREERBREW_VISUAL_SEED").is_some_and(|value| value == "1") {
+        let key_file = env("CAREERBREW_KEY_FILE").ok_or("CAREERBREW_KEY_FILE is not set")?;
+        pin_watcher_cpu(home, Path::new(&key_file))?;
     }
     review()
 }
@@ -212,10 +215,27 @@ const SEED_REPORTS: [(u32, &str, &str, &str); 4] = [
     (4, "Fabrikam", "Senior Software Engineer, AI", "3.7"),
 ];
 
+/// The career-ops evaluation reports (docs/career-ops.md): the strategy and the
+/// Command center rank them by score. A home with reports already is a used one.
+fn seed_reports(home: &Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| e.to_string();
+    let reports = home.join("career-ops/reports");
+    std::fs::create_dir_all(home.join("career-ops")).map_err(fail)?;
+    std::fs::create_dir(&reports).map_err(|e| format!("{}: {e}", reports.display()))?;
+    for (num, company, role, score) in SEED_REPORTS {
+        let slug = company.to_lowercase();
+        let text = format!("# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{slug}/{num}\n**Score:** {score}/5\n**Decision:** Apply\n");
+        std::fs::write(reports.join(format!("{num:03}-{slug}.md")), text).map_err(fail)?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)] // one list of seed steps, read top to bottom
 fn seed(home: &Path, fix: &Path) -> Result<(), String> {
     let s = Seed {
         repo: Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        python_only: std::env::var("CAREERBREW_NATIVE").as_deref() == Ok("off"),
+        on_ci: std::env::var("CI").as_deref() == Ok("true"),
     };
     let fail = |e: std::io::Error| e.to_string();
     let fix_text = fix.display().to_string();
@@ -225,17 +245,7 @@ fn seed(home: &Path, fix: &Path) -> Result<(), String> {
         .and_then(|d| d.parse().ok())
         .ok_or("CAREERBREW_NOW does not start with a day")?;
     s.cb(&["init"])?;
-    // career-ops evaluation reports (docs/career-ops.md): the strategy and the
-    // Command center rank them by score.
-    let reports = home.join("career-ops/reports");
-    // A home with reports already is a used one: stop.
-    std::fs::create_dir_all(home.join("career-ops")).map_err(fail)?;
-    std::fs::create_dir(&reports).map_err(|e| format!("{}: {e}", reports.display()))?;
-    for (num, company, role, score) in SEED_REPORTS {
-        let slug = company.to_lowercase();
-        let text = format!("# Evaluation: {company} — {role}\n\n**URL:** https://jobs.example.com/{slug}/{num}\n**Score:** {score}/5\n**Decision:** Apply\n");
-        std::fs::write(reports.join(format!("{num:03}-{slug}.md")), text).map_err(fail)?;
-    }
+    seed_reports(home)?;
     std::fs::write(
         home.join("day/calendars.yaml"),
         format!("calendars: [{{kind: ics, path: '{fix_text}/calendar/work.ics'}}]\n"),
@@ -419,11 +429,7 @@ fn seed(home: &Path, fix: &Path) -> Result<(), String> {
     let asks = std::fs::read_to_string(fix.join("feed/web-asks.jsonl")).map_err(fail)?;
     s.run(&["work", "feed", "add", "-"], &moved_asks(&asks, day)?, &[])?;
     s.cb(&["day", "plan"])?; // run pages for the Reports view; review's is the newest
-    let visual = std::env::var("CAREERBREW_VISUAL_SEED").ok();
-    let key_file = std::env::var_os("CAREERBREW_KEY_FILE").map(PathBuf::from);
-    review_step(home, visual.as_deref(), key_file.as_deref(), || {
-        s.cb(&["review"])
-    })?;
+    review_step(home, |name| std::env::var_os(name), || s.cb(&["review"]))?;
     // A synthetic local speech-to-text.
     s.cb(&[
         "config",
@@ -474,7 +480,13 @@ mod tests {
                 .write_text(&path, r#"{"cpu_history": [780]}"#)
                 .unwrap();
             let mut seen = None;
-            review_step(&home, visual, Some(&key_file), || {
+            // Answers for the two exact names only: another name reads as unset.
+            let env = |name: &str| match name {
+                "CAREERBREW_VISUAL_SEED" => visual.map(OsString::from),
+                "CAREERBREW_KEY_FILE" => Some(key_file.clone().into_os_string()),
+                _ => None,
+            };
+            review_step(&home, env, || {
                 seen = store.read_text(&path, None, false).unwrap();
                 Ok(())
             })
@@ -482,6 +494,33 @@ mod tests {
             let state: Value = serde_json::from_str(&seen.unwrap()).unwrap();
             assert_eq!(state["cpu_history"], json!([expected]), "{visual:?}");
         }
+    }
+
+    #[test]
+    fn on_ci_the_seed_stops_without_a_release_build() {
+        let folder = tempfile::tempdir().unwrap();
+        let seed = Seed {
+            repo: folder.path().to_path_buf(),
+            python_only: false,
+            on_ci: true,
+        };
+        let fault = seed.cb(&["init"]).unwrap_err();
+        assert!(fault.starts_with("no release program at "), "{fault}");
+    }
+
+    #[test]
+    fn a_home_with_reports_stops_the_seed_and_stays_as_it_was() {
+        let folder = tempfile::tempdir().unwrap();
+        let reports = folder.path().join("career-ops/reports");
+        std::fs::create_dir_all(&reports).unwrap();
+        std::fs::write(reports.join("001-northwind.md"), "kept").unwrap();
+        let fault = seed_reports(folder.path()).unwrap_err();
+        assert!(fault.contains("career-ops/reports"), "{fault}");
+        assert_eq!(std::fs::read_dir(&reports).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(reports.join("001-northwind.md")).unwrap(),
+            "kept"
+        );
     }
 
     #[test]

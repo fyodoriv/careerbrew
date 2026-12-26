@@ -550,15 +550,16 @@ fn the_saved_review_follows_the_watcher_measure() {
         let state = format!(r#"{{"cpu_history": [{cpu}]}}"#);
         let home = Home::new(&[("day/watch.json", &state)]);
         home.ok(CLOCK, &["review"]);
-        let report = fs::read_dir(home.data.join("out/reports"))
+        let reports: Vec<PathBuf> = fs::read_dir(home.data.join("out/reports"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
-            .find(|path| {
+            .filter(|path| {
                 let name = path.file_name().unwrap().to_string_lossy().into_owned();
                 name.starts_with("review-") && name.ends_with(".json")
             })
-            .expect("a saved review report");
-        let saved: Value = serde_json::from_str(&fs::read_to_string(report).unwrap()).unwrap();
+            .collect();
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        let saved: Value = serde_json::from_str(&fs::read_to_string(&reports[0]).unwrap()).unwrap();
         let summary = saved.get("summary").unwrap_or(&saved);
         let listed = |part: &str| {
             summary[part]
