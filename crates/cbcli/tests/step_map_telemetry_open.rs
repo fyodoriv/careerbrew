@@ -489,7 +489,12 @@ fn a_canary_in_the_log_or_the_work_record_never_leaves() {
         .map(|request| request.body.unwrap().to_string())
         .collect();
     assert!(!sent.is_empty());
-    for secret in [CANARY, "synthetic-host.example.com", "synthetic-user", &folder] {
+    for secret in [
+        CANARY,
+        "synthetic-host.example.com",
+        "synthetic-user",
+        &folder,
+    ] {
         assert!(sent.iter().all(|body| !body.contains(secret)), "{secret}");
     }
 }
