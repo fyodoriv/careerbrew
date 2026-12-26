@@ -43,12 +43,25 @@ fn json_file(root: &Path, file: &str) -> Value {
 #[test]
 fn legal_names_and_aliases_share_prep_history_without_duplicate_gaps() {
     common::strict_here(NOW);
-    let mut h = oracle::prepare_setup(&Setup {
-        id: "prep-alias",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-2088-interview"]],
-        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
-    });
-    common::native_checkout(&mut h);
+    let h = home(
+        "prep-alias",
+        &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"synthetic-interview-loops":{"name":"synthetic-interview-loops","origin":"plugin:synthetic-interview-loops","version":"1.0.0","exec_allowed":false,"commands":[]}}}"#,
+            ),
+            (
+                "plugins/synthetic-interview-loops/careerbrew-plugin.yaml",
+                include_str!(
+                    "../../../tests/fixtures/plugin-2088-interview/careerbrew-plugin.yaml"
+                ),
+            ),
+            (
+                "plugins/synthetic-interview-loops/company-orbit.yaml",
+                include_str!("../../../tests/fixtures/plugin-2088-interview/company-orbit.yaml"),
+            ),
+        ],
+    );
     let names = ["Orbit Test Inc", "Orbit Test, Inc.", "orbit.test LLC", "OT"];
     for name in names {
         let args = ["interview", name, "--show"];
