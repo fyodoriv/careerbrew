@@ -467,6 +467,8 @@ with failing commands. Replay keeps its clean checkout and its trace checks.
 Each stand-in exits 127 and records the step, story or Rust test, caller chain and
 argument shapes. Inline code and payloads are omitted. A trailing `...` marks a
 Linux thread name shortened to 15 bytes. Resolve it only if the log has one match.
+Before counting calls, a control verifies that a successful parent with a bare
+test binary name still gets credit for a blocked child with an empty environment.
 
 Read the `blocked` lines even for passing cases. Count only passes without a
 blocked call or a recorded handover. Missing cases are unmeasured.

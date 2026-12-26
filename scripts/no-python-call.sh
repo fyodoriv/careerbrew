@@ -18,14 +18,13 @@ for ((depth=0; depth<18 && pid>1; depth++)); do
   [[ $program =~ ^[a-zA-Z0-9_.+-]+$ ]] || program=other
   chain+=${chain:+/}$program
   if [[ $program == us-*.sh ]]; then owner=${program%.sh}; break; fi
-  if [[ ${args[0]} == */deps/* ]]; then
-    for ((i=1; i<${#args[@]}; i++)); do
-      if [[ ${args[i]} == --exact ]]; then
-        test=${args[i+1]}
-        [[ $test == -* || -z $test ]] && test=${args[i-1]}
-        [[ $test =~ ^[a-zA-Z0-9_:.-]+$ ]] && owner="${program%-*}::$test"
-      fi
-    done
+  # Nextest can pass just the hashed binary name as argv[0].
+  if [[ ${args[0]} == */deps/* || $program =~ -[0-9a-f]{16}$ ]]; then
+    if [[ " ${args[*]} " == *" --exact "* ]]; then
+      for test in "${args[@]:1}"; do
+        [[ $test =~ ^[a-zA-Z0-9_][a-zA-Z0-9_:.-]*$ ]] && owner="${program%-*}::$test"
+      done
+    fi
     [[ -n $owner ]] && break
     # libtest runs a thread per test. Linux truncates thread names to 15 bytes.
     for children in /proc/"$pid"/task/*/children; do
