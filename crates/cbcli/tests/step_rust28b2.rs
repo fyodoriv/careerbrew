@@ -419,6 +419,23 @@ fn indie_run_with_no_repos_and_a_word_for_the_session_cap() {
     );
 }
 
+/// An income goal that is no number above 0 gets Python's sentence (#2424).
+#[test]
+fn an_income_goal_that_is_not_above_zero_is_refused() {
+    strict(NOW);
+    let h = home("rust28b2-goal-refused", &[INDIE_SETTINGS, PLAIN]);
+    for monthly in [
+        "--monthly=-5",
+        "--monthly=-inf",
+        "--monthly=inf",
+        "--monthly=nan",
+    ] {
+        let args = ["indie", "goal", "--yes", monthly];
+        assert!(assert_same(&h, &args, true, monthly), "{monthly}");
+        assert_eq!(oracle::control(&h, &args).code, Some(2), "{monthly}");
+    }
+}
+
 /// `indie` is personal-only (#849): on a corporate machine both sides refuse
 /// with exit 2 and the same text, and no side writes `indie/`.
 #[test]
@@ -1606,4 +1623,73 @@ fn work_collect_hands_over_before_any_plugin_command() {
     );
     assert_refused(&h, &["work", "collect"], "a gh row after a command");
     assert!(!h.data.join("plugins/synth/ran.txt").exists());
+}
+
+/// `test_issue_73.py`: a collected row with a newer kind replaces the stored
+/// evidence row. It is not a new row.
+#[test]
+fn work_collect_replaces_a_stored_row_that_has_a_newer_kind() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-newer-kind",
+        &[
+            COLLECT,
+            PLAIN,
+            SYNTH_LOCK,
+            SYNTH_MANIFEST,
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"synth:a\", \"kind\": \"external\", \"title\": \"Synthetic export\", \"at\": \"2026-11-19T10:00:00+00:00\", \"tags\": [], \"origin\": \"plugin:synth\"}\n",
+            ),
+            (
+                "plugins/synth/evidence.yaml",
+                "sources:\n- kind: command\n  run: /bin/cat rows.jsonl\n",
+            ),
+            (
+                "plugins/synth/rows.jsonl",
+                "{\"id\": \"a\", \"kind\": \"pr\", \"title\": \"Synthetic export\", \"repo\": \"synth/repo\", \"at\": \"2026-11-19T10:00:00+00:00\"}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("evidence: 0 new, 1 total"), "{got:?}");
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = stored
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1, "{stored}");
+    assert_eq!(rows[0]["kind"], "pr", "{stored}");
+}
+
+/// `test_issue_73.py`: a feed row with a corrected title replaces the stored
+/// evidence row.
+#[test]
+fn work_collect_replaces_a_stored_row_that_the_feed_corrected() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b2-collect-feed-title",
+        &[
+            COLLECT,
+            PLAIN,
+            ("work/sources.yaml", "sources: []\n"),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"pagerduty:P1\", \"kind\": \"pagerduty\", \"title\": \"Resolved page\", \"at\": \"2026-11-19T10:00:00+00:00\", \"url\": \"\", \"tags\": [], \"origin\": \"user\"}\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                "{\"id\": \"pagerduty:P1\", \"source\": \"pagerduty\", \"kind\": \"pagerduty\", \"title\": \"Resolved page: checkout latency\", \"at\": \"2026-11-19T10:00:00+00:00\", \"url\": \"\", \"tags\": [], \"origin\": \"user\", \"evidence\": true, \"personal\": false}\n",
+            ),
+        ],
+    );
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("evidence: 0 new, 1 total"), "{got:?}");
+    let stored = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert_eq!(stored.lines().count(), 1, "{stored}");
+    assert!(stored.contains("checkout latency"), "{stored}");
 }
