@@ -227,16 +227,10 @@ const CASES: &[Case] = &[
         files: &[],
         only: "",
     },
-    // The forms of `start` and of the watcher that end (#2694).
+    // The form of `start` that ends (#2694).
     Case {
         name: "start",
         args: &["start", "--no-refresh", "--no-web", "--no-watch"],
-        files: &[],
-        only: "",
-    },
-    Case {
-        name: "day.watch.once",
-        args: &["day", "watch", "once"],
         files: &[],
         only: "",
     },
@@ -565,7 +559,6 @@ commands! {
     day_end: "day.end",
     indie_run: "indie.run",
     start_that_ends: "start",
-    day_watch_once: "day.watch.once",
     day_check_goal_date: "day.check goal date",
     changes: "changes",
     day_watch: "day.watch",

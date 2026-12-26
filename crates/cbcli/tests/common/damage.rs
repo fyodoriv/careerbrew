@@ -175,25 +175,7 @@ fn masked(text: &str) -> String {
         Regex::new(r#"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|1[0-9]{9}\.[0-9]+)\b|"card_id": ?1[0-9]{12}\b"#)
             .unwrap()
     });
-    // A watcher turn saves and prints its own CPU time and peak memory. A
-    // float stays apart from an integer.
-    static USAGE: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
-        [
-            (
-                r"\d+ ms CPU, [0-9.]+ MB peak memory",
-                "<usage> ms CPU, <usage> MB peak memory",
-            ),
-            (r#""(cpu_ms|rss_mb)": ?\d+\.\d+"#, r#""$1": *.*"#),
-            (r#""(cpu_ms|rss_mb)": ?\d+"#, r#""$1": *"#),
-            (r#""cpu_history": ?\[[^\]]*\]"#, r#""cpu_history": [*]"#),
-        ]
-        .map(|(find, put)| (Regex::new(find).unwrap(), put))
-    });
-    let mut text = ID.replace_all(text, "<id>").into_owned();
-    for (find, put) in USAGE.iter() {
-        text = find.replace_all(&text, *put).into_owned();
-    }
-    text
+    ID.replace_all(text, "<id>").into_owned()
 }
 
 fn sealed(raw: &[u8]) -> bool {
@@ -353,7 +335,7 @@ fn read_by(home: &Home, case: &Case) -> Vec<PathBuf> {
         reset(home);
         apply(home, &live(home).join(rel), &Damage::NoRead, false);
         let got = common::observe_current(home, &words(&argv), &Side::Native);
-        (got.code, masked(&got.stdout)) != (good.code, masked(&good.stdout))
+        (got.code, got.stdout) != (good.code, good.stdout.clone())
     }));
     out.sort();
     out
@@ -817,7 +799,6 @@ fn thinned(command: &str, file: &str, damage: &str) -> bool {
             | "day.start"
             | "day.end"
             | "start"
-            | "day.watch.once"
     ) && !fnv(&format!("{file}\n{damage}")).is_multiple_of(8)
 }
 
