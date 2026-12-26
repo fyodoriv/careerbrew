@@ -902,7 +902,9 @@ The **Record step answers** run uses a standard Linux runner and read-only
 repository access. It never pushes. It checks the names against the
 [recorded suites](rust-migration.md#adding-a-recorded-suite), runs the
 pinned Python recorder twice in fresh folders and compares the bytes.
-In the pinned tree it first moves the two peer source paths that `peer status`
+The interpreter, model guard and legacy archive writer come from that same checkout.
+A missing guard or writer stops recording before Python setup.
+In the pinned tree it moves the two peer source paths that `peer status`
 prints to where they are now, or stops if they are not there.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
