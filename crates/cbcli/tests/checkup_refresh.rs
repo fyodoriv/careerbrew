@@ -405,7 +405,7 @@ fn with_source(kind: &str, reference: &str) -> Home {
     home
 }
 
-const PAGE: &str = "<html><head><title>Plan</title></head><body>\n<p>Decision: ship the synthetic plan</p>\n<p>Nothing here</p>\n<p>Caf\u{e9} launch</p>\n</body></html>\n<script Decision: synthetic unclosed\n";
+const PAGE: &str = "<html><head><title>Plan</title></head><body>\n<p>Decision: ship the synthetic plan</p>\n<p>Nothing here</p>\n<p>Caf\u{e9} launch</p>\n</body></html>\n<script launch: synthetic unclosed\n";
 
 #[test]
 fn a_plain_web_page_is_read_through_the_proxy() {
@@ -435,7 +435,7 @@ fn a_plain_web_page_is_read_through_the_proxy() {
     }
     // A tag that is never closed is text, as in Python.
     assert!(
-        notes.contains("<script Decision: synthetic unclosed"),
+        notes.contains("<script launch: synthetic unclosed"),
         "{notes}"
     );
     assert_eq!(
