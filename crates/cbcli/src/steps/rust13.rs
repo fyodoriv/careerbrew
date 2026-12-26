@@ -4174,8 +4174,18 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let crate::args::Value::Number(hours) = args.get("hours") else {
         return None;
     };
+    // Python checks the due date before the hours, so a bad date is answered
+    // below, whatever the hours are.
+    let bad_due = due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none());
+    let raw = hours;
     let hours: f64 = hours.parse().ok()?;
-    if !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
+    if bad_due.is_none() && !(hours.is_finite() && (0.05..=200.0).contains(&hours)) {
+        // Python also warns about links before it refuses.
+        if args.list("link").is_empty() {
+            if let Err(message) = super::rust09::hours(raw)? {
+                return super::rust09::cli_error(ctx, "work.task", "valueerror", &message);
+            }
+        }
         return blame("hours are outside 0.05 to 200");
     }
     let given = args.list("link");
@@ -4202,9 +4212,7 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     links.truncate(8);
     // Python checks the date before it reads a file, and takes every ISO form.
-    if let Some(due) =
-        due.filter(|d| !d.is_empty() && careerbrew_day::planner::iso_date(d).is_none())
-    {
+    if let Some(due) = bad_due {
         let message = format!(
             "due must be a date like 2026-10-21, not {}",
             careerbrew_career::py::repr(due)
